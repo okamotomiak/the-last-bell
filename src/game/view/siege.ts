@@ -11,8 +11,11 @@ import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
+import { bastionFalls, bastionParts } from './bastion.ts';
+import { spun } from './windlass.ts';
+import { CART, tilted } from './volley.ts';
 
-export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram';
+export type SiegeKind = 'catapult' | 'trebuchet' | 'tower' | 'ram' | 'bastion' | 'volley';
 type Motion = { distance: number; yaw: number };
 type Rig = Map<string, T.Matrix4>;
 export type Playhead = { r: Recording; idx: Index; tick: number; body: BodyMeta };
@@ -57,7 +60,17 @@ export function articulate(
   landing?: number,
   sw: Swing | undefined = type === 'trebuchet' ? swing(w) : undefined,
 ) {
+  if (type === 'bastion') return bastionParts(rig, root, w, travel, stop, landing);
   for (const [name, m] of rig) {
+    if (type === 'volley') {
+      const { wheel, axle } = CART;
+      if (name === 'wheelL' || name === 'wheelR') mount(m, root, name === 'wheelL' ? -wheel[0] : wheel[0], wheel[1], wheel[2], travel ? (travel.distance + (name === 'wheelL' ? 1 : -1) * wheel[0] * travel.yaw) / wheel[1] : 0);
+      else if (name === 'drum') mount(m, root, 0, axle[0], axle[1], -w * CART.turns);
+      else if (name === 'lever') mount(m, root, CART.lever[0], CART.lever[1], CART.lever[2], stop);
+      else if (landing && /^(bow|line|tie)/.test(name)) m.multiplyMatrices(root, tilted(name, landing, local));
+      else m.copy(root);
+      continue;
+    }
     if (name.startsWith('wheel')) {
       const tower = type === 'tower',
         ram = type === 'ram';
@@ -69,7 +82,7 @@ export function articulate(
       m.setPosition(point.set(-x, -y, -z).applyMatrix4(m));
     } else if (name === 'arm') mount(m, root, 0, 0.56, -0.02, 0.14 - 1.52 * w);
     else if (name === 'drum') {
-      if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -5.1 * w);
+      if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -spun('catapult', w));
       else mount(m, root, 0, 0.64, -1.36, sw!.drum);
     } else if (name === 'bridge') mount(m, root, 0, 3.62, 1.2, bridgePitch(w, landing));
     else if (name === 'log') {
@@ -168,7 +181,10 @@ export class SiegeBatch extends Batch {
         );
       }
       g.setAttribute('aS', flags);
-      g.setAttribute('aCol', new T.BufferAttribute(new Float32Array(3 * n).fill(1.29), 3));
+      // A model may bring how much of the sky each point sees.
+      const sky = g.attributes._sky, tone = new Float32Array(3 * n).fill(1.29);
+      if (sky) for (let i = 0; i < 3 * n; i++) tone[i] *= sky.getX(Math.floor(i / 3));
+      g.setAttribute('aCol', new T.BufferAttribute(tone, 3));
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index.count, 0);
       this.surface.map = map;
@@ -209,7 +225,7 @@ export class SiegeBatch extends Batch {
       .applyQuaternion(rotation)
       .add(axis.fromArray(track));
     base.makeRotationFromQuaternion(rotation).setPosition(point);
-    if (this.type === 'catapult' || this.type === 'trebuchet') {
+    if (this.type === 'catapult' || this.type === 'trebuchet' || this.type === 'volley') {
       axis.set(0, 0, 1).applyQuaternion(rotation);
       base.multiply(local.makeRotationY(idx.turn(b.id, t, track[0], track[2], Math.atan2(axis.x, axis.z))));
     }
@@ -224,20 +240,20 @@ export class SiegeBatch extends Batch {
     const initial = new Map(this.segments.map((s) => [s.label, M()]));
     // A break can be the first frame rendered after a seek. Recover the
     // wheel angle and support pose at the event, never the last screen frame.
-    if (previous & 4) base.multiply(suspension(this.type === 'tower', r, b.slot, t));
+    if (previous & 4) base.multiply(suspension(this.type === 'bastion' ? 'bastion' : this.type === 'tower', r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
-    articulate(this.type, initial, base, track[8] % 2, roll, b.dims[2] / 2 + 0.35 - 2.18, landing,
+    articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'bastion' ? t / HZ : this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, this.type === 'volley' ? idx.tilt(b.id, t) : landing,
       this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {
-      if (gone ? !!(part.bit & previous) : !(part.bit & bit)) continue;
+      if ((gone ? !!(part.bit & previous) : !(part.bit & bit)) || (part.label === 'raid' && b.side !== 'raid')) continue; // only the raiders nail boards to the front of their volley cart
       const primary = ['arm', 'log', 'bridge', 'tip'].includes(part.label);
       const delay = primary
         ? 0
         : part.label.startsWith('stone')
           ? 12
           : Math.floor(hash(i + 11, t) * (gone ? 14 : 8)) + (gone ? 1 : 3);
-      falling.push({ part, initial: initial.get(part.label)!, delay });
+      falling.push({ part, initial: initial.get(part.label)!, delay, ...(gone && this.type === 'bastion' && bastionFalls(part.label, base, hash(i, t))) });
     }
     if (gone) for (const f of active) f.motion.resume(t - f.tick, falling);
     const motion = new Breakaway(
@@ -264,7 +280,7 @@ export class SiegeBatch extends Batch {
     const rig = this.matrices;
     articulate(this.type, rig, root, w, travel, stop, landing,
       this.type === 'trebuchet' && head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : undefined);
-    for (const s of this.segments) if (dead || s.bit & lost) rig.get(s.label)!.copy(none);
+    for (const s of this.segments) if (dead || s.bit & lost || (s.label === 'raid' && head?.body.side !== 'raid')) rig.get(s.label)!.copy(none);
     if (head) {
       const { r, idx, body, tick } = head;
       if (this.record !== r) {

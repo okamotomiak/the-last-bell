@@ -8,7 +8,7 @@ import { CAST, HAUL, LOAD, SWING, WINCH } from './trebuchet-data.ts';
 export const TRIPS = 36;
 /** The pivot above the ground, the long arm and the short one, in metres. */
 export const PIVOT = 3.02, LONG = 3.46, SHORT = 1.02;
-const PACE = 60 / 15, SWINGS = (SWING.length - 1) * PACE, LOADS = .84, STONE = .93;
+const PACE = 60 / 15, SWINGS = (SWING.length - 1) * PACE, LOADS = .84, STONE = .93, /** the crew has the stone in the pouch, see crewWork.ts */ LAID = .884, /** the winch for one winding: two turns, see windlass.ts */ DRUM = 4 * Math.PI;
 export type Swing = {
   /** The arm from upright and the weight from plumb. */ arm: number; box: number; drum: number;
   /** From the tip of the arm, ahead and up. */ pouch: [number, number]; end: [number, number];
@@ -29,11 +29,26 @@ export function swing(w: number, left = Infinity, age = Infinity): Swing {
   else if (gone) { read(SWING, age / SWINGS, then); mix = 1 - MathUtils.smoothstep(age, 140, SWINGS); }
   if (mix) for (let c = 0; c < 6; c++) now[c] = MathUtils.lerp(now[c], then[c], mix);
   out.arm = now[0]; out.box = now[1]; out.pouch[0] = now[2]; out.pouch[1] = now[3]; out.end[0] = now[4]; out.end[1] = now[5];
-  out.drum = -7.35 * (cast ? w : gone ? Math.max(w, 1 - MathUtils.smoothstep(age, 0, 40)) : w); out.loaded = cast || age > 1 && w > STONE; out.held = !cast && w > .14;
+  out.drum = -DRUM * Math.min(1, (gone ? Math.max(w, 1 - MathUtils.smoothstep(age, 0, 40)) : w) / LOADS); out.loaded = cast || age > 1 && w > LAID; out.held = !cast && w > .14;
   return out;
+}
+/** The arm as the physics engine threw it, `at` ticks after the hook was knocked off and `off` ticks before the stone left. See Cast in sim/trebuchet.ts. */
+function thrown(w: number, rows: number[], at: number, off: number): Swing {
+  const last = rows.length / 4 - 1, x = Math.min(last, Math.max(0, at)), i = Math.min(last - 1, Math.floor(x)), c = (k: number) => MathUtils.lerp(rows[i * 4 + k], rows[i * 4 + 4 + k], x - i) / 100, s = swing(w), age = at - off;
+  const mix = MathUtils.smoothstep(at, 0, 8) * (1 - MathUtils.smoothstep(at, last - 80, last)), pouch = [c(2), c(3)];
+  // Once the ring slips off the hook, the loose end whips out past the pouch.
+  const k = MathUtils.smoothstep(age, 0, 26), side = Math.sin(Math.PI * k) * .45, end = [pouch[0] * k * 1.8 - pouch[1] * side, pouch[1] * k * 1.8 + pouch[0] * side], wind = s.drum;
+  s.arm = MathUtils.lerp(s.arm, c(0), mix); s.box = MathUtils.lerp(s.box, c(1), mix);
+  for (const j of [0, 1]) { s.pouch[j] = MathUtils.lerp(s.pouch[j], pouch[j], mix); s.end[j] = MathUtils.lerp(s.end[j], end[j], mix); }
+  s.loaded = age < 0; s.held = false; s.drum = age < 0 ? wind : Math.min(wind, -DRUM * (1 - MathUtils.smoothstep(age, 0, 40))); return s;
+}
+/** The throw an engine is in the middle of: ticks since the hook was knocked off, ticks from that to the release, and the arm. */
+export function casting(idx: Index, id: string, tick: number) {
+  const n = idx.aims.get(id)?.findLast(n => n.tick <= tick); return n?.cast && tick - n.tick < n.cast.length / 4 - 1 ? { at: tick - n.tick, off: n.fireAt - n.tick, rows: n.cast } : null;
 }
 /** The same for a trebuchet of the recording. */
 export function swingAt(r: Recording, idx: Index, id: string, tick: number, w: number): Swing {
+  const c = casting(idx, id, tick); if (c) return thrown(w, c.rows, c.at, c.off); if (idx.aims.get(id)?.findLast(n => n.tick <= tick)?.cast) return swing(w); // over: the crew has it on the winch again
   const list = idx.impacts.get(id); let left = Infinity, age = Infinity;
   if (list) for (let i = since(list, tick - SWINGS); i < list.length; i++) {
     const e = list[i]; if (e.tick - tick > TRIPS) break; if ((e.type !== 'impact' && e.type !== 'fired') || !e.other) continue;

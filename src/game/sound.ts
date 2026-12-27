@@ -3,6 +3,7 @@ import type { SimEvent } from '../sim/tune.ts';
 import { useGame } from './store.ts';
 import { frameAt, type Recording } from './recording.ts';
 import { swingTurns } from './hungLoad.ts';
+import { FADE, LEAD, LEVEL, LOOP, type Cue } from './score.ts';
 
 /** name: number of takes in public/sfx. Repeats pick a different take and a slightly different pitch. The clean bell is reserved for a win. */
 const TAKES = {
@@ -13,7 +14,7 @@ const TAKES = {
   'golem-step': 2, 'golem-slam': 1, 'golem-wake': 1, 'golem-wind': 1,
   shove: 2, boulder: 2, thrash: 2, cry: 2, rumble: 2, claw: 2, gasp: 2, swing: 2, rake: 4, beast: 2, bound: 4, pound: 6, club: 4, skid: 4, land: 4, drag: 4, rend: 4, bawl: 4, bellow: 4, haul: 4, flex: 3, plod: 3, strain: 4, tear: 4, 'troll-step': 4, shriek: 4,
   hoof: 2, wingbeat: 2, bats: 2, whinny: 2, screech: 2, eagle: 2, fuse: 2, knell: 2, heft: 2, topple: 2,
-  jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
+  sting: 3, jaws: 2, planks: 2, stir: 2, wrench: 1, scrape: 2, startle: 2, bang: 1,
   bodyfall: 2, bowdrop: 1, snort: 2, beastfall: 1, wingdrag: 1, flint: 1, earthstir: 1, ruffle: 1, beastbreath: 1,
 } as const;
 export type SoundName = keyof typeof TAKES;
@@ -23,7 +24,7 @@ const FILES: Partial<Record<SoundName, number[]>> = { knock: [2], fall: [2, 3] }
 /** Only heard, and only fetched, with blood on. */
 const GORY = new Set<SoundName>(['bone', 'neck', 'crush', 'sever', 'burst', 'snarl', 'maul', 'slam', 'rip', 'thrash', 'rend', 'bawl', 'bellow', 'strain', 'tear', 'shriek']);
 /** Shortest gap between two plays of the same sound, seconds. */
-const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
+const GAP: Partial<Record<SoundName, number>> = { fibre: 0.65, parting: 0.075, creak: 0.5, collapse: 2.5, sting: 7, charge: 3, horn: 4, fall: 0.12, snarl: 0.5, growl: 1.2, arrow: 0.07, gate: 1, whoosh: 0.25, tread: 0.03, stomp: 0.05, paw: 0.03, pad: 0.05, scuff: 0.12, mail: 0.11, groan: 1.1, grunt: 0.5, effort: 0.35, roar: 1.6, gnash: 0.8, thrash: 0.9, cry: 0.6, rumble: 1.5, claw: 0.25, rake: 0.05, beast: 0.3, bound: 0.1, pound: 0.1, club: 0.25, skid: 0.4, land: 0.08, drag: 0.15, haul: 0.35, flex: 0.3, plod: 0.05, 'troll-step': 0.08, strain: 1, tear: 0.1, bawl: 0.8, shriek: 0.8, bellow: 0.8, swing: 0.5, boulder: 0.2, shove: 0.2 };
 /** The first to give way when much is going on. */
 const SMALL = new Set<SoundName>(['tread', 'stomp', 'paw', 'pad', 'scuff', 'mail', 'groan', 'effort', 'flex', 'plod', 'hoof']);
 
@@ -57,12 +58,23 @@ const takes = (n: SoundName) => FILES[n] ?? Array.from({ length: TAKES[n] }, (_,
 /** Call from a click: browsers only allow sound after one. */
 export function preload() { try { audio(); const { gore } = useGame.getState(); for (const n of Object.keys(TAKES) as SoundName[]) if (gore || !GORY.has(n)) for (const i of takes(n)) void load(`sfx/${n}-${i}`); } catch { /* sound is optional */ } }
 
+/** What is heard in a film that is made picture by picture. It is written down against the film's own clock and only mixed when the last picture is done. */
+export interface Tape { /** seconds of film so far */ at: number; /** how fast time runs in the picture: slow motion sounds deeper */ pace: number; hits: { file: string; at: number; vol: number; pan: number; rate: number }[]; air: Record<LoopName, [number, number][]>; /** the music, in the order it changes */ cues: Cue[] }
+let tape: Tape | null = null;
+export const record = (on: boolean) => { const last = tape; tape = on ? { at: 0, pace: 1, hits: [], air: { fire: [], rain: [], wind: [] }, cues: [] } : null; for (const n of Object.keys(lastAt) as SoundName[]) { delete lastAt[n]; delete lastVol[n]; } return tape ?? last; };
+/** Which take, so that the same one is never heard twice in a row. */
+const another = (n: SoundName) => { const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all; return lastTake[n] = rest[(Math.random() * rest.length) | 0]; };
+
 /** vol 0..1, pan -1..1, rate below 1 is deeper and slower. */
 export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   if (!useGame.getState().sound || vol < 0.02) return;
+  if (tape) {
+    const t = tape.at; let busy = 0; for (let i = tape.hits.length - 1; i >= 0 && tape.hits[i].at > t - .9; i--) busy++; if (busy > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? .05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol;
+    tape.hits.push({ file: `sfx/${n}-${another(n)}`, at: t, vol: Math.min(1, vol), pan: Math.max(-.8, Math.min(.8, pan)), rate: rate * (n === 'bell' ? 1 : .93 + Math.random() * .14) * (.62 + .38 * tape.pace) }); return;
+  }
   try {
     const c = audio(), t = c.currentTime; if (voices > (SMALL.has(n) ? 14 : 28) || t - (lastAt[n] ?? -9) < (GAP[n] ?? 0.05) && vol < 4 * lastVol[n]!) return; lastAt[n] = t; lastVol[n] = vol; // the faint mail of a step does not swallow the clash of a blow
-    const all = takes(n), rest = all.length > 1 ? all.filter(i => i !== lastTake[n]) : all, pick = rest[(Math.random() * rest.length) | 0]; lastTake[n] = pick;
+    const pick = another(n);
     void load(`sfx/${n}-${pick}`).then(b => {
       if (!b || c.currentTime - t > 0.25) return; // still loading: a late bang is worse than none
       const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = rate * (n === 'bell' ? 1 : 0.93 + Math.random() * 0.14);
@@ -71,8 +83,44 @@ export function play(n: SoundName, vol: number, pan = 0, rate = 1) {
   } catch { /* sound is optional */ }
 }
 
+/** Starts one piece of the film music and lets it swell. leave: when it gives way to the next. */
+function piece(c: BaseAudioContext, b: AudioBuffer, q: Cue, at: number, to: AudioNode) {
+  const s = c.createBufferSource(), g = c.createGain(), l = LEVEL[q.mood], swell = q.at === 0 ? 1.2 : FADE; s.buffer = b; s.loop = true; s.loopStart = LEAD; s.loopEnd = LEAD + LOOP[q.mood];
+  g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(l, at + swell); s.connect(g).connect(to); s.start(at, LEAD + q.from);
+  return { leave(when: number) { const v = l * Math.min(1, Math.max(0, (when - at) / swell)); g.gain.cancelScheduledValues(when); g.gain.setValueAtTime(v, when); g.gain.linearRampToValueAtTime(0, when + FADE); s.stop(when + FADE); } };
+}
+/** Plays the film music while the movie camera runs. Pieces are only fetched when they are first needed. */
+export class Score {
+  private room: GainNode | null = null; private on: ReturnType<typeof piece> | null = null; private n = 0; private began = 0; private used = new Set<string>();
+  /** seconds since it began */
+  get at() { return this.room ? this.room.context.currentTime - this.began : 0; }
+  volume(v: number) { const c = audio(); if (!this.room) { this.room = c.createGain(); this.room.gain.value = v; this.room.connect(out!); this.began = c.currentTime; } else this.room.gain.setTargetAtTime(v, c.currentTime, .15); }
+  play(q: Cue) {
+    const n = ++this.n, room = this.room, file = `music/film/${q.mood}`; this.used.add(file);
+    void load(file).then(b => { if (!b || !room || this.room !== room || n !== this.n) return; for (const f of this.used) if (f !== file) { files.delete(f); this.used.delete(f); } /* unpacked music is large, and the browser keeps the packed one */ const late = this.at - q.at + .03, when = this.began + q.at + late; this.on?.leave(when); this.on = piece(room.context, b, { ...q, from: (q.from + late) % LOOP[q.mood] }, when, room); });
+  }
+  stop() { const { room } = this; if (!room) return; const t = room.context.currentTime; room.gain.cancelScheduledValues(t); room.gain.setTargetAtTime(0, t, .12); this.on?.leave(t); setTimeout(() => room.disconnect(), 2500); this.room = this.on = null; for (const f of this.used) files.delete(f); this.used.clear(); }
+}
+/** Mixes what was written down with the film music under it. `great` is the moment of the film that everything leads up to. */
+export async function mix(t: Tape, secs: number, great: number | null, level: number): Promise<AudioBuffer> {
+  const c = new OfflineAudioContext(2, Math.ceil(secs * 48000), 48000), squeeze = c.createDynamicsCompressor(), all = c.createGain(); all.gain.value = .8; squeeze.threshold.value = -16; squeeze.ratio.value = 6; const room = c.createGain(); room.gain.value = .84; all.connect(squeeze).connect(room).connect(c.destination);
+  all.gain.setValueAtTime(.8, Math.max(0, secs - 1.6)); all.gain.linearRampToValueAtTime(0, secs);
+  const got = new Map(await Promise.all([...new Set([...t.hits.map(h => h.file), 'sfx/fire-loop', 'sfx/rain-loop', 'sfx/wind-loop'])].map(async f => [f, await load(f)] as const)));
+  for (const h of t.hits) { const b = got.get(h.file); if (!b || h.at >= secs) continue; const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; s.playbackRate.value = h.rate; g.gain.value = h.vol; p.pan.value = h.pan; s.connect(g).connect(p).connect(all); s.start(h.at); }
+  for (const n of ['fire', 'rain', 'wind'] as const) { const b = got.get(`sfx/${n}-loop`), l = t.air[n]; if (!b || !l.length) continue; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; g.gain.value = 0; for (const [at, v] of l) g.gain.setTargetAtTime(v * .5, at, .4); s.connect(g).connect(all); s.start(); }
+  if (level > 0 && t.cues.length) {
+    const g = c.createGain(); g.connect(all); g.gain.setValueAtTime(level, 0);
+    // almost still before the great moment, and all of it afterwards
+    if (great !== null && great > 4) { g.gain.setValueAtTime(level, great - 2.4); g.gain.linearRampToValueAtTime(level * .12, great - .9); g.gain.setValueAtTime(level * .12, great); g.gain.linearRampToValueAtTime(level * 1.15, great + .7); g.gain.linearRampToValueAtTime(level, great + 3); }
+    for (const [i, q] of t.cues.entries()) { const b = await load(`music/film/${q.mood}`), end = t.cues[i + 1]?.at; if (b && q.at < secs) { const o = piece(c, b, q, q.at, g); if (end !== undefined) o.leave(end); } }
+    for (const q of t.cues) files.delete(`music/film/${q.mood}`); // unpacked music is large
+  }
+  return c.startRendering();
+}
+
 /** A spoken line from public/voice. Waits for it to load, but drops it if it would come too late to mean anything. */
 export function speak(file: string, vol: number, pan = 0): Promise<{ stop: () => void; secs: number } | null> {
+  if (tape) return Promise.resolve(null);
   try {
     const c = audio(), t = c.currentTime;
     return load(`voice/${file}`).then(b => {
@@ -124,7 +172,8 @@ export async function reading(file: string) {
 
 /** Background level 0..1 per loop. Call as often as you like; it only acts on a change. */
 export function ambience(levels: Partial<Record<LoopName, number>>) {
-  const on = useGame.getState().sound; if (!ctx && !on) return;
+  const on = useGame.getState().sound && !tape; if (!ctx && !on && !tape) return;
+  if (tape && useGame.getState().sound) for (const n of ['fire', 'rain', 'wind'] as const) { const l = tape.air[n], v = Math.min(1, levels[n] ?? 0); if (Math.abs(v - (l.at(-1)?.[1] ?? 0)) > .02) l.push([tape.at, v]); }
   try {
     for (const n of ['fire', 'rain', 'wind'] as const) {
       const want = on ? Math.min(1, levels[n] ?? 0) : 0; let l = loops.get(n); if (!l && want < 0.01) continue;
@@ -182,9 +231,12 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
-    case 'slam': if (type === 'reliefCavalry') return ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
+    case 'slam': if (type === 'reliefCavalry') return e.lance === 'whole' ? ['thud', .9, 1.1] : e.lance === 'gone' ? ['thud', .7, 1.3] : ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];
       if (type === 'dornak') return (e.power ?? 1) < .5 ? ['whoosh', .9, .5] : e.power! < .7 ? ['ram', 1, .7] : ['thud', 1.1, .5];
       return (e.power ?? 1) < .5 ? ['golem-step', .9, .85] : ['golem-slam', 1, e.power === 1 ? 1 : .8];
+    case 'cable': return ['stick', .7, .8];
+    case 'skid': return (e.power ?? 0) < .05 ? null : ['thud', .5, 1.1];
+    case 'boot': return e.inferred ? ['grunt', .6, .55] : ['thud', .9, .9];
     case 'climb': return type === 'giantEagle' ? ['eagle', .8] : type === 'harpy' ? ['screech', .6, 1.15] : null;
     case 'fracture': return ['crack', 0.8];
     case 'release':
@@ -216,18 +268,19 @@ export function soundOf(e: SimEvent, type?: string, join?: string): [SoundName, 
     case 'recovered': return ['knock', 0.4, 1.4];
     case 'salvage': return ['knock', 0.35, 0.8];
     case 'order': return ['horn', 0.4, 1.3];
-    case 'chop': return type === 'ram' ? ['ram', .78] : ['chop', .5];
+    case 'chop': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['crack', .55, 1.25] : ['thud', .7, 1.35];
+      return type === 'ram' ? ['ram', .78] : ['chop', .5];
     case 'breach': return ['collapse', 0.5];
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
-    case 'docked': return ['ram', 0.7];
-    case 'fired': case 'impact': return e.device==='bolt'?['ballista',.6,1.3]:type === 'boulder' || !type ? ['whoosh', 0.5] : type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
+    case 'docked': return type === 'bastion' ? ['ram', 1, .7] : ['ram', 0.7];
+    case 'fired': case 'impact': return e.device==='bolt'?['ballista',.6,1.3]:type === 'boulder' || !type ? ['whoosh', 0.5] : type === 'trebuchet' ? ['trebuchet', 0.9] : type === 'ballista' || type === 'volley' ? ['ballista', 0.7] : type === 'ram' ? ['ram', 0.8] : type === 'rocks' ? ['place', 0.5] : ['catapult', 0.8];
     case 'part': return type === 'golem' ? ['golem-slam', 1, 1.45] : ['collapse', 0.5, 1.4];
     case 'wrecked': return ['collapse', 0.8, 1.15];
     case 'ignite': return ['ignite', 0.7];
     case 'burnt': return ['snap', 0.5, 0.8];
     case 'doused': return ['splash', 0.3, 1.4];
     case 'splash': return ['splash', 0.7 * (type === 'zombear' ? e.power ?? 1 : 1)];
-    case 'trap': return e.device==='alarm'?['toll',.92,1.85]:['trap', 0.8];
+    case 'trap': return e.device==='sand'?['thud',.75,.7]:e.device==='alarm'?['toll',.92,1.85]:['trap', 0.8];
     case 'repair': return ['hammer', 0.5];
     case 'drop': return ['thud', 0.6];
     case 'gate': return ['gate', 0.6];

@@ -1,7 +1,7 @@
 // The castle's giant eagles and the horde's wyvern or a harpy, two against one or one against one: a fight put together from clips as it goes. How they are chosen, that no two are alike, that the end fits who wins, and that nothing jumps on the way.
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { choose, clipAt, CLIPS, ENDS, hips, PAIR, PAIR_ENDS, SKY, STRIKES } from '../src/sim/skyDuel.ts'; import type { Exchange } from '../src/sim/tune.ts';
-import { readFileSync } from 'node:fs'; import { fights, loadPair, loadSky, skyAt } from '../src/game/view/skyDuel.ts'; import { MountRig } from '../src/game/view/mountRig.ts'; import { ClipRig, WyvernRig } from '../src/game/view/clipRig.ts';
+import { readFileSync } from 'node:fs'; import { fights, loadPair, loadSky, skyAt } from '../src/game/view/skyDuel.ts'; import type { MountRig } from '../src/game/view/mountRig.ts'; import { HarpyRig } from '../src/game/view/harpyRig.ts'; import { ClipRig, WyvernRig } from '../src/game/view/clipRig.ts';
 import { D, stage } from './reinforce.lab.ts';
 type Way = { foe?: 'wyvern' | 'harpy'; seed?: number; eagle?: number; wyvern?: number; /** so many ticks into it something else kills one */ kill?: ['giantEagle' | 'wyvern', number]; /** something else kills the winner so many ticks after it tore something off */ late?: number; bp?: Parameters<typeof stage>[0] };
 function bout({ foe = 'wyvern', seed = 1, eagle = 6, wyvern = foe === 'harpy' ? 4 : 14, kill, late, bp = null }: Way = {}) {
@@ -42,8 +42,8 @@ test('a harpy fights the eagle too: always in the air, either can win, and no bo
   const wins = all.filter(x => x.won === 'giantEagle').length; console.log(`# the eagle beat the harpy ${wins} of 16`); assert.ok(wins > 7 && wins < 16); assert.ok(new Set(all.map(x => x.clips.join())).size > 13); assert.equal(bout({ foe: 'harpy', seed: 3 }).cues, all[2].cues);
 });
 test('the harpy is drawn the right way up in the clips made for the wyvern', async () => {
-  const b = readFileSync('public/actors/harpy.glb'), rig = new MountRig(JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))).meshes[0].extras, 'harpy'); await loadSky();
-  for (let row = CLIPS.Air_Idle[0]; row < CLIPS.Air_Idle[1]; row += 5) { fights(rig, 1, row, 1, 1, 0, -9); const y = (j: string) => rig.at[rig.id[j]].y; assert.ok(y('head') > y('chest') && y('chest') > y('pelvis') && y('pelvis') > y('padL'), `row ${row}`); for (const q of rig.q) assert.ok(Math.abs(q.length() - 1) < .02); }
+  const b = readFileSync('public/actors/harpy.glb'), { joints, ...packed } = JSON.parse(b.toString('utf8', 20, 20 + b.readUInt32LE(12))).meshes[0].extras, rig = new HarpyRig({ joints, ...packed }); await loadSky();
+  for (let row = CLIPS.Air_Idle[0]; row < CLIPS.Air_Idle[1]; row += 5) { fights(rig as unknown as MountRig, 1, row, 1, 1, 0, -9); const y = (j: string) => rig.at[joints.indexOf(j)].y; assert.ok(y('head') > y('chest') && y('chest') > y('pelvis') && y('pelvis') > y('padL'), `row ${row}`); for (const q of rig.q) assert.ok(Math.abs(q.length() - 1) < .02); }
 });
 
 /** Two eagles are called against a wyvern. shot: something else kills one of the three so many ticks into it. */

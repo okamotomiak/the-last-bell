@@ -18,16 +18,19 @@ import {
   FASTEN_COST, cost,
   pieceCost,pieceQ,pieceLabel,
   sizeOf,
+  inRect,
   isWood,
   knotAt,
   wirePoints,
   type Blueprint,
   type Fastening,
   type Piece,
+  type Rect,
   type V3,
 } from '../../sim/model.ts';
 import {
   bench,
+  blank,
   centre,
   groupAt,
   half,
@@ -36,13 +39,13 @@ import {
   linkWire,
   locate,
   parts,
+  room,
   round,
   scoutError,
   setPart,
   type Stock,
 } from '../designer.ts';
-import { addPulley, connect, knotWorld, knots, rehang, setLine, type End, type Knot } from '../ropeEditor.ts';
-import { bench as stressSite } from '../designer.ts';
+import { addPulley, connect, isJoin, knotWorld, knots, onLine, rehang, setLine, splitLine, type End, type Hold, type Knot, type LineSpot } from '../ropeEditor.ts';
 import { BenchHelp } from './BenchHelp.tsx';
 import { jointHelp, jointHint, jointValue, jointOptions } from './jointHelp.ts';
 import { StressScale } from './Ropes.tsx';
@@ -52,12 +55,13 @@ import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import type { Yard, Centre } from '../designYard.ts';
-import { clearStart, landAt, landUnder, testSite, yardFit } from '../designYard.ts';
+import { buildArea, clearStart, landAt, landUnder, outsideError, testSite, yardFit } from '../designYard.ts';
 import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
   fitView,
   gap,
+  hull,
   onSegment,
   viewpoint,
   type Space,
@@ -71,13 +75,34 @@ import type { Snip } from '../designerTest.ts';
 import { Icon } from './icons.tsx';
 
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
-import { signal } from '../workshopEdits.ts';
+import { signal, spikeFace } from '../workshopEdits.ts';
+import { canSpike, faceNames } from '../../sim/spikes.ts';
+const joinedUp = 'Tied together. The ropes now share the load where they meet.';
+type DrawnLine = { f: Fastening; ends: XY[] };
+/** The point on a rope under the pointer, clear of the rope's own ends. With snap it favours the quarter points. */
+function ropeSpot(pt: XY, lines: DrawnLine[], snap: boolean, skip?: string) {
+  let best: { spot: LineSpot; distance: number } | undefined;
+  for (const { f, ends } of lines) {
+    if (f.id === skip) continue;
+    ends.slice(1).forEach((b, leg) => {
+      const a = ends[leg], long = gap(a, b);
+      if (long < 30) return;
+      let t = ((pt.x - a.x) * (b.x - a.x) + (pt.y - a.y) * (b.y - a.y)) / long ** 2;
+      const distance = onSegment(pt, a, b);
+      if (distance > 15 || distance >= (best?.distance ?? Infinity) || Math.min(t, 1 - t) * long < 14) return;
+      const quarter = Math.round(t * 4) / 4;
+      if (snap && quarter > 0 && quarter < 1 && Math.abs(quarter - t) * long < 12) t = quarter;
+      best = { spot: { id: f.id, leg, t }, distance };
+    });
+  }
+  return best;
+}
 // Join tags stand clear of the join, so its hardware stays in view.
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
-  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'erase' | 'pan' | 'entry';
+  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
 export type Brush = StockBrush;
-export type Pending = { knot?: Knot; stake?: V3; brace?: Knot };
+export type Pending = { knot?: Hold; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
   guide?: { parts: Piece[]; preview?: Piece; points: V3[]; target: number; place: () => void };
@@ -136,7 +161,7 @@ type Drag = {
   orbit?: boolean;
   grip?: End;
   stake?: number;
-  knot?: Knot;
+  knot?: Hold;
   wire?: boolean;
   wasMoved?: boolean;
   handle?: Handle;
@@ -145,26 +170,26 @@ type Drag = {
 const fixed = (n: number) => (Math.abs(n) < 0.005 ? '0' : Number(n.toFixed(2)).toString());
 const line = (a: XY, b: XY) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const dots = (a: XY[]) => a.map((p) => p.x + ',' + p.y).join(' ');
-function Grid({ space, view, plane }: { space: Space; view: Viewpoint; plane: number }) {
+function Grid({ space, view, plane, area }: { space: Space; view: Viewpoint; plane: number; area: Rect }) {
   const lines = [],
     s = space.screen,
     side = view === 'Side',
     flat = space.axis === 1;
-  const x = side ? 7 : 10,
-    y = flat ? 7 : Math.max(8, Math.ceil(space.world({ x: 0, y: 0 }, plane)[1]));
-  const bottom = flat ? -7 : Math.max(0, Math.floor(space.world({ x: 0, y: space.h }, plane)[1]) - 1);
+  const [left, right] = side ? [area.z0, area.z1] : [area.x0, area.x1];
+  const y = flat ? area.z1 : Math.max(8, Math.ceil(space.world({ x: 0, y: 0 }, plane)[1]));
+  const bottom = flat ? area.z0 : Math.max(0, Math.floor(space.world({ x: 0, y: space.h }, plane)[1]) - 1);
   const to = (u: number, v: number) => s(flat ? [u, 0, v] : side ? [plane, v, u] : [u, v, plane]);
   const stride = Math.max(1, Math.ceil((y - bottom) / 35));
   const step = space.scale > 58 ? 1 : space.scale > 28 ? 2 : 4;
-  const start = Math.floor(bottom / stride) * stride;
-  for (let i = -x * 4; i <= x * 4; i += step)
+  const start = flat ? Math.ceil(bottom * 4 / step) * step / 4 : Math.floor(bottom / stride) * stride;
+  for (let i = Math.ceil(left * 4 / step) * step; i <= right * 4; i += step)
     lines.push(
-      <line key={'x' + i} {...line(to(i / 4, flat ? -y : 0), to(i / 4, y))} className={i % 4 ? 'fine' : i ? 'major' : 'axis'} />,
+      <line key={'x' + i} {...line(to(i / 4, flat ? bottom : 0), to(i / 4, y))} className={i % 4 ? 'fine' : i ? 'major' : 'axis'} />,
     );
   for (let j = start * 4; j <= y * 4 && j + step * stride > j; j += step * stride)
-    lines.push(<line key={'y' + j} {...line(to(-x, j / 4), to(x, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />);
+    lines.push(<line key={'y' + j} {...line(to(left, j / 4), to(right, j / 4))} className={j % 4 ? 'fine' : j ? 'major' : 'axis'} />);
   if (view !== 'Angle')
-    for (let i = -x; i <= x; i++) {
+    for (let i = Math.ceil(left); i <= right; i++) {
       const p = to(i, 0);
       if (i % (space.scale > 42 ? 1 : space.scale >= 16 ? 2 : space.scale >= 8 ? 5 : 10) === 0)
         lines.push(
@@ -227,7 +252,7 @@ export function DesignBoard(props: DesignBoardProps) {
           worker?.terminate();
         };
         worker.onerror = () => warn('Load preview unavailable. Try a test instead.');
-        worker.postMessage({ bp, scenario: stressSite, path: targets ? targets.split('|') : undefined });
+        worker.postMessage({ bp, scenario: outsideError(blank(), bp) ? room : bench, path: targets ? targets.split('|') : undefined });
       } catch {
         warn('Load preview unavailable. Try a test instead.');
       }
@@ -251,6 +276,12 @@ export function DesignBoard(props: DesignBoardProps) {
   const frame = useMemo(() => (site ? drawingSpace(dim.w, dim.h, { ...view, focus: add(view.focus, site.at) }, top) : bench0), [bench0, site]);
   const { world, screen, hit, axis } = frame;
   const yard = props.yard;
+  const area = useMemo(() => buildArea(yard), [yard]);
+  // Refuse an edit that would take a part out of the ground shown here.
+  const kept = <T extends Change>(change: T): T => {
+    const reason = change.reason || change.bp === bp ? undefined : outsideError(bp, change.bp, yard);
+    return reason ? { ...change, bp, reason } : change;
+  };
   const showAll = !!props.pickArea;
   function fitArea() {
     if (!yard) return;
@@ -296,6 +327,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const focus = lines.find((l) => l.f.id === selected);
   const timber = bp.pieces.find((p) => p.id === selected);
   const cordTarget = !film && tool==='signal' && cursor ? frame.signalHit(cursor,bp.pieces,!!timber) : undefined;
+  const spikeOn = !film && tool === 'spikes' && cursor ? hit(cursor, bp.pieces) : undefined;
   const control = !!film;
   const stockTool = parts.some((k) => k === tool);
   const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
@@ -315,14 +347,21 @@ export function DesignBoard(props: DesignBoardProps) {
   const from = pending.knot ?? drag?.knot;
   const allowed = bp.pieces.filter((p) =>
     fitting || editingSocket
-      ? isWood(p.kind) && !p.tree && (!editingSocket || p !== timber)
+      ? isWood(p.kind) && !isJoin(p) && !p.tree && (!editingSocket || p !== timber)
       : drag?.grip || (tool === 'pulley' && focus)
-        ? true
-                  : p.id !== from?.id,
+        ? tool !== 'pulley' || !isJoin(p)
+        : p.id !== from?.id,
   );
   const near = (pt: XY) => frame.knot(pt, allowed, snap);
-  const knot = cursor && cableMode ? near(cursor) : undefined;
-  const screenKnot = (k: Knot) => screen(socketAt(bp, k));
+  const screenKnot = (k: Hold) => screen(k.line ? k.point : socketAt(bp, k));
+  // An end can be tied to a part, or to any point along another rope.
+  const tieAt = (pt: XY, skip?: string): Hold | undefined => {
+    const part = near(pt), rope = ropeSpot(pt, lines, snap, skip);
+    if (!rope || (part && (rope.distance > 8 || gap(screenKnot(part), pt) < 14))) return part;
+    return onLine(bp, rope.spot);
+  };
+  const tieEnd = drag?.grip === 'a' || drag?.grip === 'b';
+  const knot = cursor && cableMode ? (tieEnd ? tieAt(cursor, selected) : lineTool ? tieAt(cursor, from?.line?.id) : near(cursor)) : undefined;
   const local = (e: { clientX: number; clientY: number }): XY => {
     const rect = host.current!.getBoundingClientRect();
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -377,12 +416,13 @@ export function DesignBoard(props: DesignBoardProps) {
   function movePart(g: Drag, pt: XY) {
     const p = g.part!;
     const ids = props.ids.includes(p.id) ? props.ids : [p.id];
-    const change = shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p)));
+    const change = kept(shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p))));
     if (!props.autoJoin || !canSnapDrag(g) || change.reason || change.bp === bp) return {...change, marks: []};
     return {...change, ...joinFrame(change.bp, p.id, props.autoJoin)};
   }
   function propose(p: Piece) {
-    const next = setPart(bp, p, brush.foot, props.autoJoin);
+    const set = setPart(bp, p, brush.foot, props.autoJoin);
+    const next = typeof set === 'string' ? set : outsideError(bp, set, yard) ?? set;
     if (!props.autoJoin || typeof next === 'string' || fitting) return {bp: next, marks: []};
     return joinFrame(next, p.id, props.autoJoin);
   }
@@ -407,8 +447,11 @@ export function DesignBoard(props: DesignBoardProps) {
   const moving = drag?.part && cursor && moved && !film ? movePart(drag, cursor) : undefined;
   const chosen = !film && !props.guide && tool === 'select' ? props.ids.map((id) => bp.pieces.find((p) => p.id === id)!).filter(Boolean) : [];
   const hub: V3 | undefined = chosen.length ? (chosen.map(centre).reduce(add).map((n) => n / chosen.length) as V3) : undefined;
-  const shape = (o: Op, at?: XY) => (hub ? working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap }) : undefined);
-  const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap]);
+  const shape = (o: Op, at?: XY) => {
+    const result = hub && working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap });
+    return result && { ...result, change: kept(result.change) };
+  };
+  const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap, yard]);
   const grips = useMemo(
     () => (hub && !op && !moving ? handles(frame, chosen, hub, props.grips) : []),
     [bp, frame, !!op, !!moving, props.ids.join('|'), props.grips, tool, !!film],
@@ -546,13 +589,14 @@ export function DesignBoard(props: DesignBoardProps) {
           if (j !== undefined && j >= 0) g.stake = j;
         }
       }
-      if (lineTool && !pending.knot) g.knot = near(start);
+      if (lineTool && !pending.knot) g.knot = tieAt(start);
       if (g.socket === undefined && !g.extend) g.handle = grabHandle(grips, start, e.pointerType === 'touch' ? 21 : 10);
       if (g.handle) setOp({ kind: g.handle.kind, axis: [g.handle.axis], local: g.handle.kind === 'size', typed: '', start, handle: true });
       if ((tool === 'select' || tool === 'erase') && !g.handle && !g.grip && g.stake === undefined && g.socket === undefined) {
         const target = lineAt(start);
         g.part = hit(start, bp.pieces);
-        if (target && (!g.part || (!g.extend && target.distance < 5 && g.part.id !== selected))) {
+        // A join always has ropes over it, so it has to win or it could never be picked.
+        if (target && (!g.part || (!isJoin(g.part) && !g.extend && target.distance < 5 && g.part.id !== selected))) {
           g.line = target.line;
           g.wire = target.wire;
           g.part = undefined;
@@ -674,12 +718,22 @@ export function DesignBoard(props: DesignBoardProps) {
     }
     if (tool === 'entry') {
       const at = stake(pt), loc: V3 = [at[0], 0, at[2]];
-      if (Math.abs(loc[0]) > 10 || Math.abs(loc[2]) > 7) return warn('Choose a spot inside the grid.');
+      if (!yard && !inRect(area, loc[0], loc[2], 0.01)) return warn('Choose a spot inside the grid.');
       const spot = yard && clearStart(testSite(bp, yard), loc);
       const issue = yard ? (spot && spot[0] === loc[0] && spot[2] === loc[2] ? null : 'Pick clear ground for the raider. That spot is blocked, raised or in water.') : scoutError(bp, loc);
       if (issue) return warn(issue);
       props.placeScout(loc);
       activate('select');
+      return;
+    }
+    if (tool === 'spikes') {
+      const p = hit(pt, bp.pieces);
+      if (pulled) return;
+      if (!p) return warn('Pick a side of a part.');
+      if (!canSpike(p)) return warn(p.round ? 'Square the stone first. Spikes need a flat side.' : 'Spikes fit posts, logs, beams, braces, decks, panels and stones.');
+      const face = frame.faceAt(pt, p), on = !((p.spikes ?? 0) & (1 << face));
+      if (edit(spikeFace(bp, [p.id], face, on).bp))
+        props.message(`Spikes ${on ? 'on' : 'off'} the ${faceNames(p)[face].toLowerCase()} of ${pieceLabel(p.id, p)}.${on ? ' Tap again to take them off.' : ''}`);
       return;
     }
     if (tool === 'erase') {
@@ -700,10 +754,18 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (g.grip && focus) {
-      if (!pulled) return;
-      const k = near(pt);
-      if (!k) return warn('Drop this knot onto a different point on a part.');
-      edit(setLine(bp, bench, rehang(bp, focus.f, g.grip, k)), selected);
+      if (!pulled) {
+        // The end of the chosen rope covers the join it is tied to.
+        const under = hit(pt, bp.pieces.filter(isJoin));
+        if (under) select(under.id);
+        return;
+      }
+      const end = g.grip === 'a' || g.grip === 'b';
+      const k: Hold | undefined = end ? tieAt(pt, focus.f.id) : near(pt);
+      if (!k) return warn(end ? 'Drop this knot onto a part or another rope.' : 'Drop this knot onto a different point on a part.');
+      const tied = k.line ? splitLine(bp, k.line) : { bp, knot: k };
+      if (typeof tied === 'string') return warn(tied);
+      if (edit(setLine(tied.bp, room, rehang(tied.bp, focus.f, g.grip, tied.knot)), selected) && k.line) props.message(joinedUp);
       return;
     }
     if (g.stake !== undefined && focus?.wire) {
@@ -753,30 +815,38 @@ export function DesignBoard(props: DesignBoardProps) {
     if (tool === 'pulley' && focus) {
       const k = near(pt);
       if (!k) return warn('Choose a point on a support or a moving load.');
-      if (edit(setLine(bp, bench, addPulley(focus.f, k)), selected)) activate('select', selected);
+      if (edit(setLine(bp, room, addPulley(focus.f, k)), selected)) activate('select', selected);
       return;
     }
     if (lineTool) {
       const there = pulled ? undefined : tapped(pt);
       if (there) return activate('select', there.id);
       const a = pending.knot ?? g.knot;
-      if (!a) return warn('Start the rope on a part.');
+      if (!a) return warn('Start the rope on a part or another rope.');
       if (!pending.knot && !pulled) {
         setPending({ knot: a });
         return;
       }
-      const b = frame.knot(
-        pt,
-        bp.pieces.filter((q) => q.id !== a.id),
-        snap,
-      );
-      if (!b) {
+      const b = tieAt(pt, a.line?.id);
+      if (!b || b.id === a.id && !b.line) {
         setPending({ knot: a });
-        return warn('Finish the rope on a different part.');
+        return warn('Finish the rope on a different part or rope.');
       }
-      const f = connect(bp, a, b);
+      // Each end that lands on a rope puts a join there first.
+      let draft = bp;
+      const ends: Knot[] = [];
+      for (const k of [a, b]) {
+        const tied = k.line ? splitLine(draft, k.line) : { bp: draft, knot: k };
+        if (typeof tied === 'string') return warn(tied);
+        draft = tied.bp;
+        ends.push(tied.knot);
+      }
+      const f = connect(draft, ends[0], ends[1]);
       f.cable!.material = tool === 'chain' ? 'chain' : 'rope';
-      if (edit(setLine(bp, bench, f), f.id)) setPending({});
+      if (edit(setLine(draft, room, f), f.id)) {
+        setPending({});
+        if (a.line || b.line) props.message(joinedUp);
+      }
     }
   }
   const start = pending.stake ?? (wireMode && drag?.wasMoved ? stake(drag.start) : undefined);
@@ -844,7 +914,7 @@ export function DesignBoard(props: DesignBoardProps) {
         }
       >
         {props.yard && <YardLayer space={frame} yard={props.yard}/>}
-        <Grid space={bench0} view={view.view} plane={plane} />
+        <Grid space={bench0} view={view.view} plane={plane} area={area} />
         <DesignScene
           space={frame}
           heat={heat}
@@ -914,6 +984,9 @@ export function DesignBoard(props: DesignBoardProps) {
                 );
               }),
             )}
+          {spikeOn && cursor && canSpike(spikeOn) && (
+            <polygon className="spike-face" points={hull(frame.facePlan(spikeOn, frame.faceAt(cursor, spikeOn)))} />
+          )}
           {!film && tool === 'signal' && timber && cursor && (
             <polyline className="bench-stencil" points={dots([screen(centre(timber)), cordTarget ? screen(centre(cordTarget)) : cursor])} />
           )}

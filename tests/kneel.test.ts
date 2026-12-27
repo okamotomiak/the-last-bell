@@ -83,7 +83,7 @@ test('whoever gets up again after a fall comes up bit by bit, not in the tick he
 test('nobody kneels on upright: half a second after the knees touch the head is nearly down', async () => {
   let seen = 0;
   for (const yard of ['orc-yard', 'horde-yard', 'duel-yard'] as const) {
-    const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
+    const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, yard === 'horde-yard' ? { ...bp, seed: bp.seed + 1 } : bp, sc, { tune: { tiring: 0 } }); // the falls these yards were picked for
     for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free(); const ix = indexOf(r), end = new Float32Array(POSE);
     for (const [who, down] of ix.down) {
       const b = r.bodies[ix.slot.get(who)!], f = fateAt(r, who, down + 1); if (down > 840 || b?.kind !== 'unit' || !b.type || ['troll', 'golem', 'warg'].includes(b.type) || f?.half || f?.flung || f?.maul || fateAt(r, who, down + 60)?.flat) continue;

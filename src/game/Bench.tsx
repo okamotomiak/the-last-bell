@@ -33,7 +33,7 @@ export function Bench() {
         // the first run warms up and is not reported
         const g = useGame.getState();
         if (g.phase !== 'build') g.build();
-        useGame.setState({ screen: 'play', sid: 'sandbox', bp, scenario: () => s, coach: -1 });
+        useGame.setState({ screen: 'play', sid: 'sandbox', bp, scenario: () => s });
         await new Promise((r) => setTimeout(r, 500));
         useGame.getState().start();
         const ft: number[] = [];

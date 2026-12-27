@@ -17,3 +17,8 @@
 @media (max-width: 700px) { .cambar .btn > span:not(.icon), .cambar kbd { display: none; } .cambar .whom b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-width: 1250px) { [data-phase='review'][data-panel='true'] .cams { display: none; } } /* the time bar needs the room, and the panel has a button of its own */
 .cambar .btn.ico:has(> span + span), .verdict .btn.ico { padding-inline: 10px 14px; width: auto; }
+/* a film in the making is drawn at its own size, whatever the window is */
+.shell[data-filming='true'] .yardview { background: #000; } .shell[data-filming='true'] .yardview, .shell[data-filming='true'] .yardview * { pointer-events: none !important; } .shell[data-filming='true'] .yardview canvas { width: 100% !important; height: 100% !important; object-fit: contain; } .shell[data-filming='true'] .yardview .vignette, .shell[data-filming='true'] .letterbox { display: none; }
+/* which floors of the castle are shown */
+.stage > .floors { right: var(--gap); top: 50%; transform: translateY(-50%); z-index: 4; display: grid; gap: 3px; padding: 5px; text-align: center; }
+.floors small { color: var(--color-dim); font-size: 0.8rem; } .floors .btn { min-width: 0; padding: .3rem .5rem; justify-content: center; } .floors .btn[aria-pressed=true] { color:#ffda90; box-shadow: inset 0 0 0 1px #eda852; }

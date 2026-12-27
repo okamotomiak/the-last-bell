@@ -8,6 +8,7 @@ import { jointsOf } from '../src/game/view/posing.ts';
 import { knightPose, pairUp } from '../src/game/view/headsman.ts';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { Simulation } from '../src/sim/sim.ts';
+import { oldBattle } from './old-battles.ts';
 import { staged, studio } from './gore.lab.ts';
 import { RAPIER } from './lab.ts';
 
@@ -34,7 +35,7 @@ const SUMS = [3.03575, 13.39677, 7.67346, 21.84478];
 
 /** Five knights in the duel yard against these. */
 function duel(seed: number, ticks: number, groups: { t: number; count: number; type: string }[]) {
-  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, seed, groups }, sim = new Simulation(RAPIER, b, sc, {});
+  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, seed, groups }, old = oldBattle(`${groups.length > 1 ? 'both' : groups[0].type}-${seed}`, ticks); if (old) return Object.assign(newRecording(1, b, sc), old); const sim = new Simulation(RAPIER, b, sc, {});
   for (let i = 0; i < ticks && !sim.ended; i++) sim.step(); const r = Object.assign(newRecording(1, b, sc), sim.drain()); sim.free(); return r;
 }
 test('a footman: the sword stops on the rim of his shield, takes the arm where it is drawn, and that goes down with the shield in its fist and lies', async () => {

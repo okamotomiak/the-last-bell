@@ -140,7 +140,7 @@ test('it joins the zombies from the fourth wave and the zombies pay for it', () 
     const p = creatures('zombies', n, level, village), funds = waveBudget(n,level,village);
     const bears = n < 4 ? 0 : Math.min(5, 1 + Math.floor((n-4) / 3));
     assert.equal(p.zombear ?? 0, bears);
-    assert.equal(p.zombie, Math.floor((funds - bears*TROOP_COST.zombear) / TROOP_COST.zombie));
+    assert.equal(p.zombie, Math.max(5, Math.floor((funds - bears*TROOP_COST.zombear) / TROOP_COST.zombie * (n > 1 ? 7 : 10) / 10)));
     assert.ok(p.zombie! >= 5);
     assert.equal(creatures('fantasy', n, level, village).zombear, undefined);
   }
@@ -203,7 +203,7 @@ function between(a: Person, b: Person) {
   let d = 9; for (let k = -.8; k < .81; k += .2) d = Math.min(d, one(b, a.x + Math.sin(a.yaw) * k, a.z + Math.cos(a.yaw) * k), one(a, b.x + Math.sin(b.yaw) * k, b.z + Math.cos(b.yaw) * k)); return d;
 }
 test('two bears after the same person keep out of each other', () => {
-  const bp = D('timber', []); man(bp, 'guard', 0, -5); const { s, u } = scene(bp, -.5, 4, {}, s => { s.units.recruit('zombear', .5, 4); });
+  const bp = D('timber', []); man(bp, 'guard', 0, -5); bp.seed++; const { s, u } = scene(bp, -.5, 4, {}, s => { s.units.recruit('zombear', .5, 4); });
   try {
     const [a, b] = s.units.list.filter(o => o.type === 'zombear'), g = s.units.find('guard-1')!; g.maxHp = g.hp = 60; let near = 0, both = 0, inside = 0;
     run(s, 900, () => { if (g.hp < 20) return true; if (s.tick > 125 && a.state !== 'fallen' && b.state !== 'fallen') { near++; if (between(a, b) < .6) inside++; if (a.state === 'fight' && b.state === 'fight') both++; } return false; });

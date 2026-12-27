@@ -1,6 +1,7 @@
 // Finding a page in the field guide: the order of the pages, the smaller sets and filters for raiders, the search, and the chart
 // of what beats what. Pure, so tests/guide.test.ts can check that the chart says what the pages say.
 import { armyName } from '../../sim/armies.ts';
+import { COMMANDER, TOPICS, type Topic } from './commander.ts';
 import { ENTRIES, GROUPS, entryOf, type Entry, type Group } from './entries.ts';
 
 /** The raiders in smaller sets, in reading order. The test fails when one is left out. */
@@ -37,13 +38,14 @@ export const PAGES: Entry[] = SHELVES.flatMap(s => s.sets.flatMap(x => x.pages))
 // ---- search ----
 /** Other words people may type. */
 const ALSO: Record<string, string> = {
-  plank: 'floor platform walkway', stone: 'wall', timberWall: 'fence palisade', gate: 'door', bridge: 'moat', stairs: 'ladder up', caltrops: 'spikes', pit: 'hole trench', oil: 'burn flame', crossbow: 'crossbowman', guard: 'soldier swordsman',
-  archer: 'bow bowman', shield: 'shield wall testudo', troll: 'ogre giant', siegeGiant: 'ogre giant', dornak: 'elephant mammoth beast', wyvern: 'dragon', warg: 'wolf', bolt: 'enemy ballista', tower: 'belfry', ladderman: 'ladder bearer',
-  dog: 'hound kennel pet animal bear', formations: 'group squad band pike wall line wedge square move', promotions: 'level up rank xp experience veteran training', healer: 'heal wounded', mason: 'repair builder', stealthGrappler: 'ninja hook', zombear: 'undead bear', batSwarm: 'bats',
+  plank: 'floor platform walkway', roof: 'shelter cover slate hides tiles canopy shed', platform: 'floor storey level deck castle elevated raised upper tower keep multi', hoarding: 'hourd gallery brattice roof machicolation shelter', stone: 'wall', timberWall: 'fence palisade', gate: 'door', bridge: 'moat', stairs: 'ladder up', caltrops: 'spikes', pit: 'hole trench', moat: 'ditch water dig fascine brushwood', oil: 'burn flame', crossbow: 'crossbowman', guard: 'soldier swordsman',
+  archer: 'bow bowman', shield: 'shield wall testudo', troll: 'ogre giant', siegeGiant: 'ogre giant', dornak: 'elephant mammoth beast', wyvern: 'dragon', warg: 'wolf', bolt: 'enemy ballista', raidVolley: 'enemy crossbow cart multi shot bolts', tower: 'belfry', bastion: 'belfry giant orc archers fantasy', ladderman: 'ladder bearer',
+  volley: 'crossbow cart multi shot organ rack bolts engine', dog: 'hound kennel pet animal', bear: 'animal pen', trip: 'trigger mechanism', plate: 'pressure trigger weight mechanism', lever: 'trigger handle switch mechanism', contact: 'trigger mechanism delay chain reaction', signal: 'link connect wire', bow: 'automatic arrow trap mechanism', slide: 'sliding door portcullis winch mechanism', cart: 'wagon track rail mechanism', pitch: 'barrel burn flame mechanism', water: 'barrel fire douse mechanism', alarm: 'warning mechanism', wire: 'red wire let out', chain: 'iron line heavy', pulley: 'wheel counterweight hoist', hinge: 'pivot joint drawbridge swing', ring: 'rope join knot fork split tie branch', sand: 'soft landing cushion base weight stone break repair drop', spikes: 'points iron nails sharp studded', formations: 'group squad band pike wall line wedge square move', promotions: 'level up rank xp experience veteran training', healer: 'heal wounded', mason: 'repair builder', stealthGrappler: 'ninja hook', zombear: 'undead bear', batSwarm: 'bats',
 };
 const plain = (t: string) => t.toLowerCase().replace(/\[([^\]|]*)\|[^\]]*\]/g, '$1').replace(/\(?\{\w+\}\)?/g, '').replace(/[’']/g, '').replace(/\s+/g, ' ');
-const INDEX = PAGES.map(e => ({ e, name: plain(e.name), also: plain(`${ALSO[e.id] ?? ''} ${GROUPS[e.group as Group].name}`), lines: [e.what, ...e.how, ...e.good, ...e.bad, ...e.steps].map(t => [t, plain(t)] as const) }));
-export interface Hit { page: Entry; /** the line it was found in, when the name does not say why it is here */ line?: string }
+const INDEX: { e: Entry | Topic; name: string; also: string; lines: (readonly [string, string])[] }[] = [...PAGES.map(e => ({ e, name: plain(e.name), also: plain(`${ALSO[e.id] ?? ''} ${GROUPS[e.group as Group].name}`), lines: [e.what, ...e.how, ...e.good, ...e.bad, ...e.steps].map(t => [t, plain(t)] as const) })),
+  ...TOPICS.map(e => ({ e, name: plain(e.name), also: plain(`${COMMANDER} captain ai scouts strategy plan`), lines: [[e.line, plain(e.line)] as const] }))];
+export interface Hit { page: Entry | Topic; /** the line it was found in, when the name does not say why it is here */ line?: string }
 /** Pages that hold every word typed: names first, then other words for them, then what the pages say. */
 export function search(typed: string): Hit[] {
   const q = plain(typed).trim(), all = q.split(' ').filter(Boolean); if (!all.length) return [];
@@ -61,7 +63,7 @@ export function search(typed: string): Hit[] {
 // ---- what beats what ----
 /** The defences across the top, and the words that name them on a raider's page. */
 export const ANSWERS: Record<string, RegExp> = {
-  archer: /archer|arrow|shoot|focus/i, crossbow: /crossbow|bolt/i, guard: /guard|sally|sword|defender/i, pikeman: /pike/i, mason: /mason|mend/i, dog: /dog/i, ballista: /ballista|bolt/i, mangonel: /mangonel|stones/i,
+  archer: /archer|arrow|shoot|focus/i, crossbow: /crossbow|bolt/i, guard: /guard|sally|sword|defender/i, pikeman: /pike/i, vanguard: /vanguard/i, demolitionist: /demolitionist|barrel/i, mason: /mason|mend/i, dog: /dog/i, ballista: /ballista|bolt/i, mangonel: /mangonel|stones/i,
   rocks: /rocks/i, caltrops: /caltrops/i, pit: /pit/i, snare: /snare/i, logroll: /log/i, oil: /fire/i, stone: /stone|wall/i,
 };
 type Row = [stops: string, wasted?: string];
@@ -70,9 +72,9 @@ const CHART: Record<string, Row> = {
   footman: ['archer guard caltrops pit logroll'], axeman: ['archer rocks stone'], shield: ['crossbow ballista mangonel caltrops pit snare logroll', 'archer'], ladderman: ['archer guard'], crew: ['archer guard'], torch: ['archer mason stone'], orc: ['archer caltrops'], zombie: ['guard'],
   bowman: ['archer guard stone'], orcbow: ['archer'], mountedArcher: ['pit stone'], captain: ['crossbow guard ballista pit snare'], necromancer: ['archer'],
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
-  troll: ['archer dog snare', 'guard'], siegeGiant: ['dog ballista mangonel oil'], golem: ['ballista mangonel logroll stone', 'archer guard'], dornak: ['archer ballista mangonel oil', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
+  troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],
-  catapult: ['archer guard ballista mangonel stone'], trebuchet: ['archer guard'], bolt: ['archer ballista stone'], ram: ['archer guard ballista mangonel stone'], tower: ['archer guard'], ladder: ['archer guard rocks stone'],
+  catapult: ['archer guard ballista mangonel stone demolitionist'], trebuchet: ['archer guard demolitionist'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone demolitionist'], tower: ['archer guard demolitionist'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
 };
 export type Mark = 'stops' | 'wasted';
 export const mark = (raider: string, answer: string): Mark | null => { const [yes, no] = CHART[raider] ?? ['']; return yes.split(' ').includes(answer) ? 'stops' : no?.split(' ').includes(answer) ? 'wasted' : null; };

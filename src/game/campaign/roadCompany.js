@@ -1,3 +1,4 @@
+import { arrived, humbled, laterCast, laterSet, laterShots, laterView, nightfall, snowbound } from './laterScenes.js';
 import { stageObjects } from './stageObjects.js';
 import { perform } from './facialActing.js';
 import { hangings, standards } from './standards.js';
@@ -46,7 +47,7 @@ const layouts = {
   crown: ['Varen', 'Teodor Ilse'],
   spring: ['Mary', 'Hedda'],
 };
-function setFor(map, key, ending) {
+function setFor(map, key, ending, models) {
   const scene = new T.Scene(),
     kit = map.kit;
   const posts = [];
@@ -100,8 +101,9 @@ function setFor(map, key, ending) {
       (key === 'wolf' && !ending) ||
       key.startsWith('tomb') ||
       key === 'orders' ||
-      (key === 'moor' && ending),
-    snow = ['wolf', 'hut', 'stair'].includes(key);
+      (key === 'moor' && ending) ||
+      nightfall(key, ending),
+    snow = ['wolf', 'hut', 'stair'].includes(key) || snowbound(key);
   const sky = dark ? 0x354965 : 0xa39c91;
   scene.background = new T.Color(sky);
   scene.fog = new T.FogExp2(sky, dark ? 0.095 : 0.062);
@@ -393,6 +395,8 @@ function setFor(map, key, ending) {
       z = -cos(a) * r;
     if (key === 'camp' && !ending && Math.abs(x) < 8) continue;
     if (key === 'gates' && Math.abs(x) < 11 && z > -9) continue;
+    // Leave these open to the wall, the crag and the far bank.
+    if (laterShots.includes(key) && Math.abs(x) < 9 && z > (key === 'harl' ? -17 : -10)) continue;
     if (span && Math.abs(x) < 4.6 && z > -12.5) continue;
     const base = span ? bank(x, z) : 0;
     if (i % 3 === 0) {
@@ -445,6 +449,8 @@ function setFor(map, key, ending) {
         put('land_rock', x + 0.48 * sin(j * 3.97), base + 0.04, z + 0.55 + 0.29 * sin(j * 2), 0.37, 0.26, 0.43, x + j);
     }
   }
+  if (laterShots.includes(key))
+    laterSet({ key, ending, scene, models, own, put, masonry, light, torch, bell, place, update, posts });
   if (key === 'wolf') {
     props.stone = stone(-0.34, -1.45);
     if (!ending) {
@@ -942,7 +948,7 @@ function setFor(map, key, ending) {
     scene,
     own,
     // Keep the established night, interior and tomb lighting intact.
-    sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring'].includes(key) ? sun : null,
+    sun: !dark && ['wolf', 'stair', 'hut', 'moor', 'bridge', 'ropes', 'ash', 'camp', 'gates', 'spring', ...laterShots].includes(key) ? sun : null,
     props,
     verge,
     cloth(t) {
@@ -980,11 +986,11 @@ export function roadCompany(map, models, detail) {
       ending = cue.id.includes('e');
     const u = calm ? 0.5 : ease(frame.progress),
       t = calm ? 0 : clock,
-      sceneId = shot + ending;
+      sceneId = shot + ending + (laterShots.includes(shot) ? arrived(models) : '');
     if (current !== sceneId) {
       dispose();
       current = sceneId;
-      set = setFor(map, shot, ending);
+      set = setFor(map, shot, ending, models);
       actors = company(models, { ...detail }, map.weather?.assets);
     }
     const pieces = stageObjects(set,map,shot,ending);
@@ -1023,6 +1029,8 @@ export function roadCompany(map, models, detail) {
               ? ['Wenna', '']
               : cue.saying
                 ? ['Aldwyn', '']
+                : laterShots.includes(shot)
+                  ? laterCast(cue, ending)
                 : shot === 'tomb2' && cue.line >= 6
                   ? ['Ilse', 'Varen']
                   : (layouts[shot + (ending ? 'End' : '')] ?? layouts[shot] ?? ['Brannoc', 'Teodor']);
@@ -1126,7 +1134,7 @@ export function roadCompany(map, models, detail) {
                 ? 1
                 : shot === 'crown' && name === 'Varen' && cue.line === 0
                   ? 1 - ease(u, 0.46, 0.93)
-                  : 0;
+                  : humbled(cue, ending, name, u);
           const p = actors.place(
             name,
             x,
@@ -1268,6 +1276,7 @@ export function roadCompany(map, models, detail) {
               p.rotation.y += (-1.37 - side * 1.14) * (cue.line === 4 ? 1 : ease(u, 0.1, 0.72));
             if (ending && name === 'Teodor') p.position.z = -0.32 * (cue.line === 4 ? u : cue.line > 4 ? 1 : 0);
           }
+          if (name === 'Lieutenant') p.position.y = -0.46 * kneel;
           if (!p.parent) set.scene.add(p);
           if (freeing) {
             p.position.y = -0.447 * bound;
@@ -1818,6 +1827,8 @@ export function roadCompany(map, models, detail) {
         fov = 53-13*u;
       }
     }
+    const later = laterShots.includes(shot) && laterView(cue, ending, u);
+    if (later) [at, aim, fov] = later;
     camera.position.copy(at);
     set.cloth(t);
     set.verge?.tick(t, camera);

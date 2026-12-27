@@ -27,6 +27,9 @@ or en dashes in any in-game text.
   so their father was never laid to rest. Both brothers share the blame for the dead rising
   in Act 3.
 
+- Wyverns cannot bear the sound of the Old Bell. It has not rung since the king died, so they come
+  south, and the eagles that used to answer a king's call have to fight them.
+
 ## Themes
 
 - **Abel is not perfect, just more on Heaven's side.** Teodor's flaw is that he knows he is
@@ -68,7 +71,14 @@ there, alive. Teodor is crowned, and his first act is to raise Varen from his kn
 11. "Two sons who fight can never find the way home to their father."
 12. "When brothers ring together, even the dead can rest."
 
-Each saying is the old king's wording, adapted from a teaching of Rev. Sun Myung Moon (never
+The three stops added later have their own. They were written for the game and have no source
+noted yet:
+
+- Rook Keep: "When the others sleep, take one more step."
+- The Eyrie: "What one wing cannot lift, two will carry."
+- Harl's Ford: "Walk first into the hard place, and you will not walk alone."
+
+Each of the twelve is the old king's wording, adapted from a teaching of Rev. Sun Myung Moon (never
 a quotation of it):
 
 1. Archival Speeches, Jan 15, 1984; Feb 1, 2003
@@ -163,5 +173,10 @@ his; Varen allows it, which is its own guilt. Falls in Act 3 at Varen's camp.
 - **Kael**: Ungar's son. Led the wargs on the Wolf Road; brings them south to help in Act 3.
 - **Lene**: a widow in Ashen Village whose husband Aric died at Greywater Ford (Act 3).
 - **Osk**: the blind bellfounder whose family cast the Old Bell (Act 3, optional).
+- **Maela** (50): captain of the King's Riders, sharp and amused. Varen sent her riders home; they
+  come back for Teodor at Harl's Ford (Act 3).
+- **The lieutenant** (30): led the men who burned Harrow Hollow. Teodor sends him back to rebuild it.
+- **The two eagles**: brothers from one nest, carved over the gate at Rook Keep. They answer Teodor's
+  whistle after The Eyrie.
 - **The Hollow Choir**: the restless dead of Act 3, singing where the burial bell should
   have rung.

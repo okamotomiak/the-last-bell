@@ -19,7 +19,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['necromancer', 'bell'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
+for (const [key, source] of [['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['bastion', 'tower'], ['necromancer', 'bell'], ['volley', 'ballista'], ['vanguard', 'axeman'], ['demolitionist', 'fire'], ['sand', 'quarry'], ['moat', 'pit'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 
@@ -38,6 +38,9 @@ const DRAWN: Record<string, string> = {
   reliefCavalry: 'M1.5 7.5C5 6.6 7.6 9.4 11 9.4c4 0 6.6-3.4 9.5-7.4l2 1.4-1 3 1.5 3.6c-3 5.4-7 8.6-12 8.6-5.4 0-7.6-4.6-9.5-7.6zM8 12.5l-1.4 3.6 2.4 1 1.4-3.8z',
   giantEagle: 'M12 5.5l2 1.6.4 2.2C17 8 19.500 6 23 3.500c-.4 5-3 9.500-7.4 11.200l1.4 5.800-5-2-5 2 1.400-5.800C4 13 1.400 8.500 1 3.500c3.500 2.500 6 4.500 8.600 5.800l.4-2.200z',
   batSwarm: 'M12 10l1.200-2.500.8 2.700C16 7 19 5.500 23 6c-1.500 1.600-1.800 3.600-1.500 6-1.700-.8-3.200-.4-4.200 1-1.300-.6-2.600-.2-3.300 1.200L12 18l-2-3.800c-.7-1.400-2-1.800-3.300-1.200-1-1.400-2.500-1.800-4.200-1 .3-2.400 0-4.400-1.500-6 4-.5 7 1 9 4.200l.8-2.700z',
+  roof: 'M12 3L1 11.500l1.300 1.700L4 12v9h2v-9h12v9h2v-9l1.700 1.200L23 11.500zM12 5.600L17.200 9.700H6.800z',
+  platform: 'M3 3h2v2h2V3h2v2h2V3h2v2h2V3h2v2h1v3H3zM4 9h2v4H4zM15 9h2v4h-2zM2 13h20v2.500H2zM3 16.500h2.500V22H3zM18.500 16.500H21V22h-2.500zM8 22v-2h2.500v-2H13v-1.500h2.500V22z',
+  hoarding: 'M13 2L3 8.500l1 1.500 1.500-1V18H4v2h3v2h2v-2h1v2h9v-9h1.500V9l1.500 1 1-1.500zM8 9h10v3H8zM7.500 14h4v4h-4z',
   steps: 'M2 21v-5h6v-5h6V6h8v15h-4v-9h-2v9H6v-3H4v3z',
   stairs: 'M1 22v-4h4v-4h4v-4h4V6h4V2h6v20h-3V9h-2v13h-3v-9h-2v9h-2v-5H8v5H6v-2H4v2z',
   pile: 'M2 22v-3h20v3zM4 18v-6h7v6zm9 0v-6h7v6zM8 11V5h8v6z',

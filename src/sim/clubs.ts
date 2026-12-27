@@ -4,10 +4,11 @@ import { label } from './model.ts';
 import { ANIM } from './tune.ts';
 import { axisQ, qmul, qo, rot, v, wrap, yawQ } from './math.ts';
 import type { Body } from './sim.ts';
+import { clear, mown } from './fantasy.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows him doing. The codes are free ones that mean something else on other people. He walks as anybody does, further on in the act while his hands are full. */
-export const CLUBS = { grab: ANIM.crank, smash: ANIM.sweep, breach: ANIM.pull, pound: ANIM.leap, bears: .5 } as const;
+export const CLUBS = { grab: ANIM.crank, smash: ANIM.sweep, breach: ANIM.pull, sweep: ANIM.repair, pound: ANIM.leap, bears: .5 } as const;
 /** Ticks to pick one up, how much of that has gone when it leaves the ground, and ticks between blows with it and without. */
 export const GRAB = 84, GRIPS = .42, SMASH = 104, POUND = 78;
 /** How far off he sees one, how long it must be and may be, in metres, and how heavy, in kg. */
@@ -15,6 +16,16 @@ const SEES = 13, LONG = [1.3, 5], HEAVY = 480;
 export const armed = (u: Person) => u.type === 'siegeGiant' && !!u.mem.armed;
 /** How far his blows reach a wall: from how far off he stands to how high up, and where he likes to stand. Others get what suits an axe. */
 export const reach = (u: Person) => u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
+
+/** How far round him the club goes when he sweeps with it. */
+export const SWEEPS = 2.8;
+/** Which way to sweep so that it takes the most of them, or null if there are not two that one sweep would reach. */
+export function crowd(us: Units, u: Person): number | null {
+  const near = us.list.filter(o => o.side !== u.side && able(o) && !o.mem.ride && Math.hypot(o.x - u.x, o.z - u.z) < SWEEPS && clear(us, u, o)); if (near.length < 2) return null;
+  let most = 1, way: number | null = null; const at = near.map(o => Math.atan2(o.x - u.x, o.z - u.z));
+  for (const a of at) for (const b of at) { const yaw = a + wrap(b - a) / 2, n = near.filter(o => mown(us, u, o, yaw, SWEEPS)).length, turn = Math.abs(wrap(yaw - u.yaw)); if (n > most || (n === most && way !== null && turn < Math.abs(wrap(way - u.yaw)))) { most = n; way = yaw; } }
+  return way;
+}
 
 /** Lies there for anybody to take. */
 const lies = (us: Units, b: Body) => {

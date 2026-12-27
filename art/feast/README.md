@@ -72,6 +72,8 @@ The 52 Act I story takes are local files. [[voices.json]] lists their ElevenLabs
 
 Acts II and III share 144 story takes across 145 spoken cues. [[voices-later.json]] lists those takes and 26 battle calls. Their story timings use ElevenLabs word boundaries shifted by the 260 ms dialogue lead. The number 100 is split into two spoken words. To rebuild these two acts, append `--later` to **both** the prepare and pack commands below. Run each batch in its own working directory. Packing updates only that batch.
 
+The 79 takes for Rook Keep, The Eyrie, Harl's Ford and the calls that came with them are listed in [[voices-stops.json]]. Each was trimmed and set to the same peak level as the others. They have no baked lip track.
+
 To recreate [[speech.json]], use a fresh directory and an isolated copy of Blender 4.5 LTS with CG Poly Lip Sync 2.3.2 enabled, a default cube, and the existing English Vosk small 0.15 model on disk. The production film uses Blender 5.2 separately and reads the exported weights without an add-on. No service, model download or synthesis is needed for either build. With GAME, BLENDER45 and VOSK_MODEL set to absolute paths, run the following on this Mac.
 
 ```sh

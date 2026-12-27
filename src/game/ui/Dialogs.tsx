@@ -21,7 +21,7 @@ function Trials() {
 }
 
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -30,10 +30,11 @@ function Settings({ close }: { close: () => void }) {
       <Check on={shake} go={v => pref({ shake: v })}>Camera shake</Check>
       <Check on={calm} go={v => pref({ calm: v })}>Reduced motion<small>Also follows your device setting</small></Check><Check on={big} go={v => pref({ big: v })}>Larger text</Check>
       <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
+      <Check on={lessons} go={v => pref({ lessons: v })}>Campaign lessons<small>Short steps for what is new at each stop</small></Check>
       {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => { pref({ gore: v }); if (v) preload(); }}>Blood and gore<small>Bleeding, crushed bodies, broken bones and severed limbs, with the sounds to match</small></Check>
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['medium', 'Balanced'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
-      <button type="button" className="item" onClick={() => { set({ coach: 0, dialog: null }); void useGame.getState().open('timber'); }}><Icon n="scroll" size={18} /><span>Show the tutorial again</span></button>
+      <button type="button" className="item" onClick={() => { const g = useGame.getState(); g.relearn(); g.pref({ lessons: true }); set({ dialog: null }); g.say('Every campaign stop shows its steps and new enemies again.'); }}><Icon n="scroll" size={18} /><span>Show the campaign lessons again</span></button>
       <details className="fold"><summary>Credits</summary><p className="dim">Forest golem: “Ancient Forest Golem - Guardian of the Woods” by <a href="https://sketchfab.com/3d-models/ancient-forest-golem-guardian-of-the-woods-bad042da35f3454ea7e2f3666e389a9f" target="_blank" rel="noreferrer">LBruene on Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adapted for this game with a new skeleton, animation, glowing runes and moss. The adaptation is shared under the same licence. No endorsement is implied. <a href="/actors/golem-credits.txt" target="_blank" rel="noreferrer">Full credit</a></p><p className="dim">Dornak: supplied by the project owner.</p><p className="dim">Zombie bear: model supplied by the project owner. Skeleton and movement made for this game.</p></details>
       {!storageOk && <p className="warn">This browser is not saving your castles. Use Export to keep one.</p>}
       <hr />
@@ -60,6 +61,7 @@ function Help({ close }: { close: () => void }) {
   const touch = matchMedia('(pointer: coarse)').matches;
   return (
     <Dialog title="How to play" close={close}><LearnTraps />
+      <p>New here? The <b>Campaign</b> teaches everything one step at a time, starting with your first wall.</p>
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
       <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>Tap a piece below, then drag on the yard. Lift your finger and press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap something to select it. Drag it, or use the Move buttons for small steps.</li><li>One finger on empty ground turns the view. Two fingers move and zoom.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li></ul>}

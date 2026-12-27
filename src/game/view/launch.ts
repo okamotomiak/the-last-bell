@@ -2,7 +2,7 @@
 // Give the intervening stroke a duration without changing the shot or its hits.
 import { Matrix4, Quaternion, Vector3, MathUtils } from 'three';
 import type { BodyMeta } from '../../sim/tune.ts';
-import { LONG, PIVOT, swing } from './trebuchet.ts';
+import { LONG, PIVOT, casting, swing } from './trebuchet.ts';
 import { frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 const release = (type: BodyMeta['type']) => type === 'ballista' ? 0 : .15;
@@ -46,7 +46,7 @@ export class Launch {
     if (slot === undefined) return;
     // The sling lets go two metres above where the flight begins, so its stone takes a second to come down to it.
     const host = r.bodies[slot], type = host.type, high = type === 'trebuchet', span = bolt ? 4 : high ? 60 : 7;
-    if (age >= span) return;
+    if (age >= span || (high && casting(idx, host.id, b.born))) return; // a thrown stone flies on from where the sling had it
     if (host.kind !== 'engine' || type === 'rocks' || idx.impact(host.id, b.born)?.other !== b.id) return;
     const a = this.sample;
     if (!pose(r, slot, b.born, frameAt(r, b.born), a)) return;
@@ -59,7 +59,7 @@ export class Launch {
     if (type === 'trebuchet') {
       const { arm, pouch } = swing(1, Infinity, 0); socket.set(0, PIVOT + LONG * Math.cos(arm) + pouch[1], LONG * Math.sin(arm) + pouch[0]);
     } else if (type === 'ballista') {
-      socket.set(0, 1, .87);
+      const up = idx.tilt(host.id, b.born); socket.set(0, .17, .87).applyAxisAngle(this.x, -up); socket.y += .83;
     } else {
       const big = type === 'catapult';
       socket.set(0, 1.84, .16).applyAxisAngle(this.x, .14 - 1.52 * w).multiplyScalar(big ? 1 : .68);

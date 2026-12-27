@@ -1,15 +1,22 @@
 // Flames: catching, spreading, burning through, and being put out.
 import { label, type V3 } from './model.ts';
 import { clamp, rot, sub } from './math.ts';
-import { isWooden, type Body, type Simulation } from './sim.ts';
+import { isRoof, isWooden, type Body, type Simulation } from './sim.ts';
 import { closeToFire } from './morale.ts';
+import { ruinOf } from './ruins.ts';
 import { HZ } from './tune.ts';
 
 /** An engine is thick green timber and hides: a fire arrow takes hold one time in ten, the flames need half a minute to spread, and below HOT its crew keep working. */
 export const HOT = 0.75, CATCH = 0.1;
+/** Stone keeps the fire from the wood: of what would set another engine alight one time in ten takes hold here, and it grows and burns at a third of the pace. */
+const STONE = 0.1, DULL = 0.3;
+/** Wet hides on a roof hold off fire nearly as well. */
+const HIDES = 0.15;
 const SLOW = 0.18, FEED = 0.03, BEAT = 0.045; // a second of beating takes BEAT off
 const reach = (b: Body) => Math.hypot(...b.dims) / 2 + (b.kind === 'log' ? b.dims[0] : 0);
 
+/** A roof or a wall that came off a building burns out where it lies. It neither sets others alight nor keeps people away: the building does that, and losing its roof must not make its fire worse. */
+const shed = (b: Body) => (ruinOf(b.wreckPart)?.cell.stage ?? 3) < 3;
 /** Seconds of full flame something stands. */
 const span = (b: Body) => (b.kind === 'building' ? 62 : 26);
 export class Fire {
@@ -38,17 +45,17 @@ export class Fire {
     const growth = (0.17 * rate * (1 - 0.85 * rain) - 0.13 * rain) / HZ;
     for (const b of S.bodies) {
       if (!b.fire || b.gone) continue;
-      if (b.fire > .03) this.burning.push(b);
+      if (b.fire > .03 && !shed(b)) this.burning.push(b);
       if (!isWooden(b)) continue;
       const engine = b.kind === 'engine', hot = engine ? HOT : 0.4;
-      b.fire = Math.min(1, b.fire + (engine && growth > 0 ? growth * SLOW : growth));
+      b.fire = Math.min(1, b.fire + (engine && growth > 0 ? growth * SLOW * (b.type === 'bastion' ? DULL : 1) : growth > 0 && isRoof(b) ? growth * DULL : growth));
       const e = engine ? S.engines.find(b.id) : undefined, by = e && S.engines.beater(e);
       if (by) b.fire -= BEAT / HZ;
       if (b.fire < 0.05) { this.douse(b, 1, by || 'rain'); continue; }
       const phase = S.tick + b.slot;
-      if (b.fire > hot && phase % 6 === 0) this.nearby(b, b.fire > 0.5 && phase % (HZ / 2) === 0);
+      if (!shed(b) && b.fire > hot && phase % 6 === 0) this.nearby(b, b.fire > 0.5 && phase % (HZ / 2) === 0);
       // The five-second rise from 0.15 to full flame costs about two seconds of heat.
-      const heat = b.fire * rate / HZ;
+      const heat = b.fire * rate / HZ * (b.type === 'bastion' || isRoof(b) ? DULL : 1);
       if (b.kind === 'engine') {
         const total = (this.engineHeat.get(b) ?? 0) + heat;
         this.engineHeat.set(b, total);
@@ -139,6 +146,8 @@ export class Fire {
 
   ignite(b: Body, by: string, at?: V3) {
     if (b.gone || !isWooden(b) || b.fire || b.wear >= 1 || (b.parent && this.spent.has(b.parent))) return;
+    if (b.type === 'bastion' && this.sim.rand(this.sim.tick, b.slot + 4241) > STONE) return;
+    if (isRoof(b) && (b.slate || this.sim.rand(this.sim.tick, b.slot + 4243) > HIDES)) return;
     b.fire = 0.15;
     const S = this.sim, source = S.body(by);
     const caught = source && (isWooden(source) || source.type === 'oil');
@@ -162,7 +171,7 @@ export class Fire {
   spots(): { p: V3; r: number; heat: number }[] {
     const spots: { p: V3; r: number; heat: number }[] = [];
     for (const b of this.sim.bodies) {
-      if (!b.fire || b.gone || (b.kind === 'engine' && b.fire < HOT)) continue;
+      if (!b.fire || b.gone || (b.kind === 'engine' && b.fire < HOT) || shed(b)) continue;
       const p = this.sim.pos(b);
       let r = Math.max(b.dims[0], b.dims[2]) / 2 + 0.5;
       if (b.kind === 'log' || b.kind === 'ladder') {

@@ -2,9 +2,11 @@ import * as T from 'three';
 import type { Scenario } from '../../sim/model.ts';
 import { ANIM, HZ } from '../../sim/tune.ts';
 import { carts, chapter, gateX, roadZ } from '../../sim/campaign.ts';
+import { hash } from '../../sim/math.ts';
 import { Batch, pen } from './batch.ts';
 import { newWalk, type PeopleArt } from './people.ts';
 import type { Retinue } from './retinue.ts';
+import { placeOf } from './places.ts';
 
 // Scenery behind the fighting line. The same cursor drives wheels, footsteps
 // and the number across, so replay seeks need no stored animation history.
@@ -14,6 +16,9 @@ export class Column {
   private wheel = new T.Group();
   private carts: { body: T.Group; axle: T.Group; walk: ReturnType<typeof newWalk> }[] = [];
   private stair = new T.Group();
+  /** What stands along the road. */
+  private roadside = new T.Group();
+  private far = 0;
   private pose = new T.Matrix4();
   private seconds = 0;
   private tick = -1;
@@ -46,7 +51,8 @@ export class Column {
         b.put(at.matrix);
       };
     };
-    const put = stamp(this.group);
+    this.group.add(this.roadside);
+    const put = stamp(this.roadside);
     put('castle_arch', gateX, 1.63, roadZ, 3.1, 3.28, 1.14, turn);
     for (const side of [-1, 1]) {
       put('body_post', gateX, 3.87, roadZ + side * 1.22, 0.043, 1.62, 0.043);
@@ -75,16 +81,11 @@ export class Column {
       cart('live_coil', 0, 0.92, -0.28);
       cart('live_barrel', 0, 0.5, 0.26, i % 2 ? 1 : 0.86);
     }
+    for (const { c: [x, , z], h: [w, h, d] } of placeOf(this.s)?.homes ?? []) put('castle_house', x, h + 0.55, z, 2 * w, 2 * h + 1.1, 2 * d);
     switch (chapter(this.s.id)) {
       case 1:
-        for (const side of [-1, 1]) {
-          for (let i = 0; i < 7; i++) {
-            put('body_ashlar', side * 4.1, 1.82, -6.6 + i, 1, 0.76, 0.99);
-            if (i % 2 === 0) put('body_crenel', side * 4.1, 2.41, -6.6 + i, 1, 0.46, 0.75);
-          }
-          for (let j = 0; j < 4; j++) put('body_ashlar', side * 6, 1.64 + 0.46 * j, -3, 2.86, 0.47, 2.86);
-          put('castle_spire', side * 6, 5.21, -3, 3.44, 4.25, 3.44);
-        }
+        // roofs over the two gate towers, which stand in the city wall
+        for (const side of [-1, 1]) put('castle_spire', side * 4.55, 6.1, -1.18, 2.9, 3.8, 2.9);
         break;
       case 2: {
         // Clad the two standing platforms in staggered courses. Keep the
@@ -117,7 +118,7 @@ export class Column {
         this.wheel.rotation.order = 'YXZ';
         this.wheel.rotation.y = -turn;
         put('body_deck', -7.64, 1.04, 0.55, 0.24, 0.24, 1.38);
-        this.group.add(this.wheel);
+        this.roadside.add(this.wheel);
         const mill = stamp(this.wheel);
         mill('engine_ramWheels', 0, 0, 0, 2.95, 2.95, 2.95);
         for (let i = 0; i < 12; i++) {
@@ -127,16 +128,10 @@ export class Column {
         break;
       }
       case 3:
-        for (const side of [-1, 1]) {
-          for (const z of [-3.91, -0.68]) put('town_farm', side * 7.62, 1.19, z, 1.12, 2, 1.13);
-          for (const z of [3.7, 6.8]) put('town_farm', side * 8, 0.01, z, 1.12, 2, 1.1);
-        }
         break;
       case 5:
-        put('body_ashlar', 7.24, 2.24, -3.42, 3.37, 2.29, 4.46);
         put('castle_abbey', 7.24, 4.13, -3.42, 3.86, 2.05, 4.89, turn);
         put('castle_portal', 7.24, 2.17, -1.16, 1.24, 2.03, 0.37);
-        put('body_ashlar', 5.62, 2.93, -1.61, 1.28, 3.77, 1.36);
         put('castle_roof', 5.62, 5.41, -1.61, 1.55, 1.61, 1.62);
         put('body_post', 5.62, 6.48, -1.61, 0.063, 1.17, 0.063);
         put('land_flag', 5.62, 6.75, -1.61, 0.81);
@@ -147,28 +142,25 @@ export class Column {
         }
         break;
       case 7: {
-        for (const side of [-1, 1]) put('castle_house', side * 7.33, 1.76, -0.13, 3.38, 3.56, 3.28, side * -0.31);
-        this.group.add(this.stair);
-        this.stair.position.set(4.68, 1.81, 2.46);
+        // the long stair the village lets down from the right-hand terrace
+        this.roadside.add(this.stair);
+        this.stair.position.set(5.3, 1.81, 2.06);
         const tread = stamp(this.stair);
-        for (let i = 0; i < 7; i++) tread('body_beam', 0, -0.13 - i * 0.26, 0.18 + i * 0.32, 1.4, 0.16, 0.31);
+        for (let i = 0; i < 7; i++) tread('body_deck', 0, -0.13 - i * 0.26, 0.18 + i * 0.32, 1.4, 0.09, 0.36);
+        for (const side of [-1, 1]) tread('body_deck', side * 0.74, -0.96, 1.14, 0.1, 0.22, 2.75, 0, Math.atan2(0.26, 0.32));
         break;
       }
       case 8:
         for (const side of [-1, 1])
-          for (let i = 0; i < 9; i++)
-            put('land_rock', side * (7.86 + Math.cos(i)), 0.03, i * 0.91 - 4, 1.01, 0.38, 0.93);
-        break;
-      case 9:
-        for (const side of [-1, 1]) {
-          for (let i = 0; i < 4; i++) put('body_ashlar', side * 2.43, 0.14, 3.62 + i * 0.94, 0.26, 0.28, 0.93);
-          for (const z of [3.62, 6.45]) put('land_brazier', side * 2.74, 0.06, z, 0.65);
-        }
+          for (let i = 0; i < 8; i++) {
+            const size = 0.45 + 0.7 * hash(i, side + 4);
+            put('land_rock', side * (7.6 + 1.9 * hash(i, side + 2)), 0.02, i * 1.05 - 4.4 + 0.5 * hash(i, side + 8), size, size * 0.5, size * 0.85, i * 2.4);
+          }
         break;
       case 10:
         for (const side of [-1, 1]) {
-          put('castle_house', side * 7.87, 1.83, 3.26, 3.49, 3.72, 3.01, -side * 0.72);
-          put('town_farm', side * 7.91, 0, -1.81, 1.37);
+          // what the fire left standing beside the two houses
+          for (const [x, z] of [[4.7, 2.7], [6.2, 2.5], [9.4, 2.2], [9.6, 5.1]]) put('body_post', side * x, 0.9, z, 0.16, 1.5 + 0.13 * x, 0.16);
         }
         break;
       case 11:
@@ -179,15 +171,43 @@ export class Column {
         }
         break;
       case 12:
+        // roofed towers along the city wall
+        for (const x of [-7.6, 0, 7.6]) {
+          put('castle_spire', x, 4.5, -1.5, 2.7, 3.2, 2.2);
+          put('land_flag', x, 6.2, -1.5, 0.94);
+        }
+        break;
       case 13:
         for (const side of [-1, 1]) {
-          for (let i = 0; i < 6; i++) put('body_ashlar', side * 8.1, 0.38 + 0.76 * i, -1.72, 3.55, 0.77, 3.34);
           put('castle_spire', side * 8.1, 6.21, -1.72, 3.61, 3.39, 3.41);
           put('land_flag', side * 8.1, 8.05, -1.72, 0.94);
         }
         break;
+      case 16:
+        // an old keep nobody has manned for thirty years: one flag, fires on the gate towers
+        put('land_flag', 6.9, 3.1, -2.5, 1);
+        for (const side of [-1, 1]) put('land_brazier', side * 3.5, 3.2, -3.4, 0.6);
+        break;
+      case 17:
+        // the eagles' nest on the tall rock, branches laid round in a ring
+        for (let i = 0; i < 26; i++) {
+          const a = i * 2.4, r = 0.78 + 0.16 * Math.sin(i * 5);
+          put('body_post', 5.9 + Math.cos(a) * r, 3.46 + 0.07 * (i % 4), -1.4 + Math.sin(a) * r, 0.07, 0.95, 0.07, a + 1.4, Math.PI / 2 - 0.14);
+        }
+        break;
+      case 18:
+        // the other bank, where Mardek's hundred made camp
+        for (const x of [-8.2, 8.2]) put('land_camp', x, 0.02, 11.4, 0.95);
+        for (const x of [-4.4, 4.4]) put('land_raider', x, 0.02, 11.6, 1.3);
+        break;
     }
     for (const b of this.batches) b.end();
+    this.update(this.seconds);
+  }
+  /** In open country there is no gate to pass: the carts come out of the woods and drive on until they are out of sight. */
+  open(country: boolean) {
+    this.roadside.visible = !country;
+    this.far = country ? 27 : 0;
     this.update(this.seconds);
   }
   update(seconds: number) {
@@ -200,7 +220,7 @@ export class Column {
     const { wagons } = carts(this.s, seconds);
     this.carts.forEach(({ body, axle, walk }, i) => {
       const { x, visible } = wagons[i];
-      body.visible = visible;
+      body.visible = this.far ? Math.abs(x) < this.far : visible;
       body.position.set(x, 0, roadZ);
       walk.d = 12 - x;
       axle.rotation.x = walk.d / 0.35;

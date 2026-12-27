@@ -15,8 +15,8 @@ export const linked = () => location.hash.startsWith(HASH) ? location.hash.slice
 export const linkTo = async (text: string) => location.origin + location.pathname + HASH + await pack(text);
 
 const TYPES = ['video/mp4;codecs=avc1.4D0028', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
-export const canFilm = () => typeof MediaRecorder !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
-/** Films the yard until the returned function is called. That gives back the finished file. */
+export const canFilm = () => typeof VideoEncoder !== 'undefined' || typeof MediaRecorder !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
+/** Films what the canvas shows until the returned function is called. That gives back the finished file. Its size must not change meanwhile: an mp4 made this way keeps the first one, and every later picture falls to pieces. */
 export function film(canvas: HTMLCanvasElement, name = 'collapse'): () => Promise<File> {
   const type = TYPES.find(t => MediaRecorder.isTypeSupported(t)), stream = canvas.captureStream(30), rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 8e6 }), parts: Blob[] = [];
   rec.ondataavailable = e => { if (e.data.size) parts.push(e.data); };

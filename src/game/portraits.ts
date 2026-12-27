@@ -1,11 +1,14 @@
 // Woodcut portraits of the raiders, for the wave list and the card that introduces each new one.
+import { fittings } from '../sim/fittings.ts';
 import type { RaiderType } from '../sim/model.ts';
 export const PORTRAITS: RaiderType[] = ['warg', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'dornak', 'zombear', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern', 'reliefCavalry', 'giantEagle'];
 export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type) ? `/ui/raiders/${type}.webp` : null);
 // Painted build icons, one per piece and defender; anything missing falls back to the rendered thumbnail.
-export const ICONS = ['rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
+export const ICONS = ['moat', 'rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'roof', 'hoarding', 'platform', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
 export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);
 /** Pictures taken from the pages of the field guide, for what has no drawing above. scripts/guide-pictures.mjs takes them. */
-export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pile', 'barracks', 'store', 'study', 'healer', 'crossbow', 'knight', 'villager', 'warhorse', 'bayHorse', 'griffin', 'catapult', 'trebuchet', 'bolt', 'ram', 'tower', 'ladder', 'wounds', 'morale', 'formations', 'promotions'];
+export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pile', 'barracks', 'store', 'study', 'healer', 'crossbow', 'knight', 'villager', 'warhorse', 'bayHorse', 'griffin', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions', 'hinge', 'ring', 'spikes', 'vanguard', 'demolitionist'];
 /** The picture of a page in the field guide. */
-export const guidePicture = (id: string) => (SHOTS.includes(id) ? `/ui/guide/${id}.webp` : id === 'dog' ? '/ui/icons/shop-dog.webp' : id === 'ladderman' ? portrait('ladder') : painted(id) ?? portrait(id));
+/** Pages about the Trap designer show the picture of the button there. */
+const BUTTONS: Record<string, string> = { ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])), wire: 'tripwire', pulley: 'pulley' };
+export const guidePicture = (id: string) => (SHOTS.includes(id) ? `/ui/guide/${id}.webp` : BUTTONS[id] ? `/ui/icons/${BUTTONS[id]}.webp` : id === 'ladderman' ? portrait('ladder') : painted(id) ?? portrait(id));

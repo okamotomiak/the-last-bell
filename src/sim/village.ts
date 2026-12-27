@@ -1,7 +1,8 @@
+import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, creatures, dornaksIn, guests, specialists, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, horde, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -9,14 +10,14 @@ import type { OilSpill } from './traps.ts';
 import {
   DORNAK_RIDERS, raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  suspensionError, priceShare, fasteningCost,
-} from './model.ts';
+  suspensionError, priceShare, fasteningCost, spanOf } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver, type Supply } from './ammunition.ts';
 import { chief, committed, muster, readCastle, type Castle } from './commander.ts';
 import { readIntel, readObservations, type Intel, type Observations } from './scouting.ts';
 import { readCareer, readHeld } from './veterans.ts';
 import type { Call } from './saddle.ts';
+import { longGround, readLongMap, type LongMap } from './longMaps.ts';
 
 export type Good = 'wood' | 'stone' | 'food';
 export const GOODS: Good[] = ['wood', 'stone', 'food'];
@@ -30,17 +31,17 @@ export const SITE: Record<BuildingKind, { hands: number; makes?: Good; rate: num
   store: { hands: 0, rate: 0, build: 12 }, study: { hands: 2, rate: 0.5, build: 12 }, healer: { hands: 1, rate: 0, build: 12 }, pile: { hands: 0, rate: 0, build: 4 }, barracks: { hands: 0, rate: 0, build: 10 },
 };
 /** Seconds in a barracks before a villager comes out as a soldier, and how many can wait. */
-export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16, pikeman: 9, griffinKnight: 20 }, LINE = 8;
+export const ARMS: Partial<Record<UnitKind, number>> = { archer: 6, mason: 6, guard: 8, crossbow: 10, knight: 16, pikeman: 9, griffinKnight: 20, vanguard: 20, demolitionist: 22 }, LINE = 8;
 export const BASE = { room: 4, house: 3, /** what a stockpile holds of each, what a storehouse adds, and what fits beside the bell when there is neither */ pile: 250, store: 150, bare: 60, /** what one person carries, and what a raider grabs */ load: 8, grab: 10, /** food a new villager asks for, and seconds between two */ grow: 8, every: 9 };
 const wood = (n: number): Price => ({ wood: n });
 export const HOUSE_UPGRADE = { places: 2, price: wood(16) };
 export const houseRoom = (site: Site, lofts: boolean) =>
   BASE.house + (site.expanded ? HOUSE_UPGRADE.places : 0) + (lofts ? 1 : 0);
 export const PRICE: Record<Kind | UnitKind, Price> = {
-  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9),
-  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40),
+  post: wood(4), beam: wood(3), brace: wood(3), plank: wood(4), merlon: wood(3), stone: { stone: 3 }, block: { stone: 7 }, wedge: { stone: 3 }, gate: { wood: 16, stone: 4 }, bridge: wood(18), steps: wood(5), stairs: wood(9), roof: wood(6),
+  ballista: { wood: 24, stone: 12 }, mangonel: { wood: 30, stone: 20 }, volley: { wood: 44, stone: 20 }, rocks: { stone: 16 }, caltrops: { stone: 10 }, pit: wood(12), snare: wood(6), oil: { wood: 6, food: 16 }, logroll: wood(40), sand: { stone: 2 }, moat: { wood: 8, food: 4 },
   house: wood(22), lumber: wood(16), quarry: wood(22), farm: wood(16), store: { wood: 30, stone: 10 }, pile: wood(10), study: wood(26), barracks: wood(20), healer: { wood: 24, stone: 14 },
-  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, griffinKnight: { food: 70, stone: 24 }, villager: {},
+  archer: { food: 14, wood: 8 }, guard: { food: 18, wood: 4, stone: 6 }, mason: { food: 14, wood: 6 }, crossbow: { food: 22, wood: 12, stone: 8 }, knight: { food: 45, stone: 30 }, pikeman: { food: 20, wood: 14 }, griffinKnight: { food: 70, stone: 24 }, vanguard: { food: 60, stone: 40 }, demolitionist: { food: 60, wood: 20, stone: 40 }, villager: {},
 };
 export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
 
@@ -52,13 +53,16 @@ export const IDEAS: Idea[] = [
   { id: 'mortar', name: 'Mortar', branch: 'Walls', needs: ['masonry'], price: { stone: 45 }, secs: 35, line: 'Beds stones onto each other so a knock does not shift them.' },
   { id: 'arches', name: 'Arches', branch: 'Walls', needs: ['mortar'], price: { stone: 50 }, secs: 35, gives: ['wedge'], line: 'Openings in stone that hold up what is above them.' },
   { id: 'great', name: 'Great stones', branch: 'Walls', needs: ['mortar'], price: { stone: 90, food: 30 }, secs: 50, gives: ['block'], line: 'Blocks of more than a tonne, for walls that meet trebuchets.' },
+  { id: 'roofs', name: 'Roofs and hoardings', branch: 'Walls', needs: [], price: wood(30), secs: 25, gives: ['roof'], line: 'Cover from arrows and from anything that flies, on posts or hung out over a wall. Slates need Stonecutting as well.' },
   { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
   { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
+  { id: 'moats', name: 'Moats', branch: 'Traps', needs: ['pits'], price: { wood: 40, food: 30 }, secs: 35, gives: ['moat'], line: 'Deep water in front of the wall. Raiders must bridge it or fill it.' },
   { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil'], line: 'Oil for the ground, and fire arrows to light it.' },
   { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Roll logs, or hang a swinging load between trees or posts.' },
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
   { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
   { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },
+  { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels. One volley stops a charge.' },
   { id: 'masons', name: 'Masons', branch: 'Soldiers', needs: [], price: { food: 35 }, secs: 25, gives: ['mason'], line: 'They retie joints, shore up walls and put out fires by themselves.' },
   { id: 'fletching', name: 'Better arrows', branch: 'Soldiers', needs: [], price: { wood: 50, food: 25 }, secs: 35, line: 'Archers shoot a quarter faster.' },
   { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow'], line: 'Bolts that go through shields.' },
@@ -66,6 +70,8 @@ export const IDEAS: Idea[] = [
   { id: 'knights', name: 'Knights', branch: 'Soldiers', needs: ['armour'], price: { stone: 90, food: 140 }, secs: 70, gives: ['knight'], line: 'One knight holds a gap that needs three guards.' },
   { id: 'pikes', name: 'Pike drill', branch: 'Soldiers', needs: [], price: { wood: 60, food: 30 }, secs: 35, gives: ['pikeman'], line: 'Two ranks of pikes hold a straight lane against anything that charges.' },
   { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who land on raiders and spear them where they lie, and two eagles that come when called.' },
+  { id: 'steam', name: 'Steam cable gear', branch: 'Soldiers', needs: ['knights'], price: { wood: 40, stone: 120, food: 130 }, secs: 70, gives: ['vanguard'], line: 'Dwarves who swing at trolls, giants and golems on steam cables and cut their limbs off.' },
+  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist'], line: 'Dwarves whose steam cables pull them up to an engine or a giant, where they set down a barrel of powder, and away again.' },
   { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
   { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
   { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
@@ -76,6 +82,8 @@ export const BRANCHES = ['Walls', 'Traps', 'Engines', 'Soldiers', 'Village'] as 
 const LOCKED = new Map<string, string>(IDEAS.flatMap(i => (i.gives ?? []).map(k => [k, i.id] as const)));
 /** What has to be worked out first, or null when anyone can build it. */
 export const lockOf = (k: string, known: readonly string[]): Idea | null => { const id = LOCKED.get(k); return id && !known.includes(id) ? IDEAS.find(i => i.id === id)! : null; };
+/** A storey of stone needs squared stones and mortar to bed them in. */
+export const stoneFloors = (known: readonly string[]) => !lockOf('stone', known) && !tieLock('mortar', known);
 export const tieLock = (k: FastenKind, known: readonly string[]): Idea | null => (k === 'iron' && !known.includes('iron') ? IDEAS.find(i => i.id === 'iron')! : k === 'mortar' && !known.includes('mortar') && !known.includes('arches') ? IDEAS.find(i => i.id === 'mortar')! : null);
 export const open = (i: Idea, known: readonly string[]) => !known.includes(i.id) && i.needs.every(n => known.includes(n));
 
@@ -84,7 +92,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : null);
+    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : p.slate ? lockOf('stone', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -106,8 +114,10 @@ export const times = (a: Price, k: number): Price => add({}, a, k);
 export const short = (have: Stock, p: Price): Good | null => GOODS.find(g => (p[g] ?? 0) > have[g] + 1e-6) ?? null;
 export function materialPrice(p: Piece) {
   if (animal(p.gear?.kind)) return { food: hardwareCost(p.gear) } as Price;
+  if (p.kind === 'roof') { const [w, d] = spanOf(p), area = w * d; return p.slate ? { wood: Math.ceil(area), stone: 2 * area } : { wood: Math.ceil(area * 1.5) }; } // rafters are the same under either
   const result=times(PRICE[p.kind],priceShare(p));
   if (p.cut) for (const good of GOODS) if(result[good]) result[good]=Math.max(1,Math.ceil(result[good]!-1e-9));
+  if (p.spikes) return add(result,{stone:Math.ceil(spikeCost(p)/2)});
   return p.gear?add(add(result,{wood:hardwareCost(p.gear)}),contents(p.gear.kind)):result;
 }
 export function tiePrice(f: Fastening,pieces: Piece[]): Price {
@@ -127,20 +137,22 @@ export const wayTo = (pieces: { kind: string; x: number; z: number }[], x: numbe
 
 // ---- who comes ----
 export interface Wave { n: number; people: Partial<Record<RaiderType, number>>; engines: EngineSpec['type'][]; big: boolean; /** Legacy wave reports. New waves always use base health. */ tough: 0 }
+/** When they first come is in ARRIVES. */
 type Pick<K> = { k: K; from: number; w: number; max: (n: number) => number };
+const from = (k: RaiderType | EngineSpec['type']) => arrives('classic', k, true);
 const POOL: Pick<RaiderType>[] = [
-  { k: 'footman', from: 1, w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: 2, w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: 4, w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: 3, w: 1.6, max: n => 1 + n / 5 },
-  { k: 'bowman', from: 5, w: 2, max: n => n / 2.5 }, { k: 'ladder', from: 6, w: 1.6, max: n => n / 3 }, { k: 'captain', from: 8, w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
+  { k: 'footman', from: from('footman'), w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: from('axeman'), w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: from('shield'), w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: from('torch'), w: 1.6, max: n => 1 + n / 5 },
+  { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
 ];
-const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: 7, w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: 9, w: 2, max: () => 1 }, { k: 'ballista', from: 11, w: 2, max: n => n / 9 }, { k: 'trebuchet', from: 13, w: 2, max: n => n / 12 }, { k: 'tower', from: 14, w: 2, max: n => n / 12 }];
+const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'volley', from: from('volley'), w: 1.5, max: n => n / 12 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
 export function waveOf(seed: number, n: number, level: Level, army: Army = 'classic', intel?: Intel, castle?: Castle, merciless = false): Wave {
   let i = 0;
   const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0;
-  if (army !== 'classic') return { n, people: creatures(army, n, level, true, intel, seed, castle, merciless), big, engines: [], tough: 0 };
+  if (army !== 'classic') return { n, ...horde(army, n, level, true, intel, seed, castle, merciless), big, tough: 0 };
   const raid = new RaidBudget(n, level, true), { people, engines } = raid;
   const ranks = Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), known = specialists('classic', n, true), planned = n >= 3 && !!(intel || castle);
-  if (!planned || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
+  if (!planned || n === from('dornak') || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
   const usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
   if (!planned) guests(raid, 'classic', n, true);
   function draw<K>(pool: Pick<K>[], available: (k: K) => boolean, have: (k: K) => number) {
@@ -149,8 +161,12 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
     return can.find(p => (x -= p.w) <= 0) ?? can.at(-1);
   }
   const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
-  for (let budget = raid.left * .4; picked.length < engineSlots; ) {
-    if (n < 7 || (!big && n < 20 && rand() >= .65)) break;
+  let budget = raid.left * .4;
+  // An engine that comes for the first time is there, whatever the draw says.
+  const fresh = ENGINES.find(p => p.from === n && engineCost(p.k, true) <= raid.left * .6)?.k;
+  if (fresh && (planned ? usual.push(fresh) : raid.equip(fresh))) budget -= engineCost(fresh, true);
+  while (picked.length < engineSlots) {
+    if (n < from('catapult') || (!big && n < 20 && rand() >= .65)) break;
     // Late surges may spend some of their infantry allowance on artillery.
     const heavy = big && n >= 20 && picked.length === engineSlots - 1 && !picked.includes('trebuchet');
     const type = heavy ? 'trebuchet' : draw(ENGINES, k => engineCost(k, true) <= budget,
@@ -163,6 +179,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
       machines: ENGINES.filter(p => p.from <= n).map(p => p.k), slots: engineSlots, special: known.special, debut: [...known.debut, ...POOL.filter(p => p.from === n).map(p => p.k), ...(usual.length ? ENGINES.filter(p => p.from === n).map(p => p.k) : [])] });
     return { n, people, engines, big, tough: 0 };
   }
+  for (const p of POOL) if (p.from === n && n > 1) raid.recruit(p.k);
   const trained = POOL.filter(p => p.k !== 'footman');
   const have = (k: RaiderType) => people[k] ?? 0;
   const affordable = (k: RaiderType) => TROOP_COST[k] <= raid.left;
@@ -197,6 +214,7 @@ export const HOLD = 8;
 export interface Village {
   rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations; /** the castle as the scouts saw it when the last raid ended */ scouted?: Castle; /** the commander holds nothing back */ merciless?: true;
   army?: Army;
+  /** the ground it is fought on, the pass when left out */ map?: LongMap;
   v: 1; level: Level; seed: number;
   /** the last wave that came, and seconds until the next one */
   wave: number; next: number;
@@ -218,8 +236,9 @@ export interface Village {
   scars?: Scar[];
   /** when each kind of help can be sent for again, on the clock of `time` */ called?: Partial<Record<Call, number>>;
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
+  /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }
@@ -241,39 +260,58 @@ export interface Ledger extends Village {
   broke: number; again: Price;
 }
 export const START: Record<Level, Stock> = { easy: { wood: 210, stone: 50, food: 80 }, normal: { wood: 170, stone: 35, food: 60 }, hard: { wood: 140, stone: 25, food: 45 } };
+/** What a village starts with on this ground, never more than its one stockpile holds, and on Hard not less than usual unless Normal has less still. */
+export const startingStock = (level: Level, map?: LongMap): Stock => {
+  const k = longGround(map).goods ?? 1, share = (n: number) => k === 1 ? n : Math.min(BASE.pile, Math.round((n * k) / 5) * 5);
+  const of = (g: Good) => level === 'hard' ? Math.min(share(START.normal[g]), Math.max(START.hard[g], share(START.hard[g]))) : share(START[level][g]);
+  return { wood: of('wood'), stone: of('stone'), food: of('food') };
+};
 export const FIRST = 95;
-export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false): { village: Village; blueprint: Blueprint } {
+/** Seconds before the raid that a siege tried again starts with. */
+export const BREATH = 20;
+/** A siege as it stood when a raid set out, with a moment to look around. The clock goes back as far, so trying again never adds to the time held. */
+export const rewound = <T extends { village: Village }>(l: T): T => ({ ...l, village: { ...l.village, next: BREATH, time: Math.max(0, l.village.time - BREATH) } });
+/** The same for a later wave, to practice it. Whoever was left of the raid before is gone, so that no siege starts again already lost. */
+export const practiced = <T extends { village: Village }>(l: T): T => { const { waiting: _, zombieReserve: __, ...v } = l.village; return rewound({ ...l, village: { ...v, raid: [], machines: [], practice: true as const } }); };
+export function newVillage(level: Level, seed: number, army: Army = 'classic', merciless = false, map?: LongMap): { village: Village; blueprint: Blueprint } {
+  const ground = readLongMap(map);
   const man = (n: number, x: number, z: number): Unit => ({ id: `villager-${n}`, kind: 'villager', x, y: 0, z, yaw: 0 }), at = (kind: BuildingKind, x: number, z: number, yaw: number): Piece => ({ id: `${kind}-1`, kind, x, y: SPEC[kind].size[1] / 2, z, yaw });
   return {
-    village: { v: 1, army, ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: { ...START[level] }, known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
+    village: { v: 1, army, ...(ground && { map: ground }), ...(merciless && army !== 'zombies' && { merciless: true as const }), level, seed, wave: 0, next: FIRST, time: 0, downed: 0, peak: 5, stock: startingStock(level, ground), known: [], study: null, grow: BASE.every, piles: true, sites: { 'pile-1': { done: 1, want: 0 }, 'house-1': { done: 1, want: 0 }, 'lumber-1': { done: 1, want: 2 } }, raid: [], machines: [], used: { villager: 4, guard: 1, house: 1, lumber: 1, pile: 1 } },
     blueprint: { version: 2, scenario: 'long', scenarioVersion: 1, seed, pieces: [at('house', -5, -8, 0), at('lumber', 5, -8, 0), at('pile', -2.7, -4.4, 0)], fastenings: [], units: [man(1, -1, -3), man(2, 2.4, -4.4), man(3, 1.4, -3.2), man(4, 3.2, -5.4), { id: 'guard-1', kind: 'guard', x: 0, y: 0, z: -4.2, yaw: 0 }], rubble: [] },
   };
 }
-const terrain = (): Box[] => [-1, 1].flatMap((s): Box[] => [{ c: [s * 15.2, 2, 6], h: [2.8, 2, 1.7] }, { c: [s * 16.6, 1.4, 9.4], h: [1.4, 1.4, 1.7] }, { c: [s * 6.2, 1.5, 6], h: [1.5, 1.5, 1.3] }]);
 const buildFront = 19, camp = buildFront + 12;
 export const LONG: Scenario = {
   id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
-  budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'villager'],
-  duration: Infinity, objective: true, repel: false, rush: 5, terrain: terrain(),
+  budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'villager'],
+  duration: Infinity, objective: true, repel: false, rush: 5, terrain: longGround().terrain(),
   yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -13.5, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
   bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,
 };
 LONG.starter = newVillage('normal', 1).blueprint;
-export const longScenario = (v: Village): Scenario => ({ ...LONG, seed: v.seed, village: v });
+const LANDS = new Map<LongMap, Scenario>();
+/** The Long Siege on the ground a village stands on. */
+const landOf = (map?: LongMap): Scenario => {
+  const g = longGround(map); if (g.id === 'pass') return LONG;
+  let s = LANDS.get(g.id); if (!s) LANDS.set(g.id, s = { ...LONG, terrain: g.terrain(), ...(g.moats && { moats: g.moats() }), ...(g.land && { land: g.land }), ...(g.snow && { snow: g.snow }) }); return s;
+};
+export const longScenario = (v: Village): Scenario => ({ ...landOf(v.map), seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
 const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, zombear: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, batSwarm: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1, harpy: 1, wyvern: 1, reliefCavalry: 1, giantEagle: 1, warhorse: 1, bayHorse: 1, griffin: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
+  const map = readLongMap(v.map), land = landOf(map);
   const here = <T extends { type: string; x: number; z: number; hp: number }>(l: T[], kinds: object): T[] => (Array.isArray(l) ? l : []).filter(r => r && Object.hasOwn(kinds, r.type) && num(r.x, -40, 40) && num(r.z, -40, 60) && num(r.hp, 0, 1e4));
-  const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, LONG, [], 'restore')) continue; seen.add(p.id); pieces.push(p); }
+  const pieces: Piece[] = [], seen = new Set<string>(); for (const p of b.pieces) { if (!p || !Object.hasOwn(SPEC, p.kind) || seen.has(p.id) || ![p.x, p.y, p.z, p.yaw].every(Number.isFinite) || placementError(p, pieces, land, [], 'restore')) continue; seen.add(p.id); pieces.push(p); }
   const unsupported = suspensionError(pieces);
   if (unsupported) throw new Error(unsupported);
-  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), LONG.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } const held = readHeld(u.held, v.wave);
+  const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), land.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } const held = readHeld(u.held, v.wave);
     return { ...u, wounds, held, career:u.kind === 'villager' ? undefined : readCareer(u.career,held) }; });
   const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
-    const [bx, , bz] = LONG.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, LONG, b.rubble)) continue; pieces.push(p); break; } }
+    const [bx, , bz] = land.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, land, b.rubble)) continue; pieces.push(p); break; } }
   const armed = (o?: Site): Partial<Site> => { const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE), flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined; return { queue, flag, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined }; };
   const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'house' && v.sites[p.id]?.expanded === true ? { expanded: true } : {}), ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
@@ -284,8 +322,8 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   let raidPattern:RaidPattern|undefined;
   if(v.raidPattern){
     const saved=v.raidPattern;
-    const plan=parseBlueprint({version:2,scenario:LONG.id,scenarioVersion:LONG.version,seed:v.seed,
-      pieces:saved.pieces,fastenings:saved.fastenings}, {[LONG.id]:LONG});
+    const plan=parseBlueprint({version:2,scenario:land.id,scenarioVersion:land.version,seed:v.seed,
+      pieces:saved.pieces,fastenings:saved.fastenings}, {[land.id]:land});
     if(plan.pieces.some(p=>!p.assembly))throw Error('Invalid pre-raid pattern.');
     for(const [i,p] of plan.pieces.entries()){
       const before=saved.pieces[i];
@@ -319,5 +357,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

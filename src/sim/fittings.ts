@@ -15,11 +15,14 @@ export const fittings = {
   pitch: { label: 'Oil cask', kind: 'plank', size: [0.82, 1, 0.82], extra: 6 },
   dog: { label: 'War dog', kind: 'plank', size: [.52, 1, 1.35], extra: 13 },
   bear: { label: 'Bear', kind: 'plank', size: [.9, 1.5, 2.4], extra: 32 },
+  ring: { label: 'Rope join', kind: 'plank', size: [0.16, 0.16, 0.16], extra: 0 },
   bow: { label: 'Crossbow', kind: 'merlon', size: [1.18, 1.06, 0.98], extra: 8 },
 } as const;
 export type Fitting = keyof typeof fittings;
 export type Animal = 'dog' | 'bear';
 export const animal = (k?: Fitting): k is Animal => k === 'dog' || k === 'bear';
+/** Where ropes are tied to each other. It hangs from its lines and touches nothing. */
+export const ring = (k?: Fitting): k is 'ring' => k === 'ring';
 export type Cord = { to: string; line?: true; via?: V3 };
 export interface Gear {
   kind: Fitting;
@@ -62,7 +65,8 @@ export const buildKind = (p: Piece) => p.gear?.kind === 'slide' && p.gear.follow
 export const canLift = (p?: Piece) => p?.kind === 'gate' || p?.kind === 'bridge' || p?.gear?.kind === 'slide';
 export const gateOrder = (p: Piece) =>
   p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind === 'slide' && !!p.gear.follow);
-export const fittingTools = Object.keys(fittings) as Fitting[];
+// A rope join only comes from tying one line to another, never from the rack.
+export const fittingTools = (Object.keys(fittings) as Fitting[]).filter((k) => !ring(k));
 export function fitGear(k: Fitting): Gear {
   if (k === 'slide') return { kind: k, rail: 'up', travel: 3, stop: 2.4, winch: true, latch: true, follow: false };
   if (k === 'cart') return { kind: k, drop: 0, travel: 5, stop: 5, armor: false };
@@ -81,7 +85,7 @@ export const weightOfGear = (p: Piece) => {
   if (animal(g.kind)) return g.kind === 'dog' ? 42 : 245;
   if (liquid(g.kind)) return 24 + (p.motion?.used ? 0 : g.kind === 'water' ? 155 : 124);
   if (movingGear(g.kind)) return Math.round(210 * d[0] * d[1] * d[2] + (g.armor ? 230 : 0));
-  return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2 }[g.kind as 'alarm'] ?? 24;
+  return { alarm: 44, bow: 53, plate: 18, lever: 11, contact: 4, trip: 2, ring: 3 }[g.kind as 'alarm'] ?? 24;
 };
 export const flatbed = (g?: Gear) => g?.kind === 'cart' && g.drop !== undefined;
 // A release cord fits a catch. A load-bearing rope or chain only pulls.
@@ -137,6 +141,8 @@ export function gearIssue(p: Piece) {
     p.roll
   )
     return 'Invalid workshop fitting';
+  if (ring(g.kind) && (p.cut.some((v,i)=>v!==fittings.ring.size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
+    return 'A rope join cannot be cut or fitted with hardware';
   if (animal(g.kind) && (p.cut.some((v,i)=>v!==fittings[g.kind].size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
     return 'Animals need their own space and cannot be fitted with hardware';
   if (g.lowAim !== undefined && (g.kind !== 'bow' || typeof g.lowAim !== 'boolean')) return 'Invalid crossbow aim';

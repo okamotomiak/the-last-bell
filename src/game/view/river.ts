@@ -2,6 +2,7 @@
 // cast, banks and water share the director's shadows and exposure.
 import { aerialPerspective } from '../campaign/haze.ts';
 import { ShaderLib } from 'three';
+import { SHORE_HEAD } from './shore.ts';
 
 const varyings = /* glsl */ `
   varying vec3 riverPosition;
@@ -91,15 +92,42 @@ const color = /* glsl */ `
   #else
     // The gameplay surface stays at the simulation plane. Here the bank
     // attribute is distance from the nearest real edge of the crossing.
-    float d = .055 + reach.y*smoothstep(.0,1.67,bankDepth);
     vec3 field = currentField(vec2(p.x,p.y),reach.x,8.5);
-    float contact = 1.-smoothstep(.0,.20,bankDepth);
+    #ifdef SHORE
+      // the real depth over the drawn bank, with the current lapping at it
+      vec2 brink = shoreline(p);
+      deep = vec3(.010,.027,.018); tint = vec3(.60,.70,.58);
+      float fathom = shoreLevel-brink.y+.030*(field.z-.45)+.010*sin(2.1*uTime+p.x*1.7);
+      float d = max(0.,fathom)*reach.y;
+      float contact = 1.-smoothstep(.0,.10,abs(fathom-.035));
+    #else
+      float d = .055 + reach.y*smoothstep(.0,1.67,bankDepth);
+      float contact = 1.-smoothstep(.0,.20,bankDepth);
+    #endif
     amp *= 1.+.28*uWet+.09*length(uWind.xz);
   #endif
   vec2 slope = field.xy * (.23+.77*detailFade);
   float h = field.z;
+  float riffle = 0.;
+  #ifdef FORD
+    // quick, broken water over the stones, trailing off downstream
+    for (int i=0; i<4; i++) {
+      vec4 f = shoreFords[i];
+      if (f.y > f.x) riffle = max(riffle,smoothstep(f.x-.7,f.x+.3,p.x)*(1.-smoothstep(f.y-.2,f.y+2.4,p.x)));
+    }
+    slope *= 1.+1.3*riffle;
+  #endif
   vec2 sn = amp*slope;
   float foam = .065*contact*smoothstep(.25,.72,h);
+  #ifdef SHORE
+    foam += .30*contact*smoothstep(.42,.62,h);
+    #ifdef FORD
+      vec3 chop = currentField(p*vec2(.8,1.7)+3.7,reach.x*1.5,3.1);
+      foam += riffle*.72*smoothstep(.42,.66,.55*h+.45*chop.z+.25*chop.x)*(1.-smoothstep(.25,.95,fathom));
+      // long threads of froth carried by the current
+      foam += .26*smoothstep(.50,.70,currentField(p*vec2(.35,1.5),reach.x*.35,5.).z)*(1.-contact);
+    #endif
+  #endif
   #ifdef ATLAS
     // Curl a short broken line of froth around the mill stones. Use
     // the existing flow field, which already follows the weather clock.
@@ -156,13 +184,22 @@ const color = /* glsl */ `
   #ifdef SKY_REFLECTION
     water = mix(water, bedCol+.028*sky+glint*.57,skyMix);
   #endif
-  water += vec3(.045,.068,.062)*(h-.32)*smoothstep(.0,.13,d);
+  #ifdef SHORE
+    water += vec3(.020,.027,.022)*(h-.32)*smoothstep(.0,.13,d);
+  #else
+    water += vec3(.045,.068,.062)*(h-.32)*smoothstep(.0,.13,d);
+  #endif
   #ifdef ATLAS
     float streak = smoothstep(.51,.79,h+field.x*.29);
     water += atlasView * (vec3(.125,.20,.18)*streak + vec3(.026,.10,.088)*exp(-3.*d));
     foam += atlasView*(1.-smoothstep(.0,.18,d))*(.16+streak*.32);
   #endif
   diffuseColor.rgb = max(vec3(.002),mix(water,vec3(.59,.69,.64),min(foam,.65)));
+  #ifdef SHORE
+    float clear = exp(-5.*max(0.,fathom));
+    diffuseColor.a = max(min(foam,.65),1.-clear*(1.-.055-.88*fres))*smoothstep(.0,.035,fathom);
+    if (diffuseColor.a < .004) discard;
+  #endif
 `;
 
 export function riverShader(impacts: string) {
@@ -176,7 +213,11 @@ export function riverShader(impacts: string) {
         uniform mat4 textureMatrix;
       #endif
     ` + standard.vertexShader.replace('#include <begin_vertex>', vertex),
-    fragmentShader: varyings + header + standard.fragmentShader
+    fragmentShader: varyings + `
+      #ifdef SHORE
+        ${SHORE_HEAD}
+      #endif
+    ` + header + standard.fragmentShader
       .replace('#include <color_fragment>', color.replace('#include <river_impacts>', impacts))
       .replace('#include <normal_fragment_maps>', 'normal = normalize(mat3(viewMatrix)*N);')
       .replace('#include <opaque_fragment>', `

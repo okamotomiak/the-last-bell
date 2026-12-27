@@ -2,7 +2,6 @@ import type { Tool } from './DesignBoard.tsx';
 
 export const toolHelp: Record<Tool, string> = {
   post: 'Stand a support upright. Fix its foot to the ground and add braces if it starts to bend.',
-  tree: 'A rooted anchor for ropes. Unlike a post, it stays still under load.',
   beam: 'Round timber rolls downhill. Hang it from two lines for a swinging log.',
   sawn: 'Flat timber stays put more readily than a round log. Lay it across posts to carry a load.',
   brace: 'Pick two supports, or a support and the ground. The diagonal brace fits between them and fastens both ends.',
@@ -10,6 +9,7 @@ export const toolHelp: Record<Tool, string> = {
   merlon: 'An upright barrier. Select it after placing to fit sliding rails or an axle.',
   stone: 'A compact weight. Drop it from a platform or hang it as a counterweight.',
   block: 'A heavier stone puts more strain on ropes and supports. Check Stress before releasing it.',
+  sand: 'Soft ground for a falling weight. A stone that lands in it stops gently and can be used again.',
   gate: 'A lifting gate. Order it alone or with all gates. Keep the opening clear of debris.',
   logroll: 'Triggers on the ground. Place the rack alone on a wall edge for a guard or mason to release.',
   slide: 'A gate that travels along a rail. Choose its direction, travel and how it opens in Settings.',
@@ -25,6 +25,7 @@ export const toolHelp: Record<Tool, string> = {
   pitch: 'Tip or break the cask to spill oil. A fire bolt can light the spill.',
   bow: 'Connect a trigger cord for one shot per raid. Turn the crossbow to aim along its guide.',
   select: 'Pick a part to inspect it. Drag to move it, or hold Shift to select several together.',
+  spikes: 'Pick a side of a part to set iron spikes on it. Pick it again to take them off.',
   erase: 'Pick a piece, line or tripwire to remove it. Undo brings it back.',
   joint: 'Tap a square where parts touch to cycle the joint. Pick a part with Move to choose a joint by name.',
   rope: 'Choose a point on each of two parts. The line pulls tight when its slack runs out.',
@@ -118,7 +119,7 @@ const buttons: Record<string, string> = {
   Cut: 'Pause, then choose a rope or tripwire to cut in this test.',
   Restart: 'Run the same test again from the starting positions.',
   'Parts & tools': 'Browse building materials, mechanisms and connection tools.',
-  Materials: 'Choose timber, stone, platforms or a rooted tree.',
+  Materials: 'Choose timber, stone or platforms.',
   Mechanisms: 'Choose triggers, devices or wild animals. Connect a cord to the gate to release animals.',
   Inspect: 'Pick a part or line to see how it works and change its settings.',
   Adjust: 'Edit the size, position and connections of the selected part.',

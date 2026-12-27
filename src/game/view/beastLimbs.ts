@@ -11,7 +11,7 @@ import { partHeight, tossed, type Fate } from './gore.ts';
 
 const { smoothstep: s } = T.MathUtils;
 /** The joints that go with each part, of a bear, an eagle (they end in _L and _R), a wyvern and a harpy. The arms of a flyer are its wings. */
-const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[ABC])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
+const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[A-D])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
 const GOES: Record<string, RegExp> = { armL: LA, armR: RA, legL: LL, legR: RL, head: /^(head|jaw|ear[LR])$/ };
 const RIM = new T.Color('#2a0a08'), FLESH = new T.Color('#6d1613'), RAW = new T.Color('#8f2a22'), BONE = new T.Color('#d9cba6');
 export const raw = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: T.DoubleSide, flatShading: true }), foul: new T.MeshStandardMaterial({ vertexColors: true, color: '#5d5148', roughness: .5, side: T.DoubleSide, flatShading: true }), /** with the gore turned off: closed, nothing raw to see */ plain: new T.MeshStandardMaterial({ color: '#2b211b', roughness: 1, side: T.DoubleSide, flatShading: true }) };

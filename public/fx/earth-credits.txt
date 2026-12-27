@@ -1,0 +1,2 @@
+earth.jpg and earth-relief.jpg are cut from the project's own sheet of rubble textures, art/earth/sheet.jpg, by scripts/pack-earth.mjs.
+Read by src/game/view/earth.ts. Five squares of 512, from the top: loose topsoil, shattered rock, chunky rubble, crater, burnt crater.

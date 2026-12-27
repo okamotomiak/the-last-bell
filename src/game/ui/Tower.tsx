@@ -2,9 +2,11 @@
 // The title screen. The tower is drawn in view/bellTower.ts and every sign on it is a real button.
 import './tower.css';
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { ACT, story } from '../../sim/campaign.ts';
 import { CHALLENGES, SCENARIOS } from '../../sim/scenarios.ts';
 import { toRoad } from '../campaign/navigation.ts';
 import { openDesigner } from '../designMode.ts';
+import { defenses } from '../campaign/journey.ts';
 import { openGuide } from '../guide/open.tsx';
 import { play } from '../sound.ts';
 import { modeOf, useGame } from '../store.ts';
@@ -16,8 +18,7 @@ import { MODE } from './Title.tsx';
 /** The room last gone into, so coming back starts at its window. */
 let from: Room | null = null;
 export function Tower() {
-  const { sid, coach, open, set, journey } = usePick('sid', 'coach', 'open', 'set', 'journey'), wins = journey.wins, mode = modeOf(sid);
-  const fresh = (coach >= 0 && sid !== 'long') || !!SCENARIOS[sid]?.convoy;
+  const { sid, played, open, set, journey } = usePick('sid', 'played', 'open', 'set', 'journey'), wins = defenses(journey), all = story.length, mode = modeOf(sid);
   const canvas = useRef<HTMLCanvasElement>(null), view = useRef<TowerView | null>(null), signs = useRef(new Map<Room, HTMLButtonElement>()), [stands, setStands] = useState(false), [leaving, setLeaving] = useState(false), [note, setNote] = useState(''), dragged = useRef(false);
   useEffect(() => {
     try {
@@ -30,10 +31,11 @@ export function Tower() {
     if (!leaving) return; const back = setTimeout(() => { setLeaving(false); view.current?.stay(); }, 4000); return () => clearTimeout(back);
   }, [leaving]);
   useEffect(() => { if (!note) return; const gone = setTimeout(() => setNote(''), 5000); return () => clearTimeout(gone); }, [note]);
-  const act = wins < 4 ? 'I' : wins < 8 ? 'II' : 'III';
+  const act = journey.wins < ACT ? 'I' : journey.wins < 2 * ACT ? 'II' : 'III';
   const rooms: [Room, string, string, () => void][] = [
-    ['bell', fresh ? 'Start building' : 'Continue', fresh ? 'Your first yard' : mode === 'challenge' ? SCENARIOS[sid].name : MODE[mode], () => void open(fresh ? 'timber' : sid)],
-    ['campaign', 'Campaign', wins === 12 ? 'Campaign complete' : journey.begun.length ? `Act ${act} · ${wins} of 12 held` : 'Act I · The Night of the Bell', () => toRoad()],
+    // nothing to continue yet: a new player starts with the campaign, which teaches the game
+    played ? ['bell', 'Continue', mode === 'challenge' ? SCENARIOS[sid].name : MODE[mode], () => void open(sid)] : ['bell', 'Begin the story', 'Learn the game as you go', () => toRoad()],
+    ['campaign', 'Campaign', wins === all ? 'Campaign complete' : journey.begun.length ? `Act ${act} · ${wins} of ${all} held` : 'Act I · The Night of the Bell', () => toRoad()],
     ['challenges', 'Challenges', `${CHALLENGES.length} yards to hold`, () => set({ screen: 'challenges' })],
     ['survival', 'Survival', 'One castle, wave after wave', () => set({ screen: 'survival' })],
     ['long', 'The Long Siege', 'Run a village under siege', () => set({ screen: 'long' })],
@@ -60,7 +62,7 @@ export function Tower() {
   return (
     <div className="tower" data-stands={stands} data-leaving={leaving} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => toy()?.drop()} onDoubleClick={() => toy()?.face()} onClickCapture={e => { if (dragged.current && e.detail) { e.stopPropagation(); e.preventDefault(); } dragged.current = false; }}>
       <canvas ref={canvas} aria-hidden />
-      <div className="masthead"><img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} /><div><h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>{wins < 12 && <p className="works">{wins} of 12 courses laid<span>. Hold a campaign yard to raise the tower.</span></p>}{stands && <p className="nudge">Pull the bell. Drag to look around.</p>}</div></div>
+      <div className="masthead"><img className="standard" src="/woodcuts/crest.webp" alt="" width={80} height={100} draggable={false} /><div><h1>The Last Bell</h1><p>Build a castle one log and stone at a time, then find out what breaks first.</p>{wins < all && <p className="works">{wins} of {all} courses laid<span>. Hold a campaign yard to raise the tower.</span></p>}{stands && <p className="nudge">Pull the bell. Drag to look around.</p>}</div></div>
       <p className="whisper" role="status">{note}</p>
       <nav className="floors" aria-label="Ways to play" onKeyDown={step}>
         {rooms.map(([r, name, text, go]) => <button type="button" key={r} className="sign" data-room={r} autoFocus={r === 'campaign'} ref={el => { if (el) signs.current.set(r, el); else signs.current.delete(r); }}

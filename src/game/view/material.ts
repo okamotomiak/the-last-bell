@@ -1,10 +1,13 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
+import { SAG } from '../../sim/ruinCells.ts';
 import * as THREE from 'three';
 import { BEND } from './shooting.ts';
+import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
+import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19 } as const;
 export type Surf = keyof typeof S;
 
 function noiseTexture() {
@@ -17,7 +20,7 @@ function noiseTexture() {
   return t;
 }
 export const uniforms = {
-  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, uLamp: { value: 1 },
+  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, /** 1 where every stone is a block of ice */ uIce: { value: 0 }, uLamp: { value: 1 },
 };
 /** Parts of a building carry -(stage + 2 * loss) in aS.w, and the building says how far along it is as bite = progress - 200.
  * A part drops into place at its stage. Loss 1 to 9 means it falls off past that many tenths of wear, 10 means it only stands while work goes on. */
@@ -31,6 +34,8 @@ if (aS.w <= -32.) {
   float edge = sin(position.x * 5. + iA.z * 13.) * cos(position.z * 4.2 - position.x * 2.);
   float rough = iA.x >= .55 ? .13 : .018;
   vBuild = p >= .995 ? 1. : max(.035, p) - h + edge * rough;
+  // The middle of a worn roof gives in before it goes, see sag() in ruinCells.ts.
+  transformed.y -= clamp((iA.x - ${SAG.from.toFixed(2)}) / ${(SAG.to - SAG.from).toFixed(2)}, 0., 1.) * ${SAG.deep.toFixed(2)} * smoothstep(1.25, 2.35, position.y) * exp(-1.1 * dot(position.xz, position.xz));
 } else if (aS.w < 0.0) {
   float q = -aS.w, loss = floor(q * 0.5), from = q - loss * 2.0, p = iB.z < -100.0 ? iB.z + 200.0 : 1.0;
   transformed.y += 0.3 * (1.0 - smoothstep(0.0, 0.02, p - from));
@@ -68,18 +73,56 @@ varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varyi
 const VERT = /* glsl */ `
 #include <begin_vertex>
 vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-transformed += aOff / iSc;
-vLocal = position * iSc + aOff;${RISE}${HEM}${BEND}
+#ifdef LB_CUT
+  vec3 off = aS.y == 2. ? rounded(aOff, iSc) : aOff;
+#else
+  vec3 off = aOff;
+#endif
+transformed += off / iSc;
+vLocal = position * iSc + off;${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
-vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
+#if defined(LB_CUT) || defined(LB_WOOD)
+  vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (objectNormal / (iSc * iSc)));
+#else
+  vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
+#endif
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 const FRAG_HEAD = /* glsl */ `
-uniform highp sampler3D uN; uniform float uTime, uWet, uLamp;
+uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce;
 varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
 float fRough, fMetal; vec3 fGlow;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
+// Clear blue ice with milky clouds and white cracks inside, and snow on whatever faces up. s is 2 for cut blocks, 7 for the glacier.
+const ICE = /* glsl */ `
+    float value = dot(c, vec3(.3, .59, .11)), up = vWN.y;
+    float fine = texture(uN, P * .75 + seed).r, cloud = texture(uN, P * .042 + seed * 2.).r;
+    float seam = texture(uN, P * vec3(.09, .06, .09) + seed + .5).r + (fine - .5) * .035;
+    float crack = 1. - smoothstep(.0, .012 + .05 * wear, abs(seam - .5));
+    #ifdef FLAT_SHADED
+      vec3 facing = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    #else
+      vec3 facing = normalize(vNormal);
+    #endif
+    float rim = pow(1. - abs(dot(facing, normalize(vViewPosition))), 3.);
+    float hue = clamp(2.2 * (max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b))) - .75, 0., 1.);
+    vec3 dye = c;
+    if (s == 7.) {
+      // melt water runs down a cliff, so its bands are upright
+      float flute = texture(uN, vec3(P.x * .17, P.y * .012, P.z * .17)).r, band = texture(uN, vec3(P.xz * .012, P.y * .075)).r;
+      c = mix(vec3(.012, .19, .40), vec3(.27, .68, .88), clamp(1.25 * flute * (.5 + .8 * band) + .7 * (value - .45), 0., 1.));
+      c = mix(c, vec3(.74, .90, .97), .42 * smoothstep(.68, .86, flute + .16 * fine));
+    } else {
+      c = mix(vec3(.05, .25, .43), vec3(.47, .70, .84), clamp(1.15 * value + .42 * (cloud - .5) + .3 * (n - .5), 0., 1.));
+      c = mix(c, vec3(.86, .94, .98), .35 * smoothstep(.58, .82, n));
+      c = mix(c, dye * (.8 + .5 * cloud + .3 * n), hue);
+    }
+    c = mix(c, vec3(.88, .96, 1.), crack * (.3 + .55 * min(1., wear * 2.)));
+    c += vec3(.10, .20, .25) * rim;
+    float laid = smoothstep(.62, .86, up + (n - .5) * .3);
+    c = mix(c, vec3(.80, .87, .93) * (.93 + .12 * fine), laid * (s == 7. ? .96 : .72));
+    fRough = mix(.2 + .32 * n, .95, laid);`;
 const FRAG = /* glsl */ `
 if (vBuild < 0.) discard;
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
@@ -90,16 +133,24 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   #endif
   vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
   float n = texture(uN, P * 0.11 + seed).r;
+  bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
+  if (ice) {${ICE}
+  } else
   if (s == 1. || s == 13.) {
     vec3 Q = vS.y < 0.5 ? P.yzx : vS.y < 1.5 ? P.zxy : P.xyz, N = vS.y < 0.5 ? vLN.yzx : vS.y < 1.5 ? vLN.zxy : vLN.xyz;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
-    c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
-    float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
+    #ifdef LB_WOOD
+      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r;
+    #else
+      c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
+      float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
+    #endif
     c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
     if (vB.z > -90.0) {
-      float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.05 + 0.17 * wear) * face, d = abs(Q.z - vB.z + (g - 0.5) * 0.05);
-      float bite = face * step(d, w); c = mix(c, vec3(0.74, 0.46, 0.2) * (0.45 + 0.75 * d / max(w, 0.01)), bite);
+      float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.03 + 0.11 * wear) * face, deep = Q.z - vB.z + (g - 0.5) * 0.045, d = abs(deep);
+      // hewn like a V: the lower side of the cut lies in the light and the upper one in the shade
+      float bite = face * step(d, w); c = mix(c, vec3(0.66, 0.43, 0.2) * (deep < 0.0 ? 0.55 + 0.5 * d / max(w, 0.01) : 0.16 + 0.22 * d / max(w, 0.01)) * (0.75 + 0.5 * h), bite);
     }
     fRough = 0.9;
   } else if (s > 1.5 && s < 2.5) {
@@ -132,16 +183,38 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
   }
+  else if (s == 19.) { // lime and sharp sand, struck off with a trowel and weathered: pits, grit and grey patches
+    float a = texture(uN, P * .42 + seed).r, b = texture(uN, P * 2.3 + seed).r, d = texture(uN, P * 6.1).r;
+    c *= .62 + .3 * n + .34 * a + .22 * b; c = mix(c, vec3(.2, .185, .15), .5 * smoothstep(.55, .8, a)); c = mix(c, c * (d > .5 ? 1.3 : .7), .55 * smoothstep(.12, .3, abs(d - .5)));
+    c *= 1. - .6 * smoothstep(.72, .82, b); fRough = 1.;
+  }
+  else if (s == 10. && soilReady && uSoil > .5) {
+    float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r; c *= .78 + .28 * a + .24 * b;
+  }
   else if (s == 10.) {
     float a = texture(uN, vec3(P.xz * 0.02, 0.1)).r, b = texture(uN, vec3(P.xz * 0.09, 0.4)).r, d = texture(uN, vec3(P.xz * 0.6, 0.7)).r, e = texture(uN, vec3(P.xz * 0.28, 0.23)).r;
     c *= 0.66 + 0.28 * a + 0.26 * b + 0.18 * d; c = mix(c, c * 1.55 + 0.02, smoothstep(0.8, 0.86, e) * 0.5);
     fRough = 1.0;
   } else if (s < 0.5) c *= 0.86 + 0.2 * n;
   #ifndef LB_MODEL
+  vec3 bare = c;
   ${FIELD_COLOR}
+  if (uIce > .5) {
+    // the pictures of rock and turf only lend their relief here, not their brown and green
+    const vec3 luma = vec3(.3, .59, .11);
+    if (ice) c = bare * clamp(mix(1., dot(c, luma) / max(.02, dot(bare, luma)), .55), .6, 1.25);
+    if (s == 10.) {
+      // blue shade in the hollows, and crevasses in the open ice
+      float open = max(smoothstep(20., 30., abs(P.x)), smoothstep(-40., -62., P.z)), veil = texture(uN, vec3(P.xz * .09, .4)).r, fine = texture(uN, vec3(P.xz * .6, .7)).r;
+      float way = texture(uN, vec3(P.xz * .0031, .3)).r + .035 * (texture(uN, vec3(P.xz * .03, .6)).r - .5) + .008 * (fine - .5);
+      float gap = (1. - smoothstep(.002, .0085, abs(way - .5))) * smoothstep(.44, .54, texture(uN, vec3(P.xz * .006, .85)).r) * open;
+      c = mix(vec3(.50, .69, .86), vec3(.84, .92, .985), clamp(1.5 * dot(bare, luma) - .32 + .3 * (veil - .5) + .12 * (fine - .5), 0., 1.));
+      c = mix(c, vec3(.02, .27, .47), .92 * gap);
+    }
+  }
   #endif
   c *= 0.74 + 0.26 * smoothstep(-0.05, 0.5, vWY);
-  if (s == 18. || s == 7.) {
+  if (!ice && (s == 18. || s == 7.)) {
     float ledge = smoothstep(.04,.78, vWN.y);
     float seam = texture(uN, P * vec3(.54,.62,.54)).r;
     float lichen = texture(uN, P * 2.61).r;
@@ -218,12 +291,12 @@ if (vS.x < .5) {
     roughnessFactor = .71+.12*grain;
   }
 } else if (abs(vS.x-1.) < .5) roughnessFactor = min(roughnessFactor,.81);
+if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
 roughnessFactor *= 1.0-uWet*.39;
 `;
 // Textured meshes use the same shader effects as procedural pieces. Keep the
 // PBR maps and apply damage, wetness and placement feedback over the albedo.
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
-  const masonry = m.name === 'Weathered limestone';
   m.defines = { ...m.defines, LB_MODEL: 1 };
   const shot = m.name === 'boulder' || m.name === 'throw-stone';
   if (shot) {
@@ -232,28 +305,59 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
     m.roughness = .98;
     m.metalness = 0;
   }
-  m.customProgramCacheKey = () => shot ? 'lb-shot' : masonry ? 'lb-stonewatch-stone' : 'lb-stonewatch';
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch';
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
   if (m.name === 'Blackened iron' || m.name === 'Burnished steel') m.color.multiplyScalar(1.85);
   if (m.name === 'Cast bronze') m.color.multiplyScalar(1.35);
-  if (masonry) m.normalScale.multiplyScalar(0.75);
   for (const tex of [m.map, m.normalMap, m.roughnessMap]) if (tex) tex.anisotropy = 4;
   return patch(m, true);
 }
+/** Cut stone of any size, see cutStone.ts. The colour goes over the maps. */
+export function cutMaterial(name: string, color: THREE.Color) {
+  const m = new THREE.MeshStandardMaterial({ name, color, metalness: 0 });
+  m.defines = { ...m.defines, LB_MODEL: 1, LB_CUT: 1 };
+  m.customProgramCacheKey = () => 'lb-cut';
+  patch(m, true);
+  const surface = m.onBeforeCompile;
+  m.onBeforeCompile = (s, gl) => {
+    surface.call(m, s, gl);
+    Object.assign(s.uniforms, cut);
+    s.vertexShader = s.vertexShader.replace('#include <common>', CUT_VERT_HEAD + '#include <common>').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + CUT_NORMAL);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', CUT_HEAD + '#include <common>')
+      .replace('#include <map_fragment>', CUT_COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = cutRough;')
+      .replace('#include <normal_fragment_maps>', CUT_LEAN);
+  };
+  return m;
+}
+/** Whatever the player builds from wood, see timberSkin.ts. */
+export function woodMaterial(name: string) {
+  const m = new THREE.MeshStandardMaterial({ name, metalness: 0 });
+  m.defines = { ...m.defines, LB_MODEL: 1, LB_WOOD: 1 };
+  m.customProgramCacheKey = () => 'lb-wood';
+  patch(m, true);
+  const surface = m.onBeforeCompile;
+  m.onBeforeCompile = (s, gl) => {
+    surface.call(m, s, gl);
+    Object.assign(s.uniforms, wood);
+    s.vertexShader = s.vertexShader.replace('#include <common>', WOOD_VERT_HEAD + '#include <common>').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>' + WOOD_NORMAL);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', WOOD_HEAD + '#include <common>')
+      .replace('#include <map_fragment>', WOOD_COLOR)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = woodRough;')
+      .replace('#include <normal_fragment_maps>', WOOD_LEAN);
+  };
+  return m;
+}
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, field);
+    Object.assign(s.uniforms, uniforms, field, textured ? null : cut);
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
-    if (textured && m.name === 'Weathered limestone') {
-      // Offset the tile consistently, even after a stone comes loose.
-      s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
-        vec2 offsetUV = vec2(iA.z, iA.z * 7.37);
-        vMapUv += offsetUV; vNormalMapUv += offsetUV; vRoughnessMapUv += offsetUV;`);
-    }
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', (textured ? '' : FIELD_HEAD) + FRAG_HEAD)
+      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' : FIELD_HEAD) + FRAG_HEAD)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')

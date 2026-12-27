@@ -6,11 +6,11 @@ import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '.
 import { act, forget, type Cue } from './folkPoses.ts';
 import { FILLING, fillingSince, holesOf } from './holes.ts';
 
-const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'crew', 'mason', 'villager', 'powderGoblin', 'torch']);
+const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'mason', 'villager', 'powderGoblin', 'torch', 'sapper', 'necromancer']);
 const at = new Float32Array(POSE), other = new Float32Array(POSE);
 const set = (cue: Cue, ticks: number, whole = 0) => { act.cue = cue; act.at = ticks; act.u = whole ? Math.min(1, ticks / whole) : 0; };
 /** In ticks. Those the battle itself waits for are the same there, see raiders.ts and realm.ts. */
-const SACK = 66, /** where in the swing of the ram it hits */ HITS = .6;
+const SACK = 66;
 /** How far back anything is looked for. */
 const BACK = 240;
 
@@ -46,25 +46,12 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
     // Whoever is in his way, just ahead or beside him, is shouldered aside.
     if (doing === ANIM.move) for (const x of idx.raiders) { if (x === b || !alive(x, tick) || !pose(r, x.slot, tick, fi, other)) continue; const d = Math.hypot(other[0] - at[0], other[2] - at[2]); if (d < 1.1 && 1.1 - d > act.u * .5) { act.cue = 'shove'; act.u = Math.min(1, (1.1 - d) / .5); } }
   } else if (type === 'torch') { if (doing === ANIM.strike && note?.state === 'breach') set('light', act.since); }
-  else if (type === 'shield') { const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h; }
+  else if (type === 'shield' || type === 'sapper' || type === 'necromancer') { act.now = tick; const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h; }
   else if (type === 'ladder') {
     if (note?.state !== 'ladder' || !note.reason.startsWith('Raising')) return;
     const mate = idx.raiders.find(x => x !== b && x.type === 'ladder' && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason);
     if (mate && mate.slot < b.slot) return; // the one in front puts it up, and then holds the foot of it while it settles
     const t = tick - note.tick, k = mate ? 1 : 1.8; if (t < 92 * k) set('plant', t, 92 * k); else if (t < 150 * k) set('foot', t - 92 * k, 58 * k);
-  } else if (type === 'crew') {
-    if (doing === ANIM.push || note?.state === 'push') for (const e of idx.carts) {
-      if (e.type !== 'ram' || !alive(e, tick) || !pose(r, e.slot, tick, fi, other) || Math.hypot(other[0] - at[0], other[2] - at[2]) > 4) continue;
-      // They draw it back and drive it in with the log itself, from one blow to the next.
-      const blows = idx.ramBlows.get(e.id) ?? [], k = since(blows, Math.floor(tick) + 1), last = blows[k - 1]?.tick ?? -Infinity, next = blows[k]?.tick ?? Infinity, gap = next - last < 200 ? next - last : 121;
-      const u = next - last < 200 ? (HITS + (tick - last) / gap) % 1 : tick - last < (1 - HITS) * gap ? HITS + (tick - last) / gap : next - tick < HITS * gap ? HITS - (next - tick) / gap : -1;
-      if (u >= 0) { set('ram', 0); act.u = u; }
-    }
-    else if (note?.state === 'crew') for (const e of idx.throwers) {
-      if (e.type !== 'catapult' || !alive(e, tick) || !pose(r, e.slot, tick, fi, other) || Math.hypot(other[0] - at[0], other[2] - at[2]) > 3) continue;
-      const u = .5 + (other[8] % 2 - .88) / .36; if (u < 0 || u > 1) continue; // the stone goes in when the arm is nearly down
-      if (!idx.raiders.some(x => x.type === 'crew' && x.slot < b.slot && alive(x, tick) && idx.note(x.id, tick)?.reason === note.reason)) { set('load', 60); act.u = u; } // one of them
-    }
   } else if (type === 'mason') {
     if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole' && !holesOf(r).some(h => h.how === 'filled' && h.end <= tick && h.end >= note.tick && h.masons?.has(b.id)) /* done, and getting up from it */) {
       const k = (tick - fillingSince(r, b.id, tick)) % FILLING.beat;

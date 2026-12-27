@@ -121,6 +121,7 @@ export function coppices(h: Height, low: boolean, trunks: number[][]) {
   ];
   const safe = (x: number, z: number) =>
     !(Math.abs(x) < 10 && z > 6 && z < 23) &&
+    !(Math.abs(x + 28) < 3.2 && Math.abs(z - 3.5) < 2.8) &&
     !(Math.abs(x + 39) < 3 && Math.abs(z - 19) < 2.4) &&
     !(Math.abs(x + 22) < 6 && Math.abs(z - 15) < 5) &&
     !(Math.abs(x + 33) < 3.1 && Math.abs(z + 15) < 3.4) &&

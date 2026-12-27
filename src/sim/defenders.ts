@@ -8,26 +8,31 @@ import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { called, job, post, walk, guardApproach } from './duty.ts';
 import { strike, raiderStrike } from './melee.ts';
-import { isRaiderKind } from './roster.ts';
+import { isMount, isRaiderKind } from './roster.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
+import { ridden } from './neck.ts';
+import { tossing } from './fuse.ts';
 import { airborne } from './air.ts';
 import { mounted, mountOf } from './saddle.ts';
 import { irregular, sawRope, unseen } from './irregulars.ts';
+import { sendUp } from './vanguard.ts';
+import { loaded } from './demolition.ts';
 import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
 import { zombearBrain } from './zombear.ts';
-import { awaken, golemBrain, heart, vast } from './golem.ts';
+import { awaken, clear, golemBrain, heart, lies, ROOM, SKIRT, vast } from './golem.ts';
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
 import { bonus } from './veterans.ts';
+import { aimError, bowReach } from './ranges.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
 /** Every fastening as it was tied, so a mason can tie it again. */
 const ties = new WeakMap<Simulation, Tie[]>();
-export const REPAIR = 5 * HZ, REACH = 24;
+export const REPAIR = 5 * HZ;
 
 export const remember = (S: Simulation, l: Link) => { if (!l.retainer) ties.get(S)?.push(asTie(S, l)); };
 export const forget = (S: Simulation, id: string) => { const t = ties.get(S); if (t) ties.set(S, t.filter(x => x.id !== id)); };
@@ -39,7 +44,7 @@ export function defendersBefore(us: Units) {
 }
 
 export function defenderBrain(us: Units, u: Person) {
-  if (mounted(us, u) || airborne(us, u)) return;
+  if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
   if (u.type === 'dornak') return dornakBrain(us, u);
@@ -68,7 +73,14 @@ export function defenderBrain(us: Units, u: Person) {
   if (isBow(u.type)) archer(us, u, due);
   else if (u.type === 'mason') mason(us, u, due);
   else if (u.type === 'pikeman') pikeBrain(us, u);
+  else if (loaded(u)) bearer(us, u, due);
   else guard(us, u, due);
+}
+/** With both arms round a barrel nobody can fight: he waits at his post, and gets away from whoever comes close. */
+function bearer(us: Units, u: Person, due: boolean) {
+  if (!due) return; const near = us.perched(u) ? null : close(us, u, 3.4), B = us.sim.s.bell; u.face = null;
+  if (near) { us.quit(u); job(us, u, 'flee', 'return', `Keeping the barrel away from ${us.name(near)}`); return walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] - .8, .4, 'Getting clear'); }
+  post(us, u, 'Holding the barrel until there is a target');
 }
 /** Up on a deck there are no routes. When it burns they feel their way along it to boards that do not, or else jump down on the bell's side. */
 function ledge(us: Units, u: Person, due: boolean): boolean {
@@ -95,13 +107,17 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
+  // where no stairs lead a dwarf goes by cable
+  for (const u of who) if (u.type === 'demolitionist') u.mem.prey = null;
+  const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]); for (const [i, u] of up.entries()) sendUp(u, x + Math.ceil(i / 2) * .9 * (i % 2 ? 1 : -1), y, z);
+  if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} dwarves`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
   const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   if (form && SHAPES.includes(form.shape) && Number.isFinite(form.yaw)) {
     const got = us.ranks.form(go, [x, n.height[at], z], form); if (!got.length) return no('No room there');
     if (!quiet) S.emit('moved', 'bell', `Order: ${got.length === 1 ? label(got[0].id) : `${got.length} soldiers`} into formation${got.length < who.length ? `. ${who.length - got.length} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]); return;
   }
   us.ranks.leave(go);
-  const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6) free.push(c); }
+  const free: number[] = []; for (let dj = -16; dj <= 16; dj++) for (let di = -16; di <= 16; di++) { const i = (at % n.w) + di, j = (((at % n.n) / n.w) | 0) + dj; if (i < 0 || j < 0 || i >= n.w || j >= n.d) continue; const c = n.node(n.x(j * n.w + i), n.z(j * n.w + i), n.height[at]); if (W.comp[c] === W.comp[at] && Math.abs(n.height[c] - n.height[at]) < 0.6 && !(Math.abs(n.height[c] - n.height[at]) > 0.2 && n.names[n.top[c]]?.startsWith('stairs')) /* nobody waits on the stairs, in everybody's way */) free.push(c); }
   const far = (c: number) => Math.hypot(n.x(c) - x, n.z(c) - z); free.sort((a, b) => far(a) - far(b) || a - b);
   go.sort((a, b) => gap(a, { x, z }) - gap(b, { x, z }) || a.i - b.i); let sent = 0;
   for (const u of go) {
@@ -130,12 +146,12 @@ function archer(us: Units, u: Person, due: boolean) {
   const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (!free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
-  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, (0.023 + d * 0.0003) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
+  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = (REACH + (u.type === 'archer' ? bonus(u.career,2) : 0) + Math.min(4, Math.max(0, u.y - 0.9))) * (1 - 0.35 * S.weather.rain), list: { id: string; s: number; p: V3; why: string }[] = [];
+  const S = us.sim, eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;
@@ -161,7 +177,7 @@ function guard(us: Units, u: Person, due: boolean) {
   const j = u.mem.job;
   if (j === 'fight') {
     const f = us.find(u.mem.foe as string);
-    if (f && !f.b.gone && f.state !== 'down' && gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35) && Math.abs(f.y - u.y) < 1.6) {
+    if (f && !f.b.gone && f.state !== 'down' && (lies(f) ? clear(f, u.x, u.z).d < SKIRT : gap(f, u) < (vast(f) ? 1.95 : f.type === 'troll' || f.type === 'zombear' ? 1.66 : 1.35)) && Math.abs(f.y - u.y) < 1.6) {
       // Leave room for the giant's shoulders and club during the wind-up.
       if (f.type === 'troll' && gap(f, u) < 1.5) us.root(u);
       if (isRaiderKind(u.type)) raiderStrike(us, u, f); else strike(us, u, f);
@@ -184,7 +200,8 @@ function guard(us: Units, u: Person, due: boolean) {
     }
     if (!f && !perched && !crew) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : Formations.firm(u) ? 1.8 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
     const mark = sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && able(mark) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
-    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
+    if (!f && u.type === 'reliefCavalry') f = us.list.filter(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && !o.mem.hidden && !isMount(o.type) && !us.perched(o) && us.war.at(o) === us.war.at(u)).sort((a, b) => gap(a, u) - gap(b, u))[0] ?? null; // thrown from the saddle, they go after them on foot
+    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (lies(f) ? clear(f, u.x, u.z).d > ROOM + .1 : gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
     // somebody on the move may be within reach by the time the rock is up
@@ -192,8 +209,11 @@ function guard(us: Units, u: Person, due: boolean) {
     if (sally) {
       const want = S.engines.find(S.orders.target), e = want?.alive && want.side === 'raid' ? want : S.engines.list.filter(e => e.alive && e.side === 'raid').sort((a, b) => gap({ x: S.pos(a.b)[0], z: S.pos(a.b)[2] }, u) - gap({ x: S.pos(b.b)[0], z: S.pos(b.b)[2] }, u))[0];
       if (e) {
-        const p = S.pos(e.b), g = side(us, u, e.b), same = us.war.ground(g[0], g[2]) === us.war.at(u); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
+        const p = S.pos(e.b), Y = S.s.yard, off = S.nav.cell(p[0], p[2]) < 0; if (S.engines.outside(u) && u.mem.piece === e.id) return;
+        // the yard ends before some engines do: out through the camp first, and on from its edge
+        const g: V3 = off ? [Math.max(Y.x0 + 1, Math.min(Y.x1 - 1, p[0])), 0, Y.z1 - 0.6] : side(us, u, e.b), same = us.war.ground(g[0], g[2]) === us.war.at(u); if (!same) { if (!post(us, u, `No way out to ${label(e.id)}`)) us.note(u, 'guard', `No way out to ${label(e.id)}`); return; }
         us.quit(u); const fresh = u.mem.job !== 'raid' || u.mem.piece !== e.id; u.mem.piece = e.id; if (fresh) { u.mem.job = 'raid'; S.emit('sally', u.id, `${label(u.id)} ran out to wreck ${label(e.id)}`, [u.x, 0, u.z], { other: e.id }); us.note(u, 'sally', `Running out to wreck ${label(e.id)}`); }
+        if (off) { if (Math.hypot(g[0] - u.x, g[2] - u.z) < 1.6 || S.nav.cell(u.x, u.z) < 0) S.engines.sortie(u, e); else if (fresh || !u.goal) walk(us, u, g[0], g[2], 0.8, 'Sallying out', 0.5); return; }
         const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.1 && (fresh || !u.goal || gap(u.goal, { x: p[0], z: p[2] }) > 3.5)) { const c = us.war.beside(u, e.b, side(us, u, e.b), c => us.war.comp[c] === us.war.at(u)); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Sallying out', 0.5); else walk(us, u, q[0], q[2], 0.8, 'Sallying out', 0.5); } return;
       }
     }

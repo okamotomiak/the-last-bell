@@ -6,6 +6,7 @@ import { Batch, pen } from './batch.ts';
 import { joint, span } from './engines.ts';
 import { fxCloth } from './material.ts';
 import { HZ, type BodyMeta } from '../../sim/tune.ts';
+import type { Recording } from '../recording.ts';
 import type { V3 } from '../../sim/model.ts';
 import {bayAt,firstRun,railPoint,railDeck,railSizes} from '../../sim/rail.ts';
 import { boltAngle, cordId, cordEnd, cordStart, journey, flatbed } from '../../sim/fittings.ts';
@@ -92,6 +93,10 @@ export const hardware = () => ({
     k.cloth(0.72, 0.435, { at: [0, 0.14, 0], s: 'wool', c: C.ember }, 'tail', 0.7);
     k.cloth(0.69, 0.062, { at: [0, 0.14, 0.008], s: 'wool', c: C.cutWood }, 'tail', 0.7);
   }, true),
+  // The iron ring that ropes are tied to when they meet in the air.
+  ring: batch((k) => {
+    for (const r of [[0, 0, 0], [0, H, 0], [H, 0, 0]] as V3[]) k.geo(new T.TorusGeometry(0.085, 0.024, 6, 14), { ...iron, r });
+  }),
   stave: batch((k) => k.box(0.94, 0.065, 0.27, { ...timber }, 0.008)),
   cask: batch((k) => {
     for (let i = 0; i < 16; i++) {
@@ -168,6 +173,8 @@ const cordColor = new T.Color('#e0a447'),
   water = new T.Color('#75b8c8'),
   pitch = new T.Color('#352320'),
   string = new T.Color('#eee3bc');
+/** Whether a cart broke apart and only its track is left standing: its pieces are lying about and nothing new stands there. */
+export const trackLeft = (r: Recording, b: BodyMeta, tick: number) => b.died <= tick && r.bodies.some(c => c?.parent === b.id && c.wreckPart === 'wheel') && !r.bodies.some(c => c && c !== b && c.id === b.id && c.born >= b.died && c.born <= tick);
 export function drawGear(
   B: Art,
   b: BodyMeta,
@@ -176,6 +183,7 @@ export function drawGear(
   s: PaintState,
   idx: Index | null,
   flame: (x: number, y: number, z: number, k: number, r: number, seed: number) => void,
+  trackOnly = false,
 ) {
   const original = b.fitting!,
     g = original.gear!,
@@ -189,6 +197,7 @@ export function drawGear(
     .sub(O.set(original.x, original.y, original.z))
     .dot(W.fromArray(journey(original))) / W.lengthSq();
   D.compose(p, turn, one);
+  if (trackOnly) D.scale(scale.setScalar(0)); // the cart hangs off D, its track off A
   A.compose(O, q.setFromAxisAngle(W.set(0, 1, 0), (original.yaw * PI) / 180), one);
   function box(
     parent: T.Matrix4,
@@ -209,7 +218,8 @@ export function drawGear(
     span(B.line, V.fromArray(a).applyMatrix4(parent), W.fromArray(c).applyMatrix4(parent), r);
   }
   if (original.inactive) pen.ghost = Math.max(0.55, pen.ghost);
-  if (kind === 'slide' || kind === 'cart') {
+  if (kind === 'ring') B.ring.put(D);
+  else if (kind === 'slide' || kind === 'cart') {
     const cart = kind === 'cart',
       gap = cart ? Math.min(0.29, h * 0.23) : 0;
     if (flatbed(g)) {

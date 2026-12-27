@@ -10,6 +10,8 @@ import { Batch, pen } from './batch.ts';
 import { Kit, COL, type Put } from './shapes.ts';
 import { joint } from './engines.ts';
 import { fxCloth } from './material.ts';
+import { RuinArt } from './ruinArt.ts';
+import { CELLS, SAG, sag, type CutKind } from '../../sim/ruinCells.ts';
 import type { Surf } from './material.ts';
 
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); }, PI = Math.PI, SIDES = [-1, 1];
@@ -150,11 +152,12 @@ const BUILD: Record<BuildingKind, (k: Kit) => void> = {
   barracks: k => { // a squat stone hall with battlements, and a yard in front where gear is put on
     const X = 1.36, zb = -1.22, zf = 0.5, H = 1.86, zc = (zb + zf) / 2, Z = (zf - zb) / 2, rows = 7, h = H / rows;
     k.on(0); yard(k, 3.5, 3.1, C.soil, 8); for (let i = 0; i < 7; i++) for (let j = 0; j < 2; j++) { const q = i * 3 + j; k.on(0.04 + q * 0.004); bx(k, 0.42, 0.1 + 0.03 * hash(q, 3), 0.4, (i - 3) * 0.44, 0.04, 0.76 + j * 0.42, { s: 'stone', c: pick(ROUGH, q, 4), r: [0, (hash(q, 5) - 0.5) * 0.06, 0] }); }
-    k.on(0.1); bx(k, X * 2 - 0.2, H - 0.06, Z * 2 - 0.2, 0, H / 2, zc, { s: 'stone', c: COL.mortar });
+    // the core goes up with the courses round it, and comes down with them
+    for (let r = 0; r < rows; r++) { k.on(0.1 + (r / rows) * 0.45); bx(k, X * 2 - 0.2, h, Z * 2 - 0.2, 0, (r + 0.5) * h - 0.03, zc, { s: 'stone', c: COL.mortar }); }
     k.on(0.58); for (let i = 0; i < 8; i++) bx(k, (X * 2 - 0.24) / 8 - 0.01, 0.05, Z * 2 - 0.24, (i - 3.5) * ((X * 2 - 0.24) / 8), H - 0.01, zc, { c: i % 2 ? BOARD[2] : COL.sawnB, ax: 2 });
     // courses of squared stone on all four sides, with room for the door and the slits
     for (let e = 0; e < 4; e++) k.group(0, 0, zc, e, () => { const W = e % 2 ? Z : X, D = e % 2 ? X : Z, n = e % 2 ? 4 : 6; for (let r = 0; r < rows; r++) for (let i = 0; i < n; i++) { const w = (W * 2) / n, x = (i + 0.5 - n / 2) * w + (r % 2 ? w * 0.2 : -w * 0.2) * (i && i < n - 1 ? 1 : 0), key = e * 100 + r * 10 + i; if (!e && r < 5 && Math.abs(x) < 0.5) continue; k.on(0.12 + (r / rows) * 0.45 + i * 0.004, hash(key, 7) > 0.6 ? 2 + Math.floor(hash(key, 8) * 7) : 0); bx(k, w - 0.02, h - 0.02, 0.15, x, (r + 0.5) * h, D - 0.045 + 0.025 * hash(key, 9), { s: 'stone', c: pick(r % 3 ? ROUGH : CUT, key, 2) }); } });
-    for (const x of SIDES) for (const z of [zb, zf]) { k.on(0.3); for (let r = 0; r < 5; r++) bb(k, 0.3, 0.4, 0.3, x * (X - 0.04), 0.2 + r * 0.42, z + (z > 0 ? -0.04 : 0.04), { s: 'stone', c: pick(CUT, r, x * 3 + z) }, 0.022); }
+    for (const x of SIDES) for (const z of [zb, zf]) { for (let r = 0; r < 5; r++) { k.on(0.12 + (r / 5) * 0.45); bb(k, 0.3, 0.4, 0.3, x * (X - 0.04), 0.2 + r * 0.42, z + (z > 0 ? -0.04 : 0.04), { s: 'stone', c: pick(CUT, r, x * 3 + z) }, 0.022); } }
     // a string course, then the battlements
     k.on(0.6); for (const z of [zb, zf]) bb(k, X * 2 + 0.2, 0.1, 0.22, 0, H + 0.02, z, { s: 'stone', c: CUT[1] }); for (const x of SIDES) bb(k, 0.22, 0.1, Z * 2 + 0.2, x * X, H + 0.02, zc, { s: 'stone', c: CUT[1] });
     for (let e = 0; e < 4; e++) k.group(0, 0, zc, e, () => { const W = e % 2 ? Z : X, D = e % 2 ? X : Z, n = e % 2 ? 3 : 5; for (let i = 0; i < n; i++) { k.on(0.64 + e * 0.03 + i * 0.01, hash(i + e * 9, 4) > 0.5 ? 1 + Math.floor(hash(i + e * 9, 5) * 6) : 0); const x = (i - (n - 1) / 2) * ((W * 2) / (n - 1 || 1)); bb(k, 0.32, 0.34, 0.2, x * 0.98, H + 0.23, D, { s: 'stone', c: pick(CUT, i, e) }, 0.025); } });
@@ -352,14 +355,17 @@ export class BuildingArt {
   // Keep the staged modular buildings available while the pack loads.
   private finished = Object.fromEntries(Object.keys(BUILD).map(key => [key, new Batch(new THREE.BufferGeometry(), { cap: 4 })])) as Record<BuildingKind,Batch>;
   private detailed = new Set<string>();
+  /** the parts a broken building comes apart into, and what stands without them */
+  readonly ruins = new RuinArt();
   group = new THREE.Group(); private b = {} as Record<BuildingKind, Batch>; private l = {} as Record<Live, Batch>; private m = new THREE.Matrix4(); private n = new THREE.Matrix4(); private v = new THREE.Vector3();
   constructor() { for (const k in BUILD) this.b[k as BuildingKind] = new Batch(kit(BUILD[k as BuildingKind]), { cap: 4 }); for (const k in live) this.l[k as Live] = new Batch(live[k as Live](), { cap: 8, mat: k === 'crops' || k === 'flag' ? fxCloth : undefined, cast: k !== 'rope' }); this.group.add(...this.all.map(b => b.mesh)); }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'live', this.l);
     fitKit(kit, 'town', this.finished);
     this.detailed = new Set(kit.keys());
+    for (const k of Object.keys(CELLS) as CutKind[]) { const model = kit.get('town_' + k); if (model) this.ruins.install(k, model); }
   }
-  get all() { return [...Object.values(this.b), ...Object.values(this.l), ...Object.values(this.finished)]; }
+  get all() { return [...Object.values(this.b), ...Object.values(this.l), ...Object.values(this.finished), ...this.ruins.all]; }
   flag(p: V3) { pen.reset(); this.l.flag.put(this.m.makeTranslation(...p)); }
   work(job: WorkPose, base: THREE.Matrix4) {
     const { l, m, n, v } = this;
@@ -394,10 +400,13 @@ export class BuildingArt {
     pen.bite = standing - 200;
     const fitted = this.detailed.has('town_' + kind);
     const equipped = done && stageOf(pen.wear) === 0;
-    if (fitted) this.finished[kind].put(base);
+    const stage = stageOf(pen.wear);
+    if (done && pen.wear > .04 && this.ruins.has(kind)) this.ruins.prepare(kind);
+    if (done && stage && this.ruins.has(kind)) this.ruins.stump(kind, stage, base);
+    else if (fitted) this.finished[kind].put(base);
     else this.b[kind].put(base);
     if (!done && kind !== 'farm') { const d = SPEC[kind].size; l.scaffold.put(joint(n, base, 0, 0, 0).scale(v.set(d[0] / 2.4, Math.max(0.86, d[1] / 2.2), d[2] / 2.2))); }
-    pen.r = pen.g = pen.b = 1; pen.bite = -99; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
+    pen.r = pen.g = pen.b = 1; pen.bite = -99; const slack = fitted ? Math.min(1, Math.max(0, (pen.wear - SAG.from) / (SAG.to - SAG.from))) : 0; const w = busy > 0.02 ? 0.35 + busy : 0, s = seed * 40;
     if (equipped && kind === 'house' && busy > .5) l.upperWindow.put(base);
     if (equipped && fitted && kind === 'store') {
       l.barrel.put(joint(n,base,-.91,0,.83));
@@ -410,8 +419,8 @@ export class BuildingArt {
       l.sawbuck.put(joint(n, base, x+.47, 0, z-.84));
       l.saw.put(joint(n, base, x, .703, z, .05));
     }
-    else if (equipped && kind === 'quarry') { const L = 0.95 + (w ? 0.38 * Math.sin(t * 0.55 + s) : 0.42); joint(m, base, 0.5, 2.17, fitted ? .88 : .42, Math.sin(t * 1.7 + s) * (0.02 + 0.04 * w), 0, Math.cos(t * 1.3 + s) * (0.015 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.block.put(joint(n, m, 0, -L, 0, 0, 0.4 + Math.sin(t * 0.5 + s) * 0.5 * (w ? 1 : 0.3))); }
-    else if (equipped && kind === 'store') { const L = 0.5 + (w ? 0.34 * (1 + Math.sin(t * 0.7 + s)) : 0.2); joint(m, base, 0, 2.12, fitted ? 1.22 : 1.11, Math.sin(t * 1.5 + s) * 0.03, 0, Math.cos(t * 1.2 + s) * (0.02 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.sacks.put(joint(n, m, 0, -L, 0, 0, t * 0.2 + s)); }
+    else if (equipped && kind === 'quarry') { const L = 0.95 + (w ? 0.38 * Math.sin(t * 0.55 + s) : 0.42); joint(m, base, 0.5, 2.17 - sag(.5, 2.17, .88, slack), fitted ? .88 : .42, Math.sin(t * 1.7 + s) * (0.02 + 0.04 * w), 0, Math.cos(t * 1.3 + s) * (0.015 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.block.put(joint(n, m, 0, -L, 0, 0, 0.4 + Math.sin(t * 0.5 + s) * 0.5 * (w ? 1 : 0.3))); }
+    else if (equipped && kind === 'store') { const L = 0.5 + (w ? 0.34 * (1 + Math.sin(t * 0.7 + s)) : 0.2); joint(m, base, 0, 2.12 - sag(0, 2.12, 1.22, slack), fitted ? 1.22 : 1.11, Math.sin(t * 1.5 + s) * 0.03, 0, Math.cos(t * 1.2 + s) * (0.02 + 0.03 * w)); if (fitted) l.pulley.put(m); l.rope.put(n.copy(m).scale(v.set(1, L, 1))); l.sacks.put(joint(n, m, 0, -L, 0, 0, t * 0.2 + s)); }
     else if (done && kind === 'pile') { // busy carries how full each corner is, see earn() in realm.ts
       const f = Math.round(busy * 124); let i = 0; for (const [key, full, x, z, up] of [['logs', Math.floor(f / 25), -0.54, -0.5, 0.19], ['blocks', Math.floor(f / 5) % 5, 0.58, -0.46, 0.22], ['bags', f % 5, 0, 0.5, 0]] as const) for (let j = 0; j < full; j++, i++) {
         if (key === 'bags') l.bags.put(joint(n, base, j % 2 ? 0.5 : -0.5, 0.14, j < 2 ? 0.3 : 0.78, 0, j * 1.7)); else l[key].put(joint(n, base, x, 0.14 + j * up, z, 0, key === 'blocks' && j % 2 ? PI / 2 : (hash(j, 9) - 0.5) * 0.06)); }

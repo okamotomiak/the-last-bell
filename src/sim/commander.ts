@@ -11,7 +11,7 @@ type Weights = Partial<Record<Asset, number>>;
 /** What scouts can count from the road. */
 export interface Castle { wood: number; stone: number; high: number; gates: number; traps: number; bows: number; blades: number; engines: number; crowd: number; /** the side with far less on it */ thin?: 'left' | 'right' }
 const COUNTS = ['wood', 'stone', 'high', 'gates', 'traps', 'bows', 'blades', 'engines', 'crowd'] as const;
-export const isRig = (p: Piece | undefined) => !!p && !!(p.assembly || p.gear || p.sling || isTrap(p.kind));
+export const isRig = (p: Piece | undefined) => !!p && !!(p.assembly || p.gear || p.sling || (isTrap(p.kind) && p.kind !== 'sand' && p.kind !== 'moat')); // sand hurts nobody
 
 export function scout(pieces: Piece[], units: Unit[]): Castle {
   const c: Castle = { wood: 0, stone: 0, high: 0, gates: 0, traps: 0, bows: 0, blades: 0, engines: 0, crowd: 0 }, rigs = new Set<string>(); let left = 0, right = 0;
@@ -53,7 +53,7 @@ const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
   orc: t => .4 + .5 * t.wood + 1.7 * t.stone + .9 * t.open, warg: t => .4 + 1.4 * t.open + .8 * t.traps, troll: t => .6 + 1.2 * t.wood + .9 * t.blades + .4 * t.stone,
   batSwarm: t => .2 + 1.1 * t.crowd + .3 * t.bows, sapper: t => .2 + 1 * t.wood + 1.5 * t.stone + .3 * t.high, stealthGrappler: t => .3 + .5 * t.walls + 1.1 * t.high, mountedArcher: t => .3 + 1.4 * t.blades + .4 * t.wood,
   powderGoblin: t => .5 + 2 * t.wood + .8 * t.stone + .7 * t.gate, harpy: t => .6 + .9 * t.bows + .6 * t.open, necromancer: t => .3 + .8 * t.blades, siegeGiant: t => .2 + .9 * t.stone + .5 * t.blades, wyvern: t => .4 + 2.2 * t.engines + .4 * t.open,
-  ram: t => .2 + 1.7 * t.gate, tower: t => .1 + 1.7 * t.high, trebuchet: t => .8 + 1 * t.walls, catapult: t => .4 + .5 * t.walls + 1 * t.blades, ballista: t => 1.2 + .6 * t.walls + .6 * t.bows,
+  ram: t => .2 + 1.7 * t.gate, tower: t => .1 + 1.7 * t.high, bastion: t => .3 + 1.2 * t.high + .5 * t.stone, trebuchet: t => .8 + 1 * t.walls, catapult: t => .4 + .5 * t.walls + 1 * t.blades, ballista: t => 1.2 + .6 * t.walls + .6 * t.bows, volley: t => .3 + .9 * t.open + .3 * t.bows + .3 * t.crowd,
 };
 /** Who answers what stopped the last raid. */
 const COUNTER = {
@@ -65,7 +65,7 @@ export const counter = (threat: Intel['threat'], army: Army): RaiderType => army
 export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary' | 'trickster';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
-  engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2 } },
+  engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2, bastion: 1.3 } },
   rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3 } },
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },
@@ -128,11 +128,12 @@ export function duoOf(o: Pick<Orders, 'army' | 'seed' | 'chief' | 'castle' | 'in
   return can.length ? can.reduce((x, y) => worth(y) > worth(x) ? y : x) : undefined;
 }
 /** The same, once they bring hardly anybody else. */
-export const committed = (o: Parameters<typeof duoOf>[0] & { n: number }) => o.n >= DUO_FROM ? duoOf(o) : undefined;
+export const committed = (o: Parameters<typeof duoOf>[0] & { n: number; finale?: boolean }) => o.n >= DUO_FROM && !o.finale ? duoOf(o) : undefined;
 /** How many have led it so far. A captain leads until they fall. The other armies have none, so a new warlord takes over every fifth wave. */
 export const chief = (army: Army, intel?: Intel, rival?: { n: number }) => rival?.n ?? (army === 'classic' ? intel?.n ?? 1 : 1 + Math.floor((intel?.waves ?? 0) / 5));
 
 export interface Orders {
+  /** the last wave of Survival: everybody comes, so nobody settles for two kinds of fighter */ finale?: boolean;
   n: number; army: Army; seed: number; chief: number; castle?: Castle; intel?: Intel; /** what they blame, unless `intel` knows */ threat?: Intel['threat']; merciless?: boolean;
   /** the ranks and engines of the usual wave, which stay a third of it */ ranks: Weights; engines?: Machine[];
   /** engines known by now, and how many there is room for */ machines?: Machine[]; slots?: number; front?: number; back?: number;
@@ -175,12 +176,13 @@ export function muster(raid: RaidBudget, o: Orders) {
     const k = can.reduce((a, b) => worth(a) * same ** have(a) >= worth(b) * same ** have(b) ? a : b), was = raid.engines.length;
     buy(k); if (raid.engines.length === was) break;
   }
+  // somebody new comes whatever they cost
+  for (const [k] of o.special) if (debut.includes(k)) raid.recruit(k, 1);
   // whoever refuses the open way brings the people who make another
   if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
-  for (const [k] of o.special) if (debut.includes(k)) send(k, 1, share);
   const chosen = o.special.filter(([k]) => worth(k) > 1).sort((a, b) => worth(b[0]) - worth(a[0])).slice(0, o.merciless ? 3 : 2);
   chosen.forEach(([k, most], i) => send(k, most - (raid.people[k] ?? 0), i === chosen.length - 1 ? share : share * .6));
   // ranks: a third as usual, the rest as they see fit

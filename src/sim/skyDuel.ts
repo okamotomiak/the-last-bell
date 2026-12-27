@@ -97,10 +97,10 @@ export class SkyDuels {
   busy(p: Person) { return this.on.has(p); }
   meet(us: Units) {
     const S = us.sim, t = S.tick; if (t % 10) return;
-    for (const e of us.list) if (e.type === 'giantEagle' && !this.on.has(e) && free(e) && !e.mem.saved && t >= Number(e.mem.parted ?? 0) && !us.list.some(o => o.side !== e.side && o.mem.prey && able(o))) {
+    for (const e of us.list) if (e.type === 'giantEagle' && !this.on.has(e) && free(e) && t >= Number(e.mem.parted ?? 0) && !us.list.some(o => o.side !== e.side && o.mem.prey && able(o))) {
       const w = us.list.filter(o => (o.type === 'wyvern' || o.type === 'harpy') && o.side !== e.side && !this.on.has(o) && free(o) && t >= Number(o.mem.parted ?? 0)).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z))[0]; if (!w || Math.hypot(w.x - e.x, w.z - e.z) > 40) continue;
       // The other eagle comes too, if it is a wyvern.
-      const f = w.type === 'wyvern' ? us.list.find(o => o !== e && o.type === 'giantEagle' && o.side === e.side && !this.on.has(o) && free(o) && !o.mem.saved && t >= Number(o.mem.parted ?? 0) && Math.hypot(o.x - w.x, o.z - w.z) <= 40) : undefined, all = f ? [e, w, f] : [e, w], pair = !!f;
+      const f = w.type === 'wyvern' ? us.list.find(o => o !== e && o.type === 'giantEagle' && o.side === e.side && !this.on.has(o) && free(o) && t >= Number(o.mem.parted ?? 0) && Math.hypot(o.x - w.x, o.z - w.z) <= 40) : undefined, all = f ? [e, w, f] : [e, w], pair = !!f;
       const mx = (e.x + w.x) / 2, mz = (e.z + w.z) / 2, yaw = Math.atan2(-(w.z - e.z), w.x - e.x), at = (x: number, z: number): Place => ({ x, z, y: top(us, x, z), yaw, bend: 0 });
       // Over open ground if there is any near, best of all where nobody stands.
       let place = at(...inside(us, mx, mz, 6)); const spots = [0, 3, 6, 9, 12].flatMap(r => Array.from({ length: r ? 8 : 1 }, (_, k) => at(...inside(us, mx + Math.sin(k * Math.PI / 4) * r, mz + Math.cos(k * Math.PI / 4) * r, 6)))), low = pair ? ['Duo_Shield', 'Duo_CrashAndGuard'] : ['Ground_LeapStrike', 'Clinch_Crash'];

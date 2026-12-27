@@ -11,15 +11,18 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario } from '../../sim/model.ts';
+import { ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
-import { lockOf, tieLock } from '../../sim/village.ts';
+import { stoneFloors, tieLock } from '../../sim/village.ts';
+import { HEIGHTS, STOREY, type Storey } from '../../sim/storeys.ts';
 import { duplicate, liftable, pickTool, raise, regroup, remove, tilt, turn } from '../actions.ts';
+import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
+import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
-import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, standing, type Tool } from '../editing.ts';
+import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
 import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
@@ -55,28 +58,28 @@ export function useFar(rail: RefObject<HTMLDivElement | null>, shown: unknown) {
 const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   post: ['Click to set one post. Drag to set a row.', 'Drag to aim, then press Place.'], beam: ['Point at a post to set a beam on top. Drag across posts for a row.', 'Aim at a post to set a beam on top.'], stone: ['Click for one block. Drag a rectangle for a course.', 'Drag to aim, then press Place.'],
   brace: ['Point at the side of a wall or post. The brace leans in from there.', 'Aim at the side of a wall. The brace leans in from there.'], arch: ['Point at the middle of the opening. Both feet need the same height.', 'Aim at the middle of the opening. Both feet need the same height.'],
+  platform: ['Press at one corner and drag to the opposite one. Drag on top of a platform to build the next floor. Turn it to move the stairs.', 'Drag from corner to corner, then press Place. Drag on top of a platform to build the next floor.'],
+  roof: ['Click to set a roof on its own posts. Point at a post or a beam to lay it on what stands there. Drag for a row.', 'Aim at the ground for a roof on its own posts, or at a post to lay it on top.'], hoarding: ['Point at the top of a wall. It hangs out over the front. Turn it to change the side. Drag for a row.', 'Aim at the top of a wall. It hangs out over the front.'],
   fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
 };
+const COVER = [[false, 'Wet hides'], [true, 'Slate']] as const, SPANS = [[2, 1], [2, 2], [3, 2], [4, 3]] as const;
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
 const swingIcon = (k: string) => k === 'beam' ? 'swing' : k === 'stone' ? 'swing-stone' : 'swing-deck';
 function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
-  const anchor = t === 'post' && wall.tree;
-  const shown = anchor ? 'Tree anchor' : a.name;
   const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
-  const icon = anchor ? 'tree' : t;
-  const [pic, setPic] = useState<string | null>(painted(icon) ?? portrait(t));
-  useEffect(() => setPic(painted(icon) ?? portrait(t) ?? thumb(t)), [icon,t]);
+  const [pic, setPic] = useState<string | null>(painted(t) ?? portrait(t));
+  useEffect(() => setPic(painted(t) ?? portrait(t) ?? thumb(t)), [t]);
   const lock = wave && waveLock(t,wave);
   if (lock) return <button type="button" className="tile wave-lock" data-tool={t} aria-disabled="true"
       title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
-      <Icon n={icon} size={26}/><span>{shown}</span><i>After {unlockAfter(t)}</i></button>;
-  const price = isUnitTool(t) && isRaiderKind(t) ? `${shown}. ${a.line}` : `${shown}, ${credits} credits on flat ground, ties included. ${anchor ? 'Supports a hanging load.' : a.line}`;
+      <Icon n={t} size={26}/><span>{a.name}</span><i>After {unlockAfter(t)}</i></button>;
+  const price = isUnitTool(t) && isRaiderKind(t) ? `${a.name}. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
   return <button type="button" className="tile" data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
     {pic ? <img src={pic} alt="" width={40} height={40} draggable={false} /> : <Icon n={t} size={26} />}
-    <span>{shown}</span><i className="num">{credits}</i><Kbd k={t} />
+    <span>{a.name}</span><i className="num">{credits}</i><Kbd k={t} />
   </button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
@@ -129,11 +132,9 @@ export function Tip() {
   if (!tag && tool==='logroll' && wall.plan) return <p className="tip panel"><b>{wall.plan.name}</b> · {coarse() ? 'Swipe to orbit. Tap level ground, then Place.' : 'Drag to orbit. Click level ground to place.'}</p>;
   if (!tag && tool==='logroll' && wall.deadfall) return <p className="tip panel"><b>{dropTitle(wall.deadfall)}</b> · {dropHint(wall.deadfall)} Select the deck to change its release.</p>;
   if (!tag && tool==='logroll' && wall.swing) return <p className="tip panel">Place both trees together. Select the hanging load to adjust its release.</p>;
-  if (!tag && tool==='post' && wall.tree) return <p className="tip panel">Plant on level ground. {ledger ? 'Pause and open Ropes' : 'Choose Fasten, then Draw ropes'} to attach another part.</p>;
   if (tag?.error) return <p className="tip panel blocked" role="status"><b>× {tag.error}</b>{tag.n > 0 && <span> · {tag.n} valid</span>}</p>;
   if (tag && tag.base !== undefined) return <aside className="tip panel quote" aria-label="Placement details" role="status">
-    <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.deadfall ? dropTitle(wall.deadfall) : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) :
-        tool==='post' && wall.tree ? 'Tree anchor' : <>{a?.name}{tag.n > 1 ? ' × ' + tag.n : ''}</>}</b>
+    <header><b>{tool==='logroll' && wall.plan ? wall.plan.name : tool==='logroll' && wall.deadfall ? dropTitle(wall.deadfall) : tool==='logroll' && wall.swing ? 'Swinging '+(wall.swing==='beam'?'log':SPEC[wall.swing].name.toLowerCase()) : <>{a?.name}{tool === 'platform' ? `, ${tag.n} pieces` : tag.n > 1 ? ' × ' + tag.n : ''}</>}</b>
       {tag.left !== null && <strong className={tag.left < 0 ? 'bad' : ''}>{Math.abs(tag.left)} {tag.left < 0 ? 'over' : 'left'}</strong>}
     </header>
     {!treatment(0) && <p>{tag.base} base{tag.fees > 0 && <> + {tag.fees} for ties</>}{tag.compare && <em>{tag.compare}</em>}</p>}
@@ -151,27 +152,32 @@ const Count = ({ label, n, min, max, go }: { label: string; n: number; min: numb
 export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
   <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
-  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
-    if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron'), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
+  const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }), floor = floorOf(wall, ledger), shape = (w: Partial<Storey>) => size({ storey: { ...(wall.storey ?? STOREY), ...w } }), span = spanFor(tool, wall); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
+    if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron') && !(tool === 'platform' && floor.stone), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   return (
     <div className="adjust">
       {tool === 'logroll' && <TrapPicker/>}
-      {!lockedCastle(s) && (!ledger || !lockOf('logroll',ledger.known)) && s.allowed.includes('logroll') && s.allowed.includes('post') && <>
-        {tool === 'post' && <Seg label="Anchor" value={!!wall.tree} of={[[false,'Post'],[true,'Tree anchor']]} go={tree => size({tree})} />}
-      </>}
-      {tool === 'post' && !wall.tree && !lockedCastle(s) &&
+      {tool === 'post' && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
           of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}
-      {wood && !(tool==='post' && wall.tree) && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
+      {tool === 'platform' && s.allowed.includes('stone') && (!ledger || stoneFloors(ledger.known)) && <Seg label="Built of" value={floor.stone} of={[[false, 'Wood'], [true, 'Stone, slate deck']]} go={stone => shape({ stone })} />}
+      {tool === 'platform' && <div className="wall-size"><Seg label="Height" value={floor.height} of={HEIGHTS.map(h => [h, h.toFixed(1) + ' m'] as const)} go={height => shape({ height })} />
+        <Seg label="Below the floor" value={floor.walled} of={[[false, 'Open below'], [true, 'Walls below']]} go={walled => shape({ walled })} />
+        <Seg label="Battlements" value={floor.battlements} of={[[true, 'Battlements'], [false, 'Bare edge']]} go={battlements => shape({ battlements })} />
+        <Seg label="Stairs" value={floor.stairs} of={[[true, 'Stairs'], [false, 'No stairs']]} go={stairs => shape({ stairs })} /></div>}
+      {wood && <Seg label="Tie new wood with" value={fastenWith === 'iron' ? 'iron' : 'rope'} of={[['rope', 'Rope'], ['iron', 'Iron']]} go={v => set({ fastenWith: v })} />}
       {(tool === 'stone' || tool === 'block') && <Seg label="Stone shape" value={!!wall.round} of={[[false, 'Squared'], [true, 'Round']]} go={round => size({ round })} />}
       {(tool === 'stone' || tool === 'block') && !wall.round && <div className="wall-size"><Count label="Wide" n={wall.wide} min={1} max={8} go={wide => size({ wide })} /><Count label="High" n={wall.high} min={1} max={6} go={high => size({ high })} />
-        <Seg label="Wall size" value={`${wall.wide}x${wall.high}`} of={[['1x1', '1×1'], ['1x3', 'Stack of 3'], ['4x3', '4×3']]} go={v => { const [wide, high] = v.split('x').map(Number); size({ wide, high }); }} />
-        {wall.high > 1 && wall.wide > 1 && <Seg label="Courses" value={wall.stagger} of={[[true, 'Staggered'], [false, 'Stacked']]} go={stagger => size({ stagger })} />}</div>}
+        <Seg label="Wall size" value={`${wall.wide}x${wall.high}`} of={[['1x1', '1×1'], ['1x3', 'Stack of 3'], ['4x3', '4×3']]} go={v => { const [wide, high] = v.split('x').map(Number); size({ wide, high }); }} /></div>}
       {tool === 'timberWall' && <div className="wall-size"><Count label="Posts" n={wall.posts} min={2} max={8} go={posts => size({ posts })} /><Seg label="Braces" value={wall.braces} of={[[true, 'Braces behind'], [false, 'No braces']]} go={braces => size({ braces })} />{s.allowed.includes('plank') && <Seg label="Walkway" value={wall.deck} of={[[false, 'No walkway'], [true, 'Walkway on top']]} go={deck => size({ deck })} />}</div>}
+      {(tool === 'roof' || tool === 'hoarding') && <><Seg label="Covering" value={!!wall.slate} of={COVER} go={slate => size({ slate })} />
+        <div className="wall-size"><Count label="Wide, m" n={span[0]} min={1} max={ROOF.wide} go={n => size({ span: [n, span[1]] })} /><Count label="Deep, m" n={span[1]} min={tool === 'hoarding' ? 2 : 1} max={ROOF.deep} go={n => size({ span: [span[0], n] })} />
+          <Seg label="Roof size" value={span.join('x')} of={SPANS.filter(s => tool === 'roof' || s[1] > 1).map(s => [s.join('x'), s.join('×')] as const)} go={v => { const [wide, deep] = v.split('x').map(Number); size({ span: [wide, deep] }); }} /></div>
+        {tool === 'roof' && <Seg label="Posts" value={!!wall.bare} of={[[false, 'With posts'], [true, 'Roof only']]} go={bare => size({ bare })} />}</>}
       {tool === 'stairs' && <div className="wall-size"><Seg label="Height" value={wall.steps > 0} of={[[false, 'Fit the wall'], [true, 'Set steps']]} go={set => size({ steps: set ? 6 : 0 })} />{wall.steps > 0 && <Count label={`Steps, ${(wall.steps * 0.4).toFixed(1)} m`} n={wall.steps} min={2} max={10} go={steps => size({ steps })} />}</div>}
       {stone && !wall.round && <Seg label="Set new stone" value={fastenWith === 'mortar' ? 'mortar' : 'rope'} of={[['rope', 'Dry'], ['mortar', 'Mortar']]} go={v => set({ fastenWith: v })} />}
       <div className="hand">{stand && k && !isTrap(k) && <output className="panel stand">{stand.replace(' · +0.00 m', '').replace(/^Raised [^·]+ · /,'')}</output>}<div className="cluster">
-        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && !(tool==='post' && wall.tree) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
+        {k && <B n="snap" label={snap ? 'Snapping is on' : 'Snapping is off'} text={snap ? 'Snap on' : 'Snap off'} k="snap" on={snap} go={() => pref({ snap: !snap })} />}{!isUnitTool(tool) && k && !isTrap(k) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} on={lift > 0} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{(k === 'brace' || k === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
         {pending ? <><B n="close" label="Cancel" text="Cancel" go={cancelPending} /><B n="turn" label="Turn" text="Turn" go={() => turnPending()} /><button type="button" className="go place" onClick={placePending}>Place</button></> : <B n="turn" label="Turn" text="Turn" k="turn" go={() => turn()} />}
       </div></div>
     </div>
@@ -204,10 +210,21 @@ function Together({ all }: { all: string[] }) {
     {adding ? <small className="dim">{touch ? 'Tap' : 'Click'} pieces to add them, or to take them out again. {touch ? 'Double tap' : 'Double-click'} for everything similar.</small> : handles(bp, s).some(h => all.includes(h.p)) ? <small className="dim">Drag a ringed tripwire, plate or lever to move only that.</small> : !touch && all.length < 2 && <small className="dim">Or hold Shift and click, to group pieces.</small>}
   </div>;
 }
+/** Several people selected together. */
+function Crowd({ ids }: { ids: string[] }) {
+  const { bp, set, adding } = usePick('bp', 'set', 'adding'), n = new Map<Unit['kind'], number>(); for (const u of bp.units) if (ids.includes(u.id)) n.set(u.kind, (n.get(u.kind) ?? 0) + 1);
+  return <aside className="panel inspect vellum" aria-label="Selected people">
+    <header><Icon n="people" /><b>{ids.length} people</b><B n="close" label="Let them go" k="Esc" go={() => set({ sel: null })} /></header>
+    <p>{[...n].map(([k, v]) => `${v} ${v === 1 ? about(k)!.name.toLowerCase() : (MANY as Record<string, string>)[k] ?? about(k)!.name.toLowerCase()}`).join(', ')}</p>
+    <div className="tools"><B n="turn" label="Turn" k="turn" go={() => turn()} /><B n="more" label="Select more people" on={adding} go={() => set({ adding: !adding })} /><B n="eye" label="Look closer" k="focus" go={focusSelected} /><B n="erase" label={`Remove all ${ids.length}`} k="remove" go={remove} /></div>
+    <small className="dim">{coarse() ? 'Drag one and the others come along.' : 'Drag one and the others come along. Arrow keys move them 25 cm, with Shift 5 cm.'}</small>
+  </aside>;
+}
 export function Inspector() {
   const squad = useGame(g => g.squad);
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
+  if (u && squad.length > 1 && squad.includes(u.id)) return <Crowd ids={chosen({ sel, squad, bp })} />;
   if (!kind) return null; const name = u && humanName(u), a = about(kind)!, joints = p ? bp.fastenings.filter(f => f.a === sel || f.b === sel) : [], wood = p && isWood(p.kind), fix = live && sv && p ? repairCost(sv, p.id) : 0;
   const capacity = live && p ? trapCapacity(p.kind) : 0;
   const left = capacity && p ? Math.round(capacity * (1 - trapDepletion(p))) : 0;
@@ -221,7 +238,7 @@ export function Inspector() {
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };
   const tools = <div className="tools">
     {!p?.fixed && !stuck && (many || !p?.tree) && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && (many ? liftable() : !p.fixed && !linked && !p.tree && !isTrap(p.kind)) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && !many && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
-    {!p?.fixed && <B n="copy" label="Copy piece" text="Copy piece" k="copy" className="copy-piece" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label={many ? `Remove all ${all.length}` : 'Remove'} k="remove" go={remove} />}
+    {!p?.fixed && (many || !p?.tree) && <B n="copy" label="Copy piece" text="Copy piece" k="copy" className="copy-piece" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label={many ? `Remove all ${all.length}` : 'Remove'} k="remove" go={remove} />}
   </div>;
   return (
     <aside className="panel inspect vellum" aria-label="Selected">
@@ -232,6 +249,8 @@ export function Inspector() {
       <p className="dim">{fitting ? hardwareHint(fitting) : p?.kind === 'beam' && p.cut ? (p.sawn ? 'Rectangular beam. Rests on a flat face.' : 'Round log. Rolls on a slope.') : p?.round ? 'Dressed to a ball. Rolls on a slope, and mortar will not hold it.' : p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Fasten, then Draw ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? sizeOf(p)[1] + ' m post. ' + a.line : a.line}</p>
       {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
+      {p?.kind === 'roof' && <p className="figures">Size <b>{spanOf(p).join(' × ')} m</b></p>}
+      {p?.kind === 'roof' && !p.fixed && <Seg label="Covering" value={!!p.slate} of={COVER} go={slate => edit(b => ({ ...b, pieces: b.pieces.map(q => q.id === p.id ? reroof(q, slate) : q) }))} />}
       {fitting && !animal(fitting.kind) && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : fitting.drop ? 'Held by ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? (fitting.follow ? 'Responds to gate orders' : 'Individual control') : fitting.drop ? 'Rolls downhill automatically' : 'No trigger cord'}</p>}
       {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind==='ladder'?'ladderman':kind} />}
       {p && (!fitting || joints.length > 0) && !p.sling && !p.tree && !p.cargo && <p className="joints">{joints.length ? joints.slice(0, 5).map(f => `${f.cable?.material==='chain'?'Chain':FAST[f.kind]} to ${label(f.a === sel ? f.b : f.a)}`).join(', ') + (joints.length > 5 ? ` and ${joints.length - 5} more` : '') : isStone(p.kind) ? 'Held by weight and friction only' : wood ? 'Not fastened to anything' : ''}</p>}
@@ -241,13 +260,13 @@ export function Inspector() {
       {touches > 0 && p && !p.fixed && <Seg label="Set" value={!dry} of={[[false, 'Dry'], [true, dry ? `Mortar +${touches}` : 'Mortar']]} go={v => edit(v ? movePiece(p, s, 'mortar') : b => ({ ...b, fastenings: b.fastenings.filter(f => !(f.kind === 'mortar' && (f.a === p.id || f.b === p.id))) }))} />}
       {p && SPEC[p.kind].shape === 'engine'
         ? <EngineCondition key={p.id} type={p.kind as EngineType} hp={1 - (p.wear ?? 0)} />
-        : capacity > 0 ? <p>{!left ? <strong className="bad">Spent. Rearm before the next wave.</strong> : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
+        : capacity > 0 ? <p>{!left ? <strong className="bad">{p?.kind === 'sand' ? 'Most of the sand is gone. Top it up.' : p?.kind === 'moat' ? 'Filled up. Raiders can walk across. Dig it out.' : 'Spent. Rearm before the next wave.'}</strong> : p?.kind === 'sand' ? left + ' of ' + capacity + ' landings left' : p?.kind === 'moat' ? (left < capacity ? 'Partly filled. It takes ' + left + ' more bundles to fill it.' : 'Clear water. It takes ' + capacity + ' bundles of brushwood to fill it.') : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
-      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
+      {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {p?.kind === 'sand' ? 'Top up' : p?.kind === 'moat' ? 'Dig out' : capacity ? 'Rearm' : 'Repair'} for {fix}</button>}
       {p?.fixed ? <p>Built into the castle. It can break in battle.</p> : stuck ? null : <><div className="pad" role="group" aria-label="Move 5 cm"><span>Move 5 cm</span>{([['back', 'left', -1, 0], ['away', 'away', 0, 1], ['closer', 'closer', 0, -1], ['next', 'right', 1, 0]] as const).map(([n, w, x, z]) => <B key={w} n={n} label={`Move ${w}`} k="Shift and arrow key" go={() => nudgeSelected(x * 0.05, z * 0.05)} />)}</div>{!coarse() && <small className="dim">Arrow keys move it 25 cm, with Shift 5 cm.</small>}{p && !many && !isTrap(p.kind) && <p className="stands">{standing(p, bp.pieces, s)}</p>}</>}
       {!many && tools}
     </aside>
@@ -268,6 +287,11 @@ export function Budget({ s, bp }: { s: Scenario; bp: Blueprint }) {
     <p><b>{spent} of {s.budget}</b> credits spent{ties > 0 && `, including ${ties} for ties`}</p>
   </div>;
 }
+/** What there is to learn at this stop, and how much of it is done. */
+function Learn({ s }: { s: Scenario }) {
+  const { taught, lessons } = usePick('taught', 'lessons'), list = (LESSONS[s.id] ?? []).filter(x => x.phase !== 'review' && x.id !== 'fix'); if (!lessons || !list.length) return null;
+  return <><h3>New here</h3><ol className="learn">{list.map(x => { const done = taught.includes(lessonKey(s.id, x.id)); return <li key={x.id} data-done={done}><Icon n={done ? 'check' : 'dot'} size={16} />{x.title}{done && <span className="sr-only">, done</span>}</li>; })}</ol></>;
+}
 function Brief({ s }: { s: Scenario }) {
   const bp = useGame(g => g.bp), not = PALETTE.filter(g => !g.kinds.some(k => allowed(k, s))).map(g => g.name.toLowerCase());
   if(s.convoy)return <>
@@ -275,7 +299,8 @@ function Brief({ s }: { s: Scenario }) {
     <h2>{s.lesson}</h2><p>{s.brief}</p>
     {s.roadOrders&&<p className="dim">Once each, Rally speeds attacks, Mend repairs standing defenses and Toll slows raiders for {s.tollUpgrade?8:4} seconds.</p>}
     {s.tollUpgrade&&<p className="good">Osk’s song also sounds halfway through the fight.</p>}
-    {chapter(s.id)===1&&<p className="dim">Choose Post and place two on each side. Ground ties are automatic. Keep the gate shut during the attack.</p>}
+    {s.march&&<p className="dim">You can move people during this battle. Select them, then choose where they go.</p>}
+    <Learn s={s}/>
     {s.budget!==CAMPAIGN[s.id].budget&&<p className="good">Hearth Abbey · +{bonus} credits included</p>}
     <Budget s={s} bp={bp}/><Coming s={s}/>
     {s.allowed.some(isStone)&&<p>Stones used: {stones(bp)} of {s.stoneSupply}.</p>}</>;

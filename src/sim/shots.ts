@@ -1,5 +1,6 @@
 // Arrows. They fly on an analytic path (p = from + vel t + acc t²/2) so a replay needs only the launch.
 import type { V3 } from './model.ts';
+import { HOLD } from './volley.ts';
 import { add, len, mul, sub, v } from './math.ts';
 import { ANIM, HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
@@ -26,9 +27,13 @@ export class Shots {
     if (q < 0 || h < 0.1) return null; const a = Math.atan((s2 + (lob ? 1 : -1) * Math.sqrt(q)) / (g * h)), c = Math.cos(a) * speed;
     return [(d[0] / h) * c, Math.sin(a) * speed, (d[2] / h) * c];
   }
+  /** Small crossbows that nobody holds: the one in a trap, and the ten on a volley cart. */
+  bolted(by: string) { return this.sim.body(by)?.fitting?.gear?.kind === 'bow' || this.sim.engines.find(by)?.type === 'volley'; }
   /** Each arrow is recorded twice: at launch with end = Infinity, and again when it lands. Same id, the later one wins. */
   /** People an arrow has already passed over, crouched behind a shield. */
   private over = new Map<Shot, Set<string>>();
+  /** How many people a bolt from a volley cart has gone through. */
+  private gone = new Map<Shot, number>();
   loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null }; this.live.push(s); this.sim.shot({ ...s }); }
   /** A hook on its line, or a knife: thrown by hand, in the air for just so long. A hook always gets where it was meant to go. */
   toss(by: string, side: 'raid' | 'home', from: V3, to: V3, T: number, what: 'hook' | 'knife') {
@@ -42,7 +47,7 @@ export class Shots {
   }
   /** Crews keep the shield on their back between turns of the crank. The first shield of the other side this step of the flight meets before `before` (0 to 1), if any. Crossbow bolts go through shields. */
   private shield(s: Shot, p: V3, d: V3, L: number, before: number): { u: Person; t: number } | null {
-    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow'||S.body(s.by)?.fitting?.gear?.kind==='bow') return null; let best: { u: Person; t: number } | null = null;
+    const S = this.sim, U = S.units; if (U.find(s.by)?.type === 'crossbow'||this.bolted(s.by)) return null; let best: { u: Person; t: number } | null = null;
     const mx = p[0] + d[0] / 2, mz = p[2] + d[2] / 2;
     for (const u of U.list) {
       if (u.side === s.side || !SHIELDS[u.type] || !able(u)) continue; const q = U.at(u); if (Math.hypot(q[0] - mx, q[2] - mz) > L / 2 + 1.5) continue;
@@ -57,18 +62,23 @@ export class Shots {
   step() {
     const S = this.sim;
     for (const s of this.live) {
+      const own = S.units.find(s.by)?.mem.ride; // the tower they shoot from
       const t = (S.tick - s.born) / HZ, p0 = at(s, Math.max(0, t - 1 / HZ)), p1 = at(s, t), d = sub(p1, p0), L = len(d);
-      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
+      const h = S.w.castRay(new S.R.Ray(v(p0), v(mul(d, 1 / L))), L, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.id === s.by || b.id === own || b.kind === 'trap' || b.kind === 'ladder' || this.over.get(s)?.has(b.id) || (b.kind === 'unit' && b.side === s.side))); });
       const low = h && S.bodyOf(h.collider)?.kind === 'unit' ? S.units.of(S.bodyOf(h.collider)!) : undefined;
       if (low && (low.mem.low && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + CROUCH || SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower || low.type === 'crossbow' && low.pose === WINDS) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + (low.type === 'crossbow' ? 1.4 /* on his knee */ : 1.6) * (low.hh + low.r))) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
       if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d)); continue; }
       if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
       if (!h && t < ARROW.life && p1[1] > -2) continue;
+      const on = h ? S.bodyOf(h.collider) : undefined;
+      if (on?.kind === 'unit' && S.engines.find(s.by)?.type === 'volley') { // it goes on through the first of them
+        const seen = this.over.get(s) ?? this.over.set(s, new Set()).get(s)!, n = this.gone.get(s) ?? 0; if (n < HOLD.through) { seen.add(on.id); this.gone.set(s, n + 1); const at = add(p0, mul(d, h!.timeOfImpact / L)); S.later(() => S.units.arrow(on, d, s.by, 'Hit by an arrow', at)); continue; }
+      }
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s); this.alert(s.side, s.from, p);
       if (b?.kind === 'unit') { const how = s.what ? 'Hit by a throwing knife' : s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p)); }
       else if (s.fire) S.fire.spark(p, b && isWooden(b) ? b : null, s.by);
     }
-    this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), false));
+    this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), this.gone.delete(s), false));
   }
 }

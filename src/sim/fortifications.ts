@@ -1,10 +1,11 @@
 // Local x goes along the wall, positive z faces out. Layouts contain only
 // ordinary blueprint pieces, so a breach never needs a special tower rule.
-import { pieceCost, type Kind, type V3 } from './model.ts';
+import { rows, storey, STOREY } from './storeys.ts';
+import { ROOF, pieceCost, roofing, sizeOf, type Kind, type Piece, type V3 } from './model.ts';
 
-export type Part = [kind: Kind, x: number, z: number, yaw?: number, roll?: number, cut?: V3];
+export type Part = [kind: Kind, x: number, z: number, yaw?: number, roll?: number, cut?: V3, roof?: Pick<Piece, 'span' | 'slate' | 'pegged' | 'rise'>];
 /** A part as a piece's size and kind, for prices and weights. */
-export const partStock = ([kind, , , , , cut]: Part) => ({ kind, ...(cut && { cut }) });
+export const partStock = ([kind, , , , , cut, roof]: Part) => ({ kind, ...(cut && { cut }), ...roof });
 /** Posts in groups of up to four under one beam, braces leaning on each group's end posts from behind, a deck on each beam if asked. Feet first. */
 export function timber(posts: number, braces = true, deck = false): { parts: Part[]; feet: number } {
   const groups = Math.ceil(posts / 4), up: Part[] = [], lean: Part[] = [], top: Part[] = [];
@@ -40,11 +41,36 @@ for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) watchtower.push(['ston
 for (const side of [-1, 1]) {
   woodCrenels.push(['merlon', side * 0.85, 0.23]);
 }
+/** A piece of timberwork, its middle in metres from the middle of the whole at the height it stands on. */
+export type Timberwork = Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'cut' | 'span' | 'slate' | 'pegged' | 'rise'> & { yaw?: number };
+/** How thick the posts under a roof are, how high the boards along the front of a hoarding, and the thickness of its floor. */
+export const PROP = 0.22, GUARD = 1, FLOOR = 0.14, LEG = 0.3;
+/** Four posts just inside the corners of a roof and the roof on them. `drop` is how much lower each one stands than the highest, in the order of `corners`. */
+export const corners = (wide: number, deep: number, d = PROP): [number, number][] => [-1, 1].flatMap(x => [-1, 1].map(z => [x * (wide / 2 - d / 2 - 0.03), z * (deep / 2 - d / 2 - 0.03)] as [number, number]));
+export function canopy(wide: number, deep: number, slate?: boolean, drop: number[] = [0, 0, 0, 0]): Timberwork[] {
+  const roof = roofing(wide, deep, slate), h = ROOF.clear;
+  return [...corners(wide, deep).map(([x, z], i): Timberwork => ({ kind: 'post', x, y: (h - drop[i]) / 2, z, cut: [PROP, +(h + drop[i]).toFixed(3), PROP] })), { kind: 'roof', x: 0, y: h + sizeOf({ kind: 'roof', ...roof })[1] / 2, z: 0, ...roof }];
+}
+/** A hoarding: a floor of planks across the top of a wall, boards along the front to stand behind, and a roof on posts. `legs` are the lengths of the
+ *  posts that hold up the back, on the left and on the right, 0 where the wall itself does. The gap above the boards is for bows and for rocks. */
+export function gallery(wide: number, deep: number, slate?: boolean, legs: [number, number] = [2, 2]): Timberwork[] {
+  const out: Timberwork[] = [], roof = roofing(wide, deep, slate), front = deep / 2, boards = Math.ceil(wide / 2), top = FLOOR + ROOF.clear;
+  legs.forEach((h, i) => { if (h) out.push({ kind: 'post', x: (i ? 1 : -1) * (wide / 2 - (wide > 1 ? 0.3 : 0.2)), y: -h / 2, z: -front + LEG / 2 + 0.02, cut: [LEG, h, LEG] }); });
+  for (let i = 0; i < wide; i++) out.push({ kind: 'plank', x: i - (wide - 1) / 2, y: FLOOR / 2, z: 0, yaw: 90, cut: [deep, FLOOR, 0.98], pegged: true });
+  for (let i = 0; i < boards; i++) out.push({ kind: 'merlon', x: (i + 0.5 - boards / 2) * (wide / boards), y: FLOOR + GUARD / 2, z: front - 0.07, cut: [+(wide / boards - 0.04).toFixed(3), GUARD, 0.12] });
+  for (const x of [-1, 1]) for (const z of [front - 0.15 - PROP / 2, -front + PROP / 2 + 0.03]) out.push({ kind: 'post', x: x * (wide / 2 - PROP / 2 - 0.03), y: FLOOR + ROOF.clear / 2, z, cut: [PROP, ROOF.clear, PROP] });
+  out.push({ kind: 'roof', x: 0, y: top + sizeOf({ kind: 'roof', ...roof })[1] / 2, z: 0, ...roof });
+  return out;
+}
+const hoarding = gallery(2, 2).map(({ kind, x, z, yaw, cut, span, slate }): Part => [kind, x, z, yaw, 0, cut, { ...(span && { span }), ...(slate && { slate }) }]);
+const LONE = rows(-1.51, 1.51), platform = storey({ xs: LONE, zs: LONE, drop: () => 0, clear: () => true, joined: () => false, beyond: () => null, reach: () => 1 }, STOREY).parts.map(({ kind, x, z, yaw, cut, rise }): Part => [kind, x, z, yaw, 0, cut, rise ? { rise } : undefined]);
 export const BUILDS = {
+  platform: { name: 'Platform', line: 'A floor on posts or stone pillars, as large as you drag it, with battlements and stairs. Drag another one on top for the next level of your castle.', parts: platform, base: 'post', feet: 4 },
   woodCrenels: { name: 'Wood crenels', line: 'Wooden crenellations. A deck with two timber shields and a firing gap. Turn the shields toward the attack.', parts: woodCrenels, base: 'plank', feet: 1 },
   stoneCrenels: { name: 'Stone crenels', line: 'Two thin stones stood on end with a gap to shoot through. Set them on a wall top or level ground.', parts: stoneCrenels, base: 'stone', feet: 2 },
   timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Set the number of posts before you place it.', parts: wall.parts, base: 'post', feet: wall.feet },
   watchtower: { name: 'Tower', line: 'Stone courses in a hollow square with a doorway, a floor on top and a raised stone at each corner. Place an archer on top.', parts: watchtower, base: 'stone', feet: 5 },
+  hoarding: { name: 'Hoarding', line: 'A roofed wooden gallery that hangs out over the top of a wall. People inside shoot and drop rocks from under cover.', parts: hoarding, base: 'roof', feet: 2 },
 } as const;
 export type Build = keyof typeof BUILDS;
 export const isBuild = (id: string): id is Build => Object.hasOwn(BUILDS, id);

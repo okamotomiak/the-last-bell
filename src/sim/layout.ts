@@ -1,17 +1,17 @@
 // Small helpers for writing blueprints and yards by hand. Used by the challenges and the tests.
 import { archPieces, autoFasten, fastenKinds, nextId, restY, surfaceAt, type Blueprint, type Box, type FastenKind, type V3, type Kind, type Piece, type Scenario, type Unit, type FieldKind } from './model.ts';
 
-/** kind, x, z, yaw, roll, cut size. Height comes from what is underneath, so list lower pieces first. 'arch' places all seven stones with its feet at that height. */
-export type Put = [Kind | 'arch', number, number, number?, number?, V3?];
+/** kind, x, z, yaw, roll, cut size, and for a roof its size and covering. Height comes from what is underneath, so list lower pieces first. 'arch' places all seven stones with its feet at that height. */
+export type Put = [Kind | 'arch', number, number, number?, number?, V3?, Pick<Piece, 'span' | 'slate' | 'pegged'>?];
 export type PutUnit = [FieldKind, number, number, number?];
 
 /** fasten: 'rope' or 'iron' for wood (stone then gets mortar only when mortar is true), or null for nothing tied. */
 export function layout(id: string, version: number, seed: number, puts: Put[], terrain: Box[], fasten: FastenKind | null = 'rope', units: PutUnit[] = [], mortar = fasten === 'mortar'): Blueprint {
   const pieces: Piece[] = [];
-  for (const [kind, x, z, yaw = 0, roll, cut] of puts) {
+  for (const [kind, x, z, yaw = 0, roll, cut, roof] of puts) {
     if (kind === 'arch') { const a = (yaw * Math.PI) / 180, y = Math.max(...[-1.5, 1.5].map(r => surfaceAt(x + r * Math.cos(a), z - r * Math.sin(a), pieces, terrain))); // stands on its feet, as in the editor
       pieces.push(...archPieces(x, y, z, yaw, +nextId('wedge', pieces).split('-')[1])); continue; }
-    const p: Piece = { id: nextId(kind, pieces), kind, x, y: 0, z, yaw, ...(roll ? { roll } : {}), ...(cut && { cut }) };
+    const p: Piece = { id: nextId(kind, pieces), kind, x, y: 0, z, yaw, ...(roll ? { roll } : {}), ...(cut && { cut }), ...roof };
     p.y = restY(p, pieces, terrain); pieces.push(p);
   }
   const ids = pieces.map(p => p.id), kindOf = (i: string) => pieces.find(p => p.id === i)?.kind;

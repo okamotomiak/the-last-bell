@@ -7,21 +7,28 @@ import { tieLock } from '../../sim/village.ts';
 import type { TrapPlan } from '../trapPlans.ts';
 import { preview } from '../preview.ts';
 import { type V3, SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
-import { GRID, applyGhost, cycleFastening, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
+import { GRID, applyGhost, cycleFastening, floorOf, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { liftable, pickMore, pickToo, raise } from '../actions.ts';
-import { chosen, draggedAll, members, nudgedAll } from '../groups.ts';
+import { chosen, draggedAll, isPerson, members, nudgedAll } from '../groups.ts';
 import { handles, moveTrigger, type Handle } from '../triggers.ts';
 import { onControl } from '../keys.ts';
 import { play } from '../sound.ts';
 import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
-import { canMove, choose, hallOf, march, soldiers, squadOf, toggleOne } from '../squad.ts';
+import { blowUp, canMove, choose, hallOf, kegs, march, soldiers, squadOf, toggleOne } from '../squad.ts';
 import { riderOf } from './unhorsed.ts';
-import { hitBody, pickBody, pickBuild, rayBox, rayFrom } from './pick.ts';
+import * as pick from './pick.ts';
+import { rayBox, rayFrom } from './pick.ts';
+import { below, cutAt, floorsOf, onto, shields } from '../floors.ts';
 import { dragged } from '../bands.ts';
 import { bindGround, groundDown, groundMove, groundUp } from './ground-input.ts';
+
+// Only what is shown can be pointed at.
+const cut = () => { const g = useGame.getState(); return cutAt(g.bp, g.up); };
+const pickBuild: typeof pick.pickBuild = (r, bp, ...more) => { const all = below(bp, cut()); return pick.pickBuild(r, useGame.getState().tool === 'platform' ? { ...all, pieces: all.pieces.filter(p => !shields(p)) } : all, ...more); };
+const hitBody = (r: THREE.Ray, rec: Recording, tick: number, roofs?: pick.Roofs) => pick.hitBody(r, rec, tick, roofs, cut()), pickBody = (r: THREE.Ray, rec: Recording, tick: number, roofs?: pick.Roofs) => pick.pickBody(r, rec, tick, roofs, cut());
 
 const P = new THREE.Vector3(), F = new THREE.Plane(), LIFT = 70;
 let act: { floor(x: number, y: number, height: number): THREE.Vector3 | null; /** a step as seen on screen: right, then away from the viewer */ move(right: number, ahead: number): void; place(): void; turn(by: number): void; /** true when something was dropped */ cancel(): boolean; nudge(dx: number, dz: number): void; /** what the mouse is on */ under(): string | null } | null = null;
@@ -41,7 +48,7 @@ export const underMouse = () => act?.under() ?? null;
 /** Touch: puts the waiting ghost down. The tool stays chosen. */
 export const placePending = () => act?.place();
 /** Touch: turns the waiting ghost. */
-export const turnPending = (by = 45) => act?.turn(by);
+export const turnPending = (by = useGame.getState().tool === 'platform' ? 90 : 45) => act?.turn(by);
 /** Drops the waiting ghost, or whatever the mouse is dragging. The tool stays chosen. */
 export const cancelPending = () => act?.cancel() ?? false;
 
@@ -52,8 +59,13 @@ export function Pointer({ s }: { s: Scenario }) {
     const el = gl.domElement, G = () => useGame.getState();
     const tieFor = (g: ReturnType<typeof G>) => g.tool === 'logroll' && g.wall.deadfall
       ? !g.ledger || !tieLock('iron',g.ledger.known) ? 'iron' : 'rope'
-      : g.fastenWith;
-    const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { supplies: g.ledger ?? undefined, tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.wall }; };
+      : g.tool === 'platform' && floorOf(g.wall, g.ledger).stone ? 'mortar' : g.fastenWith;
+    const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { supplies: g.ledger ?? undefined, tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.tool === 'platform' ? { ...g.wall, storey: floorOf(g.wall, g.ledger) } : g.wall }; };
+    /** What a placing tool aims at. A platform keeps to the level its first corner is on, also past the edge of the floor it stands on. */
+    const aimed = (r: THREE.Ray): Aim | null => { const f = from.current, on = f && G().tool === 'platform' ? null : pickBuild(r, G().bp, s, undefined, 'through'); if (!f || G().tool !== 'platform') {
+      if (G().tool !== 'platform') return on; const shown = below(G().bp, cut()); // the corner of a floor counts a little past the edge of it as well
+      for (const y of floorsOf(shown).reverse()) { if (on && on.y > y - 0.1) break; const at = r.intersectPlane(F.set(P.set(0, 1, 0), -y), new THREE.Vector3()), c = at && onto(shown, y, at.x, at.z); if (c) return { x: c[0], y, z: c[1], n: [0, 1, 0], id: null }; }
+      return on; } const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(f.y ?? 0)), new THREE.Vector3()); return at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; };
     bindGround(camera);
     const show = (list: typeof live.ghosts) => {
       live.ghosts = list;
@@ -70,14 +82,14 @@ export function Pointer({ s }: { s: Scenario }) {
       useStress.setState({ draft: key ? (live.hide ? applyGhost(ok[0], s) : place(ok, s, tieFor(g)))(g.bp) : null });
     };
     const wait = (on: boolean) => { live.pending = on; if (G().pending !== on) G().set({ pending: on }); };
-    const refresh = () => { const g = G(), a = aim.current; if (!building() || !isPlacing(g.tool)) { wait(false); if (!live.hide) show([]); return; } if (!a || (!over.current && !from.current && !live.pending)) { if (!live.hide) show([]); return; } const b = brush(), to = spotFor(b, a, g.bp, s); show(ghosts(b, from.current ?? to, to, g.bp, s)); }; again.current = refresh;
+    const refresh = () => { const g = G(), a = aim.current; if (!down.current && g.tool !== 'platform') from.current = null; if (!building() || !isPlacing(g.tool)) { wait(false); if (!live.hide) show([]); return; } if (!a || (!over.current && !from.current && !live.pending)) { if (!live.hide) show([]); return; } const b = brush(), to = spotFor(b, a, g.bp, s); show(ghosts(b, from.current ?? to, to, g.bp, s)); }; again.current = refresh;
     const joint = (e: PointerEvent) => { const g = G(), r = el.getBoundingClientRect(), kinds = new Map(g.bp.pieces.map(p => [p.id, p.kind])); let best: { a: string; b: string } | null = null, d = e.pointerType === 'touch' ? 40 : 26, z = 9; for (const c of contacts(g.bp.pieces, s.terrain)) { if (!canFasten(c, i => kinds.get(i))) continue; P.set(c.p[0], c.p[1] + (c.b === 'ground' ? 0.12 : 0), c.p[2]).project(camera); const q = Math.hypot(((P.x + 1) / 2) * r.width + r.left - e.clientX, ((1 - P.y) / 2) * r.height + r.top - e.clientY); if (q < d - 4 || (q < d + 4 && P.z < z)) { d = q; z = P.z; best = c; } } return best; };
     const tie = (e: PointerEvent) => { const c = joint(e); if (c) { G().edit(cycleFastening(c.a, c.b)); play('knock', 0.4); } return !!c; }, erase = (id: string) => { if (G().phase === 'run') { order({ type: 'sell', id }); play('knock', 0.3, 0, 0.7); return; } if (id.startsWith('rubble-')) { G().clear(id); play('knock', 0.3, 0, 0.7); return; } G().edit(removePiece(id, s)); G().set({ sel: null }); play('knock', 0.3, 0, 0.7); };
     /** What a press would take away. While a siege runs that includes broken parts, so it asks the recording. */
-    const under = (e: { clientX: number; clientY: number }) => { const g = G(), r = rayFrom(e, el, camera), id = g.phase === 'run' && g.rec ? pickBody(r, g.rec, player.cursor) : pickBuild(r, g.bp, s)?.id; return id && !(g.phase === 'run' && g.rec?.bodies.some(b => b?.id === id && b.side === 'raid')) ? id : null; };
+    const under = (e: { clientX: number; clientY: number }) => { const g = G(), r = rayFrom(e, el, camera), id = g.phase === 'run' && g.rec ? pickBody(r, g.rec, player.cursor, 'solid') : pickBuild(r, g.bp, s, undefined, 'solid')?.id; return id && !(g.phase === 'run' && g.rec?.bodies.some(b => b?.id === id && b.side === 'raid')) ? id : null; };
     /** Puts down what can stand. True when something was built. */
     const build = () => { const g = G(), list = live.ghosts, ok = list.filter(x => !x.error), stones = g.bp.pieces.reduce((n,p)=>n+stoneUnits(p),0), more = ok.reduce((n,x)=>n+(x.piece?stoneUnits(x.piece):0),0); if (!ok.length) { if (list[0]?.error) g.say(list[0].error); return false; } if (more && stones + more > s.stoneSupply) { g.say(`Only ${s.stoneSupply} stones in supply`); return false; } g.edit(place(ok, s, tieFor(g))); play('place', 0.6); return true; };
-    const drag = (e: { clientX: number; clientY: number }, id: string) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), r = rayFrom(e, el, camera); if (p?.fixed) return; let a: Aim | null; const single = members(id, g.bp).length < 2; if (p && (p.kind !== 'logroll' || !single)) { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(p.y - sizeOf(p)[1] / 2)), new THREE.Vector3()); a = at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } else a = pickBuild(r, g.bp, s, id); if (!a) return; const ids = chosen(g), all = ids.includes(id) ? ids : [id], m = draggedAll(id, all, a, g.bp, s, !g.snap); if (m) { live.hide = new Set(m.map(x => (x.piece ?? x.unit)!.id)); show(m); } };
+    const drag = (e: { clientX: number; clientY: number }, id: string) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), r = rayFrom(e, el, camera); if (p?.fixed) return; let a: Aim | null; const single = members(id, g.bp).length < 2; if (p && (p.kind !== 'logroll' || !single)) { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(p.y - sizeOf(p)[1] / 2)), new THREE.Vector3()); a = at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } else a = pickBuild(r, isPerson(id, g.bp) ? { ...g.bp, units: [] } : g.bp, s, id, 'through'); /* nobody is lifted onto the others */ if (!a) return; const ids = chosen(g), all = ids.includes(id) ? ids : [id], m = draggedAll(id, all, a, g.bp, s, !g.snap); if (m) { live.hide = new Set(m.map(x => (x.piece ?? x.unit)!.id)); show(m); } };
     /** The trigger under a press. Those of the selected trap can be taken hold of through whatever stands in front. */
     const triggerAt = (e: PointerEvent): Handle | null => {
       const g = G(), touch = e.pointerType === 'touch'; if (g.tool !== 'select' || g.phase !== 'build' || g.adding || e.shiftKey) return null;
@@ -109,7 +121,8 @@ export function Pointer({ s }: { s: Scenario }) {
       const g = G(), r = g.rec; if (!r) return; const ray = rayFrom(e, el, camera), h = hitBody(ray, r, player.cursor); if (g.aiming) return g.set({ sel: foe(e, r) || (h?.id ?? null) }); if (!canMove(g)) return g.set({ sel: h?.id ?? null });
       const under = h ? r.bodies.find(b => b?.id === h.id) : undefined, up = under && under.type === 'griffin' ? riderOf(r, under.slot)?.id : h?.id, on = up && soldiers(r).find(b => b.id === up)?.id, /* whoever presses the griffin means its rider */ id = on ?? (e.pointerType === 'touch' && h?.kind !== 'building' ? foe(e, r, 'home', 24) : null), now = performance.now(), mine = id && soldiers(r).find(b => b.id === id);
       if (mine) { const twice = again1.id === id && now - again1.at < 400, f = el.getBoundingClientRect(); again1 = { id, at: now }; if (twice) choose([id, ...inside({ x: f.left, y: f.top }, { x: f.right, y: f.bottom }).filter(b => b.type === mine.type && b.id !== id).map(b => b.id)]); else if (e.shiftKey) toggleOne(id); else choose([id]); return; }
-      if (e.shiftKey) return; if ((squadOf(g).length || hallOf(g)) && (!h || !['unit', 'engine', 'building', 'bell'].includes(h.kind))) { const a = h ? null : pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s), p = h?.p ?? (a && ([a.x, a.y, a.z] as [number, number, number])); if (p) { march(p); play('knock', 0.25); return; } }
+      if (!e.shiftKey && kegs(g).length) { const to = h && under?.side === 'raid' && ['unit', 'engine'].includes(h.kind) ? h.id : foe(e, r, 'raid', e.pointerType === 'touch' ? 40 : 22); if (to && blowUp(to)) { play('knock', 0.25); return; } }
+      if (e.shiftKey) return; if ((squadOf(g).length || hallOf(g)) && (!h || !['unit', 'engine', 'building', 'bell'].includes(h.kind))) { const on = h && hitBody(ray, r, player.cursor, 'through'), /* sent under a roof, not onto it */ a = on ? null : pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s), p = on?.p ?? (a && ([a.x, a.y, a.z] as [number, number, number])); if (p) { march(p); play('knock', 0.25); return; } }
       g.set({ sel: h?.id ?? null });
     };
     const frameTo = (d: Down | null, e?: PointerEvent) => { if (!d || !e) { box?.remove(); box = null; return; } if (!box) { box = document.createElement('div'); box.className = 'marquee'; document.body.append(box); } Object.assign(box.style, { left: `${Math.min(d.x, e.clientX)}px`, top: `${Math.min(d.y, e.clientY)}px`, width: `${Math.abs(d.x - e.clientX)}px`, height: `${Math.abs(d.y - e.clientY)}px` }); };
@@ -117,7 +130,7 @@ export function Pointer({ s }: { s: Scenario }) {
     // ---- the other mouse button, with several soldiers selected: a press sends them, a drag lays out their front ----
     let front: { x: number; y: number; at: V3; id: number } | null = null;
     /** The ground, wall or deck under the mouse. */
-    const footOf = (e: { clientX: number; clientY: number }): V3 | null => { const g = G(), ray = rayFrom(e, el, camera), h = g.rec && hitBody(ray, g.rec, player.cursor); if (h && !['unit', 'engine', 'building', 'bell'].includes(h.kind)) return h.p; const a = pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s); return a && [a.x, a.y, a.z]; };
+    const footOf = (e: { clientX: number; clientY: number }): V3 | null => { const g = G(), ray = rayFrom(e, el, camera), h = g.rec && hitBody(ray, g.rec, player.cursor, 'through'); if (h && !['unit', 'engine', 'building', 'bell'].includes(h.kind)) return h.p; const a = pickBuild(ray, { ...g.bp, pieces: [], units: [], rubble: [] }, s); return a && [a.x, a.y, a.z]; };
     const frontDown = (e: PointerEvent) => { const g = G(); if (e.pointerType === 'touch' || e.button !== 2 || g.phase !== 'run' || building() || !canMove(g) || squadOf(g).length < 2) return false; const at = footOf(e); if (!at) return false; front = { x: e.clientX, y: e.clientY, at, id: e.pointerId }; live.busy = true; el.setPointerCapture(e.pointerId); return true; };
     const frontMove = (e: PointerEvent) => {
       if (!front || e.pointerId !== front.id) return false; if (!live.drill && Math.hypot(e.clientX - front.x, e.clientY - front.y) < 14) return true; const ids = squadOf(G()), to = rayFrom(e, el, camera).intersectPlane(F.set(P.set(0, 1, 0), -front.at[1]), new THREE.Vector3());
@@ -128,24 +141,24 @@ export function Pointer({ s }: { s: Scenario }) {
     const noMenu = (e: Event) => { if (G().phase === 'run') e.preventDefault(); };
 
     // ---- fingers: one aims, orbits or taps, two always move the camera ----
-    const fingers = new Map<number, { x: number; y: number }>(); let many = false, before: { aim: Aim | null; pending: boolean } = { aim: null, pending: false }, mid = { x: 0, y: 0, d: 1 };
+    const fingers = new Map<number, { x: number; y: number }>(); let many = false, before: { aim: Aim | null; from: Spot | null; pending: boolean } = { aim: null, from: null, pending: false }, mid = { x: 0, y: 0, d: 1 };
     const spread = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)) }; };
     /** Takes back whatever the finger was doing. */
-    const undo = () => { down.current = null; from.current = null; live.hide = null; live.slide = live.trigger = null; aim.current = before.aim; live.pending = before.pending; show([]); refresh(); };
+    const undo = () => { down.current = null; from.current = before.from; live.hide = null; live.slide = live.trigger = null; aim.current = before.aim; live.pending = before.pending; show([]); refresh(); };
     /** The point a dragging finger aims at climbs above it, so the ghost stays in sight. */
     const above = (e: PointerEvent, d: Down) => ({ clientX: e.clientX, clientY: e.clientY - LIFT * Math.min(1, Math.max(0, Math.hypot(e.clientX - d.x, e.clientY - d.y) - 8) / 30) });
     // A blueprint is one placement, never a drag-to-build row. Let the camera
     // own the press until release distinguishes a click from an orbit.
     const heldPlan = () => G().tool === 'logroll' ? G().wall.plan : undefined;
     const aimPlan = (e: PointerEvent, touch: boolean) => {
-      aim.current = pickBuild(rayFrom(e, el, camera), G().bp, s);
+      aim.current = aimed(rayFrom(e, el, camera));
       over.current = !touch;
       wait(touch && !!aim.current);
       refresh();
     };
     const touchDown = (e: PointerEvent) => {
       const g = G(); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); over.current = false; if (g.cinema) g.set({ cinema: false }); if (g.cam === 'movie') { g.set({ cam: 'free', reel: null }); }
-      if (fingers.size > 1) { if (!many) undo(); many = live.busy = true; mid = spread(); return; } before = { aim: aim.current, pending: live.pending }; const d: Down = (down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }); if (!building()) return;
+      if (fingers.size > 1) { if (!many) undo(); many = live.busy = true; mid = spread(); return; } before = { aim: aim.current, from: from.current, pending: live.pending }; from.current = null; const d: Down = (down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }); if (!building()) return;
       d.plan = heldPlan();
       if (d.plan) {
         // Drag a part of the waiting preview to fine-tune it. Swipe elsewhere to orbit.
@@ -157,14 +170,14 @@ export function Pointer({ s }: { s: Scenario }) {
         }
         return;
       }
-      if (isPlacing(g.tool)) { live.busy = true; const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (g.tool === 'select' && g.sel) { const t = triggerAt(e); if (t) { hold(e, d, t); return; } const on = pickBuild(rayFrom(e, el, camera), g.bp, s)?.id; if (!on || g.adding || !chosen(g).includes(on)) return; d.id = on; live.busy = true; const p = g.bp.pieces.find(x => x.id === on), u = p ? null : g.bp.units?.find(x => x.id === on), q = p ? project(p.x, p.y - sizeOf(p)[1] / 2, p.z) : u ? project(u.x, u.y, u.z) : null; if (q) d.grab = [q[0] - e.clientX, q[1] - e.clientY]; }
+      if (isPlacing(g.tool)) { live.busy = true; const h = aimed(rayFrom(e, el, camera)); if (h) { aim.current = h; live.pending = true; /* a finger draws a platform from corner to corner, and it waits there for Place */ if (g.tool === 'platform') from.current = spotFor(brush(), h, g.bp, s); refresh(); } } else if (g.tool === 'select' && g.sel) { const t = triggerAt(e); if (t) { hold(e, d, t); return; } const on = pickBuild(rayFrom(e, el, camera), g.bp, s)?.id; if (!on || g.adding || !chosen(g).includes(on)) return; d.id = on; live.busy = true; const p = g.bp.pieces.find(x => x.id === on), u = p ? null : g.bp.units?.find(x => x.id === on), q = p ? project(p.x, p.y - sizeOf(p)[1] / 2, p.z) : u ? project(u.x, u.y, u.z) : null; if (q) d.grab = [q[0] - e.clientX, q[1] - e.clientY]; }
     };
     const touchMove = (e: PointerEvent) => {
       const f = fingers.get(e.pointerId), g = G(), d = down.current; if (!f) return; f.x = e.clientX; f.y = e.clientY; if (many) { if (fingers.size > 1) { const m = spread(), p = live.pinch; p.x += m.x - mid.x; p.y += m.y - mid.y; p.k *= mid.d / m.d; mid = m; } return; } if (!d) return; if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) d.moved = true; if (!building()) return;
       if (d.plan && (!d.moved || !d.grab || d.plan !== heldPlan())) return;
       if (isPlacing(g.tool)) {
-        const pt = d.grab ? { clientX: e.clientX + d.grab[0], clientY: e.clientY + d.grab[1] } : above(e, d);
-        const h = pickBuild(rayFrom(pt, el, camera), g.bp, s); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (d.trigger) { if (d.moved) slide(above(e, d), d); } else if (d.id && d.moved) { const a = above(e, d), [x, y] = d.grab ?? [0, 0]; drag({ clientX: a.clientX + x, clientY: a.clientY + y }, d.id); }
+        const pt = d.grab ? { clientX: e.clientX + d.grab[0], clientY: e.clientY + d.grab[1] } : g.tool === 'platform' ? e : above(e, d);
+        const h = aimed(rayFrom(pt, el, camera)); if (h) { aim.current = h; live.pending = true; refresh(); } } else if (d.trigger) { if (d.moved) slide(above(e, d), d); } else if (d.id && d.moved) { const a = above(e, d), [x, y] = d.grab ?? [0, 0]; drag({ clientX: a.clientX + x, clientY: a.clientY + y }, d.id); }
     };
     const touchUp = (e: PointerEvent) => {
       if (!fingers.delete(e.pointerId)) return; if (many) { if (fingers.size > 1) mid = spread(); if (!fingers.size) many = live.busy = false; return; } const g = G(), d = down.current; down.current = null; live.busy = false; if (!d) return; if (!building()) { if (!d.moved) pick(e); return; }
@@ -179,7 +192,7 @@ export function Pointer({ s }: { s: Scenario }) {
     /** Screen directions turned to the nearest yard direction. */
     const turned = (right: number, ahead: number) => { const f = camera.getWorldDirection(new THREE.Vector3()), [x, z] = Math.abs(f.x) > Math.abs(f.z) ? [Math.sign(f.x), 0] : [0, Math.sign(f.z) || -1]; return [right * -z + ahead * x, right * x + ahead * z] as const; };
     act = { floor: (clientX, clientY, height) => rayFrom({clientX, clientY}, el, camera)
-      .intersectPlane(F.set(P.set(0, 1, 0), -height), new THREE.Vector3()), move: (right, ahead) => { const g = G(), [dx, dz] = turned(right, ahead), m = g.sel && g.phase === 'build' ? nudgedAll(chosen(g), dx, dz, g.bp, s)?.[0] : null; if (!m) return; if (m.error) g.say(m.error); else g.edit(applyGhost(m, s), `nudge:${g.sel}`); }, nudge: (right, ahead) => { const [dx, dz] = turned(right, ahead), b = s.build, now = live.pending || over.current ? aim.current : null, was = now ?? last ?? { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }, first = !now && !last, x = Math.min(b.x1, Math.max(b.x0, was.x + (first ? 0 : dx))), z = Math.min(b.z1, Math.max(b.z0, was.z + (first ? 0 : dz))); top.ray.origin.set(x, 30, z); top.ray.direction.copy(DOWN); const h = pickBuild(top.ray, G().bp, s); if (h) { aim.current = { ...h, x, z }; over.current = false; live.pending = true; refresh(); wait(true); } }, place: () => { if (live.pending && !fingers.size && build()) { last = aim.current; aim.current = null; wait(false); show([]); } }, turn: by => { const g = G(); if (live.pending) { g.set({ yaw: (g.yaw + by + 360) % 360 }); refresh(); } }, cancel: () => { if (!live.pending && !from.current && !live.hide && !live.slide) return false; live.slide = live.trigger = null; aim.current = from.current = down.current = null; live.hide = null; live.busy = false; wait(false); show([]); return true; }, under: () => { if (!mouse || !over.current) return null; aim.current = pickBuild(rayFrom(mouse, el, camera), G().bp, s); return under(mouse); } };
+      .intersectPlane(F.set(P.set(0, 1, 0), -height), new THREE.Vector3()), move: (right, ahead) => { const g = G(), [dx, dz] = turned(right, ahead), m = g.sel && g.phase === 'build' ? nudgedAll(chosen(g), dx, dz, g.bp, s)?.[0] : null; if (!m) return; if (m.error) g.say(m.error); else g.edit(applyGhost(m, s), `nudge:${g.sel}`); }, nudge: (right, ahead) => { const [dx, dz] = turned(right, ahead), b = s.build, now = live.pending || over.current ? aim.current : null, was = now ?? last ?? { x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2 }, first = !now && !last, x = Math.min(b.x1, Math.max(b.x0, was.x + (first ? 0 : dx))), z = Math.min(b.z1, Math.max(b.z0, was.z + (first ? 0 : dz))); top.ray.origin.set(x, 30, z); top.ray.direction.copy(DOWN); const h = pickBuild(top.ray, G().bp, s, undefined, 'through'); if (h) { from.current = null; aim.current = { ...h, x, z }; over.current = false; live.pending = true; refresh(); wait(true); } }, place: () => { if (live.pending && !fingers.size && build()) { last = aim.current; aim.current = from.current = null; wait(false); show([]); } }, turn: by => { const g = G(); if (live.pending) { g.set({ yaw: (g.yaw + by + 360) % 360 }); refresh(); } }, cancel: () => { if (!live.pending && !from.current && !live.hide && !live.slide) return false; live.slide = live.trigger = null; aim.current = from.current = down.current = null; live.hide = null; live.busy = false; wait(false); show([]); return true; }, under: () => { if (!mouse || !over.current) return null; aim.current = pickBuild(rayFrom(mouse, el, camera), G().bp, s, undefined, 'through'); return under(mouse); } };
 
     const project = (x: number, y: number, z: number) => { const r = el.getBoundingClientRect(); P.set(x, y, z).project(camera); return [((P.x + 1) / 2) * r.width + r.left, ((1 - P.y) / 2) * r.height + r.top]; }, dbg = (window as { lb?: object }).lb; if (dbg) Object.assign(dbg, { placePending, turnPending, cancelPending, project, screenOf: (id: string) => { const p = G().bp.pieces.find(x => x.id === id)!; return project(p.x, p.y, p.z); } });
 
@@ -188,7 +201,7 @@ export function Pointer({ s }: { s: Scenario }) {
       if (e.pointerType === 'touch') { touchDown(e); return; } if (e.button !== 0 || !e.isPrimary) return; if (!heldPlan()) wait(false); const g = G(), r = rayFrom(e, el, camera); down.current = { x: e.clientX, y: e.clientY, id: null, moved: false }; if (g.cinema || g.cam === 'movie') { g.set({ cinema: false, cam: g.cam === 'movie' ? 'free' : g.cam, reel: null }); down.current.moved = true; return; } if (!building()) { if (e.shiftKey && canMove(g)) { live.busy = true; el.setPointerCapture(e.pointerId); } return; }
       down.current.plan = heldPlan();
       if (down.current.plan) { el.setPointerCapture(e.pointerId); return; }
-      const h = pickBuild(r, g.bp, s); aim.current = h; over.current = true; live.trigger = triggerAt(e);
+      const h = isPlacing(g.tool) ? aimed(r) : pickBuild(r, g.bp, s, undefined, 'under'); aim.current = h; over.current = true; live.trigger = triggerAt(e);
       if (isPlacing(g.tool)) { if (!h) return; from.current = spotFor(brush(), h, g.bp, s); live.busy = true; el.setPointerCapture(e.pointerId); refresh(); }
       else if (g.tool === 'select' && (e.shiftKey || g.adding)) { live.busy = true; el.setPointerCapture(e.pointerId); }
       else if (g.tool === 'select' && live.trigger) { hold(e, down.current, live.trigger); el.setPointerCapture(e.pointerId); }
@@ -202,7 +215,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const onMove = (e: PointerEvent) => {
       if (e.pointerType !== 'touch' && !down.current && (pendingPlan() || (e.buttons && heldPlan()))) return;
       if (e.pointerType === 'touch') { touchMove(e); return; } const g = G(), d = down.current; over.current = true; mouse = e; if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true; if (!building()) { if (d?.moved && live.busy) frameTo(d, e); return; }
-      if (isPlacing(g.tool)) { if (d && !from.current) return; aim.current = pickBuild(rayFrom(e, el, camera), g.bp, s); refresh(); return; } if (g.tool === 'fasten') { const c = joint(e); live.joint = c ? pairKey(c.a, c.b) : null; el.style.cursor = c ? 'pointer' : ''; return; }
+      if (isPlacing(g.tool)) { if (d && !from.current) return; aim.current = aimed(rayFrom(e, el, camera)); refresh(); return; } if (g.tool === 'fasten') { const c = joint(e); live.joint = c ? pairKey(c.a, c.b) : null; el.style.cursor = c ? 'pointer' : ''; return; }
       if (!d) { live.trigger = triggerAt(e); el.style.cursor = live.trigger ? 'grab' : ''; } else if (d.trigger) { if (d.moved) { el.style.cursor = 'grabbing'; slide(e, d); } return; }
       if (d?.id && d.moved) { const [x, y] = d.grab ?? [0, 0]; drag({ clientX: e.clientX + x, clientY: e.clientY + y }, d.id); } else if (d?.moved && live.busy && g.tool === 'select') frameTo(d, e);
     };
@@ -214,7 +227,7 @@ export function Pointer({ s }: { s: Scenario }) {
       if (d.trigger) { release(); return; }
       // Shift adds pieces, one by one or with a box. A plain click on one of them goes back to that one.
       if (g.tool === 'select' && (e.shiftKey || g.adding || box)) {
-        if (box) { frameTo(null); pickToo(...g.bp.pieces.filter(p => { const [x, y] = project(p.x, p.y, p.z); return !p.fixed && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY); }).map(p => p.id)); }
+        if (box) { frameTo(null); const within = (px: number, py: number, pz: number) => { const [x, y] = project(px, py, pz); return P.z < 1 && x >= Math.min(d.x, e.clientX) && x <= Math.max(d.x, e.clientX) && y >= Math.min(d.y, e.clientY) && y <= Math.max(d.y, e.clientY); }; pickToo(...(g.bp.units ?? []).filter(u => within(u.x, u.y + .9, u.z)).map(u => u.id), ...g.bp.pieces.filter(p => !p.fixed && within(p.x, p.y, p.z)).map(p => p.id)); }
         else if (!d.moved) { const h = pickBuild(rayFrom(e, el, camera), g.bp, s); if (h?.id) pickMore(h.id); }
         return;
       }

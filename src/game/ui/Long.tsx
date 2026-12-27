@@ -1,19 +1,21 @@
 'use client';
 import { Company, Scouts } from './Promotions.tsx';
 import { namesIn } from '../names.ts';
-import { armyName, scoreKey, type Army } from '../../sim/armies.ts';
+import { armyName, joining, scoreKey, type Army } from '../../sim/armies.ts';
 import { ArmyPicker, NoMercy } from './ArmyPicker.tsx';
+import { MapPicker } from './MapPicker.tsx';
+import { LONG_GROUNDS, longGround, readLongMap, type LongMap } from '../../sim/longMaps.ts';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type Blueprint, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
-import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, START, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, startingStock, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { TrapResets } from './TrapResets.tsx';
 import { DesignerTile, TrapTile } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
 import { BUILDS, isBuild, partStock } from '../../sim/fortifications.ts';
-import type { Tool } from '../editing.ts';
+import { piecesOf, storeyAlone, floorOf, type Tool, type Wall } from '../editing.ts';
 import { alive, capLeader, hpAt, indexOf, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
@@ -21,6 +23,7 @@ import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
 import { FastenMore, choose, useFar, useInSight } from './Build.tsx';
+import { AgainButtons, AgainCards } from './Again.tsx';
 import { B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, ResultBell } from './icons.tsx';
 import { Picked } from './Review.tsx';
@@ -41,6 +44,7 @@ export function LongStatus() {
   return (
     <div className="status long">
       <Company />
+      {L.practice && <p className="warm" title="This siege does not count for your best">Practice</p>}
       <Menu n="store" className="stores" label="Stores and production" face={<>
         {GOODS.map(g => <span key={g} className="good-of" title={GOOD[g][1]}>
           <Icon n={GOOD[g][0]} size={18} /><b className={`num ${cap(g) ? 'warm' : ''}`}>{Math.floor(L.stock[g])}</b>
@@ -58,6 +62,7 @@ export function LongStatus() {
       <p title={`${L.villagers} villagers, ${L.idle} without work. Room for ${L.room}. Build or upgrade houses to make room.`}><Icon n="people" size={18} /><b className={`num ${full ? 'warm' : ''}`}>{L.people}/{L.room}</b>{L.hiding ? <small className="bad">hiding</small> : L.idle > 0 ? <small className="warm">{L.idle} idle</small> : null}</p>
       <Menu n="timer" label={`Wave ${L.coming.n} in ${span(L.next)}`} className="next" face={<><span className="dim">Wave {L.coming.n}</span><b className={`num ${L.next < 10 ? 'bad' : ''}`}>{span(L.next)}</b></>}>
         <h3>Wave {L.coming.n}{L.coming.big ? ', a large one' : ''}</h3>{L.wave ? <Scouts of={L}/> : <p className="dim">Nobody can say whom they will bring.</p>}
+        {joining(L.army ?? 'classic', L.coming.n, true) && <p className="warm">{joining(L.army ?? 'classic', L.coming.n, true)}.</p>}
         <button type="button" className="btn" data-shut disabled={L.next <= 5} onClick={() => order({ type: 'call' })}>Let them come now</button>
       </Menu>
       {L.army === 'zombies' || !!L.reserves ? <p title={`${L.left} ${L.army === 'zombies' ? 'zombies' : 'raiders'} left, including reinforcements`}><Icon n="footman" size={18} /><b className="num">{L.left - (L.reserves ?? 0)}</b><span className="dim">active</span>{!!L.reserves && <><b className="num warm">+{L.reserves}</b><span className="dim">waiting</span></>}</p>
@@ -68,7 +73,7 @@ export function LongStatus() {
 }
 
 // ---- dock ----
-const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'];
+const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'];
 type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },
@@ -78,12 +83,12 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool): Price => (isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
+const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
 function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for it */ call?: boolean }) {
-  const {postHeight, tree} = useGame(g => g.wall);
+  const wall = useGame(g => g.wall), { postHeight } = wall;
   const on = useGame(g => g.tool === t), a = about(t)!;
   const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
-  const p = t === 'post' ? times(PRICE.post, riseShare({kind:t,tree:tree || undefined,postHeight})) : priceOfTool(t);
+  const p = t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall);
   if (lock) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}><Icon n={t} size={24} /><span>{a.name}</span><i><Icon n="research" size={13} /> {lock.name.startsWith(a.name) ? 'Idea' : lock.name}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
     const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className="tile shut" data-call={call} title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}><Icon n={t} size={24} /><span>{a.name}</span><i>Barracks first</i></button>;
@@ -94,7 +99,7 @@ function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for 
 }
 /** What it costs to mend everything that is worn, read off the recording. */
 function mending(r: Recording, L: Ledger, only?: string): Price {
-  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
+  let p: Price = {}; for (const b of r.bodies) { if (!b || L.repairs?.[b.id] || isWreck(b.id) || b.frame || b.parent || b.side === 'raid' || !b.type || !alive(b, player.cursor) || !isKind(b.type) || (only && b.id !== only)) continue; const s = SPEC[b.type]; if (s.mat === 'trap' && b.type !== 'sand') continue; const wear = 1 - hpAt(r, b.slot, player.cursor); if (wear > 0.03) { const cut=r.blueprint.pieces.find(part=>part.id===b.id && part.cut); p = add(p, cut ? priceOf({pieces:[cut]}) : PRICE[b.type], wear * 0.6 * (!cut && b.type === 'post' ? postShare(b.dims[1]) : 1)); } } return p;
 }
 export function LongDock() {
   const drawing = useDrawing();
@@ -193,7 +198,7 @@ function Crier({ r }: { r: Recording }) {
 type Has = (k: string) => number;
 const STEPS: [text: string, done: (L: Ledger, has: Has) => boolean, tool: Tool][] = [
   ['Build a farm, so you can feed more people', (_, has) => has('farm') > 0, 'farm'], ['Build a stone yard', (_, has) => has('quarry') > 0, 'quarry'], ['Build a barracks under Units', (_, has) => has('barracks') > 0, 'barracks'], ['Order an archer there', (_, has) => has('archer') > 0, 'archer'],
-  ['Close a gap between the rocks with posts', (_, has) => has('post') + has('stone') >= 4, 'post'], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0, 'study'],
+  ['Close a gap in front with posts', (_, has) => has('post') + has('stone') >= 4, 'post'], ['Build a workshop and choose an idea', L => !!L.study || L.known.length > 0, 'study'],
 ];
 const hasIn = (bp: Blueprint): Has => k => bp.pieces.filter(p => p.kind === k).length + bp.units.filter(u => u.kind === k).length;
 /** The first of the first steps that is not done yet. */
@@ -216,27 +221,30 @@ export function LongRun() {
 
 // ---- before and after ----
 export function LongEnding() {
-  const { ending, ledger: L, longBests, set, build, phase } = usePick('ending', 'ledger', 'longBests', 'set', 'build', 'phase'); if (!ending || !L || phase !== 'review') return null; const best = longBests[scoreKey(L.level, L.army, L.merciless)];
+  const { ending, ledger: L, longBests, set, build, phase } = usePick('ending', 'ledger', 'longBests', 'set', 'build', 'phase'); if (!ending || !L || phase !== 'review') return null; const best = longBests[scoreKey(L.level, L.army, L.merciless, L.map)];
   return (
     <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="The siege is over">
       <ResultBell won={false} /><h2>The bell is lost</h2><p>Your village held for {span(L.time)}{L.wave ? `, through ${named(Math.max(0, L.wave - 1), 'wave')}` : ''}.</p>
-      <dl><div><dt>Held for</dt><dd className="num">{span(L.time)}</dd></div><div><dt>Reached</dt><dd className="num">Wave {L.wave}</dd></div><div><dt>Raiders down</dt><dd className="num">{L.downed}</dd></div><div><dt>Most people</dt><dd className="num">{L.peak}</dd></div><div><dt>Ideas</dt><dd className="num">{L.known.length} of {IDEAS.length}</dd></div><div><dt>Best</dt><dd className="num">{best ? span(best.minutes * 60) : span(L.time)}</dd></div></dl>
-      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={build}>New siege</button></div>
+      {L.practice && <p className="dim">Practice. This siege does not count for your best.</p>}
+      <dl><div><dt>Held for</dt><dd className="num">{span(L.time)}</dd></div><div><dt>Reached</dt><dd className="num">Wave {L.wave}</dd></div><div><dt>Raiders down</dt><dd className="num">{L.downed}</dd></div><div><dt>Most people</dt><dd className="num">{L.peak}</dd></div><div><dt>Ideas</dt><dd className="num">{L.known.length} of {IDEAS.length}</dd></div><div><dt>Best</dt><dd className="num">{best ? span(best.minutes * 60) : L.practice ? '–' : span(L.time)}</dd></div></dl>
+      <div className="row2"><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><AgainButtons mode="long" seed={L.seed} /><button type="button" className="btn" onClick={build}>New siege</button></div>
     </div></div>
   );
 }
 const LEVELS: [Level, string, string][] = [['easy', 'Easy', 'Smaller waves, further apart'], ['normal', 'Normal', 'The siege as it was meant'], ['hard', 'Hard', 'Bigger waves and bare stores']];
 export function LongMenu() {
-  const [army, setArmy] = useState<Army>('classic'), [mercy, setMercy] = useState(true), cruel = !mercy && army !== 'zombies';
-  const { long, longBests, beginLong, open } = usePick('long', 'longBests', 'beginLong', 'open'), [ask, setAsk] = useState<Level | null>(null), [old, setOld] = useState<Long | null>(long);
+  const [army, setArmy] = useState<Army>('classic'), [mercy, setMercy] = useState(true), [map, setMap] = useState<LongMap>('pass'), ground = readLongMap(map), cruel = !mercy && army !== 'zombies';
+  const { long, longBests, beginLong, open, early, brink } = usePick('long', 'longBests', 'beginLong', 'open', 'early', 'brink'), [ask, setAsk] = useState<Level | null>(null), [old, setOld] = useState<Long | null>(long), lost = old ? null : early.long ?? brink.long;
   useEffect(() => { if (long) setOld(long); else void import('../storage.ts').then(s => s.load<Long>('long')).then(l => setOld(l?.village ? l : null)); }, [long]);
   return (
     <Page title="The Long Siege" note="Waves never stop. Your farms, saw pits and stone yards pay for everything, so guard them as well as the bell.">
-      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue {armyName[old.village.army ?? 'classic']} at wave {old.village.wave}<small>{old.village.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
+      {old && <button type="button" className="go wide" onClick={() => void open('long')}>Continue {armyName[old.village.army ?? 'classic']} at wave {old.village.wave}<small>{old.village.practice ? 'Practice, ' : ''}{longGround(old.village.map).name}, {old.village.merciless ? 'No mercy, ' : ''}{LEVELS.find(l => l[0] === old.village.level)?.[1]}, held for {span(old.village.time)}</small></button>}
+      {lost && <AgainCards mode="long" seed={lost.village.seed} place={longGround(lost.village.map).name} army={lost.village.army} merciless={lost.village.merciless} level={LEVELS.find(l => l[0] === lost.village.level)?.[1]} />}
+      <MapPicker grounds={LONG_GROUNDS} folder="long/" map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old ? setAsk(d) : beginLong(d, army, cruel))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(START[d])}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel)] ? `Best ${span(longBests[scoreKey(d, army, cruel)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
-      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>A new siege replaces the one you held to wave {old?.village.wave}.</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army, cruel)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : beginLong(d, army, cruel, map))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(startingStock(d, map))}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel, ground)] ? `Best ${span(longBests[scoreKey(d, army, cruel, ground)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel, ground)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
+      {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one you held to wave ${old.village.wave}.` : 'A new siege replaces the village you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
       <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and whoever you send to the barracks leaves the fields as a soldier.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
     </Page>
   );

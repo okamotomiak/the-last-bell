@@ -93,11 +93,11 @@ export const LATE_ANSWERS: Record<string, Answer> = {
   },
   duel: {
     best: plan(duel, [...plug(0.95), ...four('ballista', 3.5, -0.7)], 'rope', [['guard', 4.5, -0.7], ['archer', 2.5, -0.7]]),
-    other: plan(duel, [...four('mangonel', 0, -0.5), ...plug(0.6)], 'rope', [['mason', 1, -0.5], ['archer', -1, -0.5]]),
+    other: plan(duel, [...plug(0.95), ...four('mangonel', 3.5, -0.7)], 'rope', [['guard', 4.5, -0.7], ['archer', 2.5, -0.7]]),
     wrong: [
       { why: 'an engine on the ground cannot see past the crag', bp: plan(duel, [['mangonel', 0, -1], ...plug(0.6)], 'rope', [['mason', 1.1, -1], ['archer', -1.2, -1]]) },
       { why: 'a ballista on a single trestle', bp: plan(duel, [...trestle('ballista', 3.5, 0), ...plug(0.95)], 'rope', [['guard', 4.4, 0]]) },
-      { why: 'a good deck, but the gap left open', bp: plan(duel, four('mangonel', 0, -0.5), 'rope', [['mason', 1, -0.5], ['archer', -1, -0.5]]) },
+      { why: 'a good deck, but the gap left open', bp: plan(duel, four('mangonel', 3.5, -0.7), 'rope', [['mason', 4.5, -0.7], ['archer', 2.5, -0.7]]) },
     ],
   },
   last: {
@@ -113,9 +113,9 @@ export const LATE_ANSWERS: Record<string, Answer> = {
   },
 };
 // A close call: about four seeds in ten win, with or without the testudo. This is one of them.
-LATE_ANSWERS.last.other.seed += 5;
+LATE_ANSWERS.last.other.seed += 15;
 // Another close call: the second plan against the wind holds for about one seed in five, now that arrows no longer lead a man exactly.
-LATE_ANSWERS.fire.other.seed += 4;
+LATE_ANSWERS.fire.other.seed += 5;
 // The same the other way round: this one loses three times in four.
 LATE_ANSWERS.last.wrong[3].bp.seed += 1;
 // About half the seeds win here. From this one on, most of the next do too.

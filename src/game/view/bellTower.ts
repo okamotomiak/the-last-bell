@@ -10,7 +10,7 @@ import { toys } from './towerPlay.ts';
 
 /** Metres from one floor to the next, half the width, and the plane the signs hang in. */
 const H = 1.9, W = 3.3, FACE = 2.95, BASE = 0.3, TOP = BASE + H * 6, FOV = 24;
-export const COURSES = 12;
+export const COURSES = 15;
 export type Room = 'bell' | 'campaign' | 'challenges' | 'survival' | 'long' | 'sandbox' | 'simulator' | 'designer' | 'lessons';
 export interface Board { x: number; y: number; w: number; h: number }
 const wide = (floor: number): Board => ({ x: 0, y: BASE + H * floor + 0.86, w: 4.6, h: 1.16 });

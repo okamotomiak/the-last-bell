@@ -53,8 +53,11 @@ test('every imported piece has a render batch and late loading preserves pose an
     assert.equal(beam.geometry.getAttribute('iB'), state);
     assert.deepEqual(beam.instanceMatrix.array, pose);
     for (const world of maps) world.installKit(kit);
-    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 109);
+    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 103);
+    // These maps are built stone by stone and place none of these; the campaign still uses some.
+    const built = new Set(['land_dais', 'land_crag', 'land_coast', 'castle_step', 'castle_arch']);
     for (const [name, model] of kit) {
+      if (built.has(name)) continue;
       const matched: Mesh[] = p.batches.map((b) => b.mesh).filter((mesh) => mesh.material === model.materials);
       for (const world of maps) {
         world.group.traverse((o) => {
@@ -166,9 +169,13 @@ test('village skins preserve their staged height through construction, damage, f
         // seven skins must leave those two drawing their original batches.
         const modular = kind === 'pile' || kind === 'barracks';
         const fitted = buildings['finished'][kind], original = buildings['b'][kind];
-        assert.equal(fitted.n, Number(!modular), kind);
+        // A worn one that is cut into parts is drawn as what still stands of it.
+        const ruins = buildings.ruins, left = built === 1 && wear >= .55 && ruins.has(kind) ? ruins.of[kind].left[wear >= .8 ? 1 : 0] : undefined;
+        assert.equal(fitted.n, Number(!modular && !left), kind);
+        if (left) assert.equal(left.n, 1, kind);
+        assert.equal(!!left, built === 1 && wear >= .55 && !modular && kind !== 'farm', kind);
         assert.equal(original.n, Number(modular), kind);
-        const skin = modular ? original : fitted;
+        const skin = left ?? (modular ? original : fitted);
         assert.ok(Math.abs(skin.mesh.geometry.getAttribute('iB').getZ(0) + 200 - expected) < .0001, kind);
         assert.equal(buildings['l'].scaffold.n, Number(built < 1 && kind !== 'farm'));
       }

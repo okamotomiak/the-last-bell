@@ -11,7 +11,7 @@ import { cost, pieceCost, fasteningCost, sizeOf, type Fastening, type Piece, typ
 import { IDEAS, newVillage, readLong, longScenario, materialPrice } from '../src/sim/village.ts';
 import { applyResult, buy, parseSurvival, newSurvival, fundTrap, rebuild, type SurvivalState } from '../src/sim/survival.ts';
 await R.init();
-function part(bp: Blueprint, k: Fitting, x: number, z: number, key = 1) {
+function part(bp: Blueprint, k: Exclude<Fitting, 'ring'>, x: number, z: number, key = 1) {
   const p = stock(bp, k);
   p.x = x;
   p.z = z;

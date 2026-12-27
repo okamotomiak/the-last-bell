@@ -2,7 +2,11 @@
 // node scripts/pack-clips.mjs warhorse <warhorse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs bayHorse <raider-horse-animated.glb> <mounted-knight-animated.glb>
 // node scripts/pack-clips.mjs wyvern <wyvern-animated.glb>
+// node scripts/pack-clips.mjs harpy art/harpy/harpy-animated.glb   her fight with the eagle counts on the order of her first 16 joints
 // node scripts/pack-clips.mjs warg <warg-animated.glb>   drawn with the people (actors.ts, wargRig.ts), so its mesh is kept in the small frame the coats are painted in
+// node scripts/pack-clips.mjs vanguard <dwarven-vanguard-animated.glb>
+// node scripts/pack-clips.mjs demolitionist <dwarven-demolitionist-animated.glb>   the game puts the barrel into his hands itself (view/demolitionRig.ts)
+// node scripts/pack-clips.mjs batSwarm <bat-animated.glb>   its mesh is the packed one already, so it is kept as it is
 // Writes public/actors/<name>.glb from a rigged, animated animal: one lighter skinned mesh in metres, facing +z, with its joints
 // and its clips in the mesh's extras. A clip holds, frame by frame, how far every joint has turned from the bind pose (four 16-bit
 // parts, base64), and how the middle of the body and the four shoulders and hips move; for the eagle also where the neck and head sit on their parents, which stretch
@@ -20,9 +24,16 @@ const turned = a => new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), 
   warhorse: { SCALE: 1.05, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   bayHorse: { SCALE: 1, TURN: turned(0), once: ['Horse_Falls'], hub: 'body', long: [], slide: ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'], CLIPS: { Idle: 30, Walk: 24, Trot: 20, Canter: 20, Gallop: 20, Horse_Falls: 34 } },
   wyvern: { SCALE: 4.8, TURN: turned(-Math.PI / 2), once: ['Land', 'TakeOff', 'Threat', 'Strike'], hub: 'hips', long: [], TRIS: 14000, CLIPS: { Flap: 24, Glide: 16, Hover: 24, Dive: 8, Strike: 18, Land: 40, Stand: 32, Threat: 40, TakeOff: 32 } },
-  /* across: how far the sculpt stands off its middle, metres. shrink: metres in one unit of the mesh. */
+  batSwarm: { SCALE: 1, TURN: turned(0), once: ['Swoop', 'Death'], hub: 'pelvis', long: [], TRIS: 3200, SIDE: 512, CLIPS: { Flap: 16, Swoop: 20, Death: 56 } },
+  harpy: { SCALE: 1, TURN: turned(0), once: ['Dive', 'Grab', 'Rake', 'Robbed', 'Death_Land'], hub: 'pelvis', long: [], TRIS: 13000, order: ['pelvis', 'chest', 'neck1', 'head', 'thighL', 'shinL', 'padL', 'thighR', 'shinR', 'padR', 'wingAL', 'wingBL', 'wingCL', 'wingAR', 'wingBR', 'wingCR', 'wingDL', 'wingDR', 'toe1L', 'toe3L', 'toe1R', 'toe3R', 'skirt'],
+    CLIPS: { Flap: 26, Hover: 26, Glide: 30, Dive: 19, Grab: 25, Carry: 34, Rake: 22, Robbed: 31, Death_Fall: 30, Death_Land: 37 } },
+  vanguard: { SCALE: 1, TURN: turned(0), once: ['Cut_R', 'Cut_L', 'Cross', 'Hit', 'Aim', 'Launch', 'Latch', 'Smash', 'Flip', 'Land', 'Death', 'Cheer'], hub: 'pelvis', long: [], TRIS: 18000, light: 1.25,
+    CLIPS: { Idle: 36, Walk: 20, Run: 18, Cut_R: 16, Cut_L: 16, Cross: 20, Hit: 12, Aim: 12, Launch: 10, Swing: 16, Latch: 14, Hack: 48, Smash: 24, Flip: 24, Land: 20, Fall: 16, Death: 30, Cheer: 24 } },
+  demolitionist: { SCALE: 1, TURN: turned(0), once: ['Haul_Hit', 'Haul_Aim', 'Haul_Launch', 'Plant', 'Haul_Land', 'Cut_R', 'Back', 'Hit', 'Aim', 'Launch', 'Flip', 'Land', 'Death', 'Cheer'], hub: 'pelvis', long: [], TRIS: 18000, light: 1.25,
+    CLIPS: { Haul: 36, Haul_Walk: 20, Haul_Run: 18, Haul_Hit: 12, Haul_Aim: 12, Haul_Launch: 10, Haul_Swing: 16, Plant: 24, Haul_Land: 20, Haul_Fall: 16, Idle: 36, Walk: 20, Run: 18, Cut_R: 16, Back: 18, Hit: 12, Aim: 12, Launch: 10, Swing: 16, Flip: 24, Land: 20, Fall: 16, Death: 30, Cheer: 24 } },
+  /* light: how much its darks are lifted, for steel that has no shine of its own here; what is bright stays as it is. across: how far the sculpt stands off its middle, metres. shrink: metres in one unit of the mesh. */
   warg: { SCALE: .8, TURN: turned(0), once: ['Leap_Bite'], hub: 'body', long: [], slide: ['scapula_L', 'scapula_R', 'hips'], TRIS: 22000, across: -.085, shrink: 2.09, CLIPS: { Stand: 24, Howl: 36, Bark: 26, Stalk: 32, Walk: 28, Trot: 48, Gallop: 40, Leap_Bite: 46 } } };
-const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, slide = [], TRIS = 12000, across = 0, shrink = 1 } = KIND[NAME], PX = DETAIL ? 2048 : 1024, MOST = DETAIL ? 90000 : TRIS;
+const DETAIL = process.argv.at(-1) === '--detail', NAME = process.argv[2], { SCALE, TURN, CLIPS, once, hub, long, order: wanted, slide = [], TRIS = 12000, across = 0, shrink = 1, light = 1, SIDE = 1024 } = KIND[NAME], PX = DETAIL ? 2048 : SIDE, MOST = DETAIL ? 90000 : TRIS;
 await MeshoptSimplifier.ready;
 function open(file) { const buf = readFileSync(file), n0 = buf.readUInt32LE(12), j = JSON.parse(buf.toString('utf8', 20, 20 + n0)), bin = buf.subarray(28 + n0);
 const kept = new Map(), get = i => { if (!kept.has(i)) kept.set(i, fetch(i)); return kept.get(i); }, fetch = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], K = { 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], n = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], from = (v.byteOffset ?? 0) + (a.byteOffset ?? 0), step = v.byteStride ?? n * K.BYTES_PER_ELEMENT, out = new K(a.count * n);
@@ -32,7 +43,7 @@ const files = process.argv.slice(3, DETAIL ? -1 : undefined).map(open), { j, bin
 
 // ---- the skeleton, parents first ----
 const skin = j.skins[0];
-const depth = i => up.has(i) ? 1 + depth(up.get(i)) : 0, order = skin.joints.map((n, i) => [n, i]).sort((a, b) => depth(a[0]) - depth(b[0])), slot = new Map(order.map(([n], k) => [n, k])), old = new Map(order.map(([, i], k) => [i, k]));
+const depth = i => up.has(i) ? 1 + depth(up.get(i)) : 0, place = ([n]) => wanted ? wanted.indexOf(j.nodes[n].name) : depth(n), order = skin.joints.map((n, i) => [n, i]).sort((a, b) => place(a) - place(b)), slot = new Map(order.map(([n], k) => [n, k])), old = new Map(order.map(([, i], k) => [i, k]));
 const joints = order.map(([n]) => j.nodes[n].name), parents = order.map(([n]) => { let p = up.get(n); while (p !== undefined && !slot.has(p)) p = up.get(p); return p === undefined ? -1 : slot.get(p); });
 const ibm = get(skin.inverseBindMatrices), bind = order.map(([, i]) => new T.Matrix4().fromArray(ibm, i * 16).invert()), pos = m => new T.Vector3().setFromMatrixPosition(m), rot = m => { const q = new T.Quaternion(); m.decompose(new T.Vector3(), q, new T.Vector3()); return q; };
 const rest = bind.map(m => pos(m).applyQuaternion(TURN).multiplyScalar(SCALE)), B = bind.map(rot);
@@ -67,7 +78,8 @@ const chunks = [], bufferViews = [], accessors = []; let size = 0;
 const view = a => { const b = Buffer.from(a.buffer, a.byteOffset, a.byteLength), pad = Buffer.alloc(-b.length & 3); chunks.push(b, pad); bufferViews.push({ buffer: 0, byteOffset: size, byteLength: b.length }); size += b.length + pad.length; return bufferViews.length - 1; };
 const accessor = (a, parts, more) => accessors.push({ bufferView: view(a), componentType: a instanceof Float32Array ? 5126 : a instanceof Uint16Array ? 5123 : a instanceof Uint32Array ? 5125 : 5121, count: a.length / parts, type: parts === 1 ? 'SCALAR' : 'VEC' + parts, ...more }) - 1, box = new T.Box3().setFromArray(position), flat = l => l.flatMap(x => x.toArray().map(y => +y.toFixed(4)));
 const primitive = { material: 0, attributes: { POSITION: accessor(position, 3, { min: box.min.toArray(), max: box.max.toArray() }), NORMAL: accessor(normal, 3), TEXCOORD_0: accessor(uv, 2), [shrink === 1 ? 'JOINTS_0' : '_BONES']: accessor(si, 4), [shrink === 1 ? 'WEIGHTS_0' : '_BLEND']: accessor(sw, 4, { normalized: true }) }, indices: accessor((n > 65535 ? Uint32Array : Uint16Array).from(ids, x => index.get(x)), 1) };
-const pic = j.bufferViews[j.images[0].bufferView], image = view(await sharp(bin.subarray(pic.byteOffset ?? 0, (pic.byteOffset ?? 0) + pic.byteLength)).resize(PX).jpeg({ quality: 87 }).toBuffer());
+const lifted = async p => { if (light === 1) return p; const { data, info } = await p.removeAlpha().raw().toBuffer({ resolveWithObject: true }); for (let i = 0; i < data.length; i++) data[i] = Math.round(255 * (data[i] / 255) ** (1 / light)); return sharp(data, { raw: info }); };
+const pic = j.bufferViews[j.images[0].bufferView], image = view(await (await lifted(sharp(bin.subarray(pic.byteOffset ?? 0, (pic.byteOffset ?? 0) + pic.byteLength)).resize(PX))).jpeg({ quality: 87 }).toBuffer());
 const extras = { joints, parents, rest: flat(rest), ...(DETAIL ? {} : { clips }), ...(shrink === 1 ? {} : { inverseBind: rest.map(p => [shrink, 0, 0, 0, 0, shrink, 0, 0, 0, 0, shrink, 0, ...new T.Vector3(across, 0, 0).sub(p).toArray().map(x => +x.toFixed(4)), 1]) }) };
 const out = { asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [shrink === 1 ? { mesh: 0 } : { mesh: 0, name: NAME, extras }], meshes: [{ primitives: [primitive], ...(shrink === 1 ? { extras } : {}) }], buffers: [{ byteLength: size }], bufferViews, accessors,
   images: [{ bufferView: image, mimeType: 'image/jpeg' }], textures: [{ source: 0 }], materials: [{ name: NAME, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: .84 }, doubleSided: true }] };

@@ -1,6 +1,6 @@
 'use client';
 import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
-import { isMount } from '../../sim/roster.ts';
+import { CARD_TIME, cardOf, cardType, newcomer } from '../campaign/lessons.ts';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
 import { fellShort, goalOf, taskText } from '../../sim/goals.ts';
@@ -8,7 +8,8 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
-import { canMove, chooseAll, MANY, squadOf } from '../squad.ts';
+import { WORTH } from '../../sim/demolition.ts';
+import { blowUp, canMove, chooseAll, kegs, MANY, squadOf } from '../squad.ts';
 import { BandBar, FormBar } from './Bands.tsx';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
@@ -71,7 +72,7 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
     </div>);
 }
 const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; text: string; on?: boolean; title: string; reason?: string; state?: string }) =>
-  <button type="button" className="cmd" aria-pressed={on} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
+  <button type="button" className="cmd" aria-pressed={on} data-order={i} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
     <Icon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
     {(reason || state) && <small>{reason || state}</small>}
   </button>;
@@ -83,12 +84,14 @@ export function Orders() {
   const limits = orderLimits();
   const targetName = (id: string) => humanName({ id })?.split(' ')[0] ?? label(id);
   const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = can.gates.every(id=>o.open.includes(id));
+  const powder = kegs(useGame.getState()), worth = powder.length ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.kind === 'unit' && !!WORTH[b.type ?? '']) && !isDown(r, b.id, c)).sort((a, b) => WORTH[b.type!] - WORTH[a.type!]).slice(0, 5) : [];
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{rosterLabel(b)}</button>)}</div>}
       {r.scenario.roadOrders && <RoadOrders r={r}/>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{pieceLabel(id,bp.pieces.find(p=>p.id===id))} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
       {canMove(useGame.getState()) && <BandBar r={r} tick={c} />}
+      {powder.length > 0 && <div className="panel aim" role="status"><p>Pick a raider or an engine for the barrel</p>{worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => blowUp(b.id)}>{rosterLabel(b)}</button>)}</div>}
       {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
       {squad.length > 1 && <FormBar />}
       <div className="cmds" aria-label="Whole army">
@@ -157,10 +160,11 @@ export function Hint() { const { hint, phase } = usePick('hint', 'phase'), x = u
 /** The simulation is slower than the clock on weak devices. Say so instead of seeming stuck. */
 export function Catching() { useTick(); const n = useRef(0), g = useGame.getState(), r = g.rec; n.current = r && g.playing && !r.ended && player.cursor >= headTick(r) - 0.5 ? n.current + 1 : 0; return n.current > 5 ? <p className="panel catching" role="status">{r!.frames.length ? 'Catching up' : 'Getting the yard ready'}</p> : null; }
 export function Run() {
-  useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
+  useTick(); const { rec: r, review, meet, news, seen, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'news', 'seen', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
-  // each new kind of raider or engine is introduced once, after the tutorial
-  const fresh = r && coach < 0 && (!news || news.startsWith('raid:')) && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && !isMount(b.type) && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
+  // each new kind of raider or engine is introduced once. In the campaign a card is left up for a while before the next one takes its place.
+  const at = useRef(-Infinity), free = !news || (!!cardType(news) && (!r?.scenario.convoy || c - at.current > CARD_TIME || c < at.current)), fresh = r && !over && free ? newcomer(r, c, seen) : undefined;
+  useEffect(() => { if (fresh) { at.current = player.cursor; meet(cardOf(useGame.getState().rec!.scenario, fresh.type!)); } }, [fresh, meet]);
   return <><Hint />{r?.scenario.convoy&&!over&&!skipping&&<BattleCalls r={r} cursor={c}/>}{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : r!.scenario.id==='edrun-ash' ? over.reason : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button><B n="film" label="Watch the highlights" text="Highlights" go={() => { review(); playReel(); }} /></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

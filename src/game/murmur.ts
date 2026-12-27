@@ -4,11 +4,11 @@ import type { SoundName } from './sound.ts';
 import type { Noise } from './view/gait.ts';
 
 type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
-const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman', 'pikeman', 'reliefCavalry']);
+const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman', 'pikeman', 'reliefCavalry', 'vanguard', 'demolitionist']);
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
   orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], pikeman: ['tread', .66, .82], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
-  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .8, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88],
+  bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .8, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88], vanguard: ['stomp', .5, 1.15], demolitionist: ['stomp', .5, 1.05],
 };
 /** Wings beating down: how loud, how deep. The big ones are heard from further off. */
 const WINGS: Record<string, readonly [SoundName, number, number, number]> = { wyvern: ['wingbeat', .66, .44, 45], griffin: ['wingbeat', .62, .52, 40], giantEagle: ['wingbeat', .34, .95, 34], harpy: ['wingbeat', .28, 1.2, 28], batSwarm: ['bats', 1, 1, 34] };

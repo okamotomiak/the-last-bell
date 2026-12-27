@@ -33,6 +33,8 @@ import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts
 import { chooseBand, nextShape, regroupSoldiers, wheelAbout } from './bands.ts';
 import { canMove } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
+import { Floors } from './ui/Floors.tsx';
+import { nextFloor } from './floors.ts';
 import { CameraBar, useCam } from './ui/Camera.tsx';
 import { Choose } from './ui/Choose.tsx';
 import { LongDock, LongEnding, LongRun, LongStatus, onLongBar } from './ui/Long.tsx';
@@ -77,7 +79,7 @@ function escape() {
 const order = (n: number) => { const g = useGame.getState(); if (g.tool === 'select') command(n); else g.say('Put away what is in your hand first, then give orders.'); };
 const DO: Record<string, (e: KeyboardEvent) => void> = {
   bell: () => look(useGame.getState().scenario().bell), last: () => take(lastUsed()), turn: e => turn(e.shiftKey ? -45 : 45), raise: e => raise(e.shiftKey ? 0.05 : 0.25), lower: e => raise(e.shiftKey ? -0.05 : -0.25), tilt: e => tilt(e.shiftKey ? -15 : 15),
-  snap: () => { const g = useGame.getState(); g.pref({ snap: !g.snap }); }, stress: () => { const g = useGame.getState(); g.pref({ overlay: !g.overlay }); }, copy: duplicate, pick: () => { const id = underMouse(); if (id) copy(id); else useGame.getState().say('Point at something to copy it.'); }, away: () => useGame.getState().set({ tool: 'select', sel: null, isolate: false }),
+  floor: () => { const g = useGame.getState(); g.set({ up: nextFloor(g.bp, g.up) }); }, snap: () => { const g = useGame.getState(); g.pref({ snap: !g.snap }); }, stress: () => { const g = useGame.getState(); g.pref({ overlay: !g.overlay }); }, copy: duplicate, pick: () => { const id = underMouse(); if (id) copy(id); else useGame.getState().say('Point at something to copy it.'); }, away: () => useGame.getState().set({ tool: 'select', sel: null, isolate: false }),
   remove: e => { // only what is seen to be selected, and never while a button has the keyboard
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
@@ -92,6 +94,7 @@ const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext'
 function keys(e: KeyboardEvent) {
   if(useDesign.getState().request)return;
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
+  if (g.filming && k !== 'escape') return; // a film in the making is only ever called off
   if (e.defaultPrevented || e.isComposing || k === 'tab' || (k !== 'escape' && onControl(el))) return;
   if (k === '?' && !mod && !alt && g.single && !g.leaving && (!g.dialog || g.dialog === 'keys') && !typing(el)) { e.preventDefault(); return g.set({ dialog: g.dialog ? null : 'keys', ...(g.phase === 'run' ? { playing: false } : {}) }); }
   if (g.screen !== 'play' || g.dialog || typing(el) || alt) return;
@@ -108,7 +111,7 @@ function keys(e: KeyboardEvent) {
 /** A button pressed with the mouse gives the keyboard back, so the next Space pauses the siege and does not press it again. */
 const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.detail > 0 && el instanceof HTMLElement && el.matches('button, summary') && !el.closest('dialog')) el.blur(); };
 export default function Game() {
-  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), scenario = useScenario(), play = screen === 'play';
+  const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), filming = useGame(g => g.filming), scenario = useScenario(), play = screen === 'play';
   useEffect(() => { void boot().then(openLink); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
@@ -116,9 +119,9 @@ export default function Game() {
   if(design)return <TrapDesigner request={design}/>;
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
-    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-mode={modeOf(sid)}>
+    <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-filming={filming} data-mode={modeOf(sid)}>
       {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /></>}</div>}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{play && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Floors /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />

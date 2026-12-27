@@ -1,8 +1,9 @@
 import { isBow } from '../sim/model.ts';
 import { CAPTAIN_RADIUS, closeToFire, combatMood, type Fear } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
+import { windOf } from '../sim/wind.ts';
 import { partName, type Wound } from '../sim/wounds.ts';
-import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, type Recording } from './recording.ts';
+import { alive, fearAt, fireLevel, frameAt, indexOf, moodAt, noteAt, placeAt, windAt, type Recording } from './recording.ts';
 import { injuriesAt } from './condition.ts';
 import { humanName } from './names.ts';
 
@@ -105,7 +106,7 @@ const shaken: Record<Fear, string> = {
 /** What goes through the mind of a creature. It is the rider who worries. */
 const BEASTS: Record<string, [MoodIcon, string, string?]> = {
   warhorse: ['calm', 'It has done this before. It listens to the knees of its rider.'], bayHorse: ['calm', 'It keeps its stride and lets the archer do the work.'],
-  griffin: ['calm', 'It watches the field for a crowd to land on.'], giantEagle: ['calm', 'It owes the castle one favour, and it will go home after that.'],
+  griffin: ['calm', 'It watches the field for a crowd to land on.'], giantEagle: ['calm', 'It stays until the wave is over, and then it flies home.'],
   batSwarm: ['zombie', 'All it wants is to be somewhere darker.'], harpy: ['zombie', 'It is looking for somebody who stands alone.'], wyvern: ['zombie', 'It is hungry, and people who work engines cannot run.'],
 };
 /** Read the same morale thresholds as combat, using only the selected replay tick. */
@@ -140,6 +141,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   else if (afraidOfFire) list.push(thought('fire', who + (state === 'retreat' ? ' wants to get away from the flames.' : ' struggles to fight near the flames.')));
   else if (state === 'hide') list.push(thought('hiding', who + ' wants four walls between here and the raiders.'));
   else if (state === 'fallen' || state === 'recovering') list.push(thought('dizzy', who + ' is seeing stars after that fall.'));
+  else if (windOf(windAt(r, b, tick) ?? 1) === 'spent') list.push(thought('dizzy', who + (b.type === 'pikeman' ? ' can hardly lift the pike. It will not stop a charge.' : ' can hardly lift an arm, and misses often.'), 'Exhausted'));
   const hurt = name && aches(wounds, who, b.type);
   if (hurt) list.push(hurt);
   if (nerve > .5 && state !== 'retreat' && !fire && !hurt && state !== 'hide' && state !== 'fallen' && state !== 'recovering') {

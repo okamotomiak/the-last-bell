@@ -120,7 +120,7 @@ type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
-export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper']);
+export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard', 'demolitionist']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
@@ -180,14 +180,14 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     if (w.part === 'head') f.neck = t; else if (limb && !big && r(1) < 0.25) f.off = limb;
     snap(0.12);
   } else if (w.how === 'cut' && !/throwing knife/.test(why) || w.how === 'bolt') {
-    const ballista = w.how === 'bolt' && by?.kind === 'engine';
+    const ballista = w.how === 'bolt' && by?.kind === 'engine' && by.type !== 'volley'; // the volley cart's are no bigger than a crossbow's
     if (w.part === 'body') { if (!big && r(1) < (ballista ? 0.6 : CLEAVES.has(by?.type ?? '') ? 0.45 : 0)) f.half = true; if (ballista) f.driven = true; }
-    else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? limb?.startsWith('arm') && w.how === 'cut' ? .8 /* a blade through an arm seldom only breaks it */ : 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
+    else if (why.startsWith('Beheaded by')) f.off = 'head'; else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? limb?.startsWith('arm') && w.how === 'cut' ? .8 /* a blade through an arm seldom only breaks it */ : 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }
   } else if (by?.kind === 'trap' && why.startsWith('Fell into')) {
     f.broken.legL = f.broken.legR = t; if (r(1) < 0.5) f.neck = t;
   }
-  // engines and falling masonry can take a limb off a giant. Nothing takes its head
-  if (giant && (f.burst || f.half || f.off === 'head' || f.off && !heavy(w.how, by, why) && by?.kind !== 'engine')) { f.burst = f.half = undefined; f.off = undefined; f.tick = t; }
+  // engines and falling masonry can take a limb off a giant. Nothing takes its head but a vanguard on its back
+  if (giant && !why.startsWith('Beheaded by') && (f.burst || f.half || f.off === 'head' || f.off && !heavy(w.how, by, why) && by?.kind !== 'engine')) { f.burst = f.half = undefined; f.off = undefined; f.tick = t; }
   if (parted(f) && !f.maul && by?.kind === 'unit' && !by.animal && (club || w.how === 'cut' && CLEAVES.has(by.type ?? ''))) f.yaw += f.swung = f.off === 'head' ? HEADLONG : club ? CLUBBED : ROUNDHOUSE;
   if (club && f.flung && f.off?.startsWith('arm')) f.gone = f.tick + 6;
   if (f.burst) { f.cues.push([f.tick, 'burst', 0.9]); if (!f.flung && ARMED.has(victim ?? '')) f.cues.push([f.tick, 'clash', 0.7, 1.6]); }

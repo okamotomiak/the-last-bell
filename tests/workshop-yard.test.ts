@@ -4,13 +4,14 @@ import { bench, blank, designPlan, openDesign, parts, setPart, stock, locate, jo
 import { starterPlans } from '../src/game/starterPlans.ts';
 import { newVillage, longScenario, readLong } from '../src/sim/village.ts';
 import { newSurvival, survivalScenario, buy, parseSurvival } from '../src/sim/survival.ts';
-import { clearStart, landAt, landUnder, nearbyFit, testSite, trail, workCentre, yardFit } from '../src/game/designYard.ts';
+import { buildArea, clearStart, landAt, landUnder, nearbyFit, outsideError, testSite, trail, workCentre, yardFit } from '../src/game/designYard.ts';
 import { toolHelp, controlHint } from '../src/game/ui/designHints.ts';
 import { jointOptions, jointValue, jointHelp, jointHint } from '../src/game/ui/jointHelp.ts';
 import { connect, drawWire, setLine } from '../src/game/ropeEditor.ts';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { HZ } from '../src/sim/tune.ts';
+import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
 import { inRect, cost, wireError, wirePoints, type Blueprint } from '../src/sim/model.ts';
 
 function check(value: Blueprint | string) {
@@ -236,4 +237,45 @@ test('both wave yards fit a saved swinging log beyond the old front and keep the
     assert.deepEqual(saved.blueprint.pieces.map(p => p.z), fit.next.pieces.map(p => p.z));
     assert.equal(saved.blueprint.fastenings.length, fit.next.fastenings.length);
   }
+});
+
+test('With the yard shown a part may stand anywhere in its build area, and nowhere past it', () => {
+  const sc = siegeScenario({ ...SIEGE0, large: true }), centre = { x: 2, z: 1 }, yard = { sc, centre };
+  assert.deepEqual(buildArea(yard), { x0: -18, x1: 14, z0: -7, z1: 6 });
+  // Past the old edge of the grid, just inside the dashed line, as far as it goes on the other side, and on every front corner.
+  for (const [x, z] of [[13.75, 4.5], [-17.75, 0], [13.75, 5.75], [-17.75, 5.75]]) {
+    const draft = post(x, z);
+    assert.equal(outsideError(blank(), draft, yard), null, `${x}, ${z}`);
+    assert.equal(yardFit(draft, blank(), sc, centre).error, null, `${x}, ${z}`);
+  }
+  for (const [x, z] of [[14, 0], [-18, 0], [0, 6.5], [0, -7.5]]) assert.equal(outsideError(blank(), post(x, z), yard), 'Outside the build area');
+  // The open grid keeps its own edge while the yard is hidden.
+  assert.deepEqual(buildArea(), bench.build);
+  assert.equal(outsideError(blank(), post(9.75, 0)), null);
+  assert.equal(outsideError(blank(), post(13.75, 0)), 'Outside the build area');
+});
+
+test('A part left outside when the area moves or the yard is hidden does not block other edits, and can be brought back', () => {
+  const far = post(13.75, 0), more = post(0, 0, far), id = far.pieces[0].id;
+  const at = (x: number) => ({ ...more, pieces: more.pieces.map((p) => (p.id === id ? { ...p, x } : p)) });
+  assert.equal(outsideError(far, more), null);
+  assert.equal(outsideError(more, at(11)), null);
+  assert.equal(outsideError(more, at(5)), null);
+  assert.equal(outsideError(at(5), more), 'Outside the build area');
+});
+
+test('Tripwire stakes follow the same edge as parts', () => {
+  const sc = siegeScenario({ ...SIEGE0, large: true }), yard = { sc, centre: { x: 0, z: 0 } };
+  const bp = post(9, 0), a = bp.pieces[0].id;
+  const wired = (x: number): Blueprint => ({ ...bp, fastenings: [...bp.fastenings,
+    { id: 'rope-1', a, b: 'ground', kind: 'rope', rig: { mode: 'wire', wire: [0, 1, x - 9, 1], dx: 0, dz: 1, threshold: 150 } }] });
+  assert.equal(outsideError(bp, wired(15), yard), null);
+  assert.equal(outsideError(bp, wired(17), yard), 'Keep both ends inside the build area');
+  assert.equal(outsideError(bp, wired(15)), 'Keep both ends inside the build area');
+});
+
+test('A plan wider than the open grid opens again', () => {
+  const wide = post(-15, 0, post(15, 0));
+  const back = check(openDesign(designPlan(wide, 'Wide')));
+  assert.deepEqual(back.pieces.map((p) => p.x), wide.pieces.map((p) => p.x));
 });

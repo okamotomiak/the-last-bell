@@ -11,6 +11,14 @@ Open **Trap designer** from the title screen for a clean bench or from a yard to
 - Under **Mechanisms**, place a trigger and a device. Choose **Cord**, then the trigger and then the recipient. Each output has its own cord. Choose a **Lever** in battle and dispatch a guard or mason. A contact alarm needs the actual moving part to reach the switch. A rail gate follows group orders only if enabled in its inspector.
 - **Save** stores a named design. **Place in yard** creates an independent instance. The standard yard continues to use standard parts. Existing fixed-castle and part restrictions still apply.
 
+## The guide to every mechanism
+
+The field guide has a **Trap designer** group with a page for each trigger, device and line tool. **How these work** in the designer opens it. The design on the bench is set aside and comes back when the guide closes. Each page has an example trap that the player can open whole or build step by step.
+
+- The examples are in `src/game/mechanismPlans.ts`, under the id of the page. The picture on the page, the designer and the tests all use the same plan.
+- A new kind in `fittings` needs a page in `entries.ts`, an example and a demo. `tests/mechanism-guide.test.ts` fails until it has them, and runs every example from several starting places.
+- Raiders walk round anything that hangs below head height, so hold a swinging load higher than that.
+
 ## What persists
 
 A named design, a deployed assembly, its active raid state and a replay have different lifetimes. Preserve that separation when adding tools.

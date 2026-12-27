@@ -13,8 +13,8 @@ import { Particles } from '../src/game/view/particles.ts';
 import { ANIM, QP, STRIDE } from '../src/sim/tune.ts';
 
 /** One bear after one person, with a wall of stones between them when there are courses, or with the person up on it. */
-function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false, /** killed this many ticks into its climb */ shot = 0) {
-  const bp = D('timber', stones(courses), up ? 'mortar' : undefined); if (!up) man(bp, who, 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 })), r = newRecording(1, bp, s.s);
+function battle(courses: number, who: 'mason' | 'guard' = 'mason', up = false, /** killed this many ticks into its climb */ shot = 0, luck = 0) {
+  const bp = D('timber', stones(courses), up ? 'mortar' : undefined); bp.seed += luck; if (!up) man(bp, who, 0, -6); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 })), r = newRecording(1, bp, s.s);
   const feed = () => applyTest(r, { data: s.drain() } as Parameters<typeof applyTest>[1], true);
   for (let i = 0; i < 95; i++) s.step(); if (up) { const n = s.nav, c = n.cell(-2.6, -2.4); s.units.enlist({ id: 'mason-9', kind: 'mason', x: n.x(c), y: n.height[c], z: n.z(c), yaw: 0 }); } s.units.recruit('zombear', up ? 2.4 : .4, up ? 3 : 5); let on = 0; for (let i = 1; i <= 780; i++) { s.step(); const u = shot ? s.units.list.find(o => o.type === 'zombear')! : undefined; if (u?.climb && ++on === shot) for (let k = 0; k < 9; k++) s.units.hurt(u, 1, 'x', 'Test', 'bolt', 'body', [0, 0, -1]); if (i % 60 === 0) feed(); } s.free(); return r;
 }
@@ -455,7 +455,7 @@ test('going up, a hind paw is set on the stone before the body heaves, and betwe
   }
 });
 test('before a blow it sinks on to its haunches and then heaves itself up, one forepaw after the other, instead of standing upright at once', async () => {
-  const v = await drawn(battle(0, 'guard')), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 2); assert.equal(hits.length, 2);
+  const v = await drawn(battle(0, 'guard', false, 0, 6)), hits = v.idx.exchanges.filter(e => e.from === v.b.slot && e.result === 'hit').slice(0, 2); assert.equal(hits.length, 2);
   for (const h of hits) {
     const y: number[] = [], paws: number[][] = []; for (let t = h.tick - 34; t < h.tick - 4; t++) { v.draw(t); y.push(v.joint('chest').y); paws.push(['pawL', 'pawR'].map(n => v.joint(n).y)); }
     const lo = Math.min(...y), at = y.indexOf(lo), hi = Math.max(...y), cross = (k: number) => y.findIndex((q, i) => i > at && q > lo + k * (hi - lo)), up = (i: number) => paws.findIndex((q, t) => t > at && q[i] > .7);

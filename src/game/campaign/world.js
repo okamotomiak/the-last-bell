@@ -9,11 +9,13 @@ import { pasture } from './pasture.js';
 import { canopyMap, foliageMap, turfMap } from './foliage.ts';
 import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js';
 import { loadLeads, roadCast } from './leads.js';
+import { visitors } from './laterScenes.js';
 import { hall } from './hall.js';
 import * as T from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, creek, rift, heights, landscape } from './land.js';
+import { ACT, story } from '../../sim/campaign.ts';
+import { places, V, C, clamp, lerp, ss, rng, noise, road, ford, waterWidth, creek, rift, heights, landscape } from './land.js';
 const { sin, cos, PI, abs, hypot, sqrt, floor, min, max } = Math,
   TAU = PI * 2;
 const kit = {},
@@ -55,7 +57,12 @@ function calmArms(part) {
       p.setXYZ(k, target.x, target.y, target.z);
     }
   }
+  // Slivers in the light models have no direction of their own. Keep the one they came with.
+  const before = g.attributes.normal.clone();
   g.computeVertexNormals();
+  const n = g.attributes.normal;
+  for (let k = 0; k < n.count; k++)
+    if (!(v.fromBufferAttribute(n, k).lengthSq() > 0.01)) n.setXYZ(k, before.getX(k), before.getY(k), before.getZ(k));
   g.computeBoundingSphere();
 }
 // Keep the unposed meshes apart from the flattened miniatures on the map.
@@ -81,7 +88,7 @@ export async function dress(stop) {
     }
     return pendingCast.get(name);
   });
-  const [, extra] = await Promise.all([prepare(), stop >= 7 ? lateProps() : null, ...actors]);
+  const [, extra] = await Promise.all([prepare(), stop >= 7 ? lateProps() : null, visitors(stop, cast), ...actors]);
   if (extra) Object.assign(kit.props, extra);
 }
 async function loadMapModels() {
@@ -476,10 +483,10 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   }
   capital();
   // Varen's pursuit halts on the near bank of the Greywater.
-  if(wins===12)flags(1.1,h(1.1,15)+8.6,13.52,1.07,true);
-  if (wins && wins<=4) {
+  if(wins===story.length)flags(1.1,h(1.1,15)+8.6,13.52,1.07,true);
+  if (wins && wins<=ACT) {
     tracking = true;
-    const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-33.26, ford(-35) + 6.72]][wins];
+    const [x, z] = [[], [-6.65, 23.9], [-25.27, 15.2], [-32.86, 6.25], [-31, 6.6], [-33.26, ford(-35) + 6.72]][wins];
     flags(x, h(x, z), z, 1.8, true);
     for (const side of [-1, 1]) actor('captain', x + side * 0.59, h(x + side * 0.59, z + 0.3), z + 0.3, 0.72, Math.PI);
     tracking = false;
@@ -736,7 +743,51 @@ export function world(low, wins = 0, quality = low ? 'low' : 'high') {
   actor('villager', 43.87, 1.95, 12.21, 1, -1.34);
   put('land_rack', 45.66, 1.93, 13.42, 0.75, 0.73, 0.76, -0.68);
   put('live_barrel', -43.99, h(-43.99, -20.01), -20.01, 1);
+  // Rook Keep: a burned castle that nobody has roofed for forty years.
+  {
+    const [x, z] = places[15],
+      y = 2.7;
+    tower(x - 1.7, y, z - 1.25, 0.62, 2.7, false);
+    tower(x + 1.7, y, z - 1.25, 0.62, 1.3, false);
+    tower(x + 1.7, y, z + 1.25, 0.55, 2.05, false);
+    wall(x - 1.2, z - 1.35, x + 1.2, z - 1.35, y, 1.15);
+    wall(x + 1.8, z - 0.8, x + 1.8, z + 0.8, y, 0.78);
+    wall(x - 1.8, z - 0.8, x - 1.8, z + 0.4, y, 1.15);
+    for (let i = 0; i < 7; i++)
+      stone(x - 1.5 + i * 0.37, y + 0.08, z + 1.35 + 0.2 * sin(i * 3), 0.32, 0.24, 0.28, i * 1.3, 0x5e564f);
+    for (const [u, tilt] of [[-0.35, 0.7], [0.45, -0.5]]) wood(x + u, y + 0.55, z - 0.5, 0.11, 1.5, 0.11, 0, 0x231b16, tilt);
+    put('body_bell', x - 1.05, y + 0.72, z + 0.15, 0.8);
+    flags(x - 1.7, y + 2.75, z - 1.25, 0.6);
+    base(x, z, 2.4);
+  }
+  // The Eyrie: a crag over the shelf, with a nest of branches on its crown.
+  {
+    const [x, z] = places[16],
+      y = h(x, z);
+    for (const [u, v, w, tall, turn] of [[-0.5, -1.7, 2.7, 4.8, 0.4], [1.2, -1.4, 1.7, 2.4, 1.9], [-1.9, -0.9, 1.4, 1.7, 2.8]])
+      outcrop('ridge', x + u, h(x + u, z + v) - 0.4, z + v, w, tall, w * 0.86, turn);
+    const crown = y + 1.72;
+    for (let i = 0; i < 18; i++) {
+      const a = (i * TAU) / 18;
+      wood(x - 0.45 + 0.62 * cos(a), crown + 0.09 * (i % 3), z - 1.5 + 0.62 * sin(a), 0.075, 0.66, 0.075, -a, 0x6b5238, 0.2, 1.38);
+    }
+    flags(x + 1.3, h(x + 1.3, z + 0.8), z + 0.8, 0.6);
+    base(x, z, 1.5);
+  }
+  // Harl's Ford: the camp of a captain who has changed sides.
+  {
+    const [x, z] = places[17];
+    for (const [u, v, turn] of [[0.9, -0.9, 0.7], [1.5, 0.5, 2.1], [-0.5, 1.2, 3.4]])
+      put('land_camp', x + u, h(x + u, z + v) - 0.04, z + v, 0.46, 0.48, 0.46, turn);
+    put('land_firepit', x + 0.2, h(x + 0.2, z), z, 0.72);
+    flags(x - 0.9, h(x - 0.9, z - 1), z - 1, 0.95, true);
+    flags(x - 0.3, h(x - 0.3, z - 1.3), z - 1.3, 0.7);
+    actor('captain', x - 0.55, h(x - 0.55, z - 0.35), z - 0.35, 0.72, -0.7);
+  }
   const zones = [
+    [-28, 3.5, 3.1],
+    [-8.2, -33.4, 2.8],
+    [36, -10.6, 2.9],
     [41.6, 14.85, 3.33],
     [43.21, 11.5, 1.81],
     [-42.5, -17.03, 1.91],

@@ -6,19 +6,20 @@ import { label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
 import { commandSays } from '../story.ts';
+import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { Icon } from './icons.tsx';
 import './promotions.css';
 
 const marks = {
   archer:['target','timer','eye'], crossbow:['target','gear','store'],
-  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], mason:['hammer','fire','shield']
+  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
 };
 type Plans = Parameters<typeof commandSays>[0];
 /** What is known of the raiders' plans. */
 export function Scouts({ of }: { of: Plans | null }) {
   const lines = of ? commandSays(of) : []; if (!lines.length) return null;
-  return <p className="scout-note"><Icon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}</span></p>;
+  return <p className="scout-note"><Icon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}{canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}</span></p>;
 }
 
 export function Company({initial}:{initial?:string}) {

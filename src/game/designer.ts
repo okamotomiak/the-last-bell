@@ -32,8 +32,8 @@ import { SIEGE0, siegeScenario } from './siege.ts';
 import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
-import { trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
-export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'tree'] as const;
+import { ring, trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
+export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'sand'] as const;
 export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
 export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
@@ -49,6 +49,16 @@ export const bench: Scenario = {
   bell: [0, 0, -10],
   objective: false,
   repel: false,
+};
+// Edits are checked against ground wide enough for any yard, seen from any
+// spot in it. Where a part may really go depends on whether the yard is
+// shown: outsideError in designYard.ts decides that.
+export const room: Scenario = {
+  ...bench,
+  yard: { x0: -50, x1: 50, z0: -80, z1: 80 },
+  build: { x0: -50, x1: 50, z0: -50, z1: 50 },
+  entry: { x0: -1, x1: 1, z0: 78, z1: 80 },
+  bell: [0, 0, -70],
 };
 export function scoutError(bp: Blueprint, p: V3) {
   const why = unitError({ id: 'scout', kind: 'guard', x: p[0], y: 0, z: p[2], yaw: 0 }, bp.pieces, [], bench);
@@ -77,7 +87,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     const piece=withGear(stock(bp,fittings[type].kind,yaw),type);
     return piece;
   }
-  const kind = k === 'tree' ? 'post' : k === 'sawn' ? 'beam' : k as Piece['kind'];
+  const kind = k === 'sawn' ? 'beam' : k as Piece['kind'];
   return {
     id: freshId(kind, bp.pieces),
     kind,
@@ -85,7 +95,7 @@ export function stock(bp: Blueprint, k: Stock, yaw = 0, postHeight = 3.6, roll =
     y: 0,
     z: 0,
     yaw,
-    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'tree' ? { tree: true } : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
+    ...(k === 'sawn' ? {sawn:true, cut:[2.5,.3,.3] as V3} : k === 'post' ? { postHeight } : k === 'brace' ? { roll } : {}),
   };
 }
 
@@ -98,7 +108,7 @@ export function locate(bp: Blueprint, input: Piece, pos: V3, snap: boolean, seat
   p.z = grid(pos[2]);
   const h = half(p)[1];
   p.y = grid(pos[1]);
-  if (p.tree || p.kind === 'logroll' || p.kind === 'gate') p.y = h;
+  if (p.tree || p.kind === 'logroll' || p.kind === 'gate' || p.kind === 'sand') p.y = h;
   else if (seat) p.y = restY(p, bp.pieces, []);
   else {
     let distance = snap ? 0.29 : 0.045;
@@ -169,14 +179,14 @@ export function setPart(bp: Blueprint, p: Piece, foot = true, footKind: "iron" |
   const previous = bp.pieces.find((q) => q.id === p.id);
   if (!previous && bp.pieces.length >= workLimit) return 'The bench holds ' + workLimit + ' pieces.';
   if (!previous && (p.gear?.drop || p.gear?.endHeight || p.gear?.sections)) {
-    const bad = placementError(p, bp.pieces, bench);
+    const bad = placementError(p, bp.pieces, room);
     if (bad) return bad;
     const fitted=addLegs(bp,p,trestles(p));
     if (typeof fitted==='string') return fitted;
     bp=fitted;
     if (bp.pieces.length >= workLimit) return 'Make room for the rail supports.';
   }
-  const issue = placementError(p, bp.pieces, bench) || footError(p,bp.pieces,[]);
+  const issue = placementError(p, bp.pieces, room) || footError(p,bp.pieces,[]);
   if (issue) return issue;
   const pieces = previous ? bp.pieces.map((q) => (q === previous ? p : q)) : [...bp.pieces, p];
   const ties: Fastening[] = [];
@@ -185,7 +195,7 @@ export function setPart(bp: Blueprint, p: Piece, foot = true, footKind: "iron" |
     let tie = f;
     if (f.a === p.id && previous && f.rig?.wire) {
       const rig = wireShift(f.rig, previous.x - p.x, previous.z - p.z);
-      const error = wireError(p, bench, rig);
+      const error = wireError(p, room, rig);
       if (error) return error;
       tie = { ...f, rig };
     }
@@ -234,7 +244,8 @@ export function join(bp: Blueprint, spot: ContactSpot, choice: JointChoice): Blu
 // Outer eyes give broad decks two independent edges, instead of a single
 // centre line which would make it impossible to control roll.
 export function eyes(p: Piece): Knot[] {
-  if (p.kind === 'gate' || p.kind === 'logroll') return [];
+  if (p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return [];
+  if (ring(p.gear?.kind)) return [{ id: p.id, point: [0, 0, 0] }];
   const dims = sizeOf(p),
     axis = dims[1] > dims[0] ? 1 : 0;
   if (p.round) {
@@ -257,7 +268,7 @@ export function groupAt(bp: Blueprint, target: Fastening): Fastening[] {
   const ends = (f: Fastening) =>
     wirePoints(
       bp.pieces.find((q) => q.id === f.a)!,
-      bench,
+      room,
       f.rig!,
     );
   const [a, b] = ends(target);
@@ -274,7 +285,7 @@ export function linkWire(bp: Blueprint, lines: Fastening[], a: V3, b: V3): Bluep
   for (const l of lines) {
     const host = bp.pieces.find((q) => q.id === l.a);
     if (!host || !l.cable) return 'Pick a rope to link.';
-    const result = setLine(next, bench, drawWire(host, l, a, b));
+    const result = setLine(next, room, drawWire(host, l, a, b));
     if (typeof result === 'string') return result;
     next = result;
   }
@@ -291,7 +302,7 @@ export function designPlan(bp: Blueprint, name: string): TrapPlan {
         points.push(
           ...wirePoints(
             bp.pieces.find((p) => p.id === f.a)!,
-            bench,
+            room,
             f.rig,
           ).map((pt) => pt[axis]),
         );
@@ -309,7 +320,7 @@ export function designPlan(bp: Blueprint, name: string): TrapPlan {
 export function openDesign(saved: TrapPlan): Blueprint | string {
   if (!canOpen(saved)) return 'Use this older plan from the yard’s Blueprints list.';
   try {
-    return parseBlueprint({ ...blank(), pieces: saved.pieces, fastenings: saved.fastenings }, { [bench.id]: bench });
+    return parseBlueprint({ ...blank(), pieces: saved.pieces, fastenings: saved.fastenings }, { [room.id]: room });
   } catch (e) {
     return e instanceof Error ? e.message : 'Unable to read the design.';
   }
