@@ -236,3 +236,18 @@
   inset: 2px;
   background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), #3526109c calc(25% - 1px) 25%);
 }
+
+.grappler-tools {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .3rem .65rem;
+  padding-block: .4rem;
+  border-block: 1px solid currentColor;
+  font-size: .95rem;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.grappler-tools span { white-space: nowrap; }
+.grappler-tools b { display: block; font-size: 1.12em; }

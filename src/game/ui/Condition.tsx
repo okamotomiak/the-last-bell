@@ -2,6 +2,8 @@
 import { useState, type CSSProperties } from 'react';
 import type { EngineType } from '../../sim/model.ts';
 import { bodyKind, PARTS, type BodyKind } from '../../sim/wounds.ts';
+import { gearAt, KNIVES } from '../../sim/grapplerGear.ts';
+import type { Recording } from '../recording.ts';
 import { BOILER } from '../../sim/steam.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { treatment } from '../trials.ts';
@@ -120,4 +122,13 @@ export function EngineCondition({ type, hp, lost = 0, fire, wrecked }: {
     <Diagram kind={type} fire={fire} hp={hp} rows={rows} inactive={wrecked} status={status} warning={fire || wrecked || !!penalty || hp <= .34} />
     {fire && !wrecked && penalty && <p className="bad">{penalty}</p>}
   </>;
+}
+
+export function GrapplerTools({ r, id, tick }: { r: Recording; id: string; tick: number }) {
+  const gear = gearAt(r.shots, r.events, id, tick);
+  return <div className="grappler-tools" role="group" aria-label="Grappler tools remaining">
+    <span>Knives <b>{gear.knives}/{KNIVES}</b></span>
+    <span>Hook <b>{gear.hook}/1</b></span>
+    <span>Smoke bomb <b>{gear.smoke}/1</b></span>
+  </div>;
 }

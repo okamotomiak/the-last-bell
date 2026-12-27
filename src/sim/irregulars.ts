@@ -15,6 +15,7 @@ import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
 import { chargesBefore, crack } from './fuse.ts';
+import { KNIVES } from './grapplerGear.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
 /** What the recording shows them doing. The codes are free ones that mean something else on other people. */
@@ -23,7 +24,7 @@ export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife:
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, ring: 170, cut: 50 } as const;
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
-const HIT = .55, KNIVES = 3, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
+const HIT = .55, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
@@ -207,7 +208,7 @@ function hold(us: Units, u: Person, flank: V3 | null): { hook: V3; foot: V3 } | 
   return first;
 }
 /** On her belly nobody sees her from farther off than an arm's length. */
-export const unseen = (o: Person, from: { x: number; z: number }) => o.mem.sly === 1 && far(o, from) > SPOT;
+export const unseen = (o: Person, from: { x: number; z: number }) => !!o.mem.inSmoke || (o.mem.sly === 1 && far(o, from) > SPOT);
 const shown = (us: Units, u: Person) => { u.mem.sly = 0; u.mem.seen = us.sim.tick; };
 const fly = (us: Units, u: Person, what: 'hook', to: V3) => us.sim.shots.toss(u.id, u.side, us.eye(u), to, .7, what);
 /** How far from the wall she hangs, and how much of the climb is left when her hands are on the edge and she pushes herself up on it. */
@@ -278,16 +279,20 @@ export function grapple(us: Units, u: Person): boolean {
   }
   if (u.side === 'home') return knives(us, u);
   // on the way there: upright while nobody is about, then on elbows and knees
-  if (near || m.job === 'fight') { shown(us, u); return false; }
+  if (m.throwing || m.evadeUntil || near || m.job === 'fight') {
+    if (s === 'sneak') m.step = null;
+    shown(us, u);
+    return knives(us, u, true);
+  }
   const seen = t - Number(m.seen ?? -999) < 150, danger = us.list.some(o => o.side !== u.side && able(o) && far(o, u) < 15);
   if (s !== 'sneak') {
-    if (m.hookSpent || t < Number(m.retry ?? 0)) { m.sly = 0; return false; }
+    if (m.hookSpent || t < Number(m.retry ?? 0)) return knives(us, u, true);
     const open = us.war.reach(u);
     if (open && !u.path.length && u.plannedAt < 0) return false;
     m.retry = t + 90;
     const flank = open ? choke(us, u) : null;
     const h = hold(us, u, flank);
-    if (!h) return false;
+    if (!h) return knives(us, u, true);
     m.flanking = +!!flank; m.deep = undefined; m.inside = 0; m.look = 0; [m.hx, m.hy, m.hz] = h.hook; [m.fx, , m.fz] = h.foot; step(us, u, 'sneak');
   }
   busy(u); m.sly = +(danger && !seen); us.go(u, { x: +m.fx!, z: +m.fz!, r: .2, why: 'Creeping to the wall' }, {}); u.face = null;
@@ -296,22 +301,62 @@ export function grapple(us: Units, u: Person): boolean {
   else if (t - Number(m.from) > 2400 || (u.plannedAt > 0 && !u.ok && t - Number(m.from) > 200)) { m.step = null; m.retry = t + 300; m.sly = 0; return false; }
   return true;
 }
+/** Break contact only along a clear stretch of the same floor. A narrow
+ * rampart often leaves a sideways escape even when backing up would be fatal. */
+function evade(us: Units, u: Person, threat: Person | null) {
+  const S = us.sim, n = S.nav, t = S.tick, m = u.mem;
+  if (m.evadeUntil && (t >= Number(m.evadeUntil) || us.arrived(u, .15))) {
+    m.evadeUntil = 0; us.go(u, null);
+  }
+  if (!m.evadeUntil && threat && t >= Number(m.evadeAgain ?? 0)) {
+    const here = us.cell(u), away = Math.atan2(u.x - threat.x, u.z - threat.z);
+    let score = far(u, threat) + .6, best = -1;
+    const enemies = us.list.filter(o => o.side !== u.side && able(o) && far(o, u) < 8 && Math.abs(o.y - u.y) < 1.4);
+    for (const r of [3.6, 2.2, 1.4]) for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4]) {
+      const a = away + turn * Math.PI / 8;
+      const c = n.node(u.x + Math.sin(a) * r, u.z + Math.cos(a) * r, us.feet(u));
+      if (here < 0 || c < 0 || n.blocked[u.size][c] || !n.clear(here, c, u.size)) continue;
+      const p = { x: n.x(c), z: n.z(c) };
+      if (us.list.some(o => o !== u && able(o) && far(o, p) < .7 && Math.abs(o.y - u.y) < 1.4)) continue;
+      const safety = enemies.reduce((d, o) => Math.min(d, far(o, p)), far(threat, p));
+      if (safety > score) { best = c; score = safety; }
+    }
+    m.evadeAgain = t + 30;
+    if (best < 0) return false;
+    if (m.throwing && t - Number(m.from) >= Math.round(TAKES.knife * HIT)) m.ready = t + 70;
+    m.throwing = null; m.evadeUntil = t + 110; m.evadeAgain = t + 150;
+    u.seat = null; m.sly = 0;
+    us.go(u, { x: n.x(best), y: n.height[best], z: n.z(best), r: .2, why: 'Making room to throw' }, { fear: 0, links: false });
+  }
+  if (!m.evadeUntil) return false;
+  if (threat && !m.smokeEnd && far(u, threat) < 1.8) {
+    m.smokeEnd = t + 2 * HZ; m.inSmoke = 1;
+    [m.smokeX, m.smokeY, m.smokeZ] = [u.x, u.y, u.z];
+    S.emit('smoulder', u.id, `${label(u.id)} dropped a smoke bomb`, [u.x, us.feet(u) + .45, u.z], { smokeBomb: true });
+  }
+  busy(u); u.face = null; us.note(u, 'seek', m.inSmoke ? 'Slipping away in smoke' : 'Making room to throw');
+  return true;
+}
+
 /** Three knives and no more. Each throw gives her away for a moment. */
-function knives(us: Units, u: Person): boolean {
+function knives(us: Units, u: Person, ground = false): boolean {
   const S = us.sim, t = S.tick, m = u.mem, left = KNIVES - Number(m.thrown ?? 0), home = u.side === 'home';
+  if (left > 0 && evade(us, u, us.foe(u, 2.35, o => o.state !== 'retreat' && S.shots.sees(us.eye(u), us.eye(o))))) return true;
+  if (ground && !left && !m.throwing) { m.sly = 0; return false; }
   if (us.foe(u, 1.35, o => o.state !== 'retreat')) { m.throwing = null; m.sly = 0; if (home) return false; const f = us.foe(u, 1.35, o => o.state !== 'retreat')!; busy(u); us.root(u); u.face = us.at(f); us.note(u, 'fight', `Fighting ${us.name(f)}`); us.swing(u, 58, ANIM.strike, () => { if (far(u, f) < 1.4 && f.state !== 'down' && S.rand(t, u.i + 60) < .42) us.hurt(f, 1, u.id, `Struck by ${us.name(u)}`, 'cut'); }, f); return true; }
   if (m.throwing) {
     const f = us.find(m.throwing as string); if (!f || !able(f)) { m.throwing = null; return true; } busy(u); us.root(u); u.face = us.at(f); const k = deed(us, u, DOES.knife, TAKES.knife); us.note(u, 'shoot', `Throwing a knife at ${us.name(f)}`); if (k === 1) shown(us, u);
     if (k === Math.round(TAKES.knife * HIT)) { m.thrown = Number(m.thrown ?? 0) + 1; const from = us.eye(u), go = us.pace(f, S.rand(t + u.i, 11), S.rand(t + u.i, 12)), to: V3 = [f.x + go[0] * .3, f.y + .25, f.z + go[2] * .3], miss = (n: number) => (S.rand(t + u.i, n) - .5) * .07 * far(u, f); S.shots.toss(u.id, u.side, from, [to[0] + miss(3), to[1] + miss(5), to[2] + miss(7)], Math.max(.2, Math.hypot(to[0] - from[0], to[2] - from[2]) / 15), 'knife'); }
     if (k >= TAKES.knife) { m.throwing = null; m.ready = t + 70; } return true;
   }
-  m.sly = +(t - Number(m.seen ?? -999) > 90 && !us.foe(u, 1.2));
+  m.sly = +(!ground && t - Number(m.seen ?? -999) > 90 && !us.foe(u, 1.2));
   const loaded = t >= Number(m.ready ?? 0);
-  if (left > 0 && (loaded || !home)) {
-    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < 9 && far(o, u) > 1.2 && !unseen(o, u) && S.shots.sees(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
+  if (left > 0) {
+    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < (ground ? 6 : 9) && far(o, u) > 1.2 && !unseen(o, u) && S.shots.sees(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
     if (f && loaded) { m.throwing = f.id; m.from = t; busy(u); return true; }
     if (f) { busy(u); us.root(u); u.face = us.at(f); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'shoot', 'Drawing the next knife'); return true; } // every knife before she leaves the wall
   }
+  if (ground) return false;
   if (home) { if (m.sly) { const d = Math.hypot(u.x - u.home[0], u.z - u.home[2]); if (d < .6 && !us.foe(u, 7)) { us.root(u); u.pose = DOES.crawl; us.note(u, 'guard', 'Lying low'); return true; } } return false; }
   busy(u); us.root(u); u.pose = m.sly ? DOES.crawl : 0;
   if (!S.nav.tall && Math.abs(S.nav.height[Math.max(0, S.nav.cell(u.x, u.z))] - us.feet(u)) > .6) { S.nav.tall = true; S.refresh(); return true; } // on a deck: from now on the map tells it from the ground below
@@ -505,7 +550,9 @@ export function irregularsBefore(us: Units) {
     if (u.type === 'siegeGiant') { if (m.stone && !able(u)) unhand(us, u); bears(us, u); }
     if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
     if (u.type === 'powderGoblin' && m.step === 'fuse' && !able(u)) m.step = null;
-    if (u.type !== 'stealthGrappler') continue; if (!able(u)) { m.sly = 0; m.throwing = null; }
+    if (u.type !== 'stealthGrappler') continue;
+    if (m.inSmoke && (t >= Number(m.smokeEnd) || Math.hypot(u.x - Number(m.smokeX), u.y - Number(m.smokeY), u.z - Number(m.smokeZ)) > 2.2)) m.inSmoke = 0;
+    if (!able(u)) { m.sly = 0; m.throwing = null; }
     if (m.step === 'rope' && m.ride) { // the rope is only as good as what it hangs from
       const whole = ropeHolds(us, u);
       if (!whole || Number(m.sawn ?? 0) >= 2) { m.high = us.feet(u); m.drop = t; us.topple(u, whole ? 'Her rope was cut' : 'The wall came away with her rope', null); S.emit('drop', u.id, `${label(u.id)}'s rope ${whole ? 'was cut' : 'came loose'}`, us.at(u)); m.step = null; m.retry = t + 240; }

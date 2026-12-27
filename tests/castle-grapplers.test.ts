@@ -33,14 +33,14 @@ test('breaking the hooked stone releases a grappler even though the wall still s
   } finally { g.free(); }
 });
 
-test('a grappler flanks a defended stairway and attacks from the side while a spent grappler walks', () => {
+test('a grappler flanks a defended stairway and attacks from the side while a grappler without a hook throws from below', () => {
   const fort = FORTS.narrows;
   const g = stage(structuredClone(fort.starter), [-1, 0, 1].map(x => ['guard', x, -14.6, 3]), { ...fort, groups: [], impacts: [], engines: [] });
   try {
     const u = g.us.recruit('stealthGrappler', 1, -6);
     const spent = g.us.recruit('stealthGrappler', -1, -6);
     spent.mem.hookSpent = 1;
-    assert.ok(g.step(200, () => u.mem.flanking && g.us.feet(spent) > .4), g.told());
+    assert.ok(g.step(200, () => u.mem.flanking && Number(spent.mem.thrown) > 0 && g.us.feet(spent) < .4), g.told());
     assert.ok(g.us.war.reach(u));
     assert.ok(Math.abs(Number(u.mem.hx)) > 2.4);
     assert.ok(g.step(900, () => u.mem.step === 'top' && Number(u.mem.thrown) > 0), g.told());
