@@ -23,11 +23,32 @@ export function reach(code: number, p: number, leaves = false): number {
 }
 /** Where the hooks are at a tick: they stay in whatever they went into, as it moves. False when none were fired. */
 export function hooks(r: Recording, id: string, tick: number, left: T.Vector3, right: T.Vector3): boolean {
-  let i = since(r.events, tick + 20) - 1; while (i >= 0 && !(r.events[i].type === 'cable' && r.events[i].id === id)) { if (r.events[i].tick < tick - 480) return false; i--; } if (i < 0) return false;
+  let i = since(r.events, Math.floor(tick) + 1) - 1, retract = 0;
+  for (; i >= 0; i--) {
+    const event = r.events[i];
+    if (event.tick < tick - 480) return false;
+    if (event.id !== id) continue;
+    if (event.type === 'unhook') {
+      retract = seg(tick - event.tick, 0, 6);
+      if (retract >= 1) return false;
+    }
+    if (event.type === 'cable') break;
+  }
+  if (i < 0) return false;
   const e = r.events[i], slot = e.other ? indexOf(r).slot.get(e.other) : undefined, own = indexOf(r).slot.get(id); o.fromArray(e.pos);
+  if (retract && e.other) return false; // a moving target just passed behind cover
   if (slot !== undefined && pose(r, slot, e.tick, frameAt(r, e.tick), was) && pose(r, slot, tick, frameAt(r, tick), now)) o.sub(a.fromArray(was)).applyQuaternion(q.fromArray(was, 3).invert()).applyQuaternion(q.fromArray(now, 3)).add(a.fromArray(now));
   if (own === undefined || !pose(r, own, e.tick, frameAt(r, e.tick), was)) return false;
-  d.set(o.x - was[0], 0, o.z - was[2]).normalize(); left.set(o.x + d.z * APART, o.y + .1, o.z - d.x * APART); right.set(o.x - d.z * APART, o.y - .08, o.z + d.x * APART); return true;
+  // On a pole both barbs need to bite just below the rim. The shoulders of a giant are much wider.
+  const spread = e.other ? APART : .065, lip = o.y > was[1] + .5;
+  d.set(o.x - was[0], 0, o.z - was[2]).normalize().multiplyScalar(spread);
+  left.set(o.x + d.z, o.y + (e.other ? .1 : lip ? -.035 : 0), o.z - d.x);
+  right.set(o.x - d.z, o.y - (e.other ? .08 : lip ? .075 : 0), o.z + d.x);
+  if (retract && pose(r, own, tick, frameAt(r, tick), now)) {
+    left.lerp(a.fromArray(now), retract);
+    right.lerp(a, retract);
+  }
+  return true;
 }
 /** Every cable that is out, as short straight links, with a barbed hook at its end. */
 export class Cables {

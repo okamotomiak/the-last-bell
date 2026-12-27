@@ -8,7 +8,7 @@ import { clamp, qo, rot, wrap, yawQ } from './math.ts';
 import { footing } from './air.ts';
 import { LIMBS, lost, type Limb } from './wounds.ts';
 import { heart, lies, vast } from './golem.ts';
-import { G, hookOf, haul, kick, launch, loose, plan, roomy, skid, skids, speed, tied, wind, type Flight } from './flight.ts';
+import { G, approach, highGrip, hookOf, haul, kick, launch, loose, plan, roomy, skid, skids, speed, tied, wind, type Flight } from './flight.ts';
 import { land, unseen } from './irregulars.ts';
 import { travel, travels } from './travel.ts';
 import { bare, chop, GOES, grabbed, latch, nape, NECK, ROUND, striking, throws, unlatch } from './neck.ts';
@@ -76,7 +76,7 @@ function prey(us: Units, u: Person): Person | null {
     const d = far(o, u); if (d > CABLE.reach || d < CABLE.near + o.r - .4) continue;
     if (home && Math.hypot(o.x - B[0], o.z - B[2]) > (back ? CABLE.back : CABLE.post)) continue;
     // several of them take the same one, for it is limbs that count
-    const s = d - (vast(o) ? 3 : 0) - (o.hp < o.maxHp ? 3 : 0) - (home && told === o.id ? 40 : 0); if (s >= best || !S.shots.sees(us.eye(u), weakness(us, o))) continue; best = s; out = o;
+    const s = d - (vast(o) ? 3 : 0) - (o.hp < o.maxHp ? 3 : 0) - (home && told === o.id ? 40 : 0); if (s >= best || !S.shots.sees(us.eye(u), weakness(us, o)) || !approach(us, u, o, weakness(us, o))) continue; best = s; out = o;
   }
   return out;
 }
@@ -129,7 +129,12 @@ export function hop(us: Units, u: Person, to: V3): boolean {
       hook = [ex - X * (u.r + .08), h + .05, ez - Z * (u.r + .08)];
     } [m.fx, m.fz] = [x, z]; { const on = deck - k + clamp(d - deck, .15, .5); [m.ox, m.oy, m.oz] = [ex + X * on, h + middle(u), ez + Z * on]; }
   } else {
-    const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]], can = plan(a, c, flat, { free: rise < -.6 ? over(us, u) : roomy(us, u) }); if (can) { hook = flat; [m.gx, m.gy, m.gz] = c; }
+    const c: V3 = [to[0], h + middle(u), to[2]], flat: V3 = [to[0], h + .1, to[2]];
+    const high = rise >= -.6 ? highGrip(us, a, to[0], to[2], CABLE.reach) : null;
+    const free = rise < -.6 ? over(us, u) : roomy(us, u);
+    if (high && plan(a, c, high, { fast: 9, free })) hook = high;
+    else if (plan(a, c, flat, { free })) hook = flat;
+    if (hook) [m.gx, m.gy, m.gz] = c;
     else if (rise < -.6) { // over the edge he stands on
       let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return false; // he may have to walk to it first
       for (const out of [1.3, 1.8, 2.4, 3]) { const [x, z] = at(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(e, c, hold, { fast: 7, brake: true, free: over(us, u) })) continue; if (walks) { m.bx = e[0]; m.bz = e[2]; m.most = 2 + k; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the edge'); return true; } hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break; }
@@ -156,10 +161,30 @@ export function vanguard(us: Units, u: Person): boolean {
   const k = t - Number(m.from ?? t), o = m.at ? us.find(m.at as string) : undefined, there = !!o && able(o) && !o.mem.ride;
   if (m.step === 'aim') {
     m.job = 'own'; us.root(u); if (o && m.latch && !(m.latch === 'deck' ? manned(us, u, o) : bare(us, u, o))) m.latch = null; const at: V3 = o ? hold(us, u, o) : [+m.hx!, +m.hy!, +m.hz!]; u.face = at; u.pose = REEL.aim; u.poseT = Math.min(.99, k / REELS.aim);
-    if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, o && m.latch !== 'deck' ? [at[0], at[1] - (o.hh + o.r) * .24, at[2]] : at, o ? { other: o.id } : {}); /* it stoops, so what is drawn of its shoulders is lower */ if (k < REELS.aim) return true; if (o && (!there || far(o, u) > CABLE.reach + 2)) { begin(us, u, null); m.steam = t + 1.5 * HZ; return false; }
+    // Its drawn shoulders stoop below the physical hold. Check both while it moves.
+    const hit: V3 = o && m.latch !== 'deck' ? [at[0], at[1] - (o.hh + o.r) * .24, at[2]] : at;
+    if (m.at && (!o || !there || far(o, u) > CABLE.reach + 2 || !approach(us, u, o, hit) || !S.shots.sees(us.at(u), at))) {
+      if (k > Math.round(REELS.aim * HIT)) S.emit('unhook', u.id, '', us.at(u));
+      m.at = m.latch = null; m.job = ''; u.face = null; begin(us, u, null); m.steam = t + HZ / 2; return false;
+    }
+    if (k === Math.round(REELS.aim * HIT)) S.emit('cable', u.id, `${label(u.id)} fired his steam cables`, hit, o ? { other: o.id } : {});
+    if (k < REELS.aim) return true;
     if (off(us, u, o, at)) return true; begin(us, u, null); m.steam = t + 2 * HZ; return false;
   }
-  if (m.step === 'bound') { // low over the ground, toward it
+  if (o && (m.step === 'bound' || m.step === 'slide' || m.step === 'fly' && k <= Number(m.take))) {
+    const hook = hookOf(u);
+    if (hook && !S.shots.sees(us.at(u), hook)) {
+      S.emit('unhook', u.id, '', us.at(u));
+      if (m.step === 'slide') { slides(us, u); return true; }
+      loose(us, u); m.at = m.latch = null; m.up = 0; m.step = 'fly'; // coast down under gravity
+      return true;
+    }
+  }
+  if (m.step === 'bound') {
+    // Catch the wall on the same line while still airborne, without a second kick.
+    if (!o && Number(m.up) > 0 && k >= 8 && tied(u) && Math.hypot(u.x - +m.fx!, u.z - +m.fz!) < .55 && us.feet(u) > S.floor(u.x, u.z, us.feet(u) + .3) + .12) {
+      begin(us, u, 'wall'); return true;
+    }
     haul(us, u, k, undefined, { keep: true }); m.job = 'own'; face(u, u.x + u.vx, u.z + u.vz, .16); turned(u); u.pose = REEL.fly; u.poseT = Math.min(.99, k / Number(m.take)); if (k < 8 || u.y > S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03 && k < Number(m.take) + HZ) return true; begin(us, u, 'slide'); S.emit('skid', u.id, `${label(u.id)} came down`, [u.x, us.feet(u), u.z], { power: .1 }); return true;
   }
   if (m.step === 'slide') { // his boots tear up the ground until he can leap at it
@@ -239,6 +264,16 @@ function off(us: Units, u: Person, o: Person | undefined, at: V3 | null): boolea
   }
   if (Number(m.up) > 0) {
     const d = Math.hypot(+m.fx! - a[0], +m.fz! - a[2]); if (d < 1.7) return go({ v: [u.vx, 1.6, u.vz], pull: 1, on: 0, take: 9, end: [0, 0, 0] }, 'wall'); if (!at && speed(u) > .4) return false; const X = (+m.fx! - a[0]) / d, Z = (+m.fz! - a[2]) / d;
+    // Try the upper face first. A longer approach still needs a low pull and a skid.
+    if (at && d < 6.5) {
+      const room = roomy(us, u);
+      for (const below of [.48, 1.1]) {
+        const c: V3 = [+m.fx!, +m.ey! - below, +m.fz!];
+        if (c[1] < a[1] + .3) break;
+        const f = plan(a, c, hook, { fast: 8.5, take: [26, 78], fine: true, free: room });
+        if (f) { [m.gx, m.gz] = [c[0], c[2]]; return go(f, 'bound'); }
+      }
+    }
     for (const short of [.8, 1.4, 2.5, 5]) { const way = d - short; if (way < .5 || way > 9.5) continue; const f = skids(us, u, a, [a[0] + X * way, a[2] + Z * way], hook, 1); if (f) { m.gx = a[0] + X * way; m.gz = a[2] + Z * way; return go(f.f, 'bound'); } } return false;
   }
   const c: V3 = [+m.gx!, +m.gy!, +m.gz!], f = plan(a, c, hook, { fast: Number(m.up) < 0 ? 7 : 9, brake: Number(m.up) < 0, free: Number(m.up) < 0 ? over(us, u) : free }); return f ? go(f, 'fly') : false;

@@ -161,3 +161,25 @@ test('on the back of a Dornak he is drawn on its boards, wherever it takes them,
   }
   console.log(`# on the Dornak: changes its pace by ${(worst * 100).toFixed(0)} cm at ${when}`); assert.ok(worst < .3, `he jumps by ${worst.toFixed(2)} m at ${when}`);
 });
+
+test('seeing a giant above a low wall does not give the winches a path through it', () => {
+  const g = stage(WALL(0), [['vanguard', 0, -4]]);
+  try {
+    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 4);
+    assert.ok(g.s.shots.sees(g.us.eye(u), [o.x, g.us.feet(o) + 4, o.z]));
+    assert.equal(g.step(48, () => u.mem.step === 'aim'), false, g.told());
+    assert.equal(own(g.log, 'cable').length, 0);
+  } finally { g.free(); }
+});
+
+test('a giant disappearing behind the wall during aim cancels the shot', () => {
+  const g = stage(WALL(2), [['vanguard', 0, -6]]);
+  try {
+    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 0);
+    assert.ok(g.step(60, () => u.mem.step === 'aim'), g.told());
+    o.b.rb.setTranslation({ x: 0, y: o.y, z: 5 }, true);
+    g.step(40);
+    assert.equal(own(g.log, 'cable').length, 0, g.told());
+    assert.equal(hookOf(u), null);
+  } finally { g.free(); }
+});

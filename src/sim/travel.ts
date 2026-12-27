@@ -1,10 +1,10 @@
-// How the dwarves get from one place to another when nobody needs hitting: a few steps, and then the cables. He hooks on to a wall ahead or to the ground beyond, lets the winches pull him along
+// How the dwarves get from one place to another when nobody needs hitting: a few steps, and then the cables. He hooks on to high timber or masonry, or to the ground beyond, lets the winches pull him along
 // his way, comes down on his boots and runs on. It is the same flight as everywhere else, see flight.ts, so it takes him only where legs, weight and a taut cable do.
 // Up and down walls he goes the short way as well, where the stairs would be a long way round. See "Getting about" in DESIGN.md.
 import { label, type V3 } from './model.ts';
 import { HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
-import { grip, haul, launch, loose, roomy, skid, skids, speed } from './flight.ts';
+import { grip, haul, launch, loose, roomy, skid, skids, speed, supported, tied } from './flight.ts';
 import { land } from './irregulars.ts';
 import { LEAP, loaded } from './demolition.ts';
 import { CABLE, face, hop, middle, REEL, REELS } from './vanguard.ts';
@@ -49,12 +49,21 @@ function on(us: Units, u: Person, wait: number) { const b = bound.get(u); bound.
 export function travel(us: Units, u: Person, k: number): boolean {
   const S = us.sim, m = u.mem; m.job = 'own';
   if (m.step === 'hitch') {
-    const hook: V3 = [+m.kx!, +m.ky!, +m.kz!]; us.root(u); u.face = hook; face(u, hook[0], hook[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / HOOKS); us.note(u, 'return', 'Hooking the cables up ahead'); if (k === Math.round(HOOKS * .45)) S.emit('cable', u.id, '', hook); if (k < HOOKS) return true;
-    u.face = null; const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, roomy(us, u), TAKES); if (!way) { on(us, u, 1); return false; } // somebody has stepped in the way
+    const hook: V3 = [+m.kx!, +m.ky!, +m.kz!];
+    const high = hook[1] > u.y + .9, windup = high ? 17 : HOOKS, fire = Math.round(windup * .45);
+    if (!S.shots.sees(us.at(u), hook) || (high && (k === fire || k === windup) && !supported(us, hook))) {
+      if (k > fire) S.emit('unhook', u.id, '', us.at(u));
+      u.face = null; on(us, u, 1); return false;
+    }
+    us.root(u); u.face = hook; face(u, hook[0], hook[2], .2); u.pose = REEL.aim; u.poseT = Math.min(.99, .2 + .8 * k / windup); us.note(u, 'return', 'Hooking the cables up ahead'); if (k === fire) S.emit('cable', u.id, '', hook); if (k < windup) return true;
+    u.face = null; const way = skids(us, u, us.at(u), [+m.gx!, +m.gz!], hook, loaded(u) ? LEAP.laden : LEAP.light, roomy(us, u), TAKES); if (!way) { S.emit('unhook', u.id, '', us.at(u)); on(us, u, 1); return false; } // somebody has stepped in the way
     launch(us, u, way.f, hook); m.job = 'own'; begin(us, u, 'glide'); us.note(u, 'return', `${label(u.id)} travels by cable`); return true;
   }
   if (m.step === 'glide') {
-    const n = Number(m.take); haul(us, u, k); face(u, u.x + u.vx, u.z + u.vz, .14); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.fly; u.poseT = Math.min(.99, k / n);
+    const n = Number(m.take), held = tied(u);
+    haul(us, u, k);
+    if (held && !tied(u)) S.emit('unhook', u.id, '', us.at(u));
+    face(u, u.x + u.vx, u.z + u.vz, .14); u.b.rb.setRotation(qo(yawQ(u.yaw)), true); u.pose = REEL.fly; u.poseT = Math.min(.99, k / n);
     if (k < 8 || u.y > S.floor(u.x, u.z, us.feet(u) + .3) + middle(u) + .03 && k < n + HZ) return true; loose(us, u); begin(us, u, 'scud'); u.pose = REEL.alight; u.poseT = 0; S.emit('skid', u.id, '', [u.x, us.feet(u), u.z], { power: .1 }); return true;
   }
   const slides = skid(us, u); u.pose = REEL.alight; u.poseT = Math.min(.5, k / REELS.alight); if (slides && speed(u) > RUNS || k < 8) return true; // and from the skid into a run

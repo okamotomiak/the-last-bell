@@ -9,6 +9,7 @@ import type { State } from './mountRig.ts';
 
 const { min, max, acos, floor } = Math, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const X = new T.Vector3(1, 0, 0), Y = new T.Vector3(0, 1, 0), v = new T.Vector3();
+const bank = new T.Quaternion(), lean = new T.Euler();
 /** One thing he does: its code, how far along it is, seconds since it began, and which swing of the axes it is. */
 export type Move = { code: number; p: number; since: number; turn: number };
 /** What he does, what he did just before, how much of the new shows, and seconds since he was hurt and since he brought down something huge. */
@@ -47,7 +48,12 @@ export class VanguardRig extends Clips {
   protected act(m: Move, w: number): boolean {
     const s = m.since; switch (m.code) {
       case REEL.aim: if (s > .8) return false; /* that is somebody at the winch of an engine */ this.add('Aim', m.p, w); return true;
-      case REEL.fly: { const up = 1 - seg(s, .22, .5); this.add('Launch', s / .4, w * up); this.add('Swing', s / 1.2, w * (1 - up)); return true; }
+      case REEL.fly: {
+        const launch = 1 - seg(s, .12, .34);
+        this.add('Launch', s / .34, w * launch);
+        this.add('Swing', s / 1.2, w * (1 - launch));
+        return true;
+      }
       case REEL.latch: this.add('Latch', m.p, w); return true;
       case REEL.cling: this.add('Hack', m.p, w); return true;
       case REEL.rail: this.add('Board', m.p, w); return true;
@@ -70,6 +76,14 @@ export class VanguardRig extends Clips {
     const proud = rest * seg(does.proud, 1.3, 1.5) * (1 - seg(does.proud, 2.6, 2.9)) * (1 - seg(speed, .3, .8)); rest -= proud; this.add('Cheer', (does.proud - 1.3) / 1.4, proud);
     const goes = seg(speed, .12, .6), runs = seg(speed, 1.7, 2.7); this.add('Idle', time / 3.6 + seed, rest * (1 - goes)); this.add('Walk', s.gait, rest * goes * (1 - runs)); this.add('Run', s.gait, rest * goes * runs);
     for (const q of this.q) q.normalize(); for (let i = 0; i < 3; i++) this.move[i] /= this.total || 1;
+    // Bank into the turn around his belt, then bring his boots under him on descent.
+    // Use the recorded velocity, so a vertical climb or a stationary hang stays upright.
+    if (does.now.code === REEL.fly && !this.borne) {
+      const weight = comes * seg(speed, 2, 6) * (1 - seg(does.now.p, .73, 1));
+      const pitch = .17 - clamp(s.climb * .065, -.12, .24);
+      bank.setFromEuler(lean.set(pitch * weight, 0, -clamp(s.turn * .14, -.38, .38) * weight));
+      for (const q of this.q) q.premultiply(bank);
+    }
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
