@@ -708,7 +708,7 @@ function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /*
   // a rock pins the chest: the knees stay bent and fall outwards, one further than the other (see fallen)
   if (limp && f.slow === ROCK) { const r = seed < .5; J[RH] = mix(J[RH], -.15, limp); J[LH] = mix(J[LH], -.15, limp); J[RK] = mix(J[RK], r ? 1.5 : .55, limp); J[LK] = mix(J[LK], r ? .55 : 1.5, limp); }
 }
-function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); maimed(f, tick, e); flails(f, tick); folded(f, tick); strewn(e, f, tick); }
+function fells(e: number[], f: Fate, tick: number, over: number, seed: number, lies: Parameters<typeof buckles>[4], roof?: Roof, K = 1, board = false, thrown = false) { if (roof) braces(roof, tick, K, seed, lies, board); else bearing(e, f, tick, over, seed); buckles(f, tick, over, seed, lies); planted(e, f); halfTurned(e, f, tick, seed); maimed(f, tick, e, thrown); flails(f, tick); folded(f, tick); strewn(e, f, tick); }
 /** Nothing holds the limbs any more: they trail after the body. */
 function sprawl(by: number, seed: number) { for (let i = 0; i < SPRAWL.length; i++) J[SPRAWL[i][0]] = mix(J[SPRAWL[i][0]], SPRAWL[i][1] * (.8 + .4 * hash(seed, i)), by); }
 /** How far the upper half jumps off the lower as the blade goes through, so that the cut is seen at once. */
@@ -2135,7 +2135,7 @@ export class PeopleArt {
     else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) this.dies(fate, root, type, prog, seed, tick, apart, floor, squash, skull);
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale);
-    if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield);
+    if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield, this.shot?.over);
     if (down && this.low) this.low.apply(J);
     this.splay = down ? this.keg ? flung(fate?.flung || m || squash ? 0 : 1) : thrownDown(prog, seed) : this.astride ? .44 : legsOut(type, code, prog);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
