@@ -34,7 +34,11 @@ test('a soldier is a villager who took up arms, and can go back', () => {
 });
 test('new people come while there is room and food, and no further', () => { const s = fresh(); s.realm!.s.stock.food = 200; run(s, 60); assert.equal(s.realm!.people, BASE.room + BASE.house); s.free(); });
 test('taking something down pays all of it at first and half of it later', () => {
-  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; run(s, 2); const w = s.realm!.s.stock.wood; put(s, [piece('post-1', 0, 3)]); s.command({ type: 'sell', id: 'post-1' }); assert.ok(Math.abs(s.realm!.s.stock.wood - w) < 0.01); put(s, [piece('post-2', 0, 3)]); run(s, 11); s.command({ type: 'sell', id: 'post-2' }); assert.ok(Math.abs(s.realm!.s.stock.wood - (w - PRICE.post.wood! / 2)) < 0.2, `${w} ${s.realm!.s.stock.wood}`); s.free();
+  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; run(s, 2); const w = s.realm!.s.stock.wood; put(s, [piece('post-1', 0, 3)]);
+  assert.ok(s.realm!.report(true)!.ledger.fullRefunds?.includes('post-1'));
+  s.command({ type: 'sell', id: 'post-1' }); assert.ok(Math.abs(s.realm!.s.stock.wood - w) < 0.01); put(s, [piece('post-2', 0, 3)]); run(s, 11);
+  assert.ok(!s.realm!.report(true)!.ledger.fullRefunds?.includes('post-2'));
+  s.command({ type: 'sell', id: 'post-2' }); assert.ok(Math.abs(s.realm!.s.stock.wood - (w - PRICE.post.wood! / 2)) < 0.2, `${w} ${s.realm!.s.stock.wood}`); s.free();
 });
 test('an idea needs a workshop and people, then opens what it promises', () => {
   const s = fresh(); run(s, 1); s.drains(); s.realm!.s.stock = { wood: 240, stone: 200, food: 100 }; s.command({ type: 'study', id: 'masonry' }); assert.match(said(s)[0], /workshop/); put(s, [piece('study-1', -8, -3)]); run(s, 26); s.command({ type: 'study', id: 'mortar' }); assert.match(said(s)[0], /first/); s.command({ type: 'study', id: 'masonry' }); run(s, 60);

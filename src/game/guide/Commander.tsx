@@ -5,7 +5,7 @@ import { ARRIVES, LAST_WAVE, newcomers } from '../../sim/armies.ts';
 import { DUO_FROM, FEINT, TWICE, noticed, type Asset, type Castle, type Style } from '../../sim/commander.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { useGame } from '../store.ts';
-import { guidePicture, painted, portrait } from '../portraits.ts';
+import { guidePicture, subjectPicture } from '../portraits.ts';
 import { Icon } from '../ui/icons.tsx';
 import { CASTLES, COMMANDER, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, called, castleOf, earliest, fitOf, isEngine, leaderOf, list, plan, topicOf, type Plan } from './commander.ts';
 import { pageOf } from './faces.ts';
@@ -42,20 +42,20 @@ function Drawing({ c }: { c: Castle }) {
   }
   return <svg className="c-art" viewBox="0 0 600 340" role="img" aria-label={`A castle with ${c.wood} timber pieces, ${c.stone} stones, ${c.bows} archers, ${c.blades} fighters and ${c.traps} traps`}><Sky w={600} h={340} ground={g} />
     <path d={`M272 ${g}V74h56v${g - 74}z`} fill="#8b8674" {...LINE} /><path d="M262 78l38-38 38 38z" fill="#8e4429" {...LINE} /><path d="M282 132V98a18 16 0 0136 0v34z" fill={INK} /><Bell x={300} y={90} s={.66} />{blocks}
-    {c.gates > 0 && <Img src={painted('gate')!} x={258} y={g - 82} s={84} />}
-    {Array.from({ length: bows }, (_, i) => <Img key={`b${i}`} src={painted('archer')!} x={tight ? x0 + 22 + i * 17 : x0 + (i + .5) * (cols * cw / bows) - 27} y={(n ? top : g) - (n ? 48 : 44)} s={54} />)}
-    {Array.from({ length: men }, (_, i) => <Img key={`m${i}`} src={painted('guard')!} x={i % 2 ? 484 + (i >> 1) * 17 : 60 - (i >> 1) * 17} y={g - 44 + (i % 4 > 1 ? 7 : 0)} s={58} />)}
-    {Array.from({ length: engines }, (_, i) => <Img key={`e${i}`} src={painted(i % 2 ? 'ballista' : 'mangonel')!} x={i % 2 ? 508 - (i >> 1) * 14 : 22 + (i >> 1) * 14} y={g - 112 - (i >> 1) * 52} s={66} />)}
-    {Array.from({ length: traps }, (_, i) => <Img key={`p${i}`} src={painted(['caltrops', 'pit', 'snare'][i % 3])!} x={300 - traps * 21 + i * 42} y={290} s={40} />)}</svg>;
+    {c.gates > 0 && <Img src={guidePicture('gate')!} x={258} y={g - 82} s={84} />}
+    {Array.from({ length: bows }, (_, i) => <Img key={`b${i}`} src={guidePicture('archer')!} x={tight ? x0 + 22 + i * 17 : x0 + (i + .5) * (cols * cw / bows) - 27} y={(n ? top : g) - (n ? 48 : 44)} s={54} />)}
+    {Array.from({ length: men }, (_, i) => <Img key={`m${i}`} src={guidePicture('guard')!} x={i % 2 ? 484 + (i >> 1) * 17 : 60 - (i >> 1) * 17} y={g - 44 + (i % 4 > 1 ? 7 : 0)} s={58} />)}
+    {Array.from({ length: engines }, (_, i) => <Img key={`e${i}`} src={guidePicture(i % 2 ? 'ballista' : 'mangonel')!} x={i % 2 ? 508 - (i >> 1) * 14 : 22 + (i >> 1) * 14} y={g - 112 - (i >> 1) * 52} s={66} />)}
+    {Array.from({ length: traps }, (_, i) => <Img key={`p${i}`} src={guidePicture(['caltrops', 'pit', 'snare'][i % 3])!} x={300 - traps * 21 + i * 42} y={290} s={40} />)}</svg>;
 }
 const wall = (gaps: number[], y: number, of = WOOD) => Array.from({ length: 15 }, (_, i) => !gaps.includes(i) && <rect key={i} x={20 + i * 24} y={y} width="24" height="28" fill={of[i % 2]} {...LINE} />);
 const Way = ({ d, on }: { d: string; on?: boolean }) => <path d={d} fill="none" stroke={on ? '#b4472c' : INK} strokeWidth={on ? 7 : 4} strokeDasharray={on ? undefined : '3 10'} strokeLinecap="round" />;
 const Says = ({ x, y, children, on }: { x: number; y: number; children: string; on?: boolean }) => <text x={x} y={y} textAnchor="middle" fontSize="18" fontWeight="700" fill={on ? '#7a2612' : INK}>{children}</text>;
-const Men = ({ of, x, y, s = 46, gap = 40 }: { of: string[]; x: number; y: number; s?: number; gap?: number }) => <>{of.map((k, i) => <g key={i}><rect x={x + i * gap} y={y} width={s} height={s} rx="5" fill="#fff" {...LINE} /><Img src={portrait(k)!} x={x + i * gap} y={y} s={s} /></g>)}</>;
+const Men = ({ of, x, y, s = 46, gap = 40 }: { of: string[]; x: number; y: number; s?: number; gap?: number }) => <>{of.map((k, i) => <g key={i}><rect x={x + i * gap} y={y} width={s} height={s} rx="5" fill="#fff" {...LINE} /><Img src={subjectPicture(k)!} x={x + i * gap} y={y} s={s} /></g>)}</>;
 const Ground = ({ children, label }: { children: ReactNode; label: string }) => <svg className="c-art" viewBox="0 0 400 300" role="img" aria-label={label}><path d="M0 0h400v300H0z" fill="#b9ad7c" /><path d="M20 0h360v112H20z" fill="#dccfae" />{children}</svg>;
 const RULES: Partial<Record<Style, ReactNode>> = {
   pair: <Ground label="Trolls walk in front and take the arrows. Bowmen behind them shoot the fighters."><Bell x={200} y={8} />{wall([], 86)}<Way d="M130 216Q130 160 150 124" on /><Way d="M280 216Q280 160 250 124" /><Men of={['troll', 'troll']} x={78} y={214} s={56} gap={62} /><Men of={['bowman', 'bowman', 'bowman']} x={220} y={222} /><Says x={137} y={291} on>Take the blows</Says><Says x={284} y={291}>Shoot past them</Says></Ground>,
-  wary: <Ground label="A gap on the left is full of caltrops and stands open. The raiders leave it and climb the wall on the right."><Bell x={200} y={8} />{wall([3, 4, 5], 86)}{[92, 126].map(x => <Img key={x} src={painted('caltrops')!} x={x} y={80} s={38} />)}<Says x={128} y={148}>Open, but refused</Says><Way d="M200 226Q290 210 290 126" on /><Way d="M290 82Q288 50 236 36" on /><Men of={['footman', 'axeman', 'ladder', 'captain', 'footman']} x={78} y={232} s={48} gap={50} /></Ground>,
+  wary: <Ground label="A gap on the left is full of caltrops and stands open. The raiders leave it and climb the wall on the right."><Bell x={200} y={8} />{wall([3, 4, 5], 86)}{[92, 126].map(x => <Img key={x} src={guidePicture('caltrops')!} x={x} y={80} s={38} />)}<Says x={128} y={148}>Open, but refused</Says><Way d="M200 226Q290 210 290 126" on /><Way d="M290 82Q288 50 236 36" on /><Men of={['footman', 'axeman', 'ladder', 'captain', 'footman']} x={78} y={232} s={48} gap={50} /></Ground>,
   trickster: <Ground label={`A few raiders attack on the left at once. The larger force attacks on the right ${FEINT.wait} seconds later.`}><Bell x={200} y={8} />{wall([4, 11], 86)}<Way d="M96 204Q100 170 126 122" /><Way d="M296 196Q302 160 296 92Q288 50 238 36" on /><Men of={['footman', 'bowman']} x={50} y={208} /><Men of={['axeman', 'captain', 'ladder', 'footman']} x={206} y={204} s={48} gap={46} /><Says x={94} y={284}>First, loud</Says><Says x={298} y={284} on>{`Then, after ${FEINT.wait} s`}</Says></Ground>,
 };
 function Breach() {
@@ -109,7 +109,7 @@ function Planner({ p, set, go }: { p: Plan; set: Set; go: Go }) {
 function Fits({ set, go }: { set: Set; go: Go }) {
   const all = Object.entries(CASTLES);
   return <><p className="g-lead">The bigger the mark, the more harm a raider does there for the same money. Red is better than ordinary. Press a castle to plan a raid against it, or a raider to read how to stop it.</p>
-    <div className="g-table c-fits scroll"><table><thead><tr><th scope="col"><span className="sr-only">Raider</span></th>{all.map(([name, c]) => <th scope="col" key={name}><button type="button" onClick={() => { set({ castle: c }); go('commander-plan'); }}><img className="g-face" src={painted(({ 'Timber fort': 'post', 'High stone keep': 'stone', 'Open yard': 'guard', 'Crowd of archers': 'archer', 'Trap yard': 'caltrops' } as Record<string, string>)[name])!} alt="" width={44} height={44} /><span>{name}</span></button></th>)}</tr></thead>
+    <div className="g-table c-fits scroll"><table><thead><tr><th scope="col"><span className="sr-only">Raider</span></th>{all.map(([name, c]) => <th scope="col" key={name}><button type="button" onClick={() => { set({ castle: c }); go('commander-plan'); }}><img className="g-face" src={guidePicture(({ 'Timber fort': 'post', 'High stone keep': 'stone', 'Open yard': 'guard', 'Crowd of archers': 'archer', 'Trap yard': 'caltrops' } as Record<string, string>)[name])!} alt="" width={44} height={44} /><span>{name}</span></button></th>)}</tr></thead>
       {FITS.map(f => <tbody key={f.name}><tr className="c-head"><th scope="colgroup" colSpan={6}>{f.name}</th></tr>{f.of.map(k => <tr key={k}><th scope="row"><button type="button" onClick={() => go(pageFor(k), 'stop')}><Pic k={k} size={34} /><span>{NAMES[k]![1]}</span></button></th>{all.map(([name, c]) => { const v = fitOf(c, k), d = Math.min(38, Math.sqrt(v) * 22); return <td key={name}><i className="c-dot" data-on={v > 1.05 || undefined} style={{ width: d, height: d }} role="img" aria-label={`${NAMES[k]![1]} against ${name}: ${x1(v)}`} title={x1(v)} /></td>; })}</tr>)}</tbody>)}</table></div>
     <p className="c-note">None of these castles has engines. Build three, and wyverns become one of the worst things that can come. What a ram gains from a gate and a tower from a high wall is an estimate, not measured in test raids.</p></>;
 }
@@ -126,14 +126,14 @@ function Waves({ p, set, go }: { p: Plan; set: Set; go: Go }) {
 function Six({ set, go }: { set: Set; go: Go }) {
   return <><p className="g-lead">No two in a row are alike. A human captain leads until they fall. In a Fantasy siege a new warlord takes over every fifth wave. Before a wave, the word from the road tells you what kind of commander you face.</p>
     {[[0, 'The first of a siege is always one of these', 'They have favourites, but no strict rules.'], [3, 'These may come later', 'About seven in ten of the later commanders follow a rule of their own.']].map(([from, name, line]) => <section key={name}><h3>{name}</h3><p>{line}</p><div className="c-six">{LEADERS.slice(+from, +from + 3).map(l => <article key={l.style}>
-      {RULES[l.style] ?? <div className="c-bust"><img src={portrait(l.face)!} alt="" width={150} height={150} loading="lazy" /></div>}<h4>{l.name}</h4><p className="c-heard">“… {l.heard}.”</p><p>{l.what}</p>
+      {RULES[l.style] ?? <div className="c-bust"><img src={subjectPicture(l.face)!} alt="" width={150} height={150} loading="lazy" /></div>}<h4>{l.name}</h4><p className="c-heard">“… {l.heard}.”</p><p>{l.what}</p>
       <div className="c-likes"><b>Favourites</b>{l.likes.map(k => <Foe key={k} k={k} go={go} size={40}><span className="sr-only">{NAMES[k]![1]}</span></Foe>)}</div><p className="c-answer"><b>Your answer</b>{l.answer}</p>
       <button type="button" className="c-do" onClick={() => { set({ style: l.style }); go('commander-plan'); }}>Plan a raid with them</button></article>)}</div></section>)}</>;
 }
 
 const STEPS = [['eye', 'Look', 'As a raid ends, scouts count your walls, gates, traps, engines, archers and fighters.'], ['research', 'Remember', 'Who did most harm for their price, and what stopped the most raiders.'], ['dial', 'Score', 'Every raider and engine is weighed against your castle.'], ['coin', 'Spend', 'The wave has a fixed purse. Being clever earns no extra money.'], ['sally', 'Attack', 'On the field they look for the quickest way to your bell. Then it starts again.']] as const;
 function Learns({ go }: { go: Go }) {
-  const answers = [['Arrows', painted('archer')!, ['shield']], ['Blades', painted('guard')!, ['bowman']], ['Traps', painted('caltrops')!, ['footman', 'warg']], ['Walls', painted('stone')!, ['ladder', 'orc']]] as [string, string, Asset[]][];
+  const answers = [['Arrows', guidePicture('archer')!, ['shield']], ['Blades', guidePicture('guard')!, ['bowman']], ['Traps', guidePicture('caltrops')!, ['footman', 'warg']], ['Walls', guidePicture('stone')!, ['ladder', 'orc']]] as [string, string, Asset[]][];
   return <><p className="g-lead">Every raid teaches the next one. A commander sees only what scouts can count from the road, and only once a wave.</p>
     <ol className="c-loop">{STEPS.map(([i, name, t]) => <li key={name}><Icon n={i} size={44} /><b>{name}</b><p>{t}</p></li>)}</ol>
     <p className="c-call"><b>The scouts look once.</b> In Survival, whatever you build between waves is a surprise. In The Long Siege they look when the fighting stops, or when the next wave sets out if it has not stopped by then.</p>

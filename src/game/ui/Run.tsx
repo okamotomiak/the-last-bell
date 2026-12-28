@@ -37,6 +37,11 @@ export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {
 };
 export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach', 'mine'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'part', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
 
+function Counter({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+  return <button type="button" className={`counter ${className ?? ''}`} title={title}
+    onClick={() => useGame.getState().say(title)}>{children}</button>;
+}
+
 /** Top bar during a siege: time, raiders, bell, and the one thing to watch. */
 export function Status() {
   useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
@@ -46,12 +51,12 @@ export function Status() {
   else if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
   return (
     <div className="status">
-      {r.scenario.supply && <p title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{creditsAt(r, c)}</b> credits</p>}
-      <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
+      {r.scenario.supply && <Counter title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{creditsAt(r, c)}</b> credits</Counter>}
+      <Counter className="time" title="Time left to defend the bell"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b>{t >= 0 && <><small>s</small><span> left</span></>}</Counter>
       {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
       {r.scenario.must && <p className="cart-count" title={taskText(r.scenario.must)}>{r.scenario.must.type === 'machine' ? <><b className="num">{goalOf(r.scenario.must, r.blueprint, r.events, c, true).now}/{r.scenario.must.n}</b> by traps</> : <>{goalOf(r.scenario.must, r.blueprint, r.events, c, true).got ? 'Ram broken' : 'Break the ram'}</>}</p>}
-      {horde || (r.scenario.id === 'survival' && waiting > 0) ? <p title={`${active + waiting} ${horde ? 'zombies' : 'raiders'} left, including reinforcements`}><Icon n="people" size={18} /><b className="num">{active}</b><span>active</span>{waiting > 0 && <><b className="num warm">+{waiting}</b><span>waiting</span></>}</p>
-        : <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{active + waiting}</b><span>raiders left</span></p>}
+      {horde || (r.scenario.id === 'survival' && waiting > 0) ? <Counter title={`${active + waiting} ${horde ? 'zombies' : 'raiders'} left, ${active} active and ${waiting} waiting`}><Icon n="people" size={18} /><b className="num">{active}</b><span>active</span>{waiting > 0 && <><b className="num warm">+{waiting}</b><span>waiting</span></>}</Counter>
+        : <Counter title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{active + waiting}</b><span>raiders left</span></Counter>}
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won || fellShort(over.reason) ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : namesIn(th.spatial ? th.text : last.current.text, r, true)}</p>
     </div>
@@ -118,7 +123,7 @@ function Rush() {
 }
 export function Transport({ frames }: { frames?: boolean }) {
   const { playing, speed, set } = usePick('playing', 'speed', 'set'), slow = useKey('slower'), fast = useKey('faster'), keys = [slow && `${slow} slower`, fast && `${fast} faster`].filter(Boolean).join(', ');
-  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2'], [4, '4']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{!frames && <Rush />}{frames && <span className="frames"><B n="back" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="next" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}<CameraButtons /></div>;
+  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2'], [4, '4']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{!frames && <Rush />}{frames && <span className="frames"><B n="frameBack" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="frameNext" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}<CameraButtons /></div>;
 }
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;

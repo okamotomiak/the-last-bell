@@ -1,4 +1,4 @@
-import { isBow } from '../sim/model.ts';
+import { isBow, kindName } from '../sim/model.ts';
 import { CAPTAIN_RADIUS, closeToFire, combatMood, type Fear } from '../sim/morale.ts';
 import { HZ, QQ, QS, STRIDE, type BodyMeta } from '../sim/tune.ts';
 import { windOf } from '../sim/wind.ts';
@@ -121,7 +121,7 @@ export function moodletsAt(r: Recording, b: BodyMeta, tick: number, wounds = inj
   if (b.type === 'dornak') return [state === 'retreat'
     ? note!.reason.startsWith('Charging') ? thought('worried', 'That hurt. The Dornak turns on whoever did it.', 'Angry') : thought('fleeing', 'Nobody drives the Dornak any more. It wants grass and quiet.', 'Going home')
     : indexOf(r).wounds.get(b.id)?.some(w => w.tick <= tick && tick - w.tick < 4 * HZ) ? thought('scared', 'The Dornak is in pain and frightened. That makes it more dangerous.', 'In pain') : thought('calm', 'A gentle grazer that goes where its riders lead it.', 'Led by its riders')];
-  const name = humanName(b), who = name?.split(' ')[0] ?? 'This ' + (b.type || 'fighter');
+  const name = humanName(b), who = name?.split(' ')[0] ?? 'This ' + (b.type ? kindName(b.type).toLowerCase() : 'fighter');
   const nerve = moodAt(r, b.id, tick), raid = b.side === 'raid', { fire, captain } = surroundings(r, b, tick);
   const list: Moodlet[] = [], fear = fearAt(r, b.id, tick), why = fear ? 'Shaken by ' + shaken[fear] + '. ' : '';
   const bucket = fire && note?.reason.startsWith('Throwing water');

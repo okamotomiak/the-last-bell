@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <rect width="96" height="96" fill="#ffe6ad"/>
+  <g stroke="#271c15" stroke-width="3.4" stroke-linejoin="round" stroke-linecap="round">
+    <path fill="#ae6030" d="M18 68 41 28h9l23 40H62L46 40 29 68Z"/>
+    <path fill="#87502d" d="m10 62 65-6 13 9-7 10-69 1Z"/>
+    <path fill="#d89546" d="M11 62h70v10H11zM21 65 69 14l7 6-45 48Z"/>
+    <circle cx="74" cy="15" r="10" fill="#656869"/>
+    <path fill="#b36735" d="m57 19 26 12q-19 12-26-12Z"/>
+    <path fill="#f6bc64" d="M38 28h11v38H38z"/>
+    <path fill="none" d="M38 37h11m-11 5h11M17 67h13m28 0h12M32 51l-3-10"/>
+    <path fill="#38291e" d="M30 57 8 69"/>
+    <g id="wheel">
+      <circle cx="23" cy="74" r="14" fill="#854529"/>
+      <circle cx="23" cy="74" r="9" fill="#efb65f"/>
+      <path d="m16 68 14 12m0-12-14 12"/>
+      <circle cx="23" cy="74" r="3" fill="#fce1a2"/>
+    </g>
+    <use href="#wheel" x="47"/>
+  </g>
+</svg>

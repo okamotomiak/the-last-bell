@@ -341,6 +341,8 @@ export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta,
   return pieceLabel(by, piece);
 }
 
+export const kindName = (kind: string) => SPOKEN[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+
 export function label(id: string) {
   if (id === 'ground') return 'Ground';
   if (/^slick-plank-\d+$/.test(id)) return 'Oil slick ' + id.slice(12).padStart(2,'0');
@@ -350,7 +352,7 @@ export function label(id: string) {
   if (id === 'east-bell') return 'East bell';
   const m = /^(frame-)?([a-zA-Z]+)-(\d+)([a-z]*)$/.exec(id);
   if (!m) return id;
-  return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : SPOKEN[m[2]] ?? m[2][0].toUpperCase() + m[2].slice(1)} ${m[3].padStart(2, '0')}${m[4]}`;
+  return `${m[1] ? 'Frame ' : ''}${m[1] ? m[2] : kindName(m[2])} ${m[3].padStart(2, '0')}${m[4]}`;
 }
 
 // ---- oriented boxes ----
