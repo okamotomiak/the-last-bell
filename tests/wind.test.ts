@@ -37,7 +37,7 @@ test('winded and spent fighters are slower and miss more, and a spent pike stops
   assert.ok(fresh.time < winded.time && winded.time < gone.time && fresh.hit > winded.hit && winded.hit > gone.hit);
   assert.ok(spent(us, u) && weary(us, u).open > 0); s.T.tiring = 0; assert.ok(!spent(us, u)); assert.equal(us.combat(u).time, fresh.time);
   assert.deepEqual([1, .4, .1].map(windOf), ['fresh', 'winded', 'spent']);
-  assert.ok(tires({ type: 'knight', side: 'home' }) && !tires({ type: 'footman', side: 'raid' }) && !tires({ type: 'crossbow', side: 'home' })); assert.ok(LASTS.knight! < LASTS.pikeman!);
+  assert.ok(tires({ type: 'reliefCavalry', side: 'home' })); assert.ok(tires({ type: 'knight', side: 'home' }) && !tires({ type: 'footman', side: 'raid' }) && !tires({ type: 'crossbow', side: 'home' })); assert.ok(LASTS.knight! < LASTS.pikeman!);
 });
 
 test('the recording knows it at every moment, and older recordings do not mind', () => {

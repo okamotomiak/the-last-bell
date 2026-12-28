@@ -33,6 +33,14 @@ test('one horn brings six knights, who charge again and again; more blowing brin
     for (const l of all) { for (let i = 1; i < l.length; i++) assert.ok(l[i].tick - l[i - 1].tick > 5 * HZ, `${l[i].tick - l[i - 1].tick} ticks apart`); const broke = l.findIndex(e => e.lance === 'broke'); assert.ok(l.every((e, i) => e.lance === (broke < 0 || i < broke ? 'whole' : i === broke ? 'broke' : 'gone')), l.map(e => e.lance).join()); }
   } finally { g.free(); }
 });
+test('relief knights tire of charging, wait longer between charges once they have, and rest when nobody is near', () => {
+  const g = stage(null, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
+    g.us.home[0].hp = 900; for (let i = 0; i < 10; i++) { const f = g.us.recruit('footman', (i % 5) - 2, 5 + (i > 4 ? 1.2 : 0)); f.hp = f.maxHp = 900; f.nerve = Infinity; f.pace = .1; } g.s.command(HORN);
+    g.step(30 * HZ); const team = g.of('reliefCavalry').filter(u => u.mem.ride); assert.ok(team.length && team.every(u => u.stamina < .8), team.map(u => u.stamina.toFixed(2)).join());
+    const u = team[0], wait = (v: number) => { u.stamina = v; return g.us.combat(u).time; }; assert.ok(wait(.1) > wait(1));
+  } finally { g.free(); }
+  const k = stage(null, [['guard', 0, -5]]); try { const u = k.us.summon('reliefCavalry', 0, 0, 0, 0); u.stamina = .2; k.step(5 * HZ); assert.ok(u.mem.ride && u.stamina > .3, `${u.stamina}`); } finally { k.free(); }
+});
 test('two lances in five break on the man they hit', () => {
   let broke = 0, n = 0; for (let k = 0; k < 14; k++) { const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); g.s.bp.seed = 40 + k; try { for (let i = 0; i < 12; i++) g.us.recruit('footman', (i % 6) * 1.2 - 3, 3 + Math.floor(i / 6)); g.s.command(HORN); g.step(6 * HZ); for (const e of g.log) if (e.type === 'slam' && (e.lance === 'broke' || e.lance === 'whole')) { n++; broke += +(e.lance === 'broke'); } } finally { g.free(); } }
   console.log(`# ${broke} of ${n}`); assert.equal(CHARGE.breaks, .4); assert.ok(n > 40 && Math.abs(broke / n - .4) < .16, `${broke} of ${n}`);
