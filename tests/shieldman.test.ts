@@ -113,3 +113,9 @@ for (const [seed, id, mixed] of [[10387, 'footman-6', true], [11397, 'footman-3'
   // His chest is turned to the ground before it strikes, and nothing turns him over after that.
   for (let t = stump; t <= 70; t++) { const turn = front(t).angleTo(front(70)) * 180 / Math.PI; assert.ok(turn < 15, `he rolls ${turn.toFixed(0)} degrees on the ground, at ${t}`); } for (let t = 45; t <= 70; t++) for (const i of [0, 1, 5, 9, 10, 18]) assert.ok(J(i, t).distanceTo(J(i, t - 1)) < .006, `he still moves at ${t}`);
 });
+test('whoever jumps to the moment when the knight goes back to his own steps sees him as if it had been played', async () => {
+  const r = duel(8569, 450, [{ t: 0, count: 12, type: 'footman' }]), bodies: Recording['bodies'] = []; for (const b of r.bodies) bodies[b.slot] = b; r.bodies = bodies; // as in store.ts, or one who is buried later is drawn twice
+  const ids = ['knight-01', 'footman-1'], d = indexOf(r).down.get(ids[1])!, born = r.bodies.find(b => b?.id === ids[1])!.born, to = (end: number) => Array.from({ length: end - born }, (_, i) => born + 1 + i), ticks = [-10, 3, 20, 25, 30, 45], apart = (a: Seen, b: Seen) => Math.max(...[...a.b, a.w].flatMap((m, i) => m.elements.map((e, n) => Math.abs(e - [...b.b, b.w][i].elements[n]))));
+  const played = await look(r, ids, to(d + 45)), same = (seen: Map<number, Seen[]>, t: number, how: string) => ids.forEach((id, i) => { const far = apart(seen.get(d + t)![i], played.get(d + t)![i]); assert.ok(far < 1e-5, `${id} is ${far.toFixed(3)} elsewhere at ${t} for one who ${how}`); });
+  for (const t of ticks) { same(await look({ ...r }, ids, [d + t]), t, 'comes from nowhere'); same(await look({ ...r }, ids, [d + t - 22, d + t]), t, 'jumps on'); same(await look({ ...r }, ids, [d + t + 5, d + t]), t, 'jumps back'); }
+});
