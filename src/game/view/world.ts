@@ -25,7 +25,7 @@ import { CastleView } from './castle.ts';
 import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landscapes/index.ts';
 import { STONE } from '../../sim/ashlar.ts';
 import { GLACIER, iceHeight } from './glacier.ts';
-import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
+import { GORGE, SHORE, cragFront, crags, hillside, shoreline } from './crags.ts';
 import { beyond, crossings, WINDS, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
@@ -443,6 +443,8 @@ export class World {
       if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(rock, turf); });
     }
     if(low) this.shelves.push(add(Batch.still(low)));
+    const steps = s.terrain.filter(t => t.as === 'hill');
+    if (steps.length > 1) { const turf = fx.clone(); turf.onBeforeCompile = fx.onBeforeCompile; turf.customProgramCacheKey = fx.customProgramCacheKey; this.junk.push(turf); add(Batch.still(hillside(steps), { cast: high, mat: turf })); if (typeof Image !== 'undefined') void turfMap().then(map => { if (map) turfed(turf, map); }); }
     const r=plain ? null : rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
     if (!plain && !this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);

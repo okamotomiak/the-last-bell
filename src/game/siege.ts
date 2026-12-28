@@ -10,7 +10,7 @@ import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
-import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
+import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, rolls, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -26,7 +26,7 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost'] as const;
+export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost', 'hilltop'] as const;
 export type Location = typeof LOCATIONS[number];
 export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
@@ -108,6 +108,8 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
+      // ponytail: rams and siege towers only roll on level ground, so a hill keeps them away until they learn slopes
+      ...(castle.terrain.some(t => t.as === 'hill') && { engines: engines.filter(e => !rolls(e.type)) }),
     };
   }
   return {

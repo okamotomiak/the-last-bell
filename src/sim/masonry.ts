@@ -11,7 +11,7 @@ export interface Bay {
 export interface MasonryState { index: number; height: number; wear: number; fallen?: Box; loose?: number[]; cracked?: [number, number][]; roofLost?: boolean }
 /** How high a gate arch is inside: a golem goes through upright, and so does a Dornak with bowmen on its back (COLOSSUS in nav.ts). */
 const ARCH = 4.9;
-export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree';
+export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree' || b.as === 'hill';
 
 /** The roof over a tower that is `a` from its middle to its face: how far it reaches, and how tall it is. */
 export const roofOf = (a: number, land: Scenario['land']) => ({ r: a + 0.24, h: a * (land === 'ice' ? 3.3 : 2.35) + 1 });

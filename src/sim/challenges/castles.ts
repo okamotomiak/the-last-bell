@@ -114,8 +114,30 @@ const frost: Scenario = {
   bell: [0, 4.2, -33], ring: 1.9, markY: 1.1, view: { eye: [6, 33, 50], look: [0, 3, -15] },
   groups: [], impacts: [], weather: { rain: 0, wind: [1, 1], sky: 'day' }, starter: null!,
 };
+/** A stronghold on a gentle hill, cliffs at its sides. The hill is twelve steps low enough to walk up; the view draws them as one slope. */
+const hilltop: Scenario = {
+  id: 'hilltop', version: 1, name: 'Highcrag Hold', lesson: 'Hold the high ground', seed: 257,
+  brief: 'A stronghold on a hill between two cliffs. The only way up is the long slope in front of the gate. Rams and siege towers cannot climb it.',
+  budget: null, thrift: Infinity, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, fixed: true,
+  duration: 180, objective: true,
+  terrain: [
+    ...Array.from({ length: 12 }, (_, i) => solid('hill', -14 - (11 - i) * 0.8, 14 + (11 - i) * 0.8, -30, 3.5 + (11 - i) * 1.1, (i + 1) * 0.25)),
+    solid(undefined, -24, -14.6, -30, 0, 9), solid(undefined, 14.6, 24, -30, 0, 8),
+    ...both(s => [
+      on(s, 'tower', 2.5, 5.9, -2.3, 1.1, 10, 3), on(s, 'wall', 5.9, 11.4, -2.6, -0.6, 6.5, 3), on(s, 'parapet', 5.9, 11.4, -0.6, 0, 7.2, 3),
+      on(s, 'tower', 11.4, 15, -2.6, 1, 9, 3), ...stairs('x', s * 11.4, s * 6.2, -4.2, -2.6, 3, 6.5),
+    ]),
+    solid('keep', -6, 6, -30, -25, 13, 3),
+  ],
+  scenery: [solid('arch', -2.6, 2.6, -1.1, 0.3, 9.2, 3)],
+  yard: { x0: -24, x1: 24, z0: -30, z1: 36 }, build: { x0: -20, x1: 20, z0: -23, z1: 11 }, entry: { x0: -15, x1: 15, z0: 26, z1: 35 },
+  bell: [0, 3, -16], ring: 1.9, markY: 1.1, view: { eye: [22, 20, 36], look: [0, 3, -3] },
+  groups: [], impacts: [], weather: { rain: 0, wind: [1, 1], sky: 'day' }, starter: null!,
+};
 /** Every ready-made place the Sandbox can stand in. */
-export const FORTS = { narrows: CASTLES.narrows, lantern: CASTLES.lantern, frost };
+export const FORTS = { narrows: CASTLES.narrows, lantern: CASTLES.lantern, frost, hilltop };
+hilltop.starter = castle(hilltop, [['gate', -1.22, -0.2], ['gate', 1.22, -0.2]],
+  [...line('archer', [-10, -8, 8, 10], -1.4), ...line('guard', [-1.2, 1.2], -6)]);
 frost.starter = castle(frost, [['gate', -1.22, -0.2], ['gate', 1.22, -0.2]],
   [...line('archer', [-16.8, -10, -8.4, -6.8, 6.8, 8.4, 10, 16.8], -1.4), ...line('guard', [-9.3, -1.2, 1.2, 9.3], -14.5)]);
 const { narrows, lantern } = CASTLES, patch = row('post', 12, -6.68, 0.45, -0.6);
