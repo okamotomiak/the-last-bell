@@ -4,6 +4,7 @@ import type { Command } from './tune.ts';
 import { HZ } from './tune.ts';
 import { chased } from './chase.ts';
 import { loaded } from './demolition.ts';
+import { burrowed } from './sapping.ts';
 import { mountOf } from './saddle.ts';
 import { able, type Person } from './units.ts';
 import type { Simulation } from './sim.ts';
@@ -22,7 +23,7 @@ export class Lines {
   constructor(sim: Simulation) { this.sim = sim; }
 
   private busy(u: Person): boolean {
-    const m = u.mem; if (m.march || m.hopx != null || m.nx != null || (m.prey && loaded(u)) || (u.type === 'demolitionist' && m.step) || chased(this.sim.units, u)) return true;
+    const m = u.mem; if (m.march || m.delve || burrowed(u) || m.hopx != null || m.nx != null || (m.prey && loaded(u)) || (u.type === 'demolitionist' && m.step) || chased(this.sim.units, u)) return true;
     return u.type === 'griffinKnight' && !!mountOf(this.sim.units, u) && (!!m.order || (m.fx != null && !m.hunts && !m.back));
   }
   private men(ids: string[]) { return this.sim.units.home.filter(u => ids.includes(u.id) && able(u)); }
