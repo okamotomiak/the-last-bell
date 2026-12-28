@@ -1,5 +1,5 @@
 // What defenders decide to do. See "Defenders" and "Commands" in DESIGN.md.
-import { isBlade, isBow, label, type V3 } from './model.ts';
+import { isBlade, isBow, isPlated, label, type V3 } from './model.ts';
 import { add, dist, rot } from './math.ts';
 import { CELL } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -174,7 +174,7 @@ function mark(us: Units, u: Person) {
   const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
-    if ((o.type === 'captain' && u.type !== 'crossbow') || unseen(o, u)) continue;
+    if ((isPlated(o.type) && u.type !== 'crossbow') || unseen(o, u)) continue;
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }

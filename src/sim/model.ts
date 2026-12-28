@@ -251,7 +251,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   guard: { cost: 14, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Very slow to load, but well covered from the front by a standing shield. The bolt goes through shields and hits three times as hard as an arrow. Good against captains.' },
-  knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour and a long sword. Holds a gap alone.' },
+  knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour that turns arrows and knives, and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
   vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Swings behind them to hack at the neck or strikes a limb with both axes. In pairs or threes they pull a giant’s head down, pin its arms or trip a golem. Boards a Dornak to fight its bowmen. Chains attacks and climbs walls while he has steam. Longer pulls cost more.' },
@@ -267,6 +267,8 @@ export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
+/** Full plate: arrows and thrown knives glance off it. Bolts, blades, blows and fire do not. */
+export const isPlated = (k: string | undefined) => k === 'captain' || k === 'knight';
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight' || k === 'vanguard' || k === 'demolitionist';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';

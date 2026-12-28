@@ -697,9 +697,9 @@ unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RE
   good: ['Shield bearers and captains', 'Crews hiding behind a ram', 'Bowmen straight ahead of him'], bad: ['A fast rush of many footmen', 'Arrows from the side', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
-unit('knight', [], {
+unit('knight', [['Plate armour', 'Stops arrows, fire arrows and thrown knives']], {
   what: 'Plate armour, a long sword and years of practice.',
-  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
+  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Arrows and thrown knives glance off the plate, so enemy bowmen look for someone else to shoot at. Crossbow and ballista bolts, axes, stones and fire still get through.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
   steps: ['In Survival, hold wave 5. In The Long Siege, research Padded coats and then Knights.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
@@ -845,7 +845,7 @@ raider('bowman', [], {
   bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
   know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
 });
-raider('captain', [['Plate armour', 'Stops arrows and fire arrows'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
+raider('captain', [['Plate armour', 'Stops arrows, fire arrows and thrown knives'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
   what: 'The leader. He keeps the others brave and decides where they break in.',
   how: ['Raiders close to him are only half as easily frightened, and they calm down faster. Once steady, they feel Inspired and attack a little faster and more accurately.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
   steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],

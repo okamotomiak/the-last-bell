@@ -2,7 +2,7 @@
 // Each is a short list of steps kept in mem, so a moment later anyone can see what stage they were at. A brain here returns true while
 // it has them busy, and false to let the ordinary raider or guard carry on. See "Reinforcements" in DESIGN.md.
 import type { V3 } from './model.ts';
-import { label, SPEC } from './model.ts';
+import { isPlated, label, SPEC } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { ballistic, clamp, qinv, qo, rot, v, wrap, yawQ } from './math.ts';
 import { isPiece, isRoof, type Body, type Simulation } from './sim.ts';
@@ -353,7 +353,7 @@ function knives(us: Units, u: Person, ground = false): boolean {
   m.sly = +(!ground && t - Number(m.seen ?? -999) > 90 && !us.foe(u, 1.2));
   const loaded = t >= Number(m.ready ?? 0);
   if (left > 0) {
-    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && o.type !== 'captain' && far(o, u) < (ground ? 6 : 9) && far(o, u) > 1.2 && !unseen(o, u) && S.shots.visible(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
+    const alone = (o: Person) => us.list.filter(k => k !== o && k.side === o.side && able(k) && far(k, o) < 2.5).length, f = us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && o.state !== 'retreat' && !isPlated(o.type) && far(o, u) < (ground ? 6 : 9) && far(o, u) > 1.2 && !unseen(o, u) && S.shots.visible(us.eye(u), [o.x, o.y + .25, o.z])).sort((a, b) => alone(a) - alone(b) || far(a, u) - far(b, u))[0];
     if (f && loaded) { m.throwing = f.id; m.from = t; busy(u); return true; }
     if (f) { busy(u); us.root(u); u.face = us.at(f); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'shoot', 'Drawing the next knife'); return true; } // every knife before she leaves the wall
   }

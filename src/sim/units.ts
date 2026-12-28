@@ -6,7 +6,7 @@ import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isPlated, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -53,6 +53,8 @@ import { checkTeams, grips } from './takedown.ts';
 import { onBack } from './rear.ts';
 export { FOLK };
 /** Someone who has not found room to stand up for this long crawls to a place that has it, at most so far away. */
+/** What a thrown knife is called when it lands (shots.ts), to tell it from a blade in the hand. */
+const THROWN = /throwing knife/;
 const CRAWLS = 5 * HZ, CRAWL = 2;
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
@@ -819,7 +821,7 @@ export class Units {
       if (u.hp > 0 && u.mass <= HALT.mass && !u.mem.ride && !u.b.animal && cart) { u.mem.stunned = this.sim.tick + HALT.floor; u.mem.set = undefined; this.topple(u, 'Knocked down by a volley', by); u.b.rb.applyImpulse({ x: dir[0] * 1.6 * u.mass, y: .4 * u.mass, z: dir[2] * 1.6 * u.mass }, true); }
       return;
     }
-    this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
+    this.hurt(u, 1, by, how, THROWN.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
   // ---- fighting ----
   /** Only raiders have nerves to lose. The castle's people have nowhere to run and fight on, and tire instead. */
@@ -993,9 +995,10 @@ export class Units {
   }
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false, /** how hard it struck, where it was something heavy, in newton seconds */ force = 0) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return;
-    if (u.type === 'captain' && kind === 'arrow') return; // Plate deflects arrows. Bolts and ground fire are separate damage types.
-    if (u.type === 'golem') amount = soak(amount, kind);
-    else if (u.type === 'dornak') amount = hide(amount, kind);
+    const met: Harm = kind === 'cut' && THROWN.test(how) ? 'arrow' : kind; // armour meets a thrown knife as it meets an arrow, though the wound it leaves is a cut
+    if (isPlated(u.type) && met === 'arrow') return; // Bolts and ground fire are separate damage types.
+    if (u.type === 'golem') amount = soak(amount, met);
+    else if (u.type === 'dornak') amount = hide(amount, met);
     if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED));
     if (u.career && !isBow(u.type) && amount < 99 && (kind === 'cut'||kind === 'arrow'||kind === 'bolt'||kind === 'blow')) {
       const block = bonus(u.career,u.type === 'mason'?2:0)*.07;

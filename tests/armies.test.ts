@@ -576,6 +576,44 @@ test('captain plate deflects regular and fire arrows, but bolts and melee still 
   } finally { s.free(); }
 });
 
+test('a knight wears the same plate as a captain, and it stops thrown knives as well', () => {
+  const s = new Simulation(RAPIER, D('timber', []), yard([]));
+  try {
+    const knight = s.units.recruit('knight',0,8), captain = s.units.recruit('captain',2,8), footman = s.units.recruit('footman',4,8);
+    for (const u of [knight,captain,footman]) for (const how of ['Hit by an arrow','Hit by a throwing knife']) s.units.arrow(u.b,[0,0,1],'stealthGrappler-1',how);
+    for (const u of [knight,captain]) { assert.equal(u.hp,u.maxHp); assert.equal(u.wounds.length,0); }
+    assert.equal(footman.hp,footman.maxHp-2);
+    assert.deepEqual(footman.wounds.map(w=>w.how),['arrow','cut'],'the wound a knife leaves is still a cut');
+    // a blade in the hand, a bolt and fire still get through
+    s.units.hurt(knight,1,'footman-1','Struck','cut'); assert.equal(knight.hp,knight.maxHp-1);
+    s.units.hurt(knight,1,'crossbow-1','Hit by a crossbow bolt','bolt'); assert.equal(knight.hp,knight.maxHp-2);
+    s.units.hurt(knight,1,'fire','Burned','burn'); assert.equal(knight.hp,knight.maxHp-3);
+  } finally { s.free(); }
+});
+
+test('a golem and a Dornak shrug off a thrown knife just as they do an arrow', () => {
+  const s = new Simulation(RAPIER, D('timber', []), yard([]));
+  try {
+    for (const kind of ['golem','dornak'] as const) {
+      const u = s.units.recruit(kind,kind==='golem'?-6:6,8), lost = (how: string, harm: 'arrow'|'cut') => { const hp = u.hp; s.units.hurt(u,1,'stealthGrappler-1',how,harm); return hp-u.hp; };
+      const arrow = lost('Hit by an arrow','arrow'), knife = lost('Hit by a throwing knife','cut'), sword = lost('Struck','cut');
+      assert.ok(Math.abs(arrow-knife)<1e-9,`${kind}: arrow ${arrow}, knife ${knife}`); assert.notEqual(sword,arrow);
+    }
+  } finally { s.free(); }
+});
+
+test('raiding bowmen and grapplers leave a knight alone and pick on whoever is not in plate', () => {
+  for (const type of ['bowman','stealthGrappler'] as const) {
+    const b = D('timber', []); man(b,'knight',0,-3); man(b,'guard',2.5,-3);
+    const s = new Simulation(RAPIER,b,yard([]));
+    try {
+      const u = s.units.recruit(type,0,3); let shots = 0;
+      for (let i=0;i<600;i++) { s.step(); const m = type==='bowman' ? u.mem.mark : u.mem.throwing; if (m) { shots++; assert.notEqual(s.units.find(m as string)?.type,'knight',type); } }
+      assert.ok(shots>0,`${type} never aimed at anyone`);
+    } finally { s.free(); }
+  }
+});
+
 test('archers choose an exposed escort even when an armoured captain is marked', () => {
   const b = D('timber', []);
   man(b, 'archer', 0, -4);
