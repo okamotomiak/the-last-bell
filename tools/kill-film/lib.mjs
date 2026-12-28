@@ -14,7 +14,9 @@ export const init = () => {
   window.__hold = c => { if (c.__o) return; c.__o = c.updateMatrixWorld;
     // the game reads this position to fade whoever stands at the lens, so it has to be the film's
     ['x', 'y', 'z'].forEach((k, i) => { let own = c.position[k]; Object.defineProperty(c.position, k, { get: () => window.__view ? window.__view[i] : own, set: v => { own = v; }, configurable: true, enumerable: true }); });
-    c.updateMatrixWorld = function (...a) { const v = window.__view; if (v) { this.up.set(0, 1, 0); this.lookAt(v[3], v[4], v[5]); } return c.__o.apply(this, a); }; };
+    // and the lens stays as it is at the start: the game's own highlight film zooms in late, at a moment that hangs on when the recording was stopped
+    let own = c.fov, last; const lens = () => { if (last !== c.fov) { last = c.fov; c.updateProjectionMatrix(); } }; Object.defineProperty(c, 'fov', { get: () => window.__view ? 46 : own, set: v => { own = v; }, configurable: true, enumerable: true });
+    c.updateMatrixWorld = function (...a) { const v = window.__view; if (v) { this.up.set(0, 1, 0); this.lookAt(v[3], v[4], v[5]); } lens(); return c.__o.apply(this, a); }; };
   // three.js tells developer tools about each renderer it makes: note the camera the yard is drawn with
   window.__THREE_DEVTOOLS__ = new EventTarget(); window.__THREE_DEVTOOLS__.addEventListener('observe', e => { const g = e.detail; if (!g?.isWebGLRenderer) return; const r = g.render; g.render = function (s, c) { if (c?.isPerspectiveCamera && c.aspect > 1.2 && s?.children?.length > 2) { window.lb.camera = c; if (window.__film) window.__hold(c); } return r.apply(this, arguments); }; });
   window.__cam = () => window.lb;

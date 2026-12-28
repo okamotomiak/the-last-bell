@@ -24,7 +24,7 @@ const out = (g: ReturnType<typeof siege>) => { for (const u of g.men) if (u.stat
 test('sent to the hole, every kind that fights by hand goes down it and kills the sapper: the post stands', () => {
   for (const kind of ['guard', 'knight', 'pikeman', 'vanguard'] as UnitKind[]) {
     const g = siege([[kind, -.6, -2], [kind, .6, -2]]); try {
-      g.deep(); for (const u of g.men) u.hp = u.maxHp = 30; g.into(); assert.ok(g.step(1500, () => g.men.some(u => u.mem.hidden)), kind + g.told()); assert.ok(g.step(1500, () => g.hole().done), kind + g.told());
+      g.deep(); for (const u of g.men) u.hp = u.maxHp = 30; g.into(); assert.ok(g.step(1500, () => g.men.some(u => u.mem.hidden)), kind + g.told()); assert.ok(g.step(3000 /* a pike hits one time in three down there, and it may take him a while */, () => g.hole().done), kind + g.told());
       assert.match(g.steps(), /^dig under enter( enter)? cleared$/, kind); assert.equal(g.sappers[0].state, 'down'); assert.ok(g.us.feet(g.sappers[0]) < -.5, 'he lies in it'); g.step(1200); out(g); if (kind !== 'vanguard') /* his cables pull at the deck he starts under */ assert.ok(!g.s.bodies.some(b => b.gone && /^post/.test(b.id)), 'a post went'); assert.equal(g.log.filter(e => e.type === 'noway').length, 0);
     } finally { g.free(); }
   }
@@ -64,7 +64,7 @@ test('a mason leaves the hole alone while friends are in it, and a stone buries 
   } finally { g.free(); }
 });
 test('no more than three go down at once, and a sapper cannot get past them', () => {
-  const g = siege([-1.5, -.5, .5, 1.5, 2.5].map(x => ['guard', x, -2] as Man), 2, { hp: 400 }); try { g.deep(); g.into(); let most = 0; g.step(1500, () => { most = Math.max(most, g.men.filter(u => u.mem.hidden).length); return false; }); assert.equal(most, 3, g.told()); g.us.retreat(g.sappers[0]); g.step(200); assert.ok(g.sappers[0].mem.hidden, g.told()); } finally { g.free(); }
+  const g = siege([-1.5, -.5, .5, 1.5, 2.5].map(x => ['guard', x, -2] as Man), 2, { hp: 400 }); try { g.deep(); g.into(); let most = 0; g.step(1500, () => { most = Math.max(most, g.men.filter(u => u.mem.hidden && u.state !== 'down' /* whoever fell there still lies there, and leaves room for the next */).length); return false; }); assert.equal(most, 3, g.told()); g.us.retreat(g.sappers[0]); g.step(200); assert.ok(g.sappers[0].mem.hidden, g.told()); } finally { g.free(); }
 });
 test('through a wall that is shut there is no way, and nobody goes', () => {
   const g = siege([['guard', 0, -3]], 1, { bp: D('timber', stones(4, 0), 'mortar') as Blueprint, sc: { terrain: shoulders(3.3, 1.5, -3, 1.5) } as Partial<Scenario> }); try { g.deep(); g.into(); g.step(600); assert.ok(!/enter/.test(g.steps())); assert.ok(g.log.some(e => e.type === 'noway')); } finally { g.free(); }

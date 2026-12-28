@@ -34,3 +34,11 @@ Use this as the first brief for any new paired kill.
 ## What round 10 of the axeman added (78.7 against 75.0)
 - Won points: both men and weapons stop dead on each other for 2 ticks before the stroke; a long fall instead of a ball; a head that stays in the picture; a trail that reads as a thin line from far off.
 - Still marked down by all three judges: the body drops on the spot, as if the cut had not pushed it; the landing has too little bounce; blood falls as an even curtain of upright streaks like rain (use a few strong pulses joined to the wound, with drops of mixed size and direction); the victim holds one pose before the takeover; the knight turns away while the body still falls.
+
+## What the footman taught us (76.3 against 49.7)
+- Won points: his shield is hit and beaten down before the cut; arm and shield leave as one heavy thing; his own sword drops at once and lies flat; blood as separate drops of mixed size instead of one clump.
+- Still marked down: the first blow, the raise and the cut are packed into 12 ticks, with no hold at the top; the landing has no bounce; his legs straighten after the chest is already down; the knight holds one bent pose for a quarter of a second after the cut; the loose arm hangs beside the knight's leg from +2 to +6 before it drops; he falls into corpses that lie close by.
+- So plan these from the first round: a wind-up that changes direction only once, a loose part that gets speed and spin on its first tick, legs tied to the fall, a knight who carries the blow through.
+- A stronger bounce of the whole body lifted a foot 21 cm. Let chest and shoulder rebound, not the whole man.
+- A dropped weapon must leave to the outer side of the hand that held it. Otherwise it crosses his back or seems to come out of his head.
+- Judges see little difference at game distance. Big shapes count there: the arc of the sword, the first burst of blood, the shield thrown clear.
