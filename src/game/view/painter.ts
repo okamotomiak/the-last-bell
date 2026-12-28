@@ -1400,6 +1400,7 @@ export class Painter {
       const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2); if (threw && elapsed < 1.6) floor = Math.min(floor, tumble.floor);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
       const shot = !threw && s.rec && onset !== undefined && b.slot >= 0 && (!f || plain(f)) && !this.people.air ? shotOf(s.rec, b.id) : undefined; this.people.shot = shot;
+      if (shot) floor = Math.min(floor, shot.floor); // the battle's round body may climb over somebody, two steps from where he is seen to lie
       if (shot) upy = this.shotDown(s.rec!, b, shot, onset!, elapsed, V, Q, P, tall, floor, seed);
       else if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : f?.fell && f.landed !== undefined ? (f.landed - f.tick) / 60 /* off a wall it is the ground that throws him over, not the time he spent in the air */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
