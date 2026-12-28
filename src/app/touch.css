@@ -4,7 +4,7 @@
 .grips { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
 .grips i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 50%; color: var(--color-ochre); background: rgb(24 31 35 / .72); border: 2px solid var(--color-ochre); box-shadow: 0 1px 6px rgb(0 0 0 / .5); }
 .grips .far { border-style: dashed; }
-.swing { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 4px 0; }
+.swing { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; padding: 4px 0; }
 .swing .btn { min-width: 44px; min-height: 44px; justify-content: center; font-size: 1.3rem; }
 
 /* tablets keep the desktop layout, with room for a finger on its smallest buttons */
@@ -38,7 +38,9 @@
     .fixed-tools .shelf { width: 56px !important; height: 46px; } .shelf span { font-size: .72rem; }
     .fixed-tools .designer-tile { display: flex !important; height: 46px; width: 104px; }
     .rail { display: flex !important; grid-area: 2 / 1 / 3 / -1; overflow-x: auto; overscroll-behavior: contain; min-width: 0; height: auto; }
-    .rail { align-items: flex-start; padding-bottom: 2px; } .rail .tile { width: 82px; height: 88px; } .rail h3 { display: none; }
+    .rail { align-items: flex-start; padding-bottom: 2px; } .rail .tile { width: 82px; height: 88px; }
+    .rail h3 { display: none; }
+    @media (min-height: 404px) { .rail .group h3 { display: block; font-size: .8rem; } }
     .shelves { display: grid !important; grid-template: 48px auto / auto minmax(0, 1fr); grid-area: 1 / 1 / 3 / -1; gap: 4px 6px; min-width: 0; padding: 0; align-items: center; }
     .shelves .tabs { display: flex !important; flex-wrap: nowrap; justify-content: flex-start; grid-area: 1 / 2; margin-right: 308px; overflow-x: auto; scrollbar-width: none; } .shelves .tab-of { min-height: 44px; flex: none; } .shelves > .plans-medal { grid-area: 1 / 1; width: 46px; height: 46px; margin: 0; }
     .shelves .rail { grid-area: 2 / 1 / 3 / -1; } &.long .fixed-tools { z-index: 1; align-self: start; }

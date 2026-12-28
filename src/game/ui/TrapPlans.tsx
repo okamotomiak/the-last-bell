@@ -21,7 +21,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
     return (
       <button type="button" className="btn" onClick={() => setName('')}>
         <Icon n="copy" size={19} />
-        Save trap blueprint
+        Save trap plan
       </button>
     );
   const save = async () => {
@@ -47,7 +47,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
         void save();
       }}
     >
-      <label htmlFor="trap-title">Trap blueprint · {shape.pieces.length} pieces</label>
+      <label htmlFor="trap-title">Trap plan · {shape.pieces.length} pieces</label>
       <input
         id="trap-title"
         aria-label="Trap name"

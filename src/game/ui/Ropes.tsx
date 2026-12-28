@@ -14,7 +14,7 @@ import { order, player, useGame } from '../store.ts';
 import { namesIn } from '../names.ts';
 import { jump } from '../actions.ts';
 import { alive, frameAt, indexOf, pose, POSE, rigAt } from '../recording.ts';
-import { usePick, useTick } from './bits.tsx';
+import { B, usePick, useTick } from './bits.tsx';
 
 function Length({ settings, change }: { settings: ReturnType<typeof swingSettings>; change: (drop: number) => void }) {
   const { min, max, drop, length, clearance } = settings;
@@ -155,9 +155,7 @@ export function LoadKey() {
     );
   return (
     <section className="stress-key panel" aria-label="Structural stress">
-      <button className="stress-close" aria-label="Hide stress" onClick={() => pref({ overlay: false })}>
-        ×
-      </button>
+      <B n="close" className="stress-close" label="Hide stress" go={() => pref({ overlay: false })} />
       <b>{!build ? 'Structural stress' : stress ? stress.swings?.size ? bp.pieces.some(p=>p.sling?.deadfall) ? 'Test release' : 'Test swing' : 'Self-weight' : stress === null ? 'Preview unavailable' : 'Testing load…'}</b>
       <StressScale mode={mode} set={mode=>useStress.setState({mode})}/>
       {build && stress && swingMessage(stress,sel,bp)}

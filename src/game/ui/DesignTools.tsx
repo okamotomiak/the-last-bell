@@ -67,7 +67,7 @@ export const labels: Record<Tool, string> = {
   pulley: 'Pulley',
   wire: 'Tripwire',
   link: 'Link',
-  select: 'Move',
+  select: 'Select',
   erase: 'Remove',
   pan: 'Pan',
   joint: 'Join',
