@@ -7,6 +7,7 @@ import type { Exchange } from '../../sim/tune.ts';
 import type { Index } from '../recording.ts';
 import type { BeastRig } from './beastRig.ts';
 import type { Fate } from './gore.ts';
+import { mendBear, paced, shaken } from './wargMend.ts';
 
 const { smoothstep: s, clamp } = MathUtils, WIDE = 76;
 /** Where the loins are, how hips, chest, neck and head are turned, the jaw, the four paws with heel and toes, the ways of elbows and knees, how the paws are turned, and the shoulder blades. All of it in the yard, not from the bear. */
@@ -58,9 +59,9 @@ function face(out: Shape, yaw: number) {
 /** From the brown bear's shoulder and hip to its paws. The zombie bear's own are set wider: with those its arms would fold up into its chest where the brown one boxes. */
 const ARM = new Vector3(-.01, 0, .04), LEG = new Vector3(.05, 0, .04);
 /** One of the two at a row of the long fight, with this rig's own bones, on that ground. */
-function shape(R: Float32Array, rig: BeastRig, second: boolean, at: number, place: { x: number; z: number; yaw: number }, out: Shape, herd = false) {
+function shape(R: Float32Array, rig: BeastRig, second: boolean, at: number, place: { x: number; z: number; yaw: number }, out: Shape, herd = false, swing = 0) {
   const x = clamp(at, 0, R.length / WIDE - 1.001), i = Math.floor(x), f = x - i, yaw = place.yaw + (second ? -1 : 1) * Math.PI / 2, sin = Math.sin(yaw), cos = Math.cos(yaw);
-  for (let c = 0; c < WIDE; c++) row[c] = R[i * WIDE + c] + (R[(i + 1) * WIDE + c] - R[i * WIDE + c]) * f; out.set(row);
+  for (let c = 0; c < WIDE; c++) row[c] = R[i * WIDE + c] + (R[(i + 1) * WIDE + c] - R[i * WIDE + c]) * f; if (R === packs.get(PACK)?.lone[0]) mendBear(x, row, swing); out.set(row);
   const put = (o: number, rest: Vector3) => { const a = row[o] + rest.x, b = row[o + 2] + rest.z; out[o] = place.x + a * cos + b * sin; out[o + 2] = place.z - a * sin + b * cos; };
   put(0, rig.rest[rig.id.spine2]); rig.limbs.forEach((l, k) => { put(20 + k * 5, herd && rig.kind === 'zombear' ? v.copy(rig.rest[l.ids[l.front ? 1 : 0]]).add(l.front ? ARM : LEG).setX(rig.rest[l.ids[l.front ? 1 : 0]].x + l.side * (l.front ? ARM : LEG).x) : rig.rest[l.ids[l.front ? 4 : 3]]); out[21 + k * 5] = Math.max(0, row[21 + k * 5]); }); face(out, yaw);
   // The two backs are not alike: the brown bear's is flatter, so in the other's part it lies lower.
@@ -90,8 +91,12 @@ export function cues({ duels }: Index, slot: number, tick: number, until = Infin
   }
   return { e, was, part };
 }
+/** A bear and a warg are shown some rows at a pace of their own, see wargMend.ts. */
+const paceOf = (d: Exchange, row: number) => longOf(d) === PACK ? paced(row) : row;
+/** How far a warg is being swung about in the bear's teeth. */
+export const swungBy = (d: Exchange, tick: number) => longOf(d) === PACK ? shaken(d.beat!.at + (tick - d.tick) * DUEL.rate) : 0;
 /** The row a beat has come to. One of a warg's fight stands still at its end, for the next lies on other ground. */
-export const rowOf = (d: Exchange, tick: number, freeze = Infinity) => Math.min(d.beat!.at + (tick - d.tick) * DUEL.rate, freeze, longOf(d).apart ? longOf(d).CUTS[beatAt(d.beat!.at, longOf(d)) + 1] - 1 : Infinity);
+export const rowOf = (d: Exchange, tick: number, freeze = Infinity) => Math.min(paceOf(d, d.beat!.at + (tick - d.tick) * DUEL.rate), freeze, longOf(d).apart ? longOf(d).CUTS[beatAt(d.beat!.at, longOf(d)) + 1] - 1 : Infinity);
 /** Whether somebody who died at a tick did so in the last hold of a fight with a warg, as the one who was meant to. */
 export function doomed(idx: Index, slot: number, down: number) { const { e } = cues(idx, slot, down); return !!e?.beat?.warg && beatAt(e.beat.at, longOf(e)) === longOf(e).holds[e.to === slot ? 0 : 1]; }
 /** What is torn off in such a fight comes off one that lies or rears: it flies from where its raw end is drawn, away from the body. */
@@ -105,7 +110,7 @@ export function flung(idx: Index, slot: number, f: Fate, end: Vector3, body: Vec
 export function boutAt(idx: Index, rig: BeastRig, slot: number, tick: number, out: Shape, freeze = Infinity): Bout | undefined {
   const { e, was, part } = cues(idx, slot, tick);
   if (!e || part && tick >= part.tick + DUEL.leave && freeze === Infinity) return; const F = longOf(e), warg = F.apart, both = warg ? packs.get(F)?.lone ?? herds.get(F) : rows, { LYING } = F, herd = e.beat!.pack !== undefined; if (!both) { void (F === PACKS.bear || e.beat!.hulk ? loadHerd(F) : warg ? loadPack(F) : loadFight()); return; }
-  const at = (d: Exchange) => rowOf(d, tick, freeze), now = at(e), of = (d: Exchange) => both[partOf(d, slot)], second = (d: Exchange) => !herd && d.to === slot; shape(of(e), rig, second(e), now, placeOf(e), out, herd);
+  const at = (d: Exchange) => rowOf(d, tick, freeze), now = at(e), of = (d: Exchange) => both[partOf(d, slot)], second = (d: Exchange) => !herd && d.to === slot; shape(of(e), rig, second(e), now, placeOf(e), out, herd, swungBy(e, tick));
   if (was) { shape(of(was), rig, second(was), at(was), placeOf(was), old, herd);
     // Both go on turning meanwhile, and the shorter way round from one to the other may change: it stays the one it was as they met.
     shape(of(was), rig, second(was), rowOf(was, Math.min(tick, e.tick), freeze), placeOf(was), old0, herd); shape(of(e), rig, second(e), Math.min(now, e.beat!.at), placeOf(e), new0, herd);

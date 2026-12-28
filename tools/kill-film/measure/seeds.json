@@ -1,0 +1,345 @@
+[
+{
+"name": "yard",
+"seed": 8771,
+"tick": 551,
+"id": "axeman-1",
+"k": "knight-05"
+},
+{
+"name": "yard",
+"seed": 9175,
+"tick": 742,
+"id": "axeman-2",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 8569,
+"tick": 415,
+"id": "axeman-3",
+"k": "knight-03"
+},
+{
+"name": "mix",
+"seed": 8670,
+"tick": 522,
+"id": "axeman-3",
+"k": "knight-02"
+},
+{
+"name": "mix",
+"seed": 8872,
+"tick": 853,
+"id": "axeman-11",
+"k": "knight-01"
+},
+{
+"name": "mix",
+"seed": 8973,
+"tick": 445,
+"id": "axeman-5",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 9074,
+"tick": 432,
+"id": "axeman-3",
+"k": "knight-03"
+},
+{
+"name": "mix",
+"seed": 9175,
+"tick": 813,
+"id": "axeman-9",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 9175,
+"tick": 907,
+"id": "axeman-11",
+"k": "knight-02"
+},
+{
+"name": "mix",
+"seed": 9377,
+"tick": 814,
+"id": "axeman-7",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 9478,
+"tick": 441,
+"id": "axeman-4",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 9478,
+"tick": 880,
+"id": "axeman-8",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 9579,
+"tick": 443,
+"id": "axeman-3",
+"k": "knight-03"
+},
+{
+"name": "mix",
+"seed": 9579,
+"tick": 945,
+"id": "axeman-11",
+"k": "knight-01"
+},
+{
+"name": "mix",
+"seed": 9680,
+"tick": 678,
+"id": "axeman-4",
+"k": "knight-03"
+},
+{
+"name": "mix",
+"seed": 10286,
+"tick": 778,
+"id": "axeman-9",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 10286,
+"tick": 828,
+"id": "axeman-8",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 10387,
+"tick": 545,
+"id": "axeman-4",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 10690,
+"tick": 798,
+"id": "axeman-7",
+"k": "knight-03"
+},
+{
+"name": "mix",
+"seed": 10690,
+"tick": 832,
+"id": "axeman-10",
+"k": "knight-01"
+},
+{
+"name": "mix",
+"seed": 10791,
+"tick": 926,
+"id": "axeman-9",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 10892,
+"tick": 956,
+"id": "axeman-9",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 11094,
+"tick": 456,
+"id": "axeman-3",
+"k": "knight-02"
+},
+{
+"name": "mix",
+"seed": 11195,
+"tick": 900,
+"id": "axeman-10",
+"k": "knight-02"
+},
+{
+"name": "mix",
+"seed": 11296,
+"tick": 878,
+"id": "axeman-8",
+"k": "knight-05"
+},
+{
+"name": "mix",
+"seed": 11498,
+"tick": 502,
+"id": "axeman-5",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 11498,
+"tick": 870,
+"id": "axeman-9",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 11599,
+"tick": 878,
+"id": "axeman-10",
+"k": "knight-02"
+},
+{
+"name": "mix",
+"seed": 11700,
+"tick": 1058,
+"id": "axeman-11",
+"k": "knight-01"
+},
+{
+"name": "mix",
+"seed": 11801,
+"tick": 476,
+"id": "axeman-4",
+"k": "knight-04"
+},
+{
+"name": "mix",
+"seed": 12003,
+"tick": 458,
+"id": "axeman-4",
+"k": "knight-03"
+},
+{
+"name": "axes",
+"seed": 8468,
+"tick": 1491,
+"id": "axeman-10",
+"k": "knight-02"
+},
+{
+"name": "axes",
+"seed": 8973,
+"tick": 445,
+"id": "axeman-5",
+"k": "knight-04"
+},
+{
+"name": "axes",
+"seed": 9074,
+"tick": 525,
+"id": "axeman-12",
+"k": "knight-05"
+},
+{
+"name": "axes",
+"seed": 9579,
+"tick": 443,
+"id": "axeman-3",
+"k": "knight-03"
+},
+{
+"name": "axes",
+"seed": 9579,
+"tick": 1395,
+"id": "axeman-7",
+"k": "knight-01"
+},
+{
+"name": "axes",
+"seed": 9781,
+"tick": 741,
+"id": "axeman-7",
+"k": "knight-01"
+},
+{
+"name": "axes",
+"seed": 9983,
+"tick": 545,
+"id": "axeman-8",
+"k": "knight-02"
+},
+{
+"name": "axes",
+"seed": 10387,
+"tick": 493,
+"id": "axeman-4",
+"k": "knight-04"
+},
+{
+"name": "axes",
+"seed": 10387,
+"tick": 588,
+"id": "axeman-5",
+"k": "knight-04"
+},
+{
+"name": "axes",
+"seed": 10589,
+"tick": 649,
+"id": "axeman-12",
+"k": "knight-05"
+},
+{
+"name": "axes",
+"seed": 10791,
+"tick": 562,
+"id": "axeman-8",
+"k": "knight-02"
+},
+{
+"name": "axes",
+"seed": 11195,
+"tick": 623,
+"id": "axeman-2",
+"k": "knight-01"
+},
+{
+"name": "axes",
+"seed": 11498,
+"tick": 502,
+"id": "axeman-5",
+"k": "knight-04"
+},
+{
+"name": "axes",
+"seed": 11700,
+"tick": 600,
+"id": "axeman-6",
+"k": "knight-05"
+},
+{
+"name": "axes",
+"seed": 11801,
+"tick": 476,
+"id": "axeman-4",
+"k": "knight-04"
+},
+{
+"name": "axes",
+"seed": 12003,
+"tick": 576,
+"id": "axeman-12",
+"k": "knight-03"
+},
+{
+"name": "axes",
+"seed": 12003,
+"tick": 582,
+"id": "axeman-7",
+"k": "knight-01"
+},
+{
+"name": "axes",
+"seed": 12306,
+"tick": 567,
+"id": "axeman-7",
+"k": "knight-01"
+}
+]

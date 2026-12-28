@@ -82,6 +82,7 @@ export function guardStance(F: Float32Array, t: number, half: number, met: boole
 /** Which of the three it is: down at whoever lies there or stands lower, up at whoever stands higher, and else whichever comes: blows come at too even a beat to take turns by. */
 export function kindOf(d: Duel, high: number): 'Thrust_Mid' | 'Thrust_High' | 'Thrust_Low' {
   if (d.foe === 'dog' || d.floored && !d.cleave) return 'Thrust_Low';
+  if (d.chop) return 'Thrust_High'; // an arm comes off from overhead
   if (d.cleave) return high > 1.3 ? 'Thrust_High' : 'Thrust_Mid';
   if (d.foe === 'troll' || d.foe === 'zombear') return 'Thrust_Mid';
   return d.height > .2 ? 'Thrust_High' : d.height < -.2 ? 'Thrust_Low' : (['Thrust_Mid', 'Thrust_High', 'Thrust_Low'] as const)[(Math.imul(d.blow, 0x9E3779B1) >>> 21) % 3];
@@ -92,7 +93,7 @@ const LANDS = { Thrust_Mid: [1.14, 1.18], Thrust_High: [1.42, 1.34], Thrust_Low:
 export function guardThrust(F: Float32Array, p: number, d: Duel, half: number, k: number, open: boolean, parried: boolean, met: boolean) {
   const low = d.foe === 'dog' || !!d.floored && !d.cleave, kind = kindOf(d, (d.cleave ?? 1.1) / k), by = seg(p, 0, .1) * (1 - seg(p, .9, 1));
   stood.set(now); now.fill(0); sample(now, kind, p); const m = now;
-  const high = d.cleave ? d.cleave / k : low ? .5 : LANDS[kind][open ? 0 : 1] + d.height / k + (parried ? .1 : 0);
+  const high = d.cleave ? d.cleave / k : low ? .5 : d.chop && open ? 1.32 + d.height / k /* the shoulder it takes the arm from */ : LANDS[kind][open ? 0 : 1] + d.height / k + (parried ? .1 : 0);
   const far = (parried ? half : open ? 2 * half - (low ? .3 : d.lands?.result === 'evade' ? .34 : .06) : half + .03) - .02;
   // Nobody lunges into someone who already stands before his chest. Overhand it is the arm that goes, less the hips.
   const free = clamp((far - .55) / .75, .25, 1), room = met ? Math.min(free, .3) : free, reach = high > 1.3 ? .45 * room : room, was = { ow: F[OW], ty: F[TY], ox: F[OX], g: [F[GX], F[GY], F[GZ], F[GP], F[GW], F[GS]], b: [F[BX], F[BY], F[BZ], F[BP], F[BW]], tp: F[TP], hp: F[HP], hw: F[HW], tr: F[TR], hy: F[HY], oz: F[OZ] };
@@ -113,7 +114,7 @@ export function guardThrust(F: Float32Array, p: number, d: Duel, half: number, k
   // How far the fist gets and where on the shaft it is follow from the moment it lands. Before and after, the point goes with the fist.
   const there = Math.min(home[HAND + 2], far - mix(rest[AHEAD], home[AHEAD], reach) - .42), left = far - mix(rest[AHEAD], home[AHEAD], reach) - there;
   const go = seg(p, .3, .5) * (1 - seg(p, .64, .84)), x = m[HAND], y = m[HAND + 1], z = Math.min(m[HAND + 2], there), away = Math.max(.3, far - F[OZ] - z);
-  const pitch = mix(m[POINT], clamp(-Math.atan2(high - y, away), -.55, .75), go), yaw = mix(m[POINT + 1], Math.atan2(-x - F[OX], open ? away : Math.max(away, 2 * half - F[OZ] - z)), go);
+  const pitch = mix(m[POINT], clamp(-Math.atan2(high - y, away), -.55, .75), go), yaw = mix(m[POINT + 1], Math.atan2((d.chop ? -.23 : 0) - x - F[OX], open ? away : Math.max(away, 2 * half - F[OZ] - z)), go);
   const landed = slide(0, Math.hypot(left, high - home[HAND + 1], home[HAND]), 0), grip = mix(was.g[5], landed, seg(p, .1, .34) * (1 - seg(p, .74, 1)));
   held(F, x, y, z, pitch, yaw, grip);
   F[BX] = m[BOARD]; F[BY] = m[BOARD + 1]; F[BZ] = Math.min(m[BOARD + 2], ahead(F, half, m[FACE + 1], met)); F[BP] = m[FACE]; F[BW] = m[FACE + 1];

@@ -4,6 +4,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
+import { FILLING, fillingSince, holesOf } from './holes.ts';
 
 const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'mason', 'villager', 'powderGoblin', 'torch', 'sapper', 'necromancer']);
 const at = new Float32Array(POSE), other = new Float32Array(POSE);
@@ -52,6 +53,12 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
     if (mate && mate.slot < b.slot) return; // the one in front puts it up, and then holds the foot of it while it settles
     const t = tick - note.tick, k = mate ? 1 : 1.8; if (t < 92 * k) set('plant', t, 92 * k); else if (t < 150 * k) set('foot', t - 92 * k, 58 * k);
   } else if (type === 'mason') {
+    if ((doing === ANIM.repair || doing === ANIM.work) && note?.reason === 'Filling in the hole' && !holesOf(r).some(h => h.how === 'filled' && h.end <= tick && h.end >= note.tick && h.masons?.has(b.id)) /* done, and getting up from it */) {
+      const k = (tick - fillingSince(r, b.id, tick)) % FILLING.beat;
+      // the clip's u: under .1 his hands are empty, at .1 they are on the stone where it lies, at .4 he stands with it. Laid the way it was lifted.
+      if (k < FILLING.set) { set('stone', k, FILLING.set); act.u = k < FILLING.rise + 2 ? .099 /* stooped, as he came up off his knee into it */ : k < 40 ? .1 + .34 * (k - FILLING.rise - 2) / (38 - FILLING.rise) : k < 42 ? .44 : k < 48 ? .44 - .26 * (k - 42) / 6 : k < FILLING.kneel ? Math.max(.128, .18 - .052 * (k - 48) / 6) /* bent right down with it, and a moment there before he lets go */ : .099; }
+      else act.at = k; // which of the two blows it is
+      return; /* and then the hammer: see reinforcePoses.ts */ }
     if (doing === ANIM.repair && note?.state === 'repair') {
       // He looks his work over every second and is told the same again.
       const told = idx.notes.get(b.id)!; let k = told.indexOf(note), from = note.tick; while (k > 0 && (told[k - 1].reason === note.reason || told[k - 1].reason.startsWith('Going to repair') && told[k - 2]?.reason === note.reason)) if (told[--k].reason === note.reason) from = told[k].tick;

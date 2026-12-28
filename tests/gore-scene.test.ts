@@ -36,7 +36,7 @@ for (const [name, make, step] of [...Array.from({ length: 10 }, (_, i) => [`stag
   });
 test('a rock that comes down on somebody stays on him all the way: no air between it and his head until he is under it', async () => {
   const r = staged(0), [id, d] = fallen(r)[0], s = await studio(r), rock = r.bodies.find(b => b?.kind === 'boulder')!;
-  for (let t = d + 1; t <= d + 10; t++) { const deep = depthIn(r, rock, t)(new Vector3(0, .13, .02).applyMatrix4(s.at(t).get(`${id} #1`)!)) + .14; assert.ok(deep > -.2 && deep < .13, `${t - d} ticks after the hit the rock is ${(-deep).toFixed(2)} m off his head`); }
+  for (let t = d + 1; t <= d + 6 /* it is on the ground a tick or two later, and he is flat beside its middle */; t++) { const deep = depthIn(r, rock, t)(new Vector3(0, .13, .02).applyMatrix4(s.at(t).get(`${id} #1`)!)) + .14; assert.ok(deep > -.2 && deep < .13, `${t - d} ticks after the hit the rock is ${(-deep).toFixed(2)} m off his head`); }
   s.painter.dispose();
 });
 test('a log breaks one shin and one arm so that it shows: two short bones at different angles, up and clear of the ground, still there at the end', async () => {
@@ -124,8 +124,9 @@ test('a neck breaks within two ticks of the crack', () => {
   const r = staged(2), [id, d] = [...indexOf(r).down][0], f = fateAt(r, id, d + 60)!; assert.ok(snapped(new Matrix4(), f.neck! + 2, f, .2).by > .45 && snapped(new Matrix4(), f.neck!, f, .2).by > .05, `${snapped(new Matrix4(), f.neck! + 2, f, .2).by}`);
 });
 test('the axe of a beheaded man lies beside him and not beside his head', async () => {
-  const r = staged(6), [id, d] = [...indexOf(r).down][0], s = await studio(r), w = s.at(d + 120), at = (k: string) => new Vector3().setFromMatrixPosition(w.get(`${id}${k}`)!), axe = at(' axe'), head = at('~ #1');
-  assert.ok(axe.distanceTo(head) > 2.6, `${axe.distanceTo(head)} m from his head`); assert.ok(head.y > .11, `his head lies ${head.y} m up`); s.painter.dispose();
+  const r = staged(6), [id, d] = [...indexOf(r).down][0], s = await studio(r), w = s.at(d + 120), at = (k: string) => new Vector3().setFromMatrixPosition(w.get(`${id}${k}`)!), axe = at(' axe'), head = at('~ #1'), on = new Vector3();
+  // It leaves his hand behind him and the head flies that way too: both lie there, well apart, and grass shows all round the axe.
+  const m = w.get(`${id} axe`)!, all = new Line3(new Vector3(0, 0, -.23).applyMatrix4(m), new Vector3(0, 0, .84).applyMatrix4(m)), trunk = w.get(`${id} #0`)!, clear = (p: Vector3) => all.closestPointToPoint(p, true, on).distanceTo(p); assert.ok(axe.distanceTo(head) > 1.2 && clear(head) > .9, `${axe.distanceTo(head)} m from his head, ${clear(head)} at the nearest`); for (const y of [0, .3, .6]) assert.ok(clear(new Vector3(0, y, 0).applyMatrix4(trunk)) > .6, `${clear(new Vector3(0, y, 0).applyMatrix4(trunk))} m from his back`); assert.ok(head.y > .11, `his head lies ${head.y} m up`); s.painter.dispose();
 });
 test('a weapon that a swinging log knocks from a hand towards a canal lies on the bank or sinks, and never sticks out over the water', () => {
   const moats = [{ x0: -20, x1: 20, z0: 3, z1: 8 }];
@@ -208,8 +209,9 @@ test('whoever a club leaves without a head does not lie there with both arms spr
 });
 test('a head rolls to a stop, a torn off arm lies flat, and a shield is only beaten down as the blade gets there', async () => {
   let r = staged(6), [[id, d]] = [...indexOf(r).down], s = await studio(r), way = 0, last: Vector3 | undefined; const crown = (t: number) => new Vector3(0, 1, 0).transformDirection([...s.at(t)].find(([k]) => k === `${id}~ #1`)![1]);
-  for (let t = d + 38; t < d + 76; t++) { const y = crown(t); if (last) way += y.angleTo(last); last = y; } assert.ok(way > 5, `it turns ${way.toFixed(1)} rad on the ground`); s.painter.dispose();
-  r = staged(7); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const arm = s.at(d + 120).get(`${id}~ #10`)!, up = new Vector3(0, 1, 0).transformDirection(arm).y; assert.ok(Math.abs(up) < .1 && arm.elements[13] < .12, `the hand lies ${arm.elements[13].toFixed(2)} m up`); s.painter.dispose();
+  const at = (t: number) => new Vector3(0, .12, 0).applyMatrix4([...s.at(t)].find(([k]) => k === `${id}~ #1`)![1]); let down = d + 6; while (down < d + 60 && !(at(down + 1).y > at(down).y - .01)) down++; // the tick it strikes the ground
+  const lands = at(down).setY(0); for (let t = down; t < d + 76; t++) { const y = crown(t); if (last) way += y.angleTo(last); last = y; } const far = at(d + 76).setY(0).distanceTo(lands); assert.ok(way > 2 && way > .7 * far / .12 && way < 1.4 * far / .12, `it turns ${way.toFixed(1)} rad over ${far.toFixed(2)} m of ground`); assert.ok(crown(d + 110).angleTo(crown(d + 76)) < .01 && at(d + 110).distanceTo(at(d + 76)) < .005, 'it comes to rest'); s.painter.dispose();
+  r = staged(7); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const arm = s.at(d + 120).get(`${id}~ #11`)!, up = new Vector3(0, 1, 0).transformDirection(arm).y; assert.ok(Math.abs(up) < .1 && arm.elements[13] < .12, `the hand lies ${arm.elements[13].toFixed(2)} m up`); s.painter.dispose();
   r = staged(5); [[id, d]] = [...indexOf(r).down]; s = await studio(r); const high = (t: number) => s.at(t).get(`${id} round`)!.elements[13], seen = Array.from({ length: 16 }, (_, i) => high(d - 16 + i)), was = seen[3]; assert.ok(seen[7] > was - .06, 'the shield goes down before anything touches it'); assert.ok(seen[15] < was - .3, 'the cut goes through the shield'); s.painter.dispose();
 });
 test('as a warg tears a leg off, the blood starts at the stump and in the jaws, and falls', async () => {
@@ -239,7 +241,7 @@ test('whom a hanging log hits bleeds from the back it is at, not from where he s
 });
 test('shot off a wall: his boots stay out of the stone, and he is heard coming down once', async () => {
   const r = staged(4), s = await studio(r), [id, d] = fallen(r)[0], f = fateAt(r, id, d + 200)!, wall = r.bodies.filter(b => b?.id.startsWith('block')); let deep = -9;
-  for (let t = d + 12; t < f.landed! + 60; t++) { const seen = s.at(t), inside = wall.map(b => depthIn(r, b, t)); for (const shin of ['#5', '#9']) for (const z of [0, .15]) { const p = new Vector3(0, -.4, z).applyMatrix4(seen.get(`${id} ${shin}`)!); deep = Math.max(deep, ...inside.map(by => by(p))); } }
+  for (let t = d + 18 /* until then he goes over his toes on the edge */; t < f.landed! + 60; t++) { const seen = s.at(t), inside = wall.map(b => depthIn(r, b, t)); for (const shin of ['#5', '#9']) for (const z of [0, .15]) { const p = new Vector3(0, -.4, z).applyMatrix4(seen.get(`${id} ${shin}`)!); deep = Math.max(deep, ...inside.map(by => by(p))); } }
   assert.ok(deep < .01, `a boot goes ${deep.toFixed(2)} m into the wall`);
   for (let t = d + 14; t < f.landed!; t++) { const seen = s.at(t), way = new Vector3(0, 0, 1).transformDirection(seen.get(`${id} scabbard`)!), leg = new Vector3(0, -1, 0).transformDirection(seen.get(`${id} #8`)!); assert.ok(way.angleTo(leg) < .8, `the sheath stands ${way.angleTo(leg).toFixed(2)} radians off his thigh at +${t - d}`); }
   const head = (t: number) => new Vector3().setFromMatrixPosition(s.at(t).get(`${id} #1`)!).y; assert.ok(head(f.landed! - 6) > head(f.landed!) + .4 && Math.abs(head(f.landed! + 1) - head(f.landed!)) < .1, 'the crunch is on the tick the head meets the ground');

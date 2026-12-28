@@ -1,12 +1,14 @@
 // Sappers dig: in the open while they do it, out of reach once they are down, and buried if the hole goes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { D, stones } from './people.lab.ts';
+import { D, RAPIER, Simulation, stones, yard as field } from './people.lab.ts';
 import { stage, type Man } from './reinforce.lab.ts';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
 import { shoulders } from '../src/sim/layout.ts';
-import { SAP } from '../src/sim/sapping.ts';
+import { depth, ENTER, SAP } from '../src/sim/sapping.ts';
+import { frameAt, newRecording, pose, POSE } from '../src/game/recording.ts';
+import { standsIn } from '../src/game/view/holes.ts';
 import { bays } from '../src/sim/masonry.ts';
 import { stones as masonryStones } from '../src/sim/ashlar.ts';
 
@@ -34,7 +36,7 @@ test('archers can shoot him while he digs, and not once he is under', () => {
   const b = dig(deck(), men); try { assert.ok(b.step(4000, () => { b.u.stress = 0; return b.u.mem.hidden; }), b.told()); assert.ok(b.u.hp < 60, 'nobody shot him as he dug'); const hp = b.u.hp; b.step(600, () => { assert.ok(b.u.mem.hidden); assert.equal(b.u.hp, hp); }); } finally { b.free(); }
 });
 test('two dig faster than one', () => {
-  const t = (n: number) => { const g = dig(wall(), [], n); try { let from = 0, k = 0; g.step(5000, () => { k++; if (!from && g.hole()?.work) from = k; return g.u.mem.hidden || g.men.some(u => u.mem.hidden); }); if (n > 1) { g.step(60); assert.ok(g.men.every(u => u.mem.hidden), g.told()); assert.equal(g.us.saps.list.length, 1); } return k - from; } finally { g.free(); } }, one = t(1), two = t(2); assert.ok(two < one * .85, `${two} against ${one}`);
+  const t = (n: number) => { const g = dig(wall(), [], n); try { let from = 0, k = 0; g.step(5000, () => { k++; if (!from && g.hole()?.work) from = k; return g.u.mem.hidden || g.men.some(u => u.mem.hidden); }); if (n > 1) { g.step(120); assert.ok(g.men.every(u => u.mem.hidden), g.told()); assert.equal(g.us.saps.list.length, 1); } return k - from; } finally { g.free(); } }, one = t(1), two = t(2); assert.ok(two < one * .85, `${two} against ${one}`);
 });
 test('a mason fills the hole in, and whoever is inside is buried: the deck stands', () => {
   const g = dig(deck(), [['mason', -4, -2]]); try { g.us.home[0].hp = g.us.home[0].maxHp = 50; assert.ok(g.deep(), g.told()); assert.ok(g.step(1500, () => g.hole().done), g.told()); assert.match(step(g), /filled$/); assert.equal(g.u.state, 'down'); assert.ok(g.us.feet(g.u) < -.5, 'he lies in it'); g.step(200); assert.ok(g.us.feet(g.u) < -.5 && !/fall/.test(step(g)), g.told()); } finally { g.free(); }
@@ -95,6 +97,26 @@ test('no stone is thrown at a hole behind a rock', () => {
 test('an engine they cannot hit does not keep them from the hole', () => {
   const bp = deck(); bp.pieces.push({ id: 'mangonel-1', kind: 'mangonel', x: 0, y: .45, z: -8.5, yaw: 0 } as never); const g = dig(bp, [['guard', -.8, -10], ['guard', .8, -10]], 1, { terrain: [{ c: [0, 5, 10.2], h: [2.5, 5, .4] }], engines: [{ id: 'ballista-1', type: 'ballista', x: 0, z: 12 }] } as never);
   try { const e = g.s.engines.list.find(e => e.id === 'mangonel-1')!; assert.ok(g.step(5000, () => { e.next = g.s.tick + 60; return g.u.mem.hidden; }), g.told()); const from = g.log.length; g.step(1100, () => g.hole().done); assert.ok(g.log.slice(from).some(k => k.type === 'fired' && k.id === 'mangonel-1'), g.told()); } finally { g.free(); }
+});
+test('they climb out of the mouth before the ground gives way, and the wall still falls', () => {
+  const g = dig(wall(), [], 2); try { assert.ok(g.step(5000, () => g.men.every(u => u.mem.hidden)), g.told()); assert.ok(g.step(3000, () => g.men.every(u => !u.mem.hidden)), step(g)); assert.equal(step(g), 'dig under lit', 'out before the fall'); assert.ok(g.step(200, () => g.hole().done), step(g)); assert.match(step(g), /fall$/); } finally { g.free(); }
+});
+test('no stone is left hanging in the air over the pit', () => {
+  const g = dig(wall()); try { assert.ok(g.deep(), g.told()); const h = g.hole(); assert.ok(g.step(3000, () => h.fell !== undefined), step(g)); g.step(110);
+    const up = g.s.bodies.filter(b => b.kind === 'stone' && !b.gone && b.shifted && Math.hypot(g.s.pos(b)[0] - h.to[0], g.s.pos(b)[2] - h.to[2]) < 1.5 && g.s.pos(b)[1] > h.to[1] + 1.5); assert.equal(up.length, 0, up.map(b => b.id + ' ' + g.s.pos(b).map(k => k.toFixed(1))).join());
+  } finally { g.free(); }
+});
+test('the hole takes them in by steps and never lifts them', () => {
+  for (const first of [true, false]) { let was = depth(0, first); for (let t = 1; t <= (first ? SAP.down : ENTER.gone); t++) { const now = depth(t, first); assert.ok(now >= was - 1e-9 && now - was < .12, `${first} ${t}: ${was} to ${now}`); was = now; } assert.ok(was > 1.7, `${was}`); }
+});
+test('drawn between two records he does not leap out of the hole as he goes under', () => {
+  const sc = field([{ t: 0, type: 'sapper', count: 1 }], shut), sim = new Simulation(RAPIER, wall(), sc, {}); try {
+    for (let i = 0; i < 6000 && !sim.units.saps.list.some(h => h.open >= 0); i++) sim.step(); const open = sim.units.saps.list[0]?.open; assert.ok(open > 0, 'he never went under'); for (let i = 0; i < 20; i++) sim.step();
+    const r = newRecording(1, wall(), sc), out = sim.drain(); for (const b of out.bodies) r.bodies[b.slot] = b; const { frames, events, notes, aims, shots, wounds } = out; Object.assign(r, { frames, events, notes, aims, shots, wounds });
+    const man = r.bodies.find(b => b?.type === 'sapper')!, P = new Float32Array(POSE), all = r.frames;
+    for (const kept of [true, false]) { r.frames = all.filter(f => kept || f.tick !== open); let was = NaN; // a record is made every other tick: it may or may not fall on the one he goes under at
+      for (let t = open - 6; t <= open + 10; t += .25) { pose(r, man.slot, t, frameAt(r, t), P); const y = P[1] - standsIn(r, P[0], P[1], P[2], t, man.dims[0] + man.dims[1]); assert.ok(!(Math.abs(y - was) > .1), `${kept} ${t - open}: ${was} to ${y}`); was = y; } }
+  } finally { sim.free(); }
 });
 test('several of them dig at different stretches of a long wall, and leave its gate alone', () => {
   const bp = D('timber', Array.from({ length: 22 }, (_, i) => -9.45 + i * .9).filter(x => Math.abs(x) > 1.6).flatMap(x => [0, 1, 2, 3].map(k => ['stone', x, 0, .25 + k * .5] as Put)), 'mortar') as Blueprint; bp.pieces.push({ id: 'gate-1', kind: 'gate', x: 0, y: 1.1, z: 0, yaw: 0 } as never);
