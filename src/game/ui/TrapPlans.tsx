@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { cost, SPEC, type Blueprint } from '../../sim/model.ts';
+import { mechanismLock } from '../../sim/unlocks.ts';
 import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
@@ -118,8 +119,9 @@ export function PlansButton() {
 export function TrapPicker() {
   const plan = useGame(g => g.wall.plan);
   const supplies = useGame(g => g.ledger);
+  const wave = useGame(g => g.sid === 'survival' ? g.sv?.wave : undefined);
   if (!plan) return null;
-  const issue = supplies && constructionIssue(plan, supplies);
+  const issue = mechanismLock(plan.pieces, wave) ?? (supplies && constructionIssue(plan, supplies));
   return (
     <div className="choose panel trap-picker">
       <b>{plan.name}</b>

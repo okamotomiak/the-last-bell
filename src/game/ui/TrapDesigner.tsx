@@ -8,7 +8,8 @@ import { brushPart, shiftParts, tiltPart, turnPart, mirror, pasteParts, type Par
 import type { Grip } from './partHandles.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
-import { buildLock, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
+import { mechanismLock, unlockAfter } from '../../sim/unlocks.ts';
+import { buildLock, lockOf, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
 import { coarse, modeOf, useGame } from '../store.ts';
 import { purse } from '../preview.ts';
 import { Cost } from './Long.tsx';
@@ -247,8 +248,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   const assist = autoJoin && !lesson && !tracing;
   const binding = assist && supplies && tieLock('iron', supplies.known) ? 'rope' : 'iron';
-  const issue = supplies && constructionIssue(bp, supplies);
+  const wave = yardSc?.survivalWave;
+  const waveIssue = mechanismLock(bp.pieces, wave);
+  const issue = waveIssue ?? (supplies && constructionIssue(bp, supplies));
   const need = issue?.startsWith('Needs ') ? issue + ' · Unlock in Ideas' : issue;
+  const blockedByProgress = !!waveIssue || issue?.startsWith('Needs ');
   // Unchecking Fix foot affects only future placements. Existing feet can be changed with Join.
   const ironFeet =
     supplies &&
@@ -590,7 +594,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     chooseArea(false);
     // With the yard shown the test runs in it, so its rock, water, walls and people all count. Cost and banned materials don't.
     const place = yard ?? film?.site?.yard;
-    const clash = place && yardFit(bp, place.bp, { ...place.sc, allowed: bench.allowed, budget: null, stoneSupply: Infinity }, place.centre).error;
+    const clash = place && yardFit(bp, place.bp, { ...place.sc, survivalWave: undefined, village: undefined, allowed: bench.allowed, budget: null, stoneSupply: Infinity }, place.centre).error;
     if (clash) return warn(clash + '. Move the trap, or hide the yard to test on open ground.');
     if (!place && outsideError(blank(), bp)) return warn('Part of this trap is past the open grid. Show the yard to test it there, or move it back.');
     const site = place && testSite(bp, place);
@@ -764,7 +768,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (busy) return;
     show(undefined);
   };
-  const toolButton = (t: Tool) => <ToolChoice key={t} t={t} mark={coach?.focus === t} tool={tool} choose={() => { activate(t); if (t !== 'select') fold(true); }} />;
+  const toolButton = (t: Tool) => {
+    const after = unlockAfter(t);
+    const idea = supplies && lockOf(t, supplies.known);
+    const requirement = wave && wave <= after ? 'After wave ' + after : idea ? 'Needs ' + idea.name : undefined;
+    return <ToolChoice key={t} requirement={lesson ? undefined : requirement} t={t} mark={coach?.focus === t} tool={tool} choose={() => { activate(t); if (t !== 'select') fold(true); }} />;
+  };
   return (
     <main
       className="trap-designer"
@@ -814,8 +823,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <button
             className="btn bench-strong"
             aria-label="Place in yard"
-            aria-description={need ? need + '. You can still save and test.' : undefined}
-            disabled={testing || !built || busy}
+            aria-description={need ? need + ' You can still save and test.' : undefined}
+            title={need ?? undefined}
+            disabled={testing || !built || busy || blockedByProgress}
             onClick={() => namePlan(true)}
           >
             <span>
@@ -1391,7 +1401,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </p>
               {issue && (
                 <p className="bad">
-                  {need}. You can still save and test{autoPlace ? ' or preview in the yard' : ''}.
+                  {need}{!need?.endsWith('.') && '.'} You can still save and test{autoPlace ? ' or preview in the yard' : ''}.
                   {ironFeet && ' Use Join to change the feet from Iron Bracket to Rope Binding. Test the weaker joints again.'}
                 </p>
               )}

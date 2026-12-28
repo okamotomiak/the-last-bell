@@ -253,6 +253,13 @@
   gap: 7px;
   padding: 6px 8px;
 }
+.stock-choice > small {
+  grid-column: 1 / -1;
+  justify-self: center;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
 .stock-choice .build-icon {
   width: var(--face);
   height: var(--face);

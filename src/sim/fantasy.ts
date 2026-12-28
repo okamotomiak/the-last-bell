@@ -89,6 +89,11 @@ export function pounce(us: Units, u: Person) {
     if (m > distance && foe) break;
   }
   if (!foe && !front) return false;
+  // The gap between two posts reads as open ground, but it is too narrow for shoulders. Tall posts behind a low wall are a wall too high to jump.
+  if (front) for (let m = front; m < Math.min(d, front + 2.4); m += .1) {
+    const c = cell(m); if (c < 0) continue; if (n.height[c] > ground + WARG_RISE) return false; if (!n.blocked[0][c] || n.height[c] > ground + .36) continue;
+    for (const e of [-.4, -.2, .2, .4]) { const q = n.cell(u.x + x * m + z * e, u.z + z * m - x * e); if (q >= 0 && n.height[q] > ground + WARG_RISE) return false; }
+  }
   if (front > 2.45) {
     // Approach a viable takeoff even if the ordinary walking route goes around.
     const run = cell(front - 1.9), here = cell(0);

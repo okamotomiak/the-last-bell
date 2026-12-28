@@ -45,6 +45,9 @@ export const bench: Scenario = {
   budget: null,
   stoneSupply: Infinity,
   duration: Infinity,
+  // Keep the trial arena independent of the longer march in the Sandbox.
+  yard: { x0: -14, x1: 14, z0: -11, z1: 18 },
+  entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 },
   build: { x0: -10, x1: 10, z0: -7, z1: 7 },
   bell: [0, 0, -10],
   objective: false,

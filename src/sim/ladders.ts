@@ -139,6 +139,8 @@ export class Ladders {
     for (const b of S.bodies) if (b.kind === 'boulder' && !b.gone) { const p = S.pos(b), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 3) continue; const a = S.pos(l.b), ax = rot(S.rotation(l.b), [0, 1, 0]), k = Math.max(-l.b.dims[1] / 2, Math.min(l.b.dims[1] / 2, (p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1] + (p[2] - a[2]) * ax[2])); if (dist(p, add(a, mul(ax, k))) < b.dims[0] + 0.25) return this.smash(l, `Struck by ${label(b.id)}`, b.id); }
     if (t % 12) return;
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
+    // a post that gives a finger's breadth under somebody's weight closes the spot right behind it: they come down a step further in, and nobody is dropped for that
+    if (!s.flat && n.blocked[1][s.b]) for (const d of [CELL, 2 * CELL]) { const y = s.via[3][1], c = n.cell(n.x(s.b) + s.dx * d, n.z(s.b) + s.dz * d); if (c < 0 || Math.abs(n.height[c] - y) >= STEP) break; if (n.blocked[1][c]) continue; s.b = c; s.via = [s.via[0], s.via[1], s.via[2], [n.x(c), n.height[c], n.z(c)]]; if (l.link) { this.unlink(l); this.join(l); } break; }
     const ok = !n.blocked[1][s.b] && Math.abs(n.height[s.b] - s.via[s.via.length - 1][1]) < STEP && !n.blocked[1][s.a]; if (!ok) { this.unlink(l); l.cut ||= t; } else { l.cut = 0; if (!l.link) this.join(l); }
   }
   /** Dropped or thrown down a while ago, and nobody has it. */
@@ -222,15 +224,18 @@ export class Ladders {
       if (taken.some(t => Math.hypot(t.foot[0] - x, t.foot[2] - z) < 1.3)) continue;
       for (let e = 0; e < 8; e++) {
         const dx = [1, 0, -1, 0, 0.7071, 0.7071, -0.7071, -0.7071][e], dz = [0, 1, 0, -1, 0.7071, -0.7071, 0.7071, -0.7071][e]; if ((dx * bx + dz * bz) / bl < -0.2) continue;
-        let D = -1, far = 0, h = 0, water = -1, land = -1;
+        let D = -1, far = 0, h = 0, water = -1, land = -1; const low: [number, number][] = [], tall = (d: number) => { let t = h; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) t = Math.max(t, n.height[q] - h0); } return t; };
+        // something much taller stands behind a low front: it leans on that, over the front
+        const up = (d: number) => { const t = tall(d); if (h && t > h + 0.4) { low.push([D, h]); D = d - 0.125; } h = t; };
         for (let d = CELL; d < 5.4; d += CELL) {
           const m = n.cell(x + dx * d, z + dz * d); if (m < 0) break; const H = n.height[m]; if (H < -0.3) { if (D >= 0) break; if (water < 0) { if (d > 0.8) break; water = d; } if (d - water > MOAT_MAX) break; continue; }
           if (S.s.fixed && D >= 0 && H > h0 + STEP && H < h0 + h - 0.3 && !n.blocked[1][m]) { land = m; break; } // over the battlement onto the wall walk
-          if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - D > 2.2) break; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) h = Math.max(h, n.height[q] - h0); } if (h > this.top) break; continue; }
+          if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - (low[0]?.[0] ?? D) > 2.2) break; up(d); if (h > this.top) break; continue; }
+          if (D >= 0 && n.blocked[1][m] && d - (low[0]?.[0] ?? D) <= 2.2 && tall(d) > h + 0.4) { up(d); far = d + 0.125; if (h > this.top) break; continue; } // between two posts: too narrow for shoulders, so over their tops
           if (n.blocked[1][m] || (D < 0 && water < 0)) { if (D < 0 && water < 0 && d > 2.3) break; continue; }
           if ((W.comp[m] !== comp || open) && Math.abs(H - h0) < 1.3) land = m; break;
         }
-        if (land < 0) continue; const flat = water >= 0, through = !!W.open[1][land], lx = n.x(land), lz = n.z(land); if ((!through || open) && Math.hypot(lx - B[0], lz - B[2]) > bl - 1 || open && !through) continue; // gets them no closer
+        if (land < 0 || low.some(([d, y]) => y + 0.1 > h * d / D)) continue; const flat = water >= 0, through = !!W.open[1][land], lx = n.x(land), lz = n.z(land); if ((!through || open) && Math.hypot(lx - B[0], lz - B[2]) > bl - 1 || open && !through) continue; // gets them no closer
         const span = Math.hypot(lx - x, lz - z); if (flat ? span > me.b.dims[1] - 0.5 : D < Math.max(0.4, h * 0.26) || D > h * 0.75 + 0.25 || Math.hypot(D, h) + 0.15 > me.b.dims[1]) continue;
         const guards = this.us.list.filter(g => g.side === 'home' && isBlade(g.type) && able(g) && Math.hypot(g.x - lx, g.z - lz) < 3.5).length;
         const cost = Math.hypot(x - u.x, z - u.z) / CELL + h * 3 + W.risk(x, z) * 3 + W.seen(c) * 4 + guards * 14 + (through ? 0 : 40) + (e > 3 ? 4 : 0) + (gap ? 10 * Math.max(0, CLEAR - Math.hypot(x - gap[0], z - gap[1])) : 0) + (falling.some(p => Math.hypot(p[0] - x - dx * D, p[2] - z - dz * D) < 1.2) ? 20 : 0), y = h0 + h + 0.05, f: V3 = [x, h0, z], g: V3 = [lx, n.height[land], lz];

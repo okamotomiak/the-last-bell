@@ -73,6 +73,16 @@ export class Throw {
   constructor(E: Engines) { this.E = E; this.craft = new Siegecraft(E); }
   private get S() { return this.E.sim; }
   kit(e: Engine) { return kitOf(e.type, e.side)!; }
+  /** Set up as soon as we can range the bell. Walls in the way are targets
+   * themselves, so test the launch, not visibility or an unobstructed arc. */
+  reachesBell(e: Engine) {
+    const K = kitOf(e.type, e.side);
+    if (!K || e.side !== 'raid' || e.spec?.shots?.length) return false;
+    const bell = this.S.bell.home, at = this.S.pos(e.b);
+    const distance = Math.hypot(bell[0] - at[0], bell[2] - at[2]);
+    // Leave a quarter metre for the carriage to settle and recoil.
+    return distance >= K.min && distance <= K.max - 0.25 && !!this.lay(e, K, bell);
+  }
   private wind(): V3 { const w = this.S.weather.wind; return [w[0] * WIND, 0, w[1] * WIND]; }
 
   // ---- the working cycle ----

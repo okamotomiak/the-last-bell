@@ -1,3 +1,4 @@
+import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
@@ -11,7 +12,7 @@ import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
 import { chief, committed, counter, decoys, FEINT, feints, isRig, muster, readCastle, scout, shunned, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
-import { survivalOnlyUnits, waveLock } from './unlocks.ts';
+import { mechanismLock, survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { groundOf, readMap, type SurvivalMap } from './survivalMaps.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
@@ -151,12 +152,10 @@ function endless(seed: number, wave: number): Wave {
   return { people, engines, weather: { sky, wind, rain }, warning };
 }
 
-// An open field lies between the castle and the raiders' camp. They haul their engines
-// across it to the edge of the building ground, except for trebuchets, which fire from behind the camp.
+// Artillery sets up along the road once the bell is in range.
+// Trebuchets are already in position behind the camp.
 const buildFront = 17;
-const camp = buildFront + 23;
-/** How far behind the camp a trebuchet stands: out of reach of every bow on a wall, so it takes a sally, or patience. */
-const FAR = 8;
+const camp = raiderCamp(buildFront, 11);
 /** The walk from the camp to the bell takes this many times as long as when the camp stood by the building ground, so a siege lasts that much longer. */
 const WALK = 1.45;
 /** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
@@ -171,7 +170,7 @@ export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineS
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id); const hot = far && throwsFire(b - 1 + s.wave, wood, s.army === 'zombies' ? 1 : rain);
-    return { type, id, x, z: far ? camp + FAR : buildFront + (rolling ? 3 : 4.2), t: i * 1.5, ...(!far && { from: camp - 7 }),
+    return { type, id, x, z: far ? camp.trebuchet : buildFront + (rolling ? 3 : 4.2), t: i * 1.5, ...(!far && { from: camp.haulFrom }),
       crew: crewFor(type, false), hp: machineHP[type],
       aim: habit(type), ...(hot && { hot }) };
   });
@@ -234,11 +233,11 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
-    crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
+    survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
-    yard: { x0: -14, x1: 14, z0: -11, z1: camp }, build: { ...ground.build, z0: -6, z1: buildFront },
-    entry: { x0: -11, x1: 11, z0: camp - 3.5, z1: camp }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
+    yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
+    entry: { ...camp.entry }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
 }
 
@@ -397,6 +396,8 @@ function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
   // A saved yard can contain pre-unlock equipment from an older version.
   // Leave it usable, but enforce the same price-list gates on copies and plans.
+  const mechanism = mechanismLock(after.pieces, s.wave, s.blueprint.pieces);
+  if (mechanism) return mechanism;
   for (const items of [after.pieces,after.units]) for (const item of items) {
     const issue = waveLock(item.kind,s.wave);
     if (!issue) continue;
