@@ -39,13 +39,13 @@ export function shotOf(r: Recording, id: string): Shot | undefined {
   // only on their feet and on level ground: from a wall, a ladder or a saddle the battle knows better
   const floor = sole(P, b.dims), code = Math.floor(P[8] + 1e-3), fx = 2 * (P[3] * P[5] + P[6] * P[4]), fz = 1 - 2 * (P[3] * P[3] + P[4] * P[4]); if (1 - 2 * (P[3] ** 2 + P[5] ** 2) < .9 || floor > .6 || code === ANIM.climb || code === ANIM.vault || code === ANIM.leap) return;
   const x = P[0], y = P[1], z = P[2], level = [-1.1, -.55, .55, 1.1].every(d => Math.abs(floorUnder(r, down, x + fx * d, z + fz * d, floor + .5) - floor) < .16);
-  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) { k.shot.way = Math.atan2(fx, fz) + w.yaw; k.shot.lets = { tick: Math.round(down + k.shot.holds * HZ - 2 + 6 * hash(slot, 78)), yaw: k.shot.over ? w.yaw : 0, at: [x, floor, z, Math.atan2(fx, fz)], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, walls: r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > floor + .6 && Math.hypot(c[0] - x, c[2] - z) < Math.hypot(h[0], h[2]) + 3), flat: 0, slips: true, broken: {}, cues: [] }; }
+  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) { k.shot.way = Math.atan2(fx, fz) + w.yaw; const falls = k.shot.over ? 1.1 : .75, to = k.shot.over ? k.shot.way : Math.atan2(fx, fz); /* it is in his fist until that opens, a little before he is down */ k.shot.lets = { tick: Math.round(down + downAt(k.shot) * HZ - (k.shot.over ? 9 : 22) + 4 * hash(slot, 78)), yaw: k.shot.over ? w.yaw : 0, at: [x + Math.sin(to) * falls, floor, z + Math.cos(to) * falls, Math.atan2(fx, fz)], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, walls: r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > floor + .6 && Math.hypot(c[0] - x, c[2] - z) < Math.hypot(h[0], h[2]) + 3), flat: 0, slips: true, broken: {}, cues: [] }; }
   return k.shot;
 }
 /** Seconds into the battle's fall that are drawn t seconds after the blow. */
 export const falling = (s: Shot, t: number) => Math.max(0, t - s.holds * (s.over ? .3 /* past his heels there is no holding him */ : 1) * (1 - seg(t, s.holds + .1, s.holds + CATCHES)));
 /** Over backwards nothing breaks the fall, not even the knees: that much sooner he goes. */
-export const sooner = (s: Shot, into: number) => s.over ? into + .3 * seg(into, 0, .22) : into + .15 * seg(into, .25, .6) /* the dead do not rest on their hands and knees */;
+export const sooner = (s: Shot, into: number) => s.over ? into + .3 * Math.min(1, into / .36) /* faster all the way, and never a pause */ : into + .15 * seg(into, .25, .6) /* the dead do not rest on their hands and knees */;
 /** Seconds from the blow until he is seen to hit the ground: when topples() in deaths.ts has him all the way over. */
 export function downAt(s: Shot) { const whole = .7 + .16 * hash(Math.round(s.seed * 9973), 23); for (let i = 1; i < 2 * HZ; i++) if (sooner(s, falling(s, i / HZ)) >= whole) return i / HZ; return 2; }
 /** How far the whole of him jumps off the ground again as he hits it, in metres. */
@@ -92,6 +92,6 @@ export function struck(s: Shot, t: number, upright: number) {
 export function sprawls(s: Shot, t: number, down: number) {
   if (down <= 0) return; const r = (i: number) => hash(Math.round(s.seed * 9973), 100 + i), right = r(0) < .5, n = right ? -1 : 1, on = t - downAt(s), flop = down * seg(on, -.08, .1), [h, k, h2, k2] = right ? [RH, RK, LH, LK] : [LH, LK, RH, RK], c = s.over ? 1 : -1;
   J[k] += down * (s.over ? .55 + .55 * r(1) : .5 + .5 * r(1)); J[h] -= down * (s.over ? .3 + .3 * r(1) : .1); J[k2] += down * .15 * r(2); J[h2] -= down * c * .06 * r(2);
-  J[TY] += n * down * (.16 + .16 * r(3)); J[TR] += n * down * .1; J[HW] += n * down * .3 * r(4); if (s.over) J[HP] -= .22 * down * (1 - Math.sin(Math.PI * clamp(on / .2, 0, 1)) * .9); // the head knocks on the ground last
+  J[TY] += n * down * (.16 + .16 * r(3)); J[TR] += n * down * .1; J[HW] += n * down * .3 * r(4); if (s.over) J[HP] -= .32 * down * (1 - Math.sin(Math.PI * clamp(on / .2, 0, 1)) * .9); // the head knocks on the ground last
   const [z, e] = right ? [LZ, LE] : [RZ, RE]; J[z] += (right ? 1 : -1) * .35 * r(5) * flop; J[e] -= .4 * (1 - flop) * down;
 }

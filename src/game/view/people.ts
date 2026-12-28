@@ -1781,7 +1781,7 @@ export class PeopleArt {
     const reels = !falls && !f.maul && !f.flat && !f.flung && !parted(f) && f.neck! > f.tick + 20; if (reels && !f.gives) return; // nor does one who is still on his feet let go
     LET.tick = falls ? f.landed! : f.maul ? f.maul.from : reels ? f.neck! : f.tick; LET.yaw = f.yaw; LET.at = falls ? f.fell : reels ? f.gives : f.at; LET.moats = f.moats; LET.walls = f.walls; LET.maul = f.maul; LET.swung = f.swung; LET.driven = f.driven; LET.flung = f.flung; LET.half = f.half; LET.hung = f.hung; LET.burst = f.burst; LET.slow = f.slow; LET.slips = f.slips;
     // a warg's head comes in under the shield and knocks it up and out of its way
-    const butted = i === 33 && f.maul && !f.maul.dog, /* the shield of somebody cut in two drops: thrown up it would hang beside him through the whole of it */ drops = i === 33 && f.half, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2.7 : f === this.lost?.fate ? 12 : f.slips ? 10 : 6)); this.thrown(M3, LET, (falls ? .25 : drops ? .3 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : reels ? .3 : drops ? f.driven ? .4 /* short of where the chest comes down */ : .85 : butted ? 1.7 : f === this.lost?.fate ? .4 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
+    const butted = i === 33 && f.maul && !f.maul.dog, /* the shield of somebody cut in two drops: thrown up it would hang beside him through the whole of it */ drops = i === 33 && f.half, u = gone * ease((this.tick - LET.tick) / (butted ? 4 : i === 33 && f.driven ? 2.7 : f === this.lost?.fate ? 12 : f.slips ? 10 : 6)); this.thrown(M3, LET, (falls ? .25 : f.slips ? .4 : drops ? .3 : butted ? 1.05 : f === this.lost?.fate && f.up || .85) * K, K, i, lay, falls ? .8 : reels ? .3 : drops ? f.driven ? .4 /* short of where the chest comes down */ : .85 : butted ? 1.7 : f === this.lost?.fate ? .4 : f.slips ? .25 : i === 71 && f.off === 'head' && !f.flung ? .3 /* nothing struck it: it drops beside him, not after the head */ : .85, roll, falls ? 0 : spin);
     if (reels) { const s = (this.tick - f.neck!) / 60, y = Math.max(0, .72 - 4.9 * s * s); M3.makeRotationFromEuler(EW.set(Math.min(.55, y), f.gives![3], roll, 'YXZ')).scale(SV.setScalar(K)).setPosition(f.gives![0], f.gives![1] - this.sink + .045 * K + y, f.gives![2]); } // it slips out of his fingers and falls where he held it, the heavy end first
     if (i === 33 && this.roof && boardOver(at, M3, this.roof, this.tick, f.at![1] - this.sink, f.at![3], K)) return;
     at.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); at.compose(O.lerp(T, u), boardQ.slerp(boardTurn, u), SV); if (falls && i !== 33) slideOff(at, PV, T, K, u);
@@ -2260,7 +2260,7 @@ export class PeopleArt {
         ) - .01;
     if (loose ? hangs < 1 : this.slack) pelvis += (HIP + P[HY] - pelvis) * (loose ? Math.max(hangs, this.slack) : this.slack);
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / limps)));
-    if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick);
+    if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick, this.shot ? this.shot.dead ? -.035 /* thin as they are */ : .015 : .07);
     if (down && fate?.at && fate.at[1] > .6 && !fate.flung && !m) R0.elements[13] -= rises(R0, P, pelvis, fate.at[1], K);
     if (down && this.shot) R0.elements[13] += bounces(this.shot, prog);
     // The other parts are dyed brighter than the scanned bodies they stand in for.
@@ -2435,9 +2435,9 @@ export class PeopleArt {
         T.set(0, 0, 1).applyQuaternion(boardQ);
         V1.setFromMatrixColumn(feet, 2).setY(0).normalize().multiplyScalar(Math.sin(turn)).setY(face);
         // On his back it leans on his arm with the outer rim in the grass: level, it would hang in the air beside him.
-        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .42 * leans).normalize(); }
+        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .27 * leans).normalize(); }
         boardTurn.setFromUnitVectors(T, V1).multiply(boardQ);
-        O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (tower ? depth + .08 : .08)), landed);
+        O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (tower ? depth + .08 : .045)), landed);
         SH.compose(O, boardQ.slerp(boardTurn, landed), SV);
       }
       if (floor !== undefined && holding) {
