@@ -170,10 +170,11 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     else if (d <= CABLE.hop && plan(a, c, flat, { free })) hook = flat;
     if (hook) [m.gx, m.gy, m.gz] = c;
     else if (rise < -.6) { // over the edge he stands on
-      let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return false; // he may have to walk to it first
+      let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return mantles(us, u, to); // he may have to walk to it first
       for (const out of [1.3, 1.8, 2.4, 3]) { const [x, z] = at(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(e, c, hold, { fast: 7, brake: true, free: over(us, u) })) continue; if (walks) { m.bx = e[0]; m.bz = e[2]; m.most = 2 + k; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the edge'); return true; } hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break; }
     }
   }
+  if (!hook && rise < -.6 && mantles(us, u, to)) return true;
   if (!hook) return false;
   // A descent may end on the first safe patch below the wall, short of the order.
   m.trip = m.up === 1 ? Math.hypot(d, rise) : Math.hypot(+m.gx! - a[0], +m.gy! - a[1], +m.gz! - a[2]);
@@ -182,6 +183,19 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     us.note(u, 'return', 'Building steam for the descent'); return true;
   }
   [m.hx, m.hy, m.hz] = hook; takeAim(us, u, hook, rise > .9 ? 'Hooking the cables up there' : 'Hooking the cables'); return true;
+}
+/** Battlements too close set to walk out between: both hands on top and up onto them, toward where he is going if he can. The cables take him down from there. */
+function mantles(us: Units, u: Person, to: V3): boolean {
+  const S = us.sim, a = us.at(u), m = u.mem, feet = us.feet(u), L = Math.hypot(to[0] - a[0], to[2] - a[2]), X = (to[0] - a[0]) / L, Z = (to[2] - a[2]) / L;
+  for (let n = 0; n < 16; n++) {
+    const turn = (n % 2 ? 1 : -1) * Math.ceil(n / 2) * Math.PI / 8, C = Math.cos(turn), N = Math.sin(turn), U = X * C - Z * N, V = X * N + Z * C, way = (k: number): [number, number] => [a[0] + U * k, a[2] + V * k];
+    let k = 0; while (k < L && Math.abs(S.floor(...way(k + .1), feet + .3) - feet) < .35) k += .1; if (k <= BRINK) continue; // at the edge already, or up on them
+    const [ex, ez] = way(k), lift = [.3, .5, .7, .9, 1.1].find(h => S.shots.sees([a[0], feet + h, a[2]], [ex + U * .3, feet + h, ez + V * .3])); if (lift === undefined || lift < .5) continue;
+    const e: V3 = [ex - U * u.r, a[1] + lift, ez - V * u.r], hold: V3 = [ex, feet + lift, ez];
+    if (![1.3, 1.8, 2.4, 3].some(out => { const [x, z] = way(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); return y !== null && y < feet - .6 && !!plan(e, [x, y + middle(u), z], hold, { fast: 7, brake: true, free: over(us, u) }); })) continue;
+    [m.ax, m.ay, m.az] = a; [m.ox, m.oy, m.oz] = e; [m.ex, m.ey, m.ez] = hold; face(u, ex, ez, 7); us.go(u, null); begin(us, u, 'edge'); m.job = 'own'; us.note(u, 'return', 'Climbing over the battlements'); return true;
+  }
+  return false;
 }
 export function takeAim(us: Units, u: Person, at: V3, why: string) {
   if (u.engine) us.quit(u); us.go(u, null); begin(us, u, 'aim'); u.mem.job = 'own'; u.face = at; us.note(u, 'fight', why);
