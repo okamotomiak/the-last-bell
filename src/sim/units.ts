@@ -650,8 +650,8 @@ export class Units {
     else if (u.mem.aims !== undefined && S.tick - Number(u.mem.aims) < 2) { const dx = Number(u.mem.ax) - p.x, dz = Number(u.mem.az) - p.z, d = Math.hypot(dx, dz) || 1; wx = dx / d; wz = dz / d; } // a knight's horse with somebody straight before it
     else if (u.path.length && here >= 0) {
       // rejoin the route at the closest point ahead, so cutting a corner or being shoved never sends anyone back
-      let near = 1e9, stopAt = u.path.length - 1; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
-      for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { if (k > u.pi && n.tall && Math.abs(n.height[u.path[k]] - feet) > (n.low[u.path[k]] ? SCALE : STEP) + .15) continue; /* further up the stairs, or on another floor */ const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6) { near = d; u.pi = k; } }
+      let near = 1e9, stopAt = u.path.length - 1; const from = u.pi; for (let k = u.pi; k < Math.min(u.path.length - 1, u.pi + 24); k++) if (this.linkStep(u, k)) { stopAt = k; break; }
+      for (let k = u.pi, e = Math.min(stopAt, u.pi + 24); k <= e; k++) { if (k > u.pi && n.tall && Math.abs(n.height[u.path[k]] - feet) > (n.low[u.path[k]] ? SCALE : STEP) + .15) continue; /* further up the stairs, or on another floor */ const d = Math.hypot(n.x(u.path[k]) - p.x, n.z(u.path[k]) - p.z); if (d < near - 1e-6 && (k - from < 5 || !n.walled(here, u.path[k]) /* the route comes back along the other side of this wall */)) { near = d; u.pi = k; } }
       const link = u.pi === stopAt ? this.linkStep(u, u.pi) : null;
       if (link) {
         if (near < 0.35 && !this.list.some(o => o.climb && o.climb.link.id === link.id && o.climb.d < (link.apart ?? 1.1))) {
@@ -705,6 +705,7 @@ export class Units {
     }
     if (S.tick - Number(u.mem.kt ?? -9) <= 1) { const dx = (u.mem.kx as number) - p.x, dz = (u.mem.kz as number) - p.z, d = Math.hypot(dx, dz) || 1, side = (dx * wz - dz * wx) / d; ax += wz * side * 0.9; az -= wx * side * 0.9; } // under fire, shields close up sideways, never faster (cover)
     if (this.high(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
+    else if ((ax || az) && here >= 0 && n.height[here] > n.base[here % n.n] + 1 && !vast(u) && this.brink(here, p, feet, wx * sp + ax, wz * sp + az)) { ax = 0; az = 0; } // nor off a rampart, a stair or a deck that people walk on
     if (bx || bz) { const f = Math.min(1, 3 / Math.hypot(bx, bz)); ax += bx * f; az += bz * f; } // out from under a golem
     if (u.type === 'zombear') { const [x, z] = room(this, u); ax += x; az += z; }
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
@@ -736,11 +737,32 @@ export class Units {
       u.yaw += tall(u) && onBack(u) ? clamp(turn, -.006, .006) : turn;
     }
     rb.setRotation(qo(u.type === 'dornak' && u.mem.tilt ? qmul(yawQ(u.yaw), axisQ([1, 0, 0], Number(u.mem.tilt))) : yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
-    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
+    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1 && !this.clamber(u, feet)) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
     u.air = lv.y < (u.type === 'stealthGrappler' ? -7 : -3.2) /* a grappler lands on her feet from two metres up */ && !u.mem.wet ? u.air + 1 : 0; if (u.air > 4) this.topple(u, 'Lost footing and fell', null);
+  }
+  /** Whether a step that way leads over an edge too high to step down from. */
+  private brink(here: number, p: { x: number; z: number }, feet: number, x: number, z: number) {
+    const n = this.sim.nav, l = Math.hypot(x, z); if (l < .05) return false;
+    for (const d of [.25, .5]) { const c = n.cell(p.x + x / l * d, p.z + z / l * d); if (c < 0) return true; if (feet - n.height[n.lift(here, c)] > SCALE) return true; }
+    return false;
+  }
+  /** Caught between low stones with a gap too narrow for them, though the map shows a way: over the top by hand, on to the next clear spot of the route. True once they have started. */
+  private clamber(u: Person, feet: number): boolean {
+    const S = this.sim, n = S.nav, P = u.path, p = u.b.rb.translation(); if (u.size > 1 || u.hold || u.seat || u.b.animal || u.type === 'warg' || u.type === 'zombear' || isMount(u.type) || u.mem.wet) return false;
+    const wedged = [...S.touching(u.b)].some(id => { const b = S.body(id); return !!b && !b.gone && !b.frame && b.kind === 'stone' && (b.rb.isSleeping() || len(arr(b.rb.linvel())) < .1); }); if (!wedged) return false;
+    const here = n.node(p.x, p.z, feet); if (here < 0) return false; let rise = feet;
+    // where there is room for both feet if he can, or else up on what stands on either side of the slot
+    for (const loose of [false, true]) for (let k = u.pi + 1; k < Math.min(P.length, u.pi + 12); k++) {
+      if (this.linkStep(u, k - 1)) break; const h = n.height[P[k]], x = n.x(P[k]), z = n.z(P[k]), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz); if (d > 2.2) break; if (d < .7 || Math.abs(h - feet) > SCALE) continue;
+      let lo = h, top = h; for (let a = 0; a < 8; a++) { const c = n.cell(x + Math.sin(a * Math.PI / 4) * .27, z + Math.cos(a * Math.PI / 4) * .27), y = c < 0 ? Infinity : n.height[n.lift(P[k], c)]; lo = Math.min(lo, y); top = Math.max(top, y); } if (loose ? top > feet + SCALE : top - lo > .2) continue;
+      rise = feet; for (let i = 1, m = Math.ceil(d / .12); i < m; i++) for (const s of [-.22, 0, .22]) { const c = n.cell(p.x + dx * i / m + dz / d * s, p.z + dz * i / m - dx / d * s); rise = c < 0 ? Infinity : Math.max(rise, n.height[n.lift(here, c)]); } if (rise > feet + SCALE + .05 || rise < feet + .15) continue;
+      if (this.list.some(o => o !== u && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - x, o.z - z) < u.r + o.r)) return false; // not on to somebody's head
+      u.vault = { start: S.tick, duration: Math.round(HZ * Math.max(1.1, d / 1.4) / Math.max(.4, u.limp)), floor: p.y, rise: Math.max(rise, top) - feet + .06, end: top - feet + .02, dx, dz }; u.mem.jam = 0; this.vaultRail(u); return true;
+    }
+    return false;
   }
   /** Wedged between fallen timber: shoves it aside and scrambles over. */
   private wriggle(u: Person) {

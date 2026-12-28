@@ -485,6 +485,12 @@ export class Nav {
     return best;
   }
   /** Straight walk between cells with no blocked cell on the way. */
+  /** Something too high to climb by hand stands on the straight line between the two. */
+  walled(a: number, b: number) {
+    const x = this.x(a), z = this.z(a), dx = this.x(b) - x, dz = this.z(b) - z, n = Math.ceil(Math.hypot(dx, dz) / (CELL * .5)), top = Math.max(this.height[a], this.height[b]) + SCALE; let p = a;
+    for (let i = 1; i < n; i++) { const c = this.cell(x + dx * i / n, z + dz * i / n); if (c < 0) return true; p = this.lift(p, c); if (this.height[p] > top) return true; }
+    return false;
+  }
   clear(a: number, b: number, size: number) {
     const x0 = this.x(a),
       z0 = this.z(a),

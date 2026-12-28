@@ -120,7 +120,10 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
     reroute(u, to); sendUp(u, ...to);
   }
   if (up.length) { S.emit('moved', 'bell', `Order: ${up.length === 1 ? label(up[0].id) : `${up.length} dwarves`} to go by cable`, here); who = who.filter(u => !up.includes(u)); if (!who.length) return; }
-  const go = who.filter(u => W.at(u) === W.comp[at]), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
+  // whoever is too broad for a door on the way, or for the place itself, is not sent to stand in front of it
+  const fits = (u: Person, c: number) => u.size < 2 || !n.blocked[u.size][c] && n.path(u.x, u.z, n.x(c), n.z(c), .3, u.size, u.seed, { y0: us.feet(u), y1: n.height[c] }).ok;
+  const room = (u: Person) => { if (u.size < 2) return true; const c = n.blocked[u.size][at] ? n.nearestFree(at, u.size) : at; return c >= 0 && Math.hypot(n.x(c) - x, n.z(c) - z) < 3 && fits(u, c); };
+  const go = who.filter(u => W.at(u) === W.comp[at] && room(u)), taken = us.home.filter(u => !ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down').map(u => u.home); if (!go.length) return no(n.height[at] > us.feet(who[0]) + 0.6 ? 'No way up. Build stairs' : us.high(who[0]) ? 'No way down. Build stairs' : 'No way there');
   if (form && SHAPES.includes(form.shape) && Number.isFinite(form.yaw)) {
     const got = us.ranks.form(go, [x, n.height[at], z], form); if (!got.length) return no('No room there');
     for (const u of got) reroute(u, u.home);
@@ -131,7 +134,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const far = (c: number) => Math.hypot(n.x(c) - x, n.z(c) - z); free.sort((a, b) => far(a) - far(b) || a - b);
   go.sort((a, b) => gap(a, { x, z }) - gap(b, { x, z }) || a.i - b.i); let sent = 0;
   for (const u of go) {
-    const c = free.find(c => taken.every(h => Math.abs(h[1] - n.height[c]) > 1 || Math.hypot(h[0] - n.x(c), h[2] - n.z(c)) >= 1)); if (c === undefined) break;
+    const c = free.find(c => taken.every(h => Math.abs(h[1] - n.height[c]) > 1 || Math.hypot(h[0] - n.x(c), h[2] - n.z(c)) >= 1) && (u.size < 2 || !n.blocked[u.size][c])); if (c === undefined) { if (u.size < 2) break; continue; } if (!fits(u, c)) continue;
     u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; reroute(u, u.home); taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
   }
   if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to a new post${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);

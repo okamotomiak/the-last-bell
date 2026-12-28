@@ -153,7 +153,7 @@ function search(us: Units, u: Person) {
   // whoever it hunts now is marked first, so that a friend at their side does not hide them
   const old = people.findIndex(o => o.id === u.mem.prey); if (old > 0) people.unshift(...people.splice(old, 1));
   people.forEach((o, i) => around(o.x, o.z, us.feet(o), CLAWS.reach - .4, i + 1));
-  const bell = u.side === 'home' && !called(us, u) ? u.home : us.objective(u); if (!people.length) around(bell[0], bell[2], bell[1], 1.05, 1);
+  const post = u.side === 'home' && !called(us, u), bell = post ? u.home : us.objective(u); if (!people.length) around(bell[0], bell[2], bell[1], post ? .3 : 1.05, 1); // beside the bell will do, a post it goes right up to
   // other bears' holds and the zombies' pile are left alone while there is another place
   const taken = us.list.filter(o => o !== u && o.type === 'zombear' && (o.climb || o.route) && !o.b.gone && o.hp > 0).flatMap(o => { const { via } = (o.climb?.link ?? o.route) as ClawLink; return [via[0], via[via.length - 1]]; });
   const rivals = us.list.filter(o => o !== u && o.type === 'zombear' && o.state === 'fight' && o.hp > 0), full = (c: number) => { const x = n.x(c), z = n.z(c); return rivals.some(o => Math.abs(us.feet(o) - H[c]) < 1 && Math.hypot(...off(o, x, z)) < WIDE) ? 8 : 0; };
