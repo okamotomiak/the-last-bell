@@ -1,5 +1,5 @@
 // Walkability grid rebuilt from live collision shapes, plus A* for one raider at a time.
-import type { Rect, V3 } from './model.ts';
+import type { Box, Rect, V3 } from './model.ts';
 
 export const CELL = 0.25,
   STEP = 0.45,
@@ -86,7 +86,8 @@ export class Nav {
   /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
   private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
-  constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
+  /** Height of the hills. They are the ground itself, not something that stands on it. */ private land: Float32Array;
+  constructor(yard: Rect, moats: Rect[] = [], depth = 1.5, hills: Box[] = []) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
@@ -96,11 +97,12 @@ export class Nav {
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);
     this.bank = RADII.map((r, k) => Uint8Array.from({ length: n }, (_, c) => +(k > 1 && Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
+    this.land = f(); for (const { c: [x, y, z], h: [a, b, d] } of hills) for (let c = 0; c < n; c++) if (Math.abs(this.x(c) - x) < a && Math.abs(this.z(c) - z) < d) this.land[c] = Math.max(this.land[c], y + b);
     this.wet(moats, depth);
   }
-  /** Where the water is. Everything else is level ground. Takes effect with the next rebuild. */
+  /** Where the water is. Everything else is dry ground. Takes effect with the next rebuild. */
   wet(moats: readonly Rect[], depth: number) {
-    for (let c = 0; c < this.n; c++) this.base[c] = moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1) ? -depth : 0;
+    for (let c = 0; c < this.n; c++) this.base[c] = moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1) ? -depth : this.land[c];
     for (let c = 0; c < this.n; c++) this.shore[c] = +this.beside(c, this.base);
   }
   cell(x: number, z: number) {

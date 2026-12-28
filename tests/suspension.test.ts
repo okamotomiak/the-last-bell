@@ -6,6 +6,7 @@ import { newSurvival, buy, parseSurvival, survivalScenario } from '../src/sim/su
 import { WALL, ghosts, place, removePiece, dragged, suspensionPreview } from '../src/game/editing.ts';
 import { SIEGE0, siegeScenario, readDesign } from '../src/game/siege.ts';
 import { Simulation } from '../src/sim/sim.ts';
+import { tickOf } from '../src/sim/tune.ts';
 import { plan } from '../src/sim/layout.ts';
 import { add, dist, rot } from '../src/sim/math.ts';
 import { cost, runError, type Piece } from '../src/sim/model.ts';
@@ -74,7 +75,7 @@ test('a real tripwire drops a log into the charge, rebounds and replays identica
       const events:string[]=[];
       const path:number[]=[];
       let stretch=0;
-      while(sim.tick<490) {
+      while(!sim.ended && sim.tick<tickOf(18)) {
         sim.step();
         for (const e of sim.drain().events) {
           if (e.type==='release' && e.id===log.id) events.push('release'+e.tick);

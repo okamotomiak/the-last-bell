@@ -1,6 +1,6 @@
 // The map, Rapier and replay use the same numbered stones. A bearing is the
 // fraction of the stone's bed resting on a particular stone in the row below.
-import { bottom, top, type Bay } from './masonry.ts';
+import { bottom, deep, top, type Bay } from './masonry.ts';
 import type { Box, Scenario, V3 } from './model.ts';
 import { hash } from './math.ts';
 
@@ -63,7 +63,10 @@ export function stones(b: Bay): Ashlar[] {
     }
   };
   if (b.kind === 'wall') {
-    for (const box of b.boxes) {
+    if (deep(b.source[0])) for (const box of b.boxes) {
+      const layers = box.as === 'wall' ? 2 : 1, depth = (box.h[0] * 2) / layers;
+      for (let i = 0; i < layers; i++) wall(box, box.c[0] - box.h[0] + (i + 0.5) * depth, depth, box.as === 'parapet', bottom(box), true);
+    } else for (const box of b.boxes) {
       const layers = box.as === 'wall' ? 2 : 1,
         depth = (box.h[2] * 2) / layers;
       for (let i = 0; i < layers; i++) wall(box, box.c[2] - box.h[2] + (i + 0.5) * depth, depth, box.as === 'parapet');

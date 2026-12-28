@@ -55,7 +55,7 @@ test('rack logs distinguish the ordinary hit, a glancing end, a miss and a slow 
 test('the full Sandbox rack can hit a crowd but never counts its three logs as three hits on one person', () => {
   const yard = siegeScenario(SIEGE0);
   const bp = plan(yard, [['logroll', 0, -1.5]], null, []);
-  const { events, sim } = run(bp, yard, {}, undefined, 10);
+  const { events, sim } = run(bp, yard, {}, undefined, 22);
   try {
     assert.equal(sim.bodies.filter((b) => b.parent === 'logroll-1').length, 3);
     const hits = events.filter((e) => e.other === 'logroll-1' && (e.type === 'hurt' || e.type === 'down'));

@@ -445,6 +445,9 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
 /** A page about something under Mechanisms. Its name there comes first in the facts when the page is called something else. */
 function gear(k: Fitting, name: string, icon: string, facts: Fact[], text: Text) {
   const p = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, k);
+  const after = unlockAfter(k), idea = lockOf(k, []);
+  if (after) facts.push(['In Survival', 'After wave ' + after]);
+  if (idea) facts.push(['In the Long Siege', 'Research ' + idea.name]);
   add('mechanisms', k, name, icon, [['Cost', price(pieceCost(p))], ['Weight', kg(weightOfGear(p))], ...facts], text);
 }
 const spent = 'Once each raid', reset = 'In Survival you can reset the trap between waves.';
@@ -645,13 +648,17 @@ add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square 
   uses: { label: 'Works again and again', note: 'The points stay on the part for as long as it is whole. When it breaks, each half keeps its own.', own: 'Your people step round standing spikes, but a falling part drives them into anyone.', safe: false },
   know: { text: 'At Alesia in 52 BC Caesar’s men sank stakes a foot long in the ground in front of their lines, with iron hooks fixed to them. The soldiers called them spurs.', source: 'Caesar, Gallic War, Perseus Digital Library', url: 'https://cts.perseids.org/read/latinLit/phi0448/phi001/perseus-eng2/7.71-7.80' },
 });
+function animalReset(kind: 'dog' | 'bear') {
+  const cost = hardwareCost({ kind });
+  return `Replacing each released ${kind} costs ${cost} credits in Survival or ${cost} food in the Long Siege. You pay even if it survives.`;
+}
 gear('bear', 'Bear', 'troll', [['Health', '9, a footman has 3'], ['Works', 'Until it falls or runs off']], {
   what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
   how: ['It stays in its pen until something opens or breaks it. Then it goes for the nearest person it can reach.', 'When nobody is near it runs away. So do not open the pen too early.', 'It goes for your people as gladly as for theirs.'],
   steps: ['Open Plans and choose Bear pen, or open the example below. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],
   good: ['A squad that has just come through a gap', 'A yard where your own people stay on the walls', 'Buying time when the wall is down'],
   bad: ['Guards beside the gate', 'A pen of thin posts with a gap in it', 'Letting it out when nobody is near. It runs away'], also: ['dog', 'slide', 'trip', 'zombear'],
-  uses: { label: spent, note: `The gate opens once. ${reset}`, own: 'It attacks your people too.', safe: false },
+  uses: { label: spent, note: animalReset('bear'), own: 'It attacks your people too.', safe: false },
   know: { text: 'Bears have lived at Český Krumlov castle in Bohemia since the 16th century. The first written record of them in the moat, four of them, is from 1707, and there are bears in it today.', source: 'Amusing Planet, The Bear Moat of Český Krumlov Castle', url: 'https://www.amusingplanet.com/2017/02/the-bear-moat-of-cesky-krumlov-castle.html' },
 });
 gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
@@ -660,7 +667,7 @@ gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
   steps: ['Open Plans and choose War dog kennel for three dogs, or War dog pen for one. Both come with a gate and a tripwire.', 'Point the gate toward the raiders, with the tripwire where they will walk.', 'To build your own, open the Trap designer and look under Wild animals. Close the pen on every side.'],
   good: ['Wargs, trolls and siege giants', 'A crowd that has just come through a gap', 'Two dogs or more, let out together'],
   bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['bear', 'slide', 'warg', 'troll', 'siegeGiant'],
-  uses: { label: 'Once each raid', note: 'The gate opens once. In Survival you can reset the trap between waves.', own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
+  uses: { label: spent, note: animalReset('dog'), own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
   know: { text: 'War dogs are first recorded around 600 BC, when Alyattes of Lydia sent them against the Cimmerians. They killed some of the invaders and drove others away.', source: 'Wikipedia, Dogs in warfare', url: 'https://en.wikipedia.org/wiki/Dogs_in_warfare' },
 });
 

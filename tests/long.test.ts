@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation } from '../src/sim/sim.ts';
+import { fittings, type Fitting } from '../src/sim/fittings.ts';
 import { SPEC, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
 import { KIT } from '../src/sim/engine-throw.ts';
@@ -89,7 +90,11 @@ test('the same seed and orders give the same siege', () => {
 });
 test('waves grow, and every idea can be reached and opens something real', () => {
   const size = (n: number) => { const w = waveOf(4, n, 'normal'); return Object.values(w.people).reduce((a, b) => a + b!, 0) + w.engines.length * 4; }; assert.ok(size(1) <= 3 && size(6) > size(1) && size(16) > size(6));
-  const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length); for (const x of IDEAS) for (const g of x.gives ?? []) assert.ok(LONG.allowed.includes(g as Kind) || LONG.units!.includes(g as UnitKind), g);
+  const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length);
+  for (const x of IDEAS) for (const g of x.gives ?? []) {
+    const part = g in fittings ? fittings[g as Fitting].kind : g;
+    assert.ok(LONG.allowed.includes(part as Kind) || LONG.units!.includes(part as UnitKind), g);
+  }
 });
 test('rebuild puts back what the last wave broke and clears what fell', () => {
   const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; s.realm!.s.stock.wood = 200;
@@ -167,7 +172,7 @@ test('Long Siege brings the raid and its machines in beyond the expanded trap fi
       assert.equal(s.realm!.s.wave, wave);
       assert.ok(s.units.raiders.some(u => !u.engine && u.z >= LONG.entry.z0));
       for (const e of s.engines.list) {
-        // The crew hauls it 15 m down the road before taking up position.
+        // The limit of the approach must stay clear of the trap field.
         const z = e.haul!;
         assert.ok(s.pos(e.b)[2] > z);
         seen.add(e.type);

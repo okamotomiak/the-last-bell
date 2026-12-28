@@ -11,8 +11,8 @@ import { MACHINE_COST } from '../sim/armies.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
 import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
-import { bellOn, readRocks, type Room } from './ground.ts';
-import { shoulders } from '../sim/layout.ts';
+import { bellOn, readRocks } from './ground.ts';
+import { raiderCamp, shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
 // Preserve the arrival order and times of saved sieges. New lineups use
@@ -26,7 +26,7 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost'] as const;
+export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost', 'hilltop'] as const;
 export type Location = typeof LOCATIONS[number];
 export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
@@ -71,26 +71,31 @@ export function defenseCost(bp: Blueprint) {
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
 const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, bastion: 0, catapult: 1, ballista: 1, volley: 1, trebuchet: 2 };
-const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
-const BIG = {
-  yard: largeYard,
-  build: banked(largeYard, -6, 7),
-  entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 },
-};
+function siegeField(large: boolean) {
+  const base = SCENARIOS.sandbox;
+  const front = large ? 7 : base.build.z1;
+  const camp = raiderCamp(front, large ? 11 : base.entry.x1);
+  const yard = { ...(large ? { x0: -14, x1: 14, z0: -11 } : base.yard), z1: camp.entry.z1 };
+  return { yard, build: large ? banked(yard, -6, front) : base.build, ...camp };
+}
+const SMALL = siegeField(false), BIG = siegeField(true);
 /** The yard and entry strip rocks must fit in. */
-export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
+export const roomOf = (large: boolean) => large ? BIG : SMALL;
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
   const castle = x.location && x.location !== 'yard' ? FORTS[x.location] : undefined;
   const custom = x.shape === 'custom', room = roomOf(x.large);
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
-  const yard = big ? BIG.yard : base.yard, build = big ? BIG.build : base.build;
-  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = castle ? 12 : big ? 5.5 : 4.6;
+  const { yard, build, entry } = room;
+  // In short yards the front of the camp is already well inside bow range.
+  // Start artillery behind the camp, leaving the leading row to rams and towers.
+  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet], step = castle ? 12 : big ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
-    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row],
+      ...(!castle && row !== 2 && { from: row === 1 ? room.entry.z1 + 4 : room.haulFrom }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;
@@ -104,14 +109,14 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
     return {
       ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }),
+      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }), ...(castle.hills && { hills: castle.hills }),
       bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
     };
   }
   return {
-    ...base, ...battle, yard, build, entry: big ? BIG.entry : base.entry,
+    ...base, ...battle, yard, build, entry,
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
     terrain,
     moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.9, z1: build.z1 - 0.5 }] : [],
