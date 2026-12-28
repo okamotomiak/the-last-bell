@@ -1,6 +1,7 @@
 // Engines that roll: the ram and the siege tower. They go straight at what they chose, and whatever lies in the way stops them.
 import { inRect, label, type V3 } from './model.ts';
 import { add, arr, clamp, dist, qo, rot, sub, v, wrap, yawQ } from './math.ts';
+import { rise, WHEELS } from './hills.ts';
 import { HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
@@ -26,7 +27,9 @@ export class Roll {
   private get S() { return this.E.sim; }
   private M(e: Engine) { return MOVE[e.type as keyof typeof MOVE]; }
   private yaw(e: Engine) { const f = rot(this.S.rotation(e.b), [0, 0, 1]); return Math.atan2(f[0], f[2]); }
-  private nose(e: Engine, yaw: number): V3 { const p = this.S.pos(e.b), d = e.b.dims; return [p[0] + Math.sin(yaw) * d[2] / 2, p[1] - d[1] / 2, p[2] + Math.cos(yaw) * d[2] / 2]; }
+  private nose(e: Engine, yaw: number): V3 { const p = this.S.pos(e.b), d = e.b.dims, x = p[0] + Math.sin(yaw) * d[2] / 2, z = p[2] + Math.cos(yaw) * d[2] / 2; return [x, this.S.s.hills ? rise(this.S.s, x, z) : p[1] - d[1] / 2, z]; }
+  /** How far the land climbs in each metre, over the next L metres. */
+  private climb(n: V3, yaw: number, L: number) { return this.S.s.hills ? (rise(this.S.s, n[0] + Math.sin(yaw) * L, n[2] + Math.cos(yaw) * L) - n[1]) / L : 0; }
 
   // ---- moving ----
   drive(e: Engine) {
@@ -50,12 +53,17 @@ export class Roll {
     const S = this.S, rb = e.b.rb; if (rb.isSleeping() && !rolling) return; if (rot(S.rotation(e.b), [0, 1, 0])[1] < 0.9) return;
     const y = this.yaw(e), s = Math.sin(y), k = Math.cos(y), lv = rb.linvel(), m = rb.mass(), along = lv.x * s + lv.z * k, side = lv.x * k - lv.z * s, grip = (m * S.T.gravity * S.grip(0.8)) / HZ, cap = rolling ? (m * this.M(e).push) / HZ : grip, a = clamp((speed - along) * m, -cap, cap), b = clamp(-side * m, -grip, grip), w = rb.angvel();
     if (!rolling && Math.abs(along) + Math.abs(side) + Math.abs(w.y) < 1e-3) return;
+    if (S.s.hills) { // the hands hold it on the slope: as much as the land leans, on average, under its four wheels
+      const p = rb.translation(), [w, , d] = e.b.dims, g = (m * S.T.gravity) / HZ / 0.8; let gx = 0, gz = 0;
+      for (const i of [-w / 2, w / 2]) for (const j of [-d / 2, d / 2]) { const x = p.x + s * j + k * i, z = p.z + k * j - s * i; gx += rise(S.s, x + 0.1, z) - rise(S.s, x - 0.1, z); gz += rise(S.s, x, z + 0.1) - rise(S.s, x, z - 0.1); }
+      if (gx || gz) rb.applyImpulse({ x: gx * g, y: 0, z: gz * g }, true);
+    }
     rb.applyImpulse({ x: s * a + k * b, y: 0, z: k * a - s * b }, true); rb.setAngvel({ x: w.x, y: w.y + clamp(turn - w.y, -0.05, 0.05), z: w.z }, true);
   }
   /** The first thing a box of this width meets going straight ahead from the nose: walls, rubble, beams, moats and traps. */
   private ahead(e: Engine, yaw: number, L: number, hw: number, lo: number, hi: number, wheels = true): Hit | null {
-    const S = this.S, n = this.nose(e, yaw), f: V3 = [Math.sin(yaw), 0, Math.cos(yaw)]; let best: Hit | null = null;
-    const h = S.w.castShape({ x: n[0] - f[0] * 0.1, y: n[1] + (lo + hi) / 2, z: n[2] - f[2] * 0.1 }, qo(yawQ(yaw)), v(f), new S.R.Cuboid(hw, (hi - lo) / 2, 0.04), 0, L + 0.1, true, undefined, undefined, undefined, e.b.rb, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'bolt' || b.kind === 'trap' || (b.kind === 'boulder' && b.mass! < 100))); });
+    const S = this.S, n = this.nose(e, yaw), f: V3 = [Math.sin(yaw), this.climb(n, yaw, L), Math.cos(yaw)]; let best: Hit | null = null;
+    const h = S.w.castShape({ x: n[0] - f[0] * 0.1, y: n[1] + (lo + hi) / 2, z: n[2] - f[2] * 0.1 }, qo(yawQ(yaw)), v(f), new S.R.Cuboid(hw, (hi - lo) / 2, 0.04), 0, L + 0.1, true, undefined, undefined, undefined, e.b.rb, c => { if (S.hillHandles.has(c.handle)) return false; const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'ladder' || b.kind === 'bolt' || b.kind === 'trap' || (b.kind === 'boulder' && b.mass! < 100))); });
     if (h) { const b = S.bodyOf(h.collider) ?? null; best = { handle: h.collider.handle, d: Math.max(0, h.time_of_impact - 0.06), b, name: b ? label(b.id) : S.fortress?.section(h.collider.handle) ?? 'the rock' }; }
     if (!wheels) return best;
     for (const b of S.bodies) if (b.kind === 'trap' && b.type !== 'sand' && b.type !== 'moat' && !b.fitting && !b.gone && (b.aux < 1 || b.type === 'pit')) {
@@ -95,8 +103,8 @@ export class Roll {
     for (const b of all) {
       const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted || this.S.units.ladders.on(q)) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
-      if (ram) { if (q[1] - tall > 1.2 || q[1] + tall < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
-      else { const top = q[1] + tall; if (top < low || top > high || isRigid(b)) continue; }
+      if (ram) { const g = rise(S.s, q[0], q[2]); if (q[1] - tall - g > 1.2 || q[1] + tall - g < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
+      else { const top = q[1] + tall - rise(S.s, q[0], q[2]); if (top < low || top > high || isRigid(b)) continue; }
       out.push({ b, p: q, s });
     }
     out.sort((a, b) => a.s - b.s); let spare: Course | null = null, litter: Course | null = null;
@@ -110,7 +118,7 @@ export class Roll {
       if (short && c.gap && h.b?.shifted && isPiece(h.b) && beside(c.gap, S.pos(h.b)) < Infinity) { const k: Course = { ...still(), phase: 'turn', who: t.b.id, to: [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d], yaw, since: S.tick, left: h.d - M.gap }; if (t.b.kind === 'gate') { Object.assign(c, k); this.said(e, c); return; } litter ??= k; }
       if (short) { if (!again && !c.gap && h.b?.side !== 'raid' && h.name !== 'the rock') litter ??= { ...still(), phase: 'turn', who: t.b.id, to: [n[0] + Math.sin(yaw) * far, n[1], n[2] + Math.cos(yaw) * far], yaw, since: S.tick, left: far }; continue; }
       if (back) { Object.assign(c, still(), { phase: 'turn', who: t.b.id, to: t.p, yaw: Math.atan2(p[0] - back[0], p[2] - back[2]), since: S.tick, told: c.told, slip: back, squared: t.b.id }); this.said(e, c); return; }
-      const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d], k: Course = { ...still(), phase: 'turn', who: t.b.id, to, yaw, since: S.tick, told: c.told, left: h.d - M.gap };
+      const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1] + this.climb(n, yaw, h.d || 1) * h.d, n[2] + Math.cos(yaw) * h.d], k: Course = { ...still(), phase: 'turn', who: t.b.id, to, yaw, since: S.tick, told: c.told, left: h.d - M.gap };
       if (ram) { Object.assign(c, k); this.said(e, c); return; }
       const over = this.over(e, to, yaw); if (!over) continue; k.top = over.top; k.land = over.land; if (over.open) { Object.assign(c, k); this.said(e, c); return; } spare ??= k;
     }
@@ -123,7 +131,7 @@ export class Roll {
       // stones that fell out of the wall lie before the rest of it, and one blow each clears them away
       const fallen = !!c.gap && !!h?.b?.parent?.startsWith('masonry-');
       if (!h || (h.name !== t.target && !fallen && !(ram && h.name.startsWith('masonry-') && Math.abs(t.p[0]-p[0])<0.75))) continue;
-      const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1], n[2] + Math.cos(yaw) * h.d];
+      const to: V3 = [n[0] + Math.sin(yaw) * h.d, n[1] + this.climb(n, yaw, h.d || 1) * h.d, n[2] + Math.cos(yaw) * h.d];
       const over = ram ? null : this.over(e, to, yaw);
       if (!ram && !over) continue;
       Object.assign(c, still(), { phase: 'turn', who: fallen ? t.target : h.name, to, yaw, since: S.tick, left: h.d - M.gap, top: over?.top ?? 0, land: over?.land ?? null });
@@ -143,8 +151,8 @@ export class Roll {
   private said(e: Engine, c: Course) { c.lost = 0; this.S.emit('reroute', e.id, `${label(e.id)} is making for ${label(c.who)}`, this.S.pos(e.b), { other: c.who }); }
   /** Height of the wall at a face, and the first place behind it where someone can come down. */
   private over(e: Engine, to: V3, yaw: number): { top: number; land: V3; open: boolean } | null {
-    const S = this.S, f = [Math.sin(yaw), Math.cos(yaw)], n = S.nav, B = S.s.bell, down = (x: number, z: number) => { const h = S.w.castRay(new S.R.Ray({ x, y: 7, z }, { x: 0, y: -1, z: 0 }), 10, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'trap' || b.side === 'raid')); }); return h ? 7 - h.timeOfImpact : -9; };
-    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); const [low, high] = RISES[e.type as 'tower']; if (top < low || top > high) return null;
+    const S = this.S, f = [Math.sin(yaw), Math.cos(yaw)], n = S.nav, B = S.s.bell, g = rise(S.s, to[0], to[2]), down = (x: number, z: number) => { const h = S.w.castRay(new S.R.Ray({ x, y: 7 + g, z }, { x: 0, y: -1, z: 0 }), 10, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'trap' || b.side === 'raid')); }); return h ? 7 + g - h.timeOfImpact : -9; };
+    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); const [low, high] = RISES[e.type as 'tower']; if (top - g < low || top - g > high) return null;
     let spare: { top: number; land: V3; open: boolean } | null = null, level = 99;
     for (let a = 0.4; a < 4.5; a += 0.2) {
       const x = to[0] + f[0] * a, z = to[2] + f[1] * a, c = n.cell(x, z); if (c < 0) break; const y = down(x, z); if (y > top + 1) break;
@@ -189,7 +197,7 @@ export class Roll {
   private lower(e: Engine, c: Course) {
     const S = this.S; e.b.aux = Math.min(1, e.b.aux + e.rate / (RAMP * HZ)); if (e.b.aux < 1) return;
     const o = this.over(e, c.to, c.yaw); if (!o) { e.b.aux = 0; this.go(e, c, 'idle'); return; } c.top = o.top; c.land = o.land; this.go(e, c, 'done'); e.need = 0;
-    e.b.col.setCollisionGroups(0xfffffffe); // climbers pass inside it
+    e.b.col.setCollisionGroups(S.s.hills ? WHEELS - 1 : 0xfffffffe); // climbers pass inside it
     this.E.dismiss(e); this.linkUp(e, c);
     S.emit('docked', e.id, `${label(e.id)} lowered its ramp onto the wall`, [c.to[0], c.top, c.to[2]], { other: c.who });
   }

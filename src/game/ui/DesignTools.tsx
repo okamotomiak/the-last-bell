@@ -74,13 +74,13 @@ export const labels: Record<Tool, string> = {
   spikes: 'Spikes',
   entry: 'Raider',
 };
-export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean }) {
+export function ToolChoice({ tool, t, choose, mark, requirement }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean; requirement?: string }) {
   return (
     <button
       type="button"
       className="stock-choice"
       aria-label={labels[t]}
-      aria-description={toolHelp[t]}
+      aria-description={requirement ? requirement + '. You can still design and test. ' + toolHelp[t] : toolHelp[t]}
       data-focus={mark || undefined}
       data-stock={t}
       aria-pressed={tool === t}
@@ -88,6 +88,7 @@ export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; cho
     >
       <BuildIcon n={workshopWoodcut(t)} size={40} />
       <span>{labels[t]}</span>
+      {requirement && <small className="warm">{requirement}</small>}
     </button>
   );
 }

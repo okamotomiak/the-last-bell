@@ -237,7 +237,7 @@ export class CastleView {
     this.high = high;
     const k = new Kit(),
       all = [...s.terrain, ...(s.scenery ?? [])].filter((t) => t.as);
-    for (const [i, t] of all.entries()) if (permanent(t)) draw(k, s, t, i);
+    for (const [i, t] of all.entries()) if (permanent(t) && t.as !== 'hill') draw(k, s, t, i);
     for (const bay of bays(s)) {
       const start = k.vertices,
         blocks = stones(bay);
