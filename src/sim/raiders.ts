@@ -347,7 +347,7 @@ function think(us: Units, W: War, u: Person) {
   if (melee(us, W, u)) return; if (u.mem.job === 'fight') { u.mem.job = ''; u.face = null; }
   if (u.mem.load) return flee(us, W, u); if (u.engine) { if (W.crew(u)) return; us.quit(u); u.mem.job = ''; }
   if ((S.tick + u.i) % 30 === 0 && (u.type === 'footman' || u.type === 'crew')) { const e = S.engines.ablaze([u.x, u.y, u.z], 8); if (e) return W.join(u, e); }
-  const open = W.reach(u); if (W.widening.wedged(u)) return; if (W.clearing.busy(u) || W.filling.busy(u)) return; if (us.ladders.think(u, open)) return;
+  const open = W.reach(u); if (W.widening.wedged(u)) return; if (W.clearing.busy(u) || W.filling.busy(u)) return; if (us.ladders.think(u, open) || us.ladders.aside(u)) return;
   if (S.s.posts && undermine(us, W, u)) return;
   if (u.type === 'zombie') {
     if (us.horde?.gather(u)) return;
@@ -674,4 +674,5 @@ function act(us: Units, W: War, u: Person) {
   else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { if (u.type !== 'bowman' && u.type !== 'orcbow' || !u.goal || Math.hypot(u.x - u.goal.x, u.z - u.goal.z) > 1.2 || !shelter(us, u, [u.goal.x, 0, u.goal.z], f.id, [f.x, f.y + .15, f.z])) us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, (u.type === 'crossbow' ? SPAN.aim * HZ : u.type === 'archer' ? 2.88 * HZ : 190) / S.T.fireRate, ANIM.shoot, () => { if (us.loose(u, [f.x, f.y + 0.15, f.z], f, aimError('raid', d) * (1 + up * 0.15)) && u.type === 'crossbow') loosed(us, u); }); } }
   else if (j === 'screen') { if (Math.hypot(u.vx, u.vz) < 0.6) { u.pose = ANIM.shield; u.poseT = 0.5; } }
   else if (j === 'muster' && u.type === 'shield' && W.eyes.length) { u.pose = ANIM.shield; u.poseT = 0.5; u.face = us.eye(W.eyes[0]); }
+  if (j === 'ladder' || j === 'muster') us.ladders.hold(u);
 }

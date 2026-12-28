@@ -1,0 +1,409 @@
+{
+ "judges": [
+  {
+   "judge": 1,
+   "scores": {
+    "f3": 74,
+    "f4": 79,
+    "before": 50
+   },
+   "key": {
+    "X": "f3",
+    "Y": "f4",
+    "Z": "before"
+   },
+   "ranking": "Y > X > Z",
+   "how_sure": "Very sure that Z is last. Fairly sure (about 80%) that Y beats X. Up to about tick +2 I could see no difference between X and Y. They part only in the victim's sword drop, the fall and the blood, and Y is cleaner in all three. The gap is small at game distance. I looked at all 30 sheets, then at tick-by-tick crops: +3 to +26 for X and Y in shots b, c slow, d1 slow and d2 slow, and -1 to +22 for Z in d1 slow, with coarser strips of b and c slow for all three.",
+   "X": {
+    "score": 74,
+    "faults": [
+     "b and a, +5 to +13: the dropped sword floats down flat across the victim's back and thighs, and seems to pass through or stick to him. It draws the eye away from the wound.",
+     "b, c slow and a, +16 to +48 and on: the dropped sword ends standing hilt-up with its point in the dirt, and stays propped there for the rest of the shot. It looks like a physics error.",
+     "c slow, +13 to +19: the torso turns to face the camera and sinks almost upright while the legs fold away beneath it. He seems to go down through the ground, with no weight tipping over.",
+     "c slow and b, +18 to +23: the legs swing from under him to straight out behind in about 5 ticks, so the kneel turns into the prone pose by a slide. The join shows.",
+     "c slow, d1 slow and d2 slow, +8 to +20: the main blood burst stays one tight clump that travels away from the body like a thrown object. It lands as one separate patch far from him (d1 +28 and later).",
+     "All shots, +23 on: the chest lands and he stops almost dead, with little bounce, roll or last movement. The landing is soft for so violent a cut.",
+     "All shots, -12 to 0: the shield beat, the foot on the shield, the raise and the cut are packed into 12 ticks. At full speed the raise at -3 hardly registers.",
+     "d2, +9 to +30: he goes down into the corpse and the kneeling neighbour, and the bodies overlap."
+    ]
+   },
+   "Y": {
+    "score": 79,
+    "faults": [
+     "All shots, +22 to +30: the chest and head arrive and he stops almost at once, with no clear rebound, roll or last twitch. The landing is still softer than the cut deserves.",
+     "All shots, -12 to 0: the shield beat, the foot on the shield, the raise and the cut are squeezed into 12 ticks. The top of the raise (-3) has no hold, so at 30 frames a second the killing blow is almost missed.",
+     "c slow, +17 to +22: the hips and legs are hidden or folded under the torso, and the body glides forward onto the hand instead of pitching over the knee. A slight slide remains.",
+     "b, +22 to +48: the legs end tucked and crossed under the hips, so the body rests as a small bundle that looks a little posed.",
+     "All slow shots, +4 to +18: the knight holds one bent pose with the sword point down for about a quarter of a second, then rises. His follow-through goes dead while the victim is still falling.",
+     "d2 slow, +3 to +9: the blood is a flat, solid red sheet close to the body, and it covers the stump and the cut.",
+     "c slow, +5 to +9: from this side the released sword appears to come out of the back of the helmet as it falls.",
+     "d2, +12 to +30: he falls into the corpse and the kneeling neighbour, and the bodies overlap."
+    ]
+   },
+   "Z": {
+    "score": 50,
+    "faults": [
+     "b, a and c slow, +2 to +8: both feet leave the ground and the knees tuck up, so he hangs in the air in front of the knight with a gap and shadow below. Nothing in the blow would lift him.",
+     "c slow and b, -15 to +2: the sword arm is bent behind the shoulder into a rubbery loop, and looks broken before he is even hit.",
+     "c slow, b and d1 slow, -1 to +4: the long blade passes level through the neck and chest and out behind him, yet it is the shield arm that comes off. The cut and the wound do not match.",
+     "c slow and d1 slow, 0 to +20: the shield drops away by itself and spins slowly beside him, and the loose arm shows up apart from it. It is not clear what was cut.",
+     "b and c slow, +11 to +38: he comes down on his knees, then folds slowly forward towards the knight, against the push of the blow. The fall has no weight.",
+     "d1 slow, +8 to +22, and d2, +16 to +30: the shield, loose arm, victim and both knights overlap in a tangle, and the legs go pale and see-through.",
+     "a and b, +38 to +120: he ends as a small, faded heap with the shield, hard to read as a body.",
+     "d1 and d2 game distance, 0 to +10: with no clear sword arc or blood flash, the kill is almost invisible."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 74,
+     "y": 79,
+     "z": 50,
+     "why": "X and Y share a clear raise and downward cut. X's sword falls across the body and stands in the dirt, while Y's drops clear and lies flat. Z hops in the air and ends as a faint heap."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 70,
+     "y": 78,
+     "z": 45,
+     "why": "This is the widest gap between X and Y. X's sword slides over his back from +5 to +13 and his legs shoot out at +20. Y folds over the knee and onto his side in one move, though the legs end bundled. Z floats from +2 to +8 with a looped sword arm."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 75,
+     "y": 79,
+     "z": 50,
+     "why": "The severed arm and shield read very well in X and Y. Y tips towards the wounded side, while X sinks upright. In Z the blade goes through the neck and the shield simply drops."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 72,
+     "y": 78,
+     "z": 45,
+     "why": "X turns to the camera and sinks from +13 to +19, with a clump of blood flying off alone. Y leans, reaches for the ground and lands on the hand, with only a slight glide. Z shows the rubbery arm and the hanging body."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 76,
+     "y": 78,
+     "z": 52,
+     "why": "The white sword arc and red flash make the kill readable in X and Y, which are nearly equal here. Z has almost no signal at the cut."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 75,
+     "y": 79,
+     "z": 52,
+     "why": "The cut is clear in X and Y. X leaves one odd blood patch away from the body, while Y's drops scatter naturally. Z tangles with the second knight."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 74,
+     "y": 79,
+     "z": 47,
+     "why": "Y's diagonal pitch from +12 to +22 carries weight and the legs trail believably. X sits down first and then slides out flat. In Z the shield, arm and body overlap for 20 ticks."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 75,
+     "y": 76,
+     "z": 50,
+     "why": "The arc and the shield thrown out to the left sell the kill in both X and Y, with hardly any difference between them. Z is lost in the crowd."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 75,
+     "y": 78,
+     "z": 50,
+     "why": "The thrown shield with the arm still on it is the best image in the set, in X and Y alike. Y's fall leans more. Z stays pressed against the knight and drops in a heap."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 74,
+     "y": 77,
+     "z": 47,
+     "why": "Y pitches over more naturally, but its blood is a flat red sheet from +3 to +9. X's torso stays upright too long. Both overlap the corpse. Z has the blade through the body and a muddled shield drop."
+    }
+   ],
+   "next": [
+    "Give the landing weight (Y, +22 to +34): let the chest hit, the head and shoulder rebound a little, the hips arrive 2 to 3 ticks later, then one last roll or twitch before he is still.",
+    "Hold the top of the raise for 3 to 4 more ticks (around -5 to -2) and start the shield beat earlier, so the eye can read beat, foot on shield, raise and cut as separate beats at full speed.",
+    "Fix the hips and legs from +15 to +22: keep the front knee planted as the pivot, let the pelvis tip over it, and let the back leg drag, so he pitches instead of gliding forward.",
+    "Keep the knight alive from +4 to +18: let the blade drag through, the shoulders settle and the back foot step to catch his weight, in place of one held pose.",
+    "Loosen the final pose from +24 on: let one leg slide out and the hips roll to the side, so he does not end in a neat bundle.",
+    "Break up the first blood burst from +2 to +9 into thinner streaks that follow the blade, so the stump and the parting arm stay visible, above all in d2."
+   ]
+  },
+  {
+   "judge": 2,
+   "scores": {
+    "f4": 73,
+    "before": 49,
+    "f3": 76
+   },
+   "key": {
+    "X": "f4",
+    "Y": "before",
+    "Z": "f3"
+   },
+   "ranking": "Z > X >> Y",
+   "how_sure": "Very sure that Y is last. Only about 65% sure of Z over X: they look the same up to the cut and differ only in the fall, the footman's dropped sword and the blood. Z's kneel and leg follow-through win it; X has the cleaner sword drop and the better spread of blood. I looked at all 30 sheets. I also stepped through cropped strips every 1 to 2 ticks: all three versions in the open-ground slow shots, but only X and Z in the d1 and d2 slow shots. I did not play the shots as video.",
+   "X": {
+    "score": 73,
+    "faults": [
+     "b and c-slow +18 to +24: from the kneel the torso pitches over as one stiff plank while the legs stay folded and are almost lost under the tunic. In c-slow +20 to +22 he looks like a legless torso gliding forward just above the ground.",
+     "b-slow +24 to +36: the hips and chest are already down, then the shins unfold and swing round to one side. The legs move after the body is dead weight, so it reads as a pose blend and not a collapse. The final legs are bunched and twisted together (a and b, +32 onward).",
+     "c-slow and d1-slow +22 to +28: the landing is soft. The chest settles with no bounce, head snap or slide, and dust does most of the work. The body is frozen from about +36.",
+     "All shots -12 to -3: beat, kick and overhead wind-up are packed into about 9 ticks. At full speed the kick at -5 to -3 hardly registers, and the raised sword gets only 2 to 3 ticks of hold before it falls.",
+     "c-slow 0 to +2: the blade lies across the footman's chest and far shoulder as the arm parts, so it seems to pass through the torso and not only the arm.",
+     "c-slow +2 to +6: the severed arm and shield hang at nearly the same height beside the knight's knee before dropping, so they lack a kick from the blow.",
+     "d2-close and d2-slow +16 to +48: he falls into the body already lying there, and his hips and legs merge with it.",
+     "d1 and d2 game distance: the white arc at 0 and the red burst at +2 read, but the fall itself is lost in the pile."
+    ]
+   },
+   "Y": {
+    "score": 49,
+    "faults": [
+     "b-slow and c-slow +2 to +8: after the cut the footman leaves the ground with both feet tucked up and hangs in the air beside the knight. The shadow is clearly separate from him. There is no weight and no cause for the hop.",
+     "c-slow 0 to +16: the severed arm hangs straight down at his side as if still attached, then floats level at waist height next to him. It is not clear that an arm came off until about +20.",
+     "b-slow and c-slow +6 to +22: the loose shield hovers and turns slowly in front of his body, hiding the wound and the fall.",
+     "b and c-slow -5 to +6: the knight's sword goes through the neck and chest line and stays there. It reads as a stab or a neck cut, not an arm cut.",
+     "c-slow +24 to +48: he drifts down over about 25 ticks, leaning at an angle no body could hold, then sinks on to his own shield. It is a very soft landing.",
+     "a +42 to +120 and b-slow +34 to +48: the body ends as a dusty, folded lump, partly faded by the dust. The death pose does not read.",
+     "All shots -24 to -5: there is no beat or opening. The footman holds his guard and pushes the shield into the knight, so the cut has no set-up.",
+     "c-slow -14 to +4: his sword arm is bent up behind the shoulder in a broken-looking loop.",
+     "d1 and d2 game distance 0 to +16: no arc and almost no blood can be seen, so the kill is missed entirely.",
+     "d2-close +54 to +120: the body keeps rolling and shifting over the shield long after death."
+    ]
+   },
+   "Z": {
+    "score": 76,
+    "faults": [
+     "b-slow +4 to +14: the dropped sword slides down right across his back and hips, looking as if it passes through or sticks to him. It is a large bright shape over the main action.",
+     "a, b and c +24 to +120: the footman's sword comes to rest at a steep angle with only the hilt and a short piece of blade showing, as if sunk in hard dirt. It looks like a glitch.",
+     "c-slow +6 to +16 and d1-slow +10 to +16: the first blood burst stays in one tight clump and drops like a solid object, well away from the stump. It leaves a lone splat on clean ground (d1 and d2, +24 onward).",
+     "c-slow +20 to +26: the fall from the kneel is still a smooth tip-over. The chest lands without bounce, slide or head snap, and he is still from about +36.",
+     "All shots -12 to -3: beat, kick and overhead wind-up are packed into about 9 ticks. The kick hardly registers at full speed and the raised sword has almost no hold.",
+     "c-slow 0 to +2: the blade lies across the chest and far shoulder as the arm parts, so it cuts through more than the arm.",
+     "c-slow +2 to +6: the severed arm and shield hang by the knight's knee before dropping.",
+     "d1-slow +18 to +26: the hips twist and the legs blur into dust while the torso hovers low before landing.",
+     "d2-close and d2-slow +16 to +48: his hips and legs sink into the body already lying there."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 74,
+     "y": 50,
+     "z": 77,
+     "why": "X and Z share a clear beat, kick and downward cut. Z ends in a readable sprawl with the legs out; X ends bunched up. Y hops, then becomes a lump."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 71,
+     "y": 44,
+     "z": 74,
+     "why": "Z's legs trail out naturally as he falls (+20 to +28), while X's stay folded and swing round late. Z loses some of that lead because the loose sword crosses his back at +4 to +14. Y hangs in the air at +2 to +8."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 74,
+     "y": 50,
+     "z": 77,
+     "why": "Shield arm, stump and kneel all read in X and Z. Z's upright kneel at +16 gives a clearer moment of dying. In Y the shield covers the event."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 72,
+     "y": 43,
+     "z": 76,
+     "why": "X's torso glides forward with no visible legs at +20 to +22; Z shows the legs trailing. X has the better blood spread. Y has a floating arm and shield and a long drift down."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 74,
+     "y": 51,
+     "z": 75,
+     "why": "X and Z are very close here, both clear with a good body line on the path. Y tangles with the second knight and falls slowly."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 73,
+     "y": 46,
+     "z": 74,
+     "why": "X's legs are actually clean in this shot; Z's kneel is better but its hips twist and blur in dust. Z's blood drops as a clump. Y floats."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 73,
+     "y": 48,
+     "z": 73,
+     "why": "In X and Z the white arc and red burst mark the kill, though the fall is hard to pick out. Nothing marks it in Y."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 74,
+     "y": 52,
+     "z": 75,
+     "why": "In X and Z the shield and arm are thrown clear to the left and read very well. The body then merges with the corpse below. Y stays in a knot and keeps shifting after death."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 73,
+     "y": 48,
+     "z": 74,
+     "why": "Z holds the upright, face-visible kneel a little longer. Both overlap the corpse. In Y, blade, shield and neighbours all overlap."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 72,
+     "y": 47,
+     "z": 72,
+     "why": "Arc, burst and the flung shield read in both X and Z, with no useful difference. Y's kill cannot be seen."
+    }
+   ],
+   "next": [
+    "Give the fall a real landing (+20 to +34): let the knees and hips give first, speed up the last part of the drop, then have shoulder and head hit a tick or two apart with a small bounce and a short slide, and one last twitch before he goes still.",
+    "Send the footman's dropped sword outward, away from his body, so it never crosses his back at +4 to +14. Make it land flat with a small bounce, not sunk in the dirt.",
+    "Open up the set-up: give the kick 2 to 3 more ticks of contact with a visible jolt in the footman, and hold the sword at the top for 3 to 4 ticks before the cut.",
+    "Line the blade up with the upper arm at 0 to +2 so it passes through the arm and clears the chest, with a very short hit pause on contact.",
+    "Kick the severed arm and shield away with speed and spin from the first tick after the cut, so they do not hang by the knight's knee at +2 to +6.",
+    "Spread the first blood burst into a fan from the stump that thins as it falls, and join its ground marks to the body's pool, so it no longer drops as one clump with a lone splat."
+   ]
+  },
+  {
+   "judge": 3,
+   "scores": {
+    "before": 50,
+    "f3": 73,
+    "f4": 77
+   },
+   "key": {
+    "X": "before",
+    "Y": "f3",
+    "Z": "f4"
+   },
+   "ranking": "Z > Y > X. Z is a modest step above Y, and both are far above X.",
+   "how_sure": "Very sure that X is last (about 97%). Fairly sure that Z beats Y (about 80%). Y and Z look the same up to about tick +2 and differ only in the footman's fall, his dropped sword and the blood. At game distance they are nearly equal.",
+   "X": {
+    "score": 50,
+    "faults": [
+     "b-slow and c-slow, ticks +2 to +9: both of the footman's feet leave the ground. He hangs in a running or sitting pose in the air, then drops to his knees. Nothing lifts him, so all weight is lost.",
+     "b-slow -1 to +5, c-slow 0 to +6, d2-slow -1 to +3: the knight's sword goes through the footman's chest and neck and comes out behind him. It stays there while the arm comes off, so it reads as a run-through or a push, not a cut through the arm.",
+     "All shots, ticks -5 to +1: there is no set-up. The knight leans in with the hilt against the shield and the blade drops flat, with no clear wind-up, beat or opening of the guard.",
+     "c-slow +3 to +21, d1-slow +5 to +16, d2-slow +6 to +24: the shield tips flat, then turns upright and floats in front of his legs, hiding the body. The severed arm drifts apart from it with no link to the blow.",
+     "b-slow +15 to +27: the loose arm hangs in the air behind his shoulder and sinks slowly.",
+     "a and b-slow +18 to +48, c-slow +21 to +48: he kneels upright for a long time, then folds slowly into a ball. There is no hard landing and the end pose is a small heap that is hard to read. In a and b the body also turns see-through from about +35.",
+     "d1-close +16 to +42, d2-slow +18 to +40: he kneels against the knight's legs and overlaps him, and the knight steps on through the space.",
+     "d1-game and d2-game, ticks 0 to +10: there is no visible sword arc and almost no blood, so the kill cannot be picked out at play distance."
+    ]
+   },
+   "Y": {
+    "score": 73,
+    "faults": [
+     "c-slow +15 to +23, b-slow +16 to +24, d1-slow +18 to +23: the fall from the knees is a slide. The hips drop and the legs shoot out behind him while the chest stays upright, then he is flat. It looks as if the ground was pulled away, not as if he toppled.",
+     "b-slow +6 to +16, c-slow +5 to +20: the dropped sword floats loose over his shoulder and across his body, falling slowly and with no link to the hand.",
+     "a +24 to +120, b-slow +28 to +48, c-slow +20 to +30: the footman's sword ends standing at a steep angle with the blade sunk in the ground, and stays like that.",
+     "c-slow +7 to +16, d1-slow +8 to +16, d2-slow +8 to +16: the first blood drops as one tight clump away from the body and lands as a single patch far from him, clearest in d1 and d2 from +24 on.",
+     "All close shots, ticks -1 to +2: the cut itself lasts about two ticks. The blade passes across the chest line and is through the arm with no catch or hold, so the moment of parting is easy to miss.",
+     "b-slow +2 to +16: the knight holds a deep, bent pose almost still while the man dies in front of him. The recovery is stiff.",
+     "c-slow +23 to +48: the body stops dead after landing, with no bounce or settling.",
+     "d2-close and d2-slow +10 to +48: he falls into the corpse and the crouching man beside him, and the bodies overlap."
+    ]
+   },
+   "Z": {
+    "score": 77,
+    "faults": [
+     "c-slow +20 to +26, b-slow +20 to +28: the last part of the fall is still quick and flat. The chest goes from propped to fully down in about three ticks with no bounce, head follow-through or settling.",
+     "c-slow +21 to +30, b-slow +22 to +32: the legs are folded under him at landing and then straighten and slide out after the chest is already down, so the lower body moves with no cause.",
+     "All close shots, ticks -1 to +2: the cut is over in about two ticks, with the blade across the chest line and no catch or hold as the arm parts.",
+     "b-slow +2 to +16, c-slow +3 to +19: the knight stays in one deep bent pose, sword pointing down, then rises evenly. The weight of the blow does not carry through him.",
+     "c-slow +5 to +11, d2-slow +5 to +8: the sword leaving his hand lines up with the back of his helmet and seems to come out of his head for a few frames.",
+     "b-slow and c-slow +2 to +9: the severed arm and shield sink straight down beside the knight's leg and overlap it, with little push from the blow.",
+     "d2-close and d2-slow +10 to +48: he falls into the corpse and the crouching man beside him, and the bodies overlap.",
+     "d1-game and d2-game from +10: the arc and red burst mark the hit, but the fall itself is lost among the bodies."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 50,
+     "y": 73,
+     "z": 77,
+     "why": "X hops, kneels and turns into a see-through heap. Y and Z show a clear beat, raised sword, cut and fall. In Y the footman's sword is left stuck in the ground; in Z it flies aside and lies flat."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 45,
+     "y": 71,
+     "z": 76,
+     "why": "X has the footman in the air from +2 to +9 with the blade through his chest. Y's sword floats across his body and his legs slide out at +18 to +24. Z leans over the wounded side and goes down more naturally."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 50,
+     "y": 74,
+     "z": 78,
+     "why": "The best angle on the cut for Y and Z. Z's blood spreads and falls near him, while Y's drops as a clump. X's shield covers the body and he ends as a ball."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 46,
+     "y": 71,
+     "z": 77,
+     "why": "Y sits upright and then slides flat at +17 to +23. Z tips forward and puts his hand down first at +14 to +20, so weight reads better, though the legs still straighten late. X floats and is run through."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 48,
+     "y": 73,
+     "z": 74,
+     "why": "Y and Z have a visible sword arc at 0 and a red burst from +2. X has neither. Y and Z are almost the same at this distance."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 51,
+     "y": 73,
+     "z": 77,
+     "why": "The open guard and cut are clear in Y and Z. Y leaves one odd blood patch on the path; Z's is scattered. X's victim kneels inside the knight's space."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 48,
+     "y": 71,
+     "z": 76,
+     "why": "Z's forward lean from +13 to +20 leads into the fall. Y twists upright and then drops flat. X's shield floats upright and he hovers."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 47,
+     "y": 72,
+     "z": 73,
+     "why": "The arc and blood pick out the kill in Y and Z, and the shield lands clear to the left. X's kill is lost in the crowd."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 50,
+     "y": 74,
+     "z": 77,
+     "why": "The shield and arm thrown to the left read very well in Y and Z. Both fall into nearby bodies. X is a tangle with the blade through him."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 47,
+     "y": 72,
+     "z": 76,
+     "why": "Z's fall over his wounded side is more believable than Y's sit and slide at +13 to +23. X's sword passes through him and into the man behind."
+    }
+   ],
+   "next": [
+    "Rework the landing at +18 to +30: knees, then hip, hand, shoulder and head hitting one after another, with a small bounce and two or three ticks of settling before he lies still.",
+    "Keep the legs tied to the fall: let the knees stay planted as a pivot and roll or straighten while the chest is still going down, not slide out after it has landed (+21 to +30).",
+    "Give the cut a bite: hold or slow the blade for two or three ticks as it meets the arm at 0 to +2, and jerk his shoulder and torso down with it before the arm parts.",
+    "Carry the blow through the knight from +2 to +20: let the hips and shoulders overshoot, take a short catching step, then pull the sword back, in place of one held bent pose and an even rise.",
+    "Throw the severed arm and shield from the blow with clear sideways speed and spin, clear of the knight's leg at +2 to +9, then a hard edge landing and wobble.",
+    "Move the dropped sword's path away from his head at +5 to +11, and choose a fall direction with free ground so he does not land inside nearby bodies (d2 from +10)."
+   ]
+  }
+ ]
+}

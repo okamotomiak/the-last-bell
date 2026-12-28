@@ -1,6 +1,7 @@
 // Whoever is killed on his feet goes down on his knees and then over, drawn from real battles with the shipped models.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { shotOf } from '../src/game/view/shot.ts';
 import test from 'node:test';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { fateAt } from '../src/game/view/gore.ts';
@@ -12,10 +13,10 @@ import { watch } from './over-wall.lab.ts';
 for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dying kneel on the ground, not in it and not over it, and do not bob up again`, async () => {
   const { id, bp, scenario } = JSON.parse(readFileSync(new URL(`./${yard}.json`, import.meta.url), 'utf8')), sc = scenario ?? { ...SCENARIOS[id], weather: { sky: 'day', rain: 0, wind: [2, 1] } }, sim = new Simulation(RAPIER, bp, sc, {});
   for (let i = 0; i < 960; i++) sim.step(); const r = Object.assign(newRecording(1, bp, sc), sim.drain()); sim.free();
-  let kneeling = 0, squats = 0, stiff = 0, deaths = 0;
+  let kneeling = 0, squats = 0, seated = 0, stiff = 0, deaths = 0;
   for (const [who, down] of indexOf(r).down) {
     if (down > 870 || r.bodies[indexOf(r).slot.get(who)!]?.kind !== 'unit') continue; const f = fateAt(r, who, down + 1); if (f?.half || f?.flat || f?.flung) continue;
-    const w = await watch(r, who); w.painter.people.gore = true; let least = 9, upright = false;
+    const w = await watch(r, who); w.painter.people.gore = true; let least = 9, upright = false; const over = shotOf(r, who)?.over, sank: number[] = [];
     for (let t = down - 20; t < down + 75; t++) {
       const d = w.see(t); if (!d || t <= down) continue; const low = Math.min(...d.knees.map(k => k.y), ...d.boots.map(b => b.y)), up = d.chest.elements[5]; if (t === down + 1) upright = d.hips.y > .6;
       assert.ok(low > -.075, `${who} is ${low.toFixed(2)} m in the ground at ${t}`); for (const h of d.hands) assert.ok(h.y > -.05, `${who} has a hand ${h.y.toFixed(2)} m in the ground at ${t}`); if (!upright) continue;
@@ -23,11 +24,13 @@ for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dyin
       // half a second after the blow he no longer holds his back up
       if (t === down + 30) deaths++; if (t >= down + 30 && up / Math.hypot(d.chest.elements[4], up, d.chest.elements[6]) > .97) stiff++;
       // hips down and the back upright: on his knees, unless he hangs over his heels
-      if (up > .7 && d.hips.y > .3 && d.hips.y < .52) if (Math.min(d.knees[0].y, d.knees[1].y) < .17) kneeling++; else squats++;
+      // struck from the front he goes over backwards and sits down on the way: that is a fall, so he never stays at one height
+      if (over) { sank.push(d.hips.y); const was = sank[sank.length - 7]; if (up > .7 && d.hips.y > .3 && d.hips.y < .52) { seated++; assert.ok(was - d.hips.y > .04, `${who} hangs over his heels at ${t}: ${was?.toFixed(2)} to ${d.hips.y.toFixed(2)} in six ticks`); } }
+      else if (up > .7 && d.hips.y > .3 && d.hips.y < .52) if (Math.min(d.knees[0].y, d.knees[1].y) < .17) kneeling++; else squats++;
     }
     w.painter.dispose();
   }
-  assert.ok(kneeling > 2 * squats && kneeling > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing`);
+  assert.ok(kneeling > 2 * squats && kneeling + seated > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing, ${seated} sitting down backwards`);
   assert.ok(deaths > 0 && stiff < deaths, `${stiff} ticks bolt upright in ${deaths} deaths`);
 });
 test('a leg folded up under the falling is not thrown up in one tick as he comes to lie', async () => {

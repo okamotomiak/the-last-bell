@@ -1,0 +1,416 @@
+{
+ "judges": [
+  {
+   "judge": 1,
+   "scores": {
+    "f1": 66,
+    "f2": 74,
+    "before": 47
+   },
+   "key": {
+    "X": "f1",
+    "Y": "f2",
+    "Z": "before"
+   },
+   "ranking": "Y > X > Z",
+   "how_sure": "Very sure that Z is last. Fairly sure (about 80%) that Y beats X: Y wins clearly from the front, but X has the better blood, a more legible landing for the shield, and is nearly level from the opposite side and at game distance.",
+   "X": {
+    "score": 66,
+    "faults": [
+     "a and b, tick -6 to +10: from the front the shield arm is hidden behind the footman's own body, so the cut itself cannot be seen. The player sees a sword pass behind a red coat, then blood.",
+     "c-slow, b and d1, tick -0.5 to +2.5: the blade sweeps through the waist and trunk as well as the arm. It reads as a body cut with no resistance or hitch at the bone.",
+     "b and a, tick +20 to +31: the fall is soft. He tips off his knees into a curled ball that hangs just above the ground with the legs tucked under, then unrolls flat by about +42. There is no hard moment of impact.",
+     "c-slow, tick -9 to -7: the knight's sword goes from level on the shield to fully overhead in about two ticks, one frame at full speed. The wind-up pops.",
+     "c-slow, tick -6 to +1: the footman holds a near-frozen pose with the sword arm flung back and the shield planted low. He looks posed for the cut, not beaten into it.",
+     "c-slow, tick +1 to +7: the severed arm and shield stay upright beside him and sink slowly, so for several frames the arm does not look cut off.",
+     "c-slow, tick +5 to +16: the blood goes out as a wide fan of separate hard flecks, detached from the stump by about +12.",
+     "d2-slow and close, tick +24 to +48: he settles across an existing corpse and the two bodies merge into one red shape.",
+     "d1-slow, tick +15 to +24: his head and shoulder pass into the next footman's shield and legs as he turns to fall."
+    ]
+   },
+   "Y": {
+    "score": 74,
+    "faults": [
+     "c-slow and d1-slow, tick 0 to +1.5: after the forearm the blade carries on through the footman's chest and waist without slowing or marking him.",
+     "c-slow, b and d2, tick +1 to +8: the cut arm and shield hang in the air at almost the same height, still held out level, before they start to drop. Weight is missing just when the cut should land.",
+     "b-slow and c-slow, tick +1 to +8: the knight's lunge drives his head, arms and chest into the floating shield, and the two overlap.",
+     "c-slow, tick +15 to +24: he falls back and to the side with his face up, then rolls to face down within a few ticks as he reaches the ground. The turn has no push behind it.",
+     "b and a, tick +20 to +32: his legs stay raised off the ground after the chest is down, then ease flat. The landing has no bounce or slap.",
+     "c-slow, tick -7 to -5: the sword goes from low at the shield to overhead in about two ticks, so the wind-up for the killing cut snaps.",
+     "c-slow, tick +2 to +12: blood is thin for a severed arm, a small tuft at the stump and a short drip. At normal speed the wound is under-sold.",
+     "a, tick +32 onward: the ground pool is a blurred red smear round the head, not under the stump.",
+     "d1-slow and close, tick +7 to +17: the arm and shield drop among old corpses and are lost, so the proof of the cut disappears.",
+     "d2-slow, tick +20 to +42: he comes down against another body and partly into it, and a passing footman steps over him."
+    ]
+   },
+   "Z": {
+    "score": 47,
+    "faults": [
+     "b-slow and c-slow, tick +2 to +7: the footman leaves the ground with both knees tucked and hangs in the air in front of the knight, though the blow was a level cut. The body does not behave.",
+     "c-slow, tick -0.5 to 0: the outstretched shield arm vanishes from the shield and an arm appears hanging straight at his side in a single half-tick step. A plain pop at the key moment.",
+     "b and c-slow, tick -2 to +3: the long blade lies right through his neck and chest and out of the back. It reads as a stab through the body, not a cut to the arm.",
+     "c-slow, d1 and d2, tick +5 to +20: the loose shield floats at waist height, turning slowly on the spot in front of him, then sinks. The severed arm drifts level beside it.",
+     "c-slow, tick -13 to -4: no first blow or opening. The two stand still, then the knight steps in until his arms and the shield overlap.",
+     "c-slow, a and b, tick +17 to +47: after the airborne moment he kneels up straight again, leans toward the knight, and slowly folds down on the spot. The death has lost all link to the blow.",
+     "c, tick +42 to +120: he ends as a folded heap on top of his own shield, with the legs hard to find.",
+     "a and b, tick +34 to +70: he turns see-through from the front while still dying, so the end of the fall is washed out.",
+     "c-slow, tick -13 to 0: his sword arm is bent up behind the shoulder in a broken-looking loop.",
+     "d1-slow, tick -5 to +42: the knight stands inside the neighbouring knight for most of the move. In d2 the cut is buried in the press and the body is still shifting at +86 to +120."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 62,
+     "y": 75,
+     "z": 46,
+     "why": "Y opens the shield out to the side so the arm, the cut and the gap are all visible, then he is thrown away from the blow. X hides the arm behind the body and ends in a soft curl. Z hovers, kneels again and fades see-through."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 61,
+     "y": 74,
+     "z": 43,
+     "why": "Y shows the stump and the separated forearm clearly at +1 to +5, spoiled by the hanging shield and the knight leaning into it. X shows no arm at all until the shield lies in the grass. Z lifts off the ground at +3 to +7 with a sword through his chest."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 70,
+     "y": 75,
+     "z": 48,
+     "why": "At full speed X is clear here, with strong blood and a shield that drops well. Y has the better story of beat down, kick, cut and thrown back. Z has a floating shield and a heap for an ending."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 68,
+     "y": 73,
+     "z": 42,
+     "why": "Y has true contact on the shield and a foot on it before the cut, but the blade passes through the trunk and the shield hangs. X is similar with a stiffer victim. Z's arm visibly pops from shield to side at tick 0."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 66,
+     "y": 69,
+     "z": 52,
+     "why": "Tiny on screen. Y has the brightest sword arc and a body that clearly leaves the pile. X has visible blood and the shield landing on bare path. Z gives almost no readable swing."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 68,
+     "y": 74,
+     "z": 48,
+     "why": "Y's throw onto clear ground reads at once, though the arm is lost among corpses. X's shield and arm land in the open but he falls into the next man. Z overlaps the other knight and sinks slowly."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 67,
+     "y": 73,
+     "z": 45,
+     "why": "Y shows forearm and stump parting with the footman's face to camera. X has good blood but the blade crosses the waist. Z merges two knights and floats the shield."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 65,
+     "y": 70,
+     "z": 50,
+     "why": "Y's sword arc and the shield flung out to the left separate the kill from the crowd. X drops everything into the same red pile. Z cannot be picked out."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 65,
+     "y": 74,
+     "z": 49,
+     "why": "Y sends arm and shield one way and the man the other, the clearest result of the three. X collapses on a corpse and merges with it. Z is hidden by the press and still shifting late."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 66,
+     "y": 74,
+     "z": 46,
+     "why": "Y's raised shield, cut and reeling face are readable even in the crowd, with the shield hanging too long. X is clear at the cut but ends muddled. Z is arms, shields and bodies all overlapping."
+    }
+   ],
+   "next": [
+    "Y: make the severed arm and shield fall from the moment of the cut. Give them the blade's downward and sideways speed at tick 0 so they are clearly dropping by +3 and on the ground by about +12, not hanging until +8.",
+    "Y: stop the blade passing through the trunk at 0 to +1.5. Bring the cut down steeper and nearer the elbow, or turn his chest away sooner, and add a 1 to 2 tick catch as it meets the arm.",
+    "Y: give the landing weight at +15 to +24. Hip then shoulder hit hard, one small bounce, legs slapping down a beat later, and no legs held in the air to +32.",
+    "Y: fix the face-up to face-down roll at +18 to +24. Either let him land on his back or side and stay there, or start the turn at the cut so the blow drives it.",
+    "Y: sell the wound harder. A strong burst from the stump along the blade's path at 0 to +4, pulses as he falls, and a pool that grows under the stump instead of a blurred smear by the head.",
+    "Y: spread the wind-up between -7 and -4 so the sword travels visibly to overhead, and hold the knight's lunge back a little at +1 to +8 so his head and arms do not enter the shield."
+   ]
+  },
+  {
+   "judge": 2,
+   "scores": {
+    "f2": 74,
+    "before": 45,
+    "f1": 67
+   },
+   "key": {
+    "X": "f2",
+    "Y": "before",
+    "Z": "f1"
+   },
+   "ranking": "X > Z > Y",
+   "how_sure": "Very sure Y is last. Fairly sure X beats Z, about 80%: Z has the better kneel and blood spray, but X has the clearer story and the clearer cut. I viewed all 30 sheets. I also made strips: single-frame runs for shots b and c, and strips sampled every 2.5 ticks for d1-slow and d2-slow. Shot a and the d1/d2 game and close shots were judged from their sheets only. Ticks are good to about 1 or 2.",
+   "X": {
+    "score": 74,
+    "faults": [
+     "Fall is too quick and soft (b, c, d1-slow, +9 to +20): he goes from knees to flat in about 8 ticks, sliding back with his legs light and drifting. No clear hip-then-shoulder impact, bounce or settle.",
+     "Severed shield and arm hang in the air in front of the knight (c-slow, d1-slow, d2-slow, +2 to +9), overlapping his leg and torso, then drift down and land around +18. They look weightless and hide the follow-through.",
+     "He twists over to face down after he is already on the ground (b-slow, c-slow, +18 to +24). It reads as a blend to a rest pose, not as momentum.",
+     "The change from beating the shield down to sword overhead is too fast (b-slow, -8 to -5). The blade jumps up and the wind-up has little weight.",
+     "The foot shove on the shield is hard to read as contact (b-slow, d1-slow, d2-slow, -7 to -3). The shield swings out wide without a clear push behind it.",
+     "His sword arm stays stiffly raised through the cut (b-slow, -2 to +3), and the dropped sword then floats level behind his head (c, d1-slow, +8 to +14) before it falls.",
+     "Knight holds almost the same bent pose for a long time after the cut (c, d1-slow, d2-slow, +3 to +16), then simply straightens and walks off.",
+     "Blood at the cut is small (c, d2-game, 0 to +6), so the wound is undersold at game distance.",
+     "Crowd overlaps: the knight merges with the neighbouring knight (d1, +2 to +10), and the victim falls behind and against another body (d2, +13 to +20).",
+     "In the front and close cameras the knight's own body hides part of the separation (a, b, 0 to +6)."
+    ]
+   },
+   "Z": {
+    "score": 67,
+    "faults": [
+     "The cut looks as if it goes through his body, not just the arm (b-slow, c-slow, d1-slow, d2-slow, 0 to +3). The blade crosses the waist and thigh with nothing stopping it.",
+     "The arm being cut is hard to see: it hangs at his side, hidden by the shield in c and by his body in a and b (-4 to +2).",
+     "The first hit does not explain the lowered shield (b-slow, -12 to -8). Sparks fly off the top rim while the blade passes over it, then the shield sinks by itself and he crouches.",
+     "Slow, floating topple (b, +24 to +36; d1-slow, +18 to +28). He hangs tilted at a steep angle with nothing holding him up, and a leg kicks up at +30 to +38.",
+     "Stiff upright kneel with little pain or reaction (c, d2-slow, +9 to +16), then he turns his back on the camera and the knight.",
+     "His sword arm is folded awkwardly behind his head before and through the cut (b-slow, d1-slow, -8 to +4).",
+     "The blade seems to ride on and push the severed shield to the ground (c, d1-slow, +3 to +12), so the two look stuck together.",
+     "The blood spray is bright separate flecks, like confetti (c, d1-slow, +5 to +18), yet the open-ground body has almost no pool at +48 and later.",
+     "In d2 he comes down across an existing corpse and merges with it (d2-slow, +18 to +40).",
+     "His dropped sword drifts down rather than falling (c, +6 to +14)."
+    ]
+   },
+   "Y": {
+    "score": 45,
+    "faults": [
+     "He leaves the ground after the cut (b-slow, c-slow, d1-slow, +2 to +10). Both feet are up and the legs tucked, with dust and shadow below him.",
+     "The severed shield hangs and spins in front of him and passes through his legs (c-slow, d1-slow, d2-slow, +2 to +20). It has no weight.",
+     "The blade passes through the neck and shoulder, not clearly the arm (b-slow, c-slow, d2-slow, -1 to +3). It reads as a failed beheading.",
+     "The severed arm floats beside his shoulder and chest (d1-slow, d2-slow, +5 to +20), so for many ticks it is unclear that it has come off.",
+     "No set-up: the knight walks chest-first into the shield and swings from there (all shots, -5 to 0). There is no beat, opening or readable wind-up.",
+     "Bodies and shield turn see-through (a and b, +30 to +54; d1-slow, +16 to +48), which breaks the shot.",
+     "The death drags and does not settle. He kneels facing the knight at +20 to +30, sags slowly onto the shield, and in d2 is still rolling at +86 to +120.",
+     "His sword arm bends like a rubber loop behind the shoulder (b-slow, -16 to +3).",
+     "Knight has no weight in the cut or after it (c, d1-slow, d2-slow, +3 to +30). He leans, turns away and stands with the sword up, almost touching the kneeling man.",
+     "At game distance there is no readable swing or cut (d1-game, d2-game, -2 to +4), and the crowd hides it in d2."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 73,
+     "y": 43,
+     "z": 66,
+     "why": "X has three clear beats, though the knight hides part of the cut. Z's body hides the arm. Y has a floating victim, then see-through bodies."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 72,
+     "y": 40,
+     "z": 63,
+     "why": "X shows the shield beaten down, the arm pulled out and the blade through it, but the rewind is rushed and the fall soft. In Z the blade seems to cross the waist and he hovers while toppling. Y cuts at the neck and he lifts off the ground."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 77,
+     "y": 47,
+     "z": 70,
+     "why": "Best angle for all three. X separates arm and shield plainly and ends with a good pool. Z has a strong spray and kneel, but the shield covers the cut and there is little pool. Y's shield hangs in the air."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 75,
+     "y": 44,
+     "z": 68,
+     "why": "Slow motion shows X's shield drifting in front of the knight and the quick fall. It shows Z's blade riding on the shield, and Y's shield passing through his legs."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 72,
+     "y": 45,
+     "z": 68,
+     "why": "X's sword arc and flying shield read at distance. Z's red spray helps it, but its swing is weaker. Y has no readable cut."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 74,
+     "y": 48,
+     "z": 68,
+     "why": "X reads clearly in spite of overlapping the neighbouring knight. Z is clear after the cut but not at it. Y's shield and arm float beside him."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 73,
+     "y": 46,
+     "z": 67,
+     "why": "X's arm is held out and cut cleanly, then he drops too fast. Z hangs tilted from about +18 to +28. Y has floating parts and see-through legs."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 73,
+     "y": 42,
+     "z": 63,
+     "why": "X's shield flies clear of the crowd to the left, so the event reads. Z's body merges with the corpse below. Y is lost in the crowd."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 75,
+     "y": 48,
+     "z": 67,
+     "why": "X keeps the cut and the reeling victim readable. Z shows a good stump and kneel but an unclear cut line. Y's shield covers the victim."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 74,
+     "y": 46,
+     "z": 66,
+     "why": "X has the best separation and reaction, with a slow-drifting shield. Z kneels stiffly, then folds onto another body. Y's shield hangs in front of him, and he is still upright on his knees at about +40."
+    }
+   ],
+   "next": [
+    "Give the fall weight (+9 to +20): hold him on his knees a few ticks longer, then land hip, shoulder and head in turn, with a small bounce and settle. Stop the backward slide and keep the legs heavy.",
+    "Throw the severed shield and arm clear at once (+1 to +9), with more speed and spin and a faster drop, so they never hang in front of the knight. Let them hit, bounce and come apart on the ground.",
+    "Slow the set-up slightly (-8 to -3): let the foot visibly hit and push the shield, show the arm dragged out by it, and give the sword a full arc to overhead with a short hold before the cut.",
+    "Strengthen the reaction at the cut (0 to +6): jolt the torso and head toward the blow, let the raised sword arm go loose, have him reach for the stump, and add a short, heavier burst of blood that reads at game distance.",
+    "Make the dropped sword fall properly (+3 to +14): release it on the shock of the cut and let it tumble to the ground instead of floating level behind his head.",
+    "Break up the knight's held pose (+3 to +16): let the blade's weight carry him down, then a visible settle, a look at the fallen man and a recovery step before he moves off."
+   ]
+  },
+  {
+   "judge": 3,
+   "scores": {
+    "before": 49,
+    "f1": 69,
+    "f2": 74
+   },
+   "key": {
+    "X": "before",
+    "Y": "f1",
+    "Z": "f2"
+   },
+   "ranking": "Z > Y > X",
+   "how_sure": "Very sure X is last. Fairly sure (about 70%) that Z beats Y: Z has the clearer cut and cause and effect, while Y has the better kneel and collapse. I viewed all sheets, the four battle game and slow sheets at reduced size, and stepped through selected single frames, not every frame of every shot. The game-distance scores are the least certain because the figures are tiny.",
+   "X": {
+    "score": 49,
+    "faults": [
+     "b slow +2 to +6, a +2 to +6, c slow +3 to +7: both of the footman's feet leave the ground and his legs tuck under him, so he hangs in the air beside the knight with nothing lifting him, then drops to his knees.",
+     "b and c slow -1 to +3: the long blade goes level through the neck and upper chest, not the shield arm. It reads as a beheading or a stab that failed, and the arm then simply comes off.",
+     "c slow +5 to +21, d1 and d2 slow +7 to +19: the loose shield hangs upright in front of the victim, turning slowly at waist height, and hides the wound and the body. The severed arm floats beside it as a separate piece.",
+     "b and c slow -6 to 0: the knight walks into the shield. Shield, forearms and hilt overlap, and there is no contact beat or opening of the guard before the cut.",
+     "a +42 to +120, b slow +46, c +54 to +120: he ends as a folded ball on or in his own shield. From the front it is an unreadable lump, not a dead man.",
+     "b slow +4 to +16: the knight's sword folds back to his chest with little follow-through, so the blow has no weight.",
+     "d2 slow 0 to +28: knight, victim, neighbours and shield merge into one mass, and the cut cannot be found at normal speed."
+    ]
+   },
+   "Y": {
+    "score": 69,
+    "faults": [
+     "a and b slow -6 to +8: from the front the shield arm is dropped behind the footman's own body, so the limb, the cut and the separation are all hidden. Only the blood shows that anything was cut.",
+     "b and c slow 0 to +2: the blade crosses the waist and torso as well as the arm and comes out clean. It reads as a body cut with no resistance.",
+     "c slow -8 to -4: after the spark on the shield rim, the guard swings down and across by itself while the knight is already winding up. The first blow does not visibly drive it there.",
+     "c slow -5 to -1, d2 slow -4 to -2: the footman holds a twisted pose with his sword arm over his head and the shield at his shin, waiting to be hit.",
+     "c slow +5 to +13: the shield and arm slide down just ahead of the sword tip as if stuck to it, then drop flat with little bounce.",
+     "c slow +7 to +19, d1 slow +10 to +19: the blood is a large sheet of separate bright flakes that travels away from the wound and looks like confetti.",
+     "b slow +20 to +34: the last fall from the knees is a slow curl and roll to the ground, a soft landing with no clear hit.",
+     "d2 slow +25 to +46: he settles through the body already lying there, and the two corpses merge."
+    ]
+   },
+   "Z": {
+    "score": 74,
+    "faults": [
+     "b slow +13 to +22, a +16: the fall is too quick and light. Knees and shins lift off the ground, and the body floats out flat and slides back, with no hip or shoulder impact.",
+     "c slow +15 to +23: he goes down on his back or side with his face up, then turns over to face down in about 6 ticks with nothing pushing him.",
+     "b slow +1 to +8, a +2 to +10: the severed arm and shield move into the knight's chest and arms and hang there, overlapping him, before dropping. From the front the prize of the shot is hidden behind the knight.",
+     "c slow 0 to +5, d1 and d2 slow +2 to +4: the shield covers the knight's hands and hilt during the stroke, so the source of the force is lost for a moment.",
+     "c slow +1 to +9: the severed arm keeps its bent, gripping pose and drifts level away from the stump. It needs a kick from the blade and a quick drop.",
+     "b slow +2 to +13: his good arm still holds the sword up behind his head after he loses the other. The pain reaction is late and small, and the sword floats out of his hand.",
+     "a, b and c +28 to +48: the main blood pool grows under the head and not from the stump.",
+     "d1 slow +7 to +22, d2 slow +7 to +19: the shield and arm fly out through or over nearby corpses, and the victim lands among other bodies, so the end pose is lost in the crowd."
+    ]
+   },
+   "shots": [
+    {
+     "shot": "a-open-front",
+     "x": 47,
+     "y": 66,
+     "z": 74,
+     "why": "X hovers and ends as a lump. Y has a good kneel and collapse, but the arm and cut are behind the body. Z shows the shield pulled open, the arm across the gap and a clear flat body, though the fall is fast and light."
+    },
+    {
+     "shot": "b-open-close-slow",
+     "x": 44,
+     "y": 65,
+     "z": 73,
+     "why": "X's blade is through the neck and his feet leave the ground at +2 to +6. Y hides the severing entirely. Z shows blade, stump and severed forearm at 0 to +4, then loses the arm against the knight's body and floats the fall at +13 to +22."
+    },
+    {
+     "shot": "c-open-opposite",
+     "x": 50,
+     "y": 73,
+     "z": 77,
+     "why": "The best side for Y and Z. Y's arm and shield are cut down cleanly and he sinks to his knees. Z has a beat, a kick, an opened guard and a cut in one readable line. X's shield hangs in front of the victim."
+    },
+    {
+     "shot": "c-open-opposite-slow",
+     "x": 46,
+     "y": 71,
+     "z": 76,
+     "why": "Z's spark at -12, shield driven down at -8, foot on the shield at -6 to -4 and cut at 0 make clear cause and effect, but the body turns over by itself at +17 to +23. Y's guard drops unprompted and its blood is confetti, but its weight is better. X floats."
+    },
+    {
+     "shot": "d1-mix12306-game",
+     "x": 50,
+     "y": 67,
+     "z": 69,
+     "why": "Tiny at this distance. X has no readable accent. Y's red burst and the shield landing on clear sand read well. Z's bright sword arc and second flash read best at the cut, but the arm and shield vanish among the corpses."
+    },
+    {
+     "shot": "d1-mix12306-close",
+     "x": 52,
+     "y": 71,
+     "z": 74,
+     "why": "X's two knights and victim merge. Y's cut and dropped shield are clear, with a decent collapse. Z's spread pose makes the arm the obvious target and he is thrown clear, but he goes down too fast."
+    },
+    {
+     "shot": "d1-mix12306-slow",
+     "x": 49,
+     "y": 70,
+     "z": 74,
+     "why": "X's shield hovers at +10 to +19. Y shows blade, stump and falling shield well, with a flake shower. Z's cut at 0 to +4 is very clear, then the shield passes over the corpses and the body skids."
+    },
+    {
+     "shot": "d2-foot10892-game",
+     "x": 47,
+     "y": 66,
+     "z": 68,
+     "why": "A dense crowd. X is lost. Y's blood marks the kill. Z's tall sword arc and the shield thrown out to the left mark it slightly better, but the victim disappears into the pile."
+    },
+    {
+     "shot": "d2-foot10892-close",
+     "x": 46,
+     "y": 68,
+     "z": 73,
+     "why": "X is one overlapping mass. Y is readable but his body settles through another corpse. Z separates knight, shield and victim and throws the shield into clear grass."
+    },
+    {
+     "shot": "d2-foot10892-slow",
+     "x": 45,
+     "y": 68,
+     "z": 73,
+     "why": "X's shield covers the action from +4 to +25. Y's stump and kneel are good, but the corpses overlap by +34. Z has the clearest cut and wound, with the shield over the knight at 0 to +4 and a hurried fall."
+    }
+   ],
+   "next": [
+    "Rework Z's fall from +8 to +28: hold him on his knees for 6 to 10 ticks, let the hips drop first, then shoulder, then head, with a small bounce and dust at each hit. Keep knees and feet on the ground until the weight has moved.",
+    "Remove Z's turn from face up to face down at +15 to +23. Either let him land and stay on his back or side, or twist his chest toward the ground before he lands.",
+    "Send Z's severed arm and shield down and out to the side within 3 to 4 ticks of the cut, spinning, so they never enter the knight's chest and can be seen from the front camera.",
+    "Add contact weight at tick 0: hold blade and bodies for 2 to 3 ticks, jerk the victim's shoulder and torso along the cut, then release into the follow-through.",
+    "Give a clear pain reaction from +2 to +12: head snaps to the stump, the good arm drops the sword at once and grabs the wound, and the torso curls around it, instead of holding the sword behind the head.",
+    "Tie the blood to the stump: a short directed spurt at the cut, a trail that follows the shoulder down, and a pool that starts under the stump and not under the head."
+   ]
+  }
+ ]
+}

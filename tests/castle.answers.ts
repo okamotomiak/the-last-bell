@@ -24,22 +24,16 @@ const hillWatch = [
   ...line('guard', [-9.8, -11.6, -12.4], -27.6), ...line('guard', [-10, -9.2, -10.8], -28.6), ...line('guard', [-1.5, 0, 1.5], -29.6),
 ];
 
-// Three bows beside the timber patch, and everybody else at the head of the one broad stair. The oil is never lit: slippery oil trips
-// raiders for the whole siege, burning oil is gone in eleven seconds.
-const gapOil: Put[] = [...row('oil', 2, -5.2, 1.85, 2.4), ...row('oil', 2, -5.2, 1.85, -2.4), ...row('oil', 2, 6.4, 1.85, 2.6)];
-const stairWatch = [
-  ...line('archer', [-9.5, -8, -0.9], -1.2), ...line('archer', [-3.2, -4.2, -5.2, 3.2, 4.2, 5.2], -15.3),
-  ...own(N).filter(([kind]) => kind === 'guard'), ...line('guard', [-0.7, 0.7], -16.2), ...line('guard', [-2.1, 2.1, 0], -17),
-];
+// The same at the Narrows: spread along the wall for the same money, they hold about one fight in eight.
+const stairWatch = [...line('archer', [-5, -4, -3, 3, 4], -15.2), ...line('guard', [-2, -1, 0, 1, 2], -16.2), ...line('guard', [-1.5, -0.5, 0.5, 1.5], -17.4)];
 
 export const CASTLE_PLANS: Record<string, Record<string, Plan>> = {
   narrows: {
     starter: { bp: N.starter },
     none: { bp: man(N, [], []) },
     patch: { bp: man(N, [...row('caltrops', 3, -5.8, 1.62, -2.6), ...row('caltrops', 2, -1.6, 1.62, -9.4), ...row('pit', 3, -5.4, 1.3, -4.2)], [...own(N), ...line('archer', [-3.4, -2.6, 2.6, 3.4], -15.3), ...line('archer', [-10.6, -7.2, -0.1], -1.6), ...line('guard', [-0.7, 0.7], -16.2)]) },
-    best: { bp: man(N, [...gapOil, ...row('caltrops', 2, -0.8, 1.62, -9.4)], stairWatch) },
-    // the same oil set alight at once: it burns out in seconds and takes the timber patch with it, and the bows on the wall are cut off. Two fights in three are lost
-    burnt: { bp: man(N, [...gapOil, ...row('caltrops', 2, -0.8, 1.62, -9.4), ['logroll', 0, -7.3]], [...own(N), ...line('archer', [-10.6, -7.2, -0.1], -1.6), ...line('guard', [-0.7, 0.7], -16.2)]), script: fire },
+    best: { bp: man(N, [...row('oil', 2, -5.2, 1.85, 2.4), ...row('oil', 2, -5.2, 1.85, -2.4), ...row('oil', 2, 6.4, 1.85, 2.6), ...row('caltrops', 2, -0.8, 1.62, -9.4), ['logroll', 0, -7.3]], stairWatch), script: fire },
+    spread: { bp: man(N, [...row('oil', 2, -5.2, 1.85, 2.4), ...row('oil', 2, -5.2, 1.85, -2.4), ...row('oil', 2, 6.4, 1.85, 2.6), ...row('caltrops', 2, -0.8, 1.62, -9.4), ['logroll', 0, -7.3]], [...own(N), ...line('archer', [-10.6, -7.2, -0.1], -1.6), ...line('guard', [-0.7, 0.7], -16.2)]), script: fire },
     wallonly: { bp: man(N, [], [...own(N), ...line('archer', [...wide(-18.4, -14.8, 5), ...wide(-10.8, -7.6, 4), ...wide(13.8, 18.6, 6)].map(x => x + 0.31), -2), ...line('archer', [-0.2, 1.1], -1.6)]) },
     stairsonly: { bp: man(N, [...row('pit', 3, -1.3, 1.3, -9.2), ...row('caltrops', 3, -1.6, 1.62, -7.6)], [...line('guard', [-2, -1.2, -0.4, 0.4, 1.2, 2], -15.2), ...line('archer', [-6, -5, -4, -3, 3, 4, 5, 6], -15.2)]) },
     gatetraps: { bp: man(N, [...row('pit', 4, 5.5, 1.3, 2.6), ...row('caltrops', 3, 5.8, 1.62, 4), ...row('caltrops', 3, 5.8, 1.62, -2)], [...own(N), ...line('archer', [1.1, 14.1, 15.4, 17.4], -1.6)]) },
