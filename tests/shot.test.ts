@@ -41,8 +41,10 @@ test('he goes over as far as the battle tips him, but straight on his back or hi
   for (const a of [.3, .9, 1.5]) for (const side of [0, 1, 2.5]) { q.setFromAxisAngle(new Vector3(Math.cos(side), 0, Math.sin(side)), a); laid(q, s); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.y - Math.cos(a)) < 1e-6 && v.x * Math.sin(.7) + v.z * Math.cos(.7) < -.9 * Math.sin(a)); assert.ok(v.set(0, 0, 1).applyQuaternion(q).y > 0, 'face up'); }
   laid(q.set(.1, .2, .3, .9).normalize(), { ...s, heads: undefined }); assert.ok(Math.abs(q.x / q.w - 1 / 9) < 1e-6, 'beside a wall the battle knows better');
 });
-test('whoever is cut down goes over away from the one who did it, whichever side the edge came from', () => {
-  let n = 0; for (let slot = 1; slot < 9; slot++) for (const yaw of [1.6, -1.6, 0]) { const r = shot({ how: 'cut', by: 'o0', yaw }, {}, 0, slot); (r.bodies[0] as { type?: string }).type = 'guard'; for (const f of r.frames) { f.xf[0] = 0; f.xf[2] = QP; } const s = shotOf(r, 'a')!; assert.ok(Math.cos(s.yaw) < -.99); n++; assert.ok(s.over && Math.cos(s.heads!) < -.99); } assert.equal(n, 24);
+test('whoever is cut down goes over away from the one who did it, whichever side he stood on', () => {
+  for (let slot = 1; slot < 6; slot++) for (const from of [0, 1.5, 2.2, 3.1, -1.5, -.6]) { const r = shot({ how: 'cut', by: 'o0', yaw: 1.6 }, {}, 0, slot); (r.bodies[0] as { type?: string }).type = 'guard'; for (const f of r.frames) { f.xf[0] = Math.sin(from) * QP; f.xf[2] = Math.cos(from) * QP; }
+    const s = shotOf(r, 'a')!; assert.ok(Math.cos(s.heads! - from) < -.99, 'away from him'); assert.equal(s.over, Math.abs(from) < 1.9);
+    const v = new Vector3(0, 0, 1), p = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), 1.5); laid(p, s, 2); assert.ok(v.applyQuaternion(p).y * (s.over ? 1 : -1) > .9, 'on his back or his face, not on his side'); }
 });
 test('he is heard to fall when he is seen to', () => {
   const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, r = shot({}, {}, 0, slot); assert.equal(grounded(r, 'a'), 60 + Math.round(downAt(shotOf(r, 'a')!) * 60));
