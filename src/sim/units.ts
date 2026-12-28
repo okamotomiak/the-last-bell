@@ -1231,9 +1231,9 @@ export class Units {
   }
   /** The nearest place somebody who has fallen can drag himself to and stand up. Never one with a wall in between. */
   private crawlTo(u: Person, p: V3): V3 | undefined {
-    const S = this.sim, n = S.nav, near: [number, number][] = [];
+    const S = this.sim, n = S.nav, near: [number, number][] = [], slide = S.tick - u.since > 2 * CRAWLS ? SCALE : 0; // off the top of a heap, when nothing nearer will do
     for (let dx = -CRAWL; dx <= CRAWL; dx += CELL) for (let dz = -CRAWL; dz <= CRAWL; dz += CELL) {
-      const d = Math.hypot(dx, dz), c = d > CRAWL ? -1 : n.node(p[0] + dx, p[2] + dz, p[1] - .3); if (c >= 0 && !n.blocked[u.size][c] && n.height[c] < p[1] - u.r + STEP && p[1] - n.height[c] < u.hh + u.r + .3) near.push([d, c]);
+      const d = Math.hypot(dx, dz), c = d > CRAWL ? -1 : n.node(p[0] + dx, p[2] + dz, p[1] - .3); if (c >= 0 && !n.blocked[u.size][c] && n.height[c] < p[1] - u.r + STEP && p[1] - n.height[c] < u.hh + u.r + .3 + slide) near.push([d, c]);
     }
     for (const [, c] of near.sort((a, b) => a[0] - b[0])) {
       const x = n.x(c), z = n.z(c), g = n.height[c]; if (!this.roomToRise(u, x, g, z)) continue;
