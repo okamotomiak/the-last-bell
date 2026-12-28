@@ -1,7 +1,7 @@
 // Moats the player digs: where they go, what they cost, and how raiders get over them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { D, RAPIER, Simulation, run, stones, yard } from './people.lab.ts';
+import { D, RAPIER, Simulation, row, run, stones, yard } from './people.lab.ts';
 import { ghosts, nudged, spotFor } from '../src/game/editing.ts';
 import { SPEC, cost, placementError, trapCapacity, unitError, waterOf, type Blueprint, type Group, type Piece, type RaiderType, type Scenario } from '../src/sim/model.ts';
 import { applyResult, newSurvival, parseSurvival, repair, repairCost, survivalScenario } from '../src/sim/survival.ts';
@@ -85,6 +85,41 @@ test('a queue widens the crossing from its own bank while the front ranks go thr
 test('what is filled stays a way across in the next siege', () => {
   const s = field(come(['footman', 4])), r = run(design(across([-1], 0.5)), s); assert.equal(filled(r), 0); assert.ok(!r.events.some(e => e.observed.includes('widening'))); assert.equal(r.result!.won, false); assert.ok(r.result!.tick < run(design(across()), s).result!.tick);
 });
+test('moat ladders leave room for the full rails and never carry raiders through a palisade', () => {
+  for (const wall of [-2.21, -2.95]) {
+    const bp = D('timber', row('post', 17, -3.2, .4, wall), 'iron');
+    bp.pieces.push(...across());
+    const s = field(come(['ladder', 2], ['shield', 2]), { duration: 24 });
+    let bridge = false;
+    const result = run(bp, s, {}, sim => {
+      const l = sim.units.ladders.list[0];
+      if (l?.state === 'up' && l.link?.crossing) {
+        bridge = true;
+        assert.ok(sim.pos(l.b)[2] - l.b.dims[1] / 2 > wall + .2, 'the far tip stops short of the posts');
+      }
+      for (const u of sim.units.raiders) assert.ok(u.z > wall + .2, u.id + ' passed through the palisade');
+    });
+    assert.equal(bridge, wall === -2.95);
+    assert.equal(result.events.some(e => e.type === 'climb' && e.crossing), bridge);
+    assert.equal(result.sim.survey().pieces.filter(p => p.kind === 'post').length, 17);
+  }
+});
+
+test('a new obstacle at the landing closes a moat crossing already in use', () => {
+  const sim = new Simulation(RAPIER, design(across()), field(come(['ladder', 2]), { duration: 40 }));
+  try {
+    while (!sim.ended && !sim.units.raiders.some(u => u.climb?.link.crossing)) sim.step();
+    const rider = sim.units.raiders.find(u => u.climb?.link.crossing);
+    assert.ok(rider?.climb);
+    const link = rider.climb.link, [x, , z] = link.via[3];
+    sim.raise({ id: 'post-1', kind: 'post', x, y: SPEC.post.size[1] / 2, z, yaw: 0 });
+    for (let i = 0; i < 16; i++) sim.step();
+    assert.ok(!sim.nav.links.some(l => l.id === link.id));
+    assert.ok(!rider.climb);
+    assert.ok(rider.z > z + .2);
+  } finally { sim.free(); }
+});
+
 test('a ladder reaches over one row but not over two', () => {
   const s = field(come(['ladder', 2]), { duration: 40 }), one = run(design(across()), s), two = run(design(across([-1, -3])), s), over = (r: typeof one) => r.events.some(e => e.type === 'climb' && e.crossing);
   assert.ok(over(one)); assert.ok(!over(two));

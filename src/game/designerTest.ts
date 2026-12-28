@@ -1,6 +1,6 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation, type Out } from '../sim/sim.ts';
-import { inRect, type Blueprint, type Scenario, type V3 } from '../sim/model.ts';
+import { CALM, inRect, type Blueprint, type Scenario, type V3, type Weather } from '../sim/model.ts';
 import { HZ, SETTLE } from '../sim/tune.ts';
 import { addBuilt, type Recording } from './recording.ts';
 import { bench } from './designer.ts';
@@ -10,14 +10,28 @@ import { bench } from './designer.ts';
 export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'|'test'|'open'|'close'|'sever'; id: string; target?:string };
 export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll' | 'golem' | 'dornak' | 'zombear';
-export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent; sc?: Scenario } | { steps: number; snip?: Snip };
+export type TestCommand = { start: Blueprint; scout?: V3; opponent?: Opponent; sc?: Scenario; onBench?: boolean } | { steps: number; snip?: Snip };
 export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
+export type TestWind = Weather['wind'];
+
+/** Give the draft the same wind loads as a placed assembly. Existing yard
+ * pieces keep their own identities. Never change the design or battle weather. */
+export function trialRun(draft: Blueprint, wind: TestWind, site?: { bp: Blueprint; sc: Scenario }) {
+  const base = site?.bp ?? draft, scenario = site?.sc ?? bench;
+  const ids = new Set(draft.pieces.map(p => p.id));
+  const pieces = base.pieces.map(p => ids.has(p.id) ? { ...p, assembly: 'rig-0' } : p);
+  const sc: Scenario = { ...scenario, weather: { ...(scenario.weather ?? CALM), wind: [...wind] } };
+  return { bp: { ...base, pieces }, sc };
+}
+
 export class DesignTest {
   sim: Simulation;
   start?: V3;
   opponent: Opponent;
   sc: Scenario;
-  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout', sc: Scenario = bench) {
+  private readonly onBench: boolean;
+  constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout', sc: Scenario = bench, onBench = sc === bench) {
+    this.onBench = onBench;
     this.opponent = opponent;
     this.sc = sc;
     this.sim = new Simulation(R, structuredClone(bp), sc);
@@ -61,7 +75,7 @@ export class DesignTest {
               [-1.5, 0.94],
               [0, 1.89],
             ]) {
-              if (this.sc === bench ? Math.abs(x + u) > 9.7 || Math.abs(z + v) > 6.9
+              if (this.onBench ? Math.abs(x + u) > 9.7 || Math.abs(z + v) > 6.9
                 : !inRect(this.sc.yard, x + u, z + v) || this.sc.moats?.some((m) => inRect(m, x + u, z + v))) continue;
               if (
                 !s.w.intersectionWithShape(

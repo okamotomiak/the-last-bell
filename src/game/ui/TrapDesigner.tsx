@@ -9,7 +9,7 @@ import type { Grip } from './partHandles.ts';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { mechanismLock, unlockAfter } from '../../sim/unlocks.ts';
-import { buildLock, lockOf, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
+import { forecast, buildLock, lockOf, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
 import { coarse, modeOf, useGame } from '../store.ts';
 import { purse } from '../preview.ts';
 import { Cost } from './Long.tsx';
@@ -17,7 +17,7 @@ import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.
 import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { TACKLES, isTackle, tackleCue, tackleIds, tacklePlan, tackleStart, tackleSteps, type Tackle } from '../tackles.ts';
-import { testLimit, type Opponent } from '../designerTest.ts';
+import { testLimit, type TestWind, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { openFromBench } from '../guide/open.tsx';
 import { EXAMPLES } from '../mechanismPlans.ts';
@@ -44,9 +44,41 @@ const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'w
 const devices = fittingTools.filter(k => !animal(k)).sort((a, b) => Number(liquid(a)) - Number(liquid(b)));
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
-type Panel = 'here' | 'files' | 'name' | 'lessons' | 'tackle' | 'discard' | 'delete';
+type Panel = 'wind' | 'here' | 'files' | 'name' | 'lessons' | 'tackle' | 'discard' | 'delete';
 type Draft = { bp: Blueprint; progress?: number; selected?: string; group?: string[] };
 const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
+
+const windSpeed = (w: TestWind) => Math.round(Math.hypot(...w) * 10) / 10;
+const windLabel = (w: TestWind) => windSpeed(w) ? windSpeed(w) + ' m/s' : 'Calm';
+
+function WindSettings({ wind, yard, change, close }: {
+  wind: TestWind; yard?: TestWind; change: (value: TestWind) => void; close: () => void;
+}) {
+  const speeds: [string, TestWind][] = [['Calm', [0, 0]], ['Crosswind', [6, 0]], ['Gale', [0, -15]]];
+  if (yard) speeds.push(['Match yard', yard]);
+  const axes = [['West', 'East'], ['Toward bell', 'Toward raiders']];
+  return <div className="test-wind">
+    <div className="wind-heading">
+      <span aria-hidden="true" className="wind-dial">
+        <svg width="34" height="34" viewBox="0 0 32 32" fill="#ffe0a3">
+          {windSpeed(wind)
+            ? <path transform={`rotate(${Math.atan2(wind[1], wind[0]) * 180 / Math.PI} 16 16)`} d="M2 14h18l-6-7 2-2 14 11-14 11-2-2 6-7H2z" />
+            : <circle cx="16" cy="16" r="3" />}
+        </svg>
+      </span>
+      <div><strong>{windLabel(wind)}</strong><small>Direction on the grid</small></div>
+    </div>
+    <div className="wind-presets">{speeds.map(([label, value]) =>
+      <button key={label} type="button" className="btn" onClick={() => change(value)}>{label}</button>)}</div>
+    {axes.map(([low, high], axis) => <label key={low}>
+      <span>{low}<b>{Math.abs(+wind[axis].toFixed(1))} m/s {wind[axis] < 0 ? (axis ? '↑' : '←') : wind[axis] > 0 ? (axis ? '↓' : '→') : ''}</b>{high}</span>
+      <input type="range" aria-label={low + ' to ' + high} min={-15} max={15} step={0.5} value={wind[axis]}
+        onChange={e => change(axis ? [wind[0], +e.target.value] : [+e.target.value, wind[1]])} />
+    </label>)}
+    <small>Wind pushes timber and hanging loads. It also affects shots, smoke and fire. These settings apply only to tests.</small>
+    <button type="button" className="btn bench-strong" onClick={close}>Done</button>
+  </div>;
+}
 
 function Sheet({ children, title, close }: { children: ReactNode; title: string; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -205,6 +237,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [centre,setCentre]=useState<Centre>();
   const [choosing,chooseArea]=useState(false);
   const [yardVisible,setYardVisible]=useState(false);
+  const [testWind, setTestWind] = useState<TestWind>();
+  const yardWind = supplies ? forecast(supplies.seed, supplies.time).wind : yardSc?.weather?.wind;
+  const wind: TestWind = film?.rec.scenario.weather?.wind ?? testWind ?? (yardVisible && !lesson ? yardWind : undefined) ?? [0, 0];
+  const gravityLabel = windSpeed(wind) ? 'Gravity + wind' : 'Gravity only';
   const showYard=!!(yardVisible && centre && yardSc && !lesson && !testing);
   const fitHere=useMemo(()=>showYard && built ?
     yardFit(bp,yardBP!,yardSc!,centre!,supplies ?? undefined,name.trim() || 'Workshop trap') : null,
@@ -616,7 +652,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
     arrive(raider);
     scissors(false);
-    test.start(bp, raider ? start : undefined, opponent, site);
+    test.start(bp, wind, raider ? start : undefined, opponent, site);
   }
   function stop() {
     test.stop();
@@ -754,7 +790,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       return 'Cargo settling. The cart will roll downhill automatically.';
     if (finished) return 'Reviewing the test. Restart to try again.';
     if (withScout) return 'Gravity starts first. The raider enters as the parts settle.';
-    return cables.length ? 'Gravity only. Pause and cut any line.' : 'Gravity only. Pause to inspect the motion.';
+    return gravityLabel + (cables.length ? '. Pause and cut any line.' : '. Pause to inspect the motion.');
   }
   const hint = testing
     ? testHint()
@@ -1089,6 +1125,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   {text}
                 </button>
               ))}
+              <button type="button" className="btn wind-control" onClick={() => show('wind')}
+                aria-label={'Test wind, ' + windLabel(wind)} aria-haspopup="dialog">
+                Wind{windSpeed(wind) ? ' · ' + windLabel(wind) : <span className="bench-wide"> · Calm</span>}
+              </button>
               <select
                 className="opponent"
                 aria-label="Test enemy"
@@ -1109,8 +1149,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   Raider<span className="bench-wide"> start</span>
                 </span>
               </button>
-              <button className="btn" aria-label="Gravity only" disabled={!built} onClick={() => run(false)}>
-                Gravity <span className="bench-wide">only</span>
+              <button className="btn" aria-label={gravityLabel} disabled={!built} onClick={() => run(false)}>
+                {windSpeed(wind) ? gravityLabel : <>Gravity <span className="bench-wide">only</span></>}
               </button>
               <button className="btn bench-strong" aria-label="Test with raider" disabled={!built} onClick={() => run(true)}>
                 <Icon n="play" size={21} />
@@ -1201,8 +1241,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <>
             <h2>Test run</h2>
             <p>
-              {withScout ? (opponent === 'scout' ? 'One raider' : opponent[0].toUpperCase() + opponent.slice(1)) : 'Gravity only'}{' '}
+              {withScout ? (opponent === 'scout' ? 'One raider' : opponent[0].toUpperCase() + opponent.slice(1)) : gravityLabel}{' '}
               · {testLimit / HZ} s
+              {windSpeed(wind) > 0 && <> · Wind {windLabel(wind)}</>}
             </p>
             <small>
               {finished
@@ -1353,6 +1394,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           close={close}
           title={
             {
+              wind: 'Test wind',
               here: 'Place at this spot?',
               name: 'Save plan',
               files: 'Plans',
@@ -1363,6 +1405,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             }[panel]
           }
         >
+          {panel === 'wind' && <WindSettings wind={wind} yard={yardWind} change={setTestWind} close={close} />}
           {panel === 'here' && <>
             <p>Build {countLabel(bp.pieces.length,'part')} in {yardSc?.name} for {price ? priceText(price) : cost(bp)+' credits'}.</p>
             {dirty && <p>This places the trap once. To keep a reusable plan, cancel and choose Save first.</p>}

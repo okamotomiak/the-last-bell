@@ -66,7 +66,40 @@ export class Ladders {
   private size() { const S = this.sim, n = S.nav, W = this.us.war; if (S.s.moats?.length) return LADDER.length; let h = 1.5; for (let c = 0; c < n.n; c++) if (W.wall[c] === 0 && n.height[c] <= this.top) h = Math.max(h, n.height[c]); return Math.min(S.s.fixed ? 7 : LADDER.length, +(h * 1.1 + 1.1).toFixed(1)); }
   /** Orientation for a ladder leaning along (dx, dz), th up from level. */
   private lay(dx: number, dz: number, th: number): Q4 { return qmul(yawQ(Math.atan2(dx, dz)), axisQ([1, 0, 0], Math.PI / 2 - th)); }
-  private pose(l: Ladder, th: number) { const s = l.spot!, L = l.b.dims[1] / 2, c = Math.cos(th), p: V3 = [s.foot[0] + s.dx * (c * L - 0.07), s.foot[1] + Math.sin(th) * L + 0.05, s.foot[2] + s.dz * (c * L - 0.07)]; l.b.rb.setNextKinematicTranslation(v(p)); const q = this.lay(s.dx, s.dz, th); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }); }
+  private pose(l: Ladder, th: number) {
+    const s = l.spot!, L = l.b.dims[1] / 2, forward = Math.cos(th) * L - (s.flat ? 0 : 0.07);
+    l.b.rb.setNextKinematicTranslation({
+      x: s.foot[0] + s.dx * forward, y: s.foot[1] + Math.sin(th) * L + 0.05, z: s.foot[2] + s.dz * forward,
+    });
+    l.b.rb.setNextKinematicRotation(qo(this.lay(s.dx, s.dz, th)));
+  }
+
+  /** The walk ends at the first safe cell. The rails can extend well past it.
+   * Check both ends and the full width, including the space needed to lower it. */
+  private bridgeClear(l: Ladder, s: Spot, foot = s.foot) {
+    const S = this.sim, [width, length] = l.b.dims;
+    const p = { x: foot[0] + s.dx * length / 2, y: foot[1] + 0.92, z: foot[2] + s.dz * length / 2 };
+    return !S.w.intersectionWithShape(p, qo(yawQ(Math.atan2(s.dx, s.dz))),
+      new S.R.Cuboid(width / 2 + 0.03, 0.9, length / 2 + 0.03), undefined, undefined, undefined, l.b.rb,
+      c => !c.isSensor() && !['unit', 'trap', 'bolt', 'ladder', 'boulder'].includes(S.bodyOf(c)?.kind ?? ''));
+  }
+
+  /** Centre the ladder first. If a palisade crowds one bank, slide the spare
+   * length onto the other. Leave both landing cells on the ladder. */
+  private fitBridge(l: Ladder, s: Spot) {
+    const n = this.sim.nav, [x, y, z] = s.via[0], end = s.via[3];
+    if (Math.abs(y - end[1]) > 0.1) return false;
+    const spare = l.b.dims[1] - Math.hypot(x - end[0], z - end[2]);
+    for (const back of [spare / 2, spare - 0.15, 0.15]) {
+      const foot: V3 = [x - s.dx * back, y, z - s.dz * back];
+      const c = n.cell(foot[0], foot[2]);
+      if (c < 0 || n.blocked[1][c] || this.us.war.comp[c] !== this.us.war.comp[s.a] || Math.abs(n.height[c] - y) > 0.1) continue;
+      if (!this.bridgeClear(l, s, foot)) continue;
+      s.foot = foot;
+      return true;
+    }
+    return false;
+  }
 
   before() {
     const S = this.sim;
@@ -81,7 +114,9 @@ export class Ladders {
         if (w) { const d = Math.hypot(u.x - w.x, u.z - w.z); if (d > l.b.dims[1] * 0.8 && u.mem.job === 'ladder') this.us.root(u); }
         const cur = rot(S.rotation(l.b), [0, 1, 0]), k = 0.12; dx = cur[0] * (1 - k) + dx * k; dz = cur[2] * (1 - k) + dz * k; const m = Math.hypot(dx, dz) || 1, q = this.lay(dx / m, dz / m, 0); l.b.rb.setNextKinematicTranslation(v(at.p)); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
       } else if (l.state === 'raising') {
-        const s = l.spot!; l.k += 1 / HZ / (men.length > 1 ? 2.5 : 4); const e = Math.min(1, l.k), k = e * e * (3 - 2 * e), from = s.flat ? 1.75 : Math.PI - 0.05; this.pose(l, from + (s.th - from) * k);
+        const s = l.spot!;
+        if (s.flat && !this.bridgeClear(l, s)) { this.drop(l); continue; }
+        l.k += 1 / HZ / (men.length > 1 ? 2.5 : 4); const e = Math.min(1, l.k), k = e * e * (3 - 2 * e), from = s.flat ? 1.75 : Math.PI - 0.05; this.pose(l, from + (s.th - from) * k);
         // one just taken over a wall is walked up: the second man comes in beside the first, who holds the foot, and puts his hands to it
         // Both stand clear of the rails, one to each side: it swings up between them and not through them.
         const two = men[1], by = two && (two.x - s.foot[0]) * s.dz - (two.z - s.foot[2]) * s.dx < 0 ? -0.66 : 0.66;
@@ -243,6 +278,7 @@ export class Ladders {
     const S = this.sim, n = S.nav, s = l.spot!, top = s.via[1]; if (t - l.pushedAt > 20) l.shoved = Math.max(0, l.shoved - 0.01);
     for (const b of S.bodies) if (b.kind === 'boulder' && !b.gone) { const p = S.pos(b), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 3) continue; const a = S.pos(l.b), ax = rot(S.rotation(l.b), [0, 1, 0]), k = Math.max(-l.b.dims[1] / 2, Math.min(l.b.dims[1] / 2, (p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1] + (p[2] - a[2]) * ax[2])); if (dist(p, add(a, mul(ax, k))) < b.dims[0] + 0.25) return this.smash(l, `Struck by ${label(b.id)}`, b.id); }
     if (t % 12) return;
+    if (s.flat && !this.bridgeClear(l, s)) return this.fall(l, 'The crossing was blocked', null, 1);
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
     // a post that gives a finger's breadth under somebody's weight closes the spot right behind it: they come down a step further in, and nobody is dropped for that
     if (!s.flat && n.blocked[1][s.b]) for (const d of [CELL, 2 * CELL]) { const y = s.via[3][1], c = n.cell(n.x(s.b) + s.dx * d, n.z(s.b) + s.dz * d); if (c < 0 || Math.abs(n.height[c] - y) >= STEP) break; if (n.blocked[1][c]) continue; s.b = c; s.via = [s.via[0], s.via[1], s.via[2], [n.x(c), n.height[c], n.z(c)]]; if (l.link) { this.unlink(l); this.join(l); } break; }
@@ -346,12 +382,12 @@ export class Ladders {
         const span = Math.hypot(lx - x, lz - z); if (flat ? span > me.b.dims[1] - 0.5 : D < Math.max(0.4, h * 0.26) || D > h * 0.75 + 0.25 || Math.hypot(D, h) + 0.15 > me.b.dims[1]) continue;
         const guards = this.us.list.filter(g => g.side === 'home' && isBlade(g.type) && able(g) && Math.hypot(g.x - lx, g.z - lz) < 3.5).length;
         const cost = Math.hypot(x - u.x, z - u.z) / CELL + h * 3 + W.risk(x, z) * 3 + W.seen(c) * 4 + guards * 14 + (through ? 0 : 40) + (e > 3 ? 4 : 0) + (gap ? 10 * Math.max(0, CLEAR - Math.hypot(x - gap[0], z - gap[1])) : 0) + (falling.some(p => Math.hypot(p[0] - x - dx * D, p[2] - z - dz * D) < 1.2) ? 20 : 0), y = h0 + h + 0.05, f: V3 = [x, h0, z], g: V3 = [lx, n.height[land], lz];
-        out.push({ foot: f, dx, dz, h, D, th: flat ? 0.02 : Math.atan2(h, D), a: c, b: land, cost, flat, via: flat ? [f, [x + dx * 0.2, h0 + 0.12, z + dz * 0.2], [lx - dx * 0.2, g[1] + 0.12, lz - dz * 0.2], g] : [f, [x + dx * (D - 0.08), y, z + dz * (D - 0.08)], [x + dx * (far + 0.3), y, z + dz * (far + 0.3)], g] });
+        out.push({ foot: f, dx, dz, h, D, th: flat ? 0 : Math.atan2(h, D), a: c, b: land, cost, flat, via: flat ? [f, [x + dx * 0.2, h0 + 0.12, z + dz * 0.2], [lx - dx * 0.2, g[1] + 0.12, lz - dz * 0.2], g] : [f, [x + dx * (D - 0.08), y, z + dz * (D - 0.08)], [x + dx * (far + 0.3), y, z + dz * (far + 0.3)], g] });
       }
     }
     out.sort((p, q) => p.cost - q.cost); // only the best few are worth looking along the top of the wall for
     const round = (s: Spot) => { const r = n.path(s.foot[0], s.foot[2], s.via[3][0], s.via[3][2], 0.4, 1, 7, { fear: 0, links: false }); return !r.ok || r.cost > Math.hypot(s.via[3][0] - s.foot[0], s.via[3][2] - s.foot[2]) / CELL + ROUND; };
-    return out.slice(0, 8).find(s => (!open || round(s)) && (s.flat || (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25]))))) ?? null;
+    return out.slice(0, wet ? 48 : 8).find(s => (!open || round(s)) && (s.flat ? this.fitBridge(me, s) : (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25]))))) ?? null;
   }
   /** The narrowest place on the way in that is open. They keep out of the crowd and the fight there. */
   private hole(u: Person): [number, number] | null {

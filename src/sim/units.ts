@@ -786,6 +786,17 @@ export class Units {
     if (!pile && !S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
     c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
+    // Crossing follows a recorded path, bypassing normal walking collisions.
+    // Never teleport a passenger into a post or a gate that closed mid-step.
+    if (c.link.crossing && S.w.intersectionWithShape(
+      { x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, rb.rotation(), u.b.col.shape,
+      undefined, undefined, u.b.col, undefined, col => {
+        const b = S.bodyOf(col);
+        return !col.isSensor() && (!b || (b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'bolt' && b.kind !== 'trap'));
+      })) {
+      u.climb = null;
+      return this.topple(u, 'The moat crossing was blocked', c.link.id);
+    }
     rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (c.link.yaw !== undefined) u.yaw = c.link.yaw; else if (Math.hypot(dir[0], dir[2]) > 0.1) { const to = Math.atan2(dir[0], dir[2]), by = Math.atan2(Math.sin(to - u.yaw), Math.cos(to - u.yaw)); u.yaw = pile ? u.yaw + Math.max(-.1, Math.min(.1, by)) : to; } rb.setRotation(qo(yawQ(u.yaw)), true);
     // The last segment of a pile is a drop, not a ladder on the far
     // side. Release over clear ground and let gravity and fall damage act.

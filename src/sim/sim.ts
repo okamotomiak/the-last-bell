@@ -330,7 +330,32 @@ export class Simulation {
   private readonly cables = new Set<Cable>();
   /** Part of a workshop trap: hung, carried, rigged or roped into an assembly. */
   rigged(b: Body) { const p = this.bp.pieces.find(q => q.id === b.id); return !!(p && (p.sling || p.cargo || p.assembly)) || [...this.cables].some(c => c.a.body === b || c.b.body === b); }
+  private readonly windParts = new Set<Body>();
   private place(p: Piece) {
+    const b = this.placeBody(p);
+    if (p.assembly && (b.kind === 'board' || b.kind === 'log') && b.rb.isDynamic())
+      this.windParts.add(b);
+    return b;
+  }
+  /** Steady pressure on the projected area of each trap part. An impulse
+   * through its centre loads the real joints without applying a fake twist. */
+  private loadWind() {
+    const [x, z] = this.weather.wind;
+    if ((!x && !z) || !this.windParts.size) return;
+    for (const b of this.windParts) {
+      const velocity = b.rb.linvel();
+      const relative: V3 = [x - velocity.x, 0, z - velocity.z];
+      const [u, v, w] = rot(qinv(this.rotation(b)), relative);
+      const [a, h, d] = b.dims;
+      // Projected area times airspeed. Logs store radius, boards full widths.
+      const flow = b.kind === 'log'
+        ? 2 * a * h * Math.hypot(u, w) + Math.PI * a * a * Math.abs(v)
+        : h * d * Math.abs(u) + a * d * Math.abs(v) + a * h * Math.abs(w);
+      const drag = Math.min(0.5 * 1.225 * flow / HZ, b.rb.mass() * 0.1);
+      b.rb.applyImpulse({ x: relative[0] * drag, y: 0, z: relative[2] * drag }, true);
+    }
+  }
+  private placeBody(p: Piece) {
     const S = SPEC[p.kind], q = pieceQ(p), at: V3 = [p.x, p.y, p.z], o: MakeOptions = { type: p.kind, wear: p.wear, spikes: bodySpikes(p) };
     if(p.gear){
       const kind=p.gear.kind,d=sizeOf(p),mass=weightOfGear(p);
@@ -581,6 +606,7 @@ export class Simulation {
   }
   remove(b: Body) {
     if (b.gone) return;
+    this.windParts.delete(b);
     if(b.fitting)this.machines.remove(b);
     this.loseSupport(b);
     for (const l of this.links.filter(l => l.a === b || l.b === b)) { this.links.splice(this.links.indexOf(l), 1); this.detach(l); }
@@ -960,6 +986,7 @@ export class Simulation {
       for(const l of this.links)if(l.cable)flexAnchor(l);
       solveCables(this, this.cables);
     }
+    this.loadWind();
     this.holdPegs(); this.sampleLoads(); this.pins?.sample(this);
     this.w.step(this.eq); this.tick++;
     this.readContacts(); this.readLinks(); this.trackStress(); this.shots.step(); this.fire.step();

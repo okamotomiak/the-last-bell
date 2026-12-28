@@ -259,7 +259,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
           target: null,
           overlay: false,
           only: null,
-          wind: 0,
+          wind: rec?.scenario.weather ? Math.atan2(-rec.scenario.weather.wind[1], rec.scenario.weather.wind[0]) : 0,
           hide: null,
           lens: null,
         });
