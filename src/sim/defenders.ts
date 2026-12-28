@@ -10,6 +10,7 @@ import { called, job, post, walk, guardApproach } from './duty.ts';
 import { chased, told, wayTo } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isMount, isRaiderKind } from './roster.ts';
+import { burrowed } from './sapping.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { ridden } from './neck.ts';
@@ -47,6 +48,7 @@ export function defendersBefore(us: Units) {
 
 export function defenderBrain(us: Units, u: Person) {
   const own = chased(us, u);
+  if (burrowed(u)) { us.saps.delve(u); return; }
   if (mounted(us, u) || airborne(us, u) || ridden(us, u) || tossing(us, u)) return;
   if (u.mem.ride === 'air') { irregular(us, u); return; }
   if (u.mem.ride) return ride(us, u);
@@ -60,6 +62,7 @@ export function defenderBrain(us: Units, u: Person) {
   if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (!isBow(u.type) && sawRope(us, u)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
+  if (us.saps.delve(u)) return;
   // whoever fights an engine by hand goes at it as a guard does
   if (own?.engine && !u.engine && (u.type === 'troll' || u.type === 'warg' || u.type === 'pikeman')) { u.mem.set = undefined; return guard(us, u, due); }
   if (u.type === 'troll' || u.type === 'warg') {
@@ -112,6 +115,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
+  const hole = quiet || form ? null : us.saps.at(x, z); for (const u of who) { u.mem.into = hole?.id ?? null; u.mem.shun = null; } // pointed at a hole: down it
   // where no stairs lead a dwarf goes by cable
   for (const u of who) if (u.type === 'demolitionist') u.mem.prey = u.mem.postx = null;
   const up = who.filter(u => (u.type === 'vanguard' || u.type === 'demolitionist') && W.at(u) !== W.comp[at]);
@@ -134,7 +138,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
     const c = free.find(c => taken.every(h => Math.abs(h[1] - n.height[c]) > 1 || Math.hypot(h[0] - n.x(c), h[2] - n.z(c)) >= 1)); if (c === undefined) break;
     u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; reroute(u, u.home); taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
   }
-  if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to a new post${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
+  if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to ${hole ? 'the hole of the sappers' : 'a new post'}${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
 }
 /** Within reach of a blow. A bear is longer than a man and has to be met a step sooner. */
 const facing = (us: Units, u: Person, r: number, pick?: (o: Person) => boolean) => us.foe(u, r, pick) ?? us.foe(u, 1.62, o => o.type === 'zombear');

@@ -1,7 +1,7 @@
 // Where sappers dig: the hole and its spoil, the ridge of earth that creeps to the wall over their gallery, and the pit that opens under it.
 // All of it follows from the recorded events and the tick, so a jump in the replay shows the same.
 import * as THREE from 'three';
-import { grown, SAP } from '../../sim/sapping.ts';
+import { DELVE, grown, SAP } from '../../sim/sapping.ts';
 import { HZ, type SimEvent } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
 import { indexOf, type Recording } from '../recording.ts';
@@ -10,15 +10,15 @@ import { Clods, Patches } from './earth.ts';
 
 /** How deep he stands in it by the time he goes under. */
 const SUNK = .8;
-export interface Dug { at: V3; to: V3; long: number; from: number; open: number; lit: number; end: number; how: string; /** strokes and spadefuls: the tick, how much of the hole there is after it, and who did it */ work: [number, number, string][]; /** where a mason breaks into the gallery from above, and since when */ over?: V3; since?: number }
+export interface Dug { at: V3; to: V3; long: number; from: number; open: number; lit: number; /** from when until when nobody dug, because somebody had come down after them */ holds: [number, number][]; end: number; how: string; /** strokes and spadefuls: the tick, how much of the hole there is after it, and who did it */ work: [number, number, string][]; /** where a mason breaks into the gallery from above, and since when */ over?: V3; since?: number }
 const known = new WeakMap<Recording, { n: number; map: Map<string, Dug> }>();
 export function holesOf(r: Recording) {
   const all = indexOf(r).mines; let k = known.get(r); if (!k || k.n > all.length) known.set(r, k = { n: 0, map: new Map() });
   for (; k.n < all.length; k.n++) {
     const e: SimEvent = all[k.n], h = e.hole!; let d = k.map.get(h.id);
-    if (!d) k.map.set(h.id, d = { at: h.at, to: h.to, long: Math.hypot(h.to[0] - h.at[0], h.to[2] - h.at[2]), from: e.tick, open: -1, lit: -1, end: Infinity, how: '', work: [] });
-    if (h.step === 'kept') { const w = h.was!; Object.assign(d, { from: w.from, open: w.open, lit: w.lit, end: w.end ?? Infinity, how: w.how ?? '', over: w.over, since: w.since, work: [[w.from - 60, h.dug, ''], [w.from - 30, h.dug, '']] }); }
-    else if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step !== 'dig') { d.end = e.tick; d.how = h.step; }
+    if (!d) k.map.set(h.id, d = { at: h.at, to: h.to, long: Math.hypot(h.to[0] - h.at[0], h.to[2] - h.at[2]), from: e.tick, open: -1, lit: -1, holds: [], end: Infinity, how: '', work: [] });
+    if (h.step === 'kept') { const w = h.was!; Object.assign(d, { from: w.from, open: w.open, lit: w.lit, holds: (w.holds ?? []).map(([a, b]) => [a, b >= 1e9 ? Infinity : b]), end: w.end ?? Infinity, how: w.how ?? '', over: w.over, since: w.since, work: [[w.from - 60, h.dug, ''], [w.from - 30, h.dug, '']] }); }
+    else if (h.step === 'fill' && Math.hypot(e.pos[0] - d.at[0], e.pos[2] - d.at[2]) > .5) { d.over ??= e.pos; d.since ??= e.tick; } else if (h.step === 'stroke' || h.step === 'fill') d.work.push([e.tick, h.dug ?? 0, e.id]); else if (h.step === 'under') { d.open = e.tick; d.work.push([e.tick, 1, e.id]); } else if (h.step === 'lit') d.lit = e.tick; else if (h.step === 'enter') { if (!(d.holds.at(-1)?.[1] === Infinity)) d.holds.push([e.tick, Infinity]); } else if (h.step === 'resume') { const k = d.holds.at(-1); if (k) k[1] = e.tick; } else if (h.step !== 'dig' && h.step !== 'clash') { d.end = e.tick; d.how = h.step; }
   }
   return k.map.values();
 }
@@ -26,6 +26,8 @@ const seg = (x: number, a: number, b: number) => { const u = Math.min(1, Math.ma
 /** How much of the hole is there at this tick, 0 to 1. */
 export function dugAt(d: Dug, tick: number) { let was = 0, now = 0, at = d.from; for (const [t, by] of d.work) { if (t > tick) break; was = now; now = by; at = t; } return was + (now - was) * seg(tick, at, at + 14); }
 export const front = (d: Dug, tick: number) => tick < d.open || d.open < 0 ? 0 : grown(d, Math.min(tick, d.end)) * d.long;
+/** Whether there is an open hole at that spot for soldiers to go down. */
+export const opensAt = (r: Recording, x: number, z: number, tick: number) => [...holesOf(r)].some(d => d.open >= 0 && tick >= d.open && tick < d.end && Math.hypot(d.at[0] - x, d.at[2] - z) < DELVE.aim);
 /** How much lower than his body somebody is drawn who stands or lies in a hole. `rests` is how high his middle is on level ground. */
 export function standsIn(r: Recording, x: number, y: number, z: number, tick: number, rests: number) {
   for (const d of holesOf(r)) {
@@ -70,7 +72,7 @@ export class HoleArt {
         // a bank of earth is pushed up over the gallery as it goes forward
         const far = front(d, tick), flat = d.how === 'fall' && gone > 0 ? seg(gone, 0, 50) * .55 : over * .6;
         for (let s = .95, i = 0; s < far; s += .15, i++) {
-          const k = seg(far - s, -.05, .45), off = (hash(key + i, 9) - .5) * .22, shake = far < d.long && far - s < .5 ? .02 * Math.sin(tick * .9 + i) : 0, at = (e: number, q: number): V3 => [x + sx * (s + q) + sz * e, y + (d.to[1] - y) * s / d.long + shake, z + sz * (s + q) - sx * e], h = (.13 + .09 * hash(key + i, 11)) * k * (1 - flat);
+          const k = seg(far - s, -.05, .45), off = (hash(key + i, 9) - .5) * .22, shake = far < d.long && far > front(d, tick - 2) && far - s < .5 ? .02 * Math.sin(tick * .9 + i) : 0, at = (e: number, q: number): V3 => [x + sx * (s + q) + sz * e, y + (d.to[1] - y) * s / d.long + shake, z + sz * (s + q) - sx * e], h = (.13 + .09 * hash(key + i, 11)) * k * (1 - flat);
           this.clods.heap(...at(off, 0), (.27 + .13 * hash(key + i, 10)) * k, h, key + 300 + i); if (i % 4 === 0) { const p = at(0, 0); mouths.push([p[0], .42, p[2]]); this.strewn.put('strewn', p[0], p[1] + .014, p[2], .42 * k, 0, hash(key + i, 18)); }
           for (let j = 0; j < 4; j++) { const e = (hash(key + i, 60 + j) - .5) * .7, p = at(e, .15 * hash(key + i, 63 + j)); p[1] += h * .8 * Math.max(0, 1 - Math.abs(e - off) / .3); this.clods.clod(...p, (.035 + .1 * hash(key + i, 66 + j) ** 1.7) * k, key + 400 + i * 4 + j); }
           for (let j = 0; j < 4; j++) { const e = (hash(key + i, 70 + j) - .5) * 1.1, p = at(e, .15 * hash(key + i, 74 + j)); p[1] += h * .8 * Math.max(0, 1 - Math.abs(e - off) / .3); this.clods.clod(...p, (.014 + .024 * hash(key + i, 78 + j)) * k, key + 640 + i * 4 + j); }
@@ -89,7 +91,7 @@ export function stirs(r: Recording, tick: number, puff: (p: V3, secs: number, ke
     key += 500; if (d.open < 0 || tick < d.open || tick > d.end + 3 * HZ) continue;
     for (let t = Math.floor(tick / 9) * 9; t > tick - 2 * HZ && t > d.open; t -= 9) {
       const far = front(d, t), p: V3 = [d.at[0] + (d.to[0] - d.at[0]) * far / d.long, d.at[1] + (d.to[1] - d.at[1]) * far / d.long + .1, d.at[2] + (d.to[2] - d.at[2]) * far / d.long];
-      if (far > .9 && far < d.long && t < d.end) puff(p, (tick - t) / HZ, key + t, 'earth'); if (d.lit >= 0 && t > d.lit && t < d.end + 40 && d.how !== 'crushed' && d.how !== 'filled') { puff(d.at, (tick - t) / HZ, key + t + 1, 'smoke'); puff(p, (tick - t) / HZ, key + t + 2, 'smoke'); }
+      if (far > .9 && far < d.long && far > front(d, t - 2) && t < d.end) puff(p, (tick - t) / HZ, key + t, 'earth'); if (d.lit >= 0 && t > d.lit && t < d.end + 40 && d.how !== 'crushed' && d.how !== 'filled') { puff(d.at, (tick - t) / HZ, key + t + 1, 'smoke'); puff(p, (tick - t) / HZ, key + t + 2, 'smoke'); }
     }
   }
 }
