@@ -5,11 +5,28 @@
 Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege open **Defenses** while paused. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
 
 - Set a post's dimensions in **Materials**, place two posts, then click each end of a **Brace**. The quote includes the fastenings. Select several parts with Shift-click or **Select several**. **Mirror** keeps internal links together. Reconnect any highlighted external links.
-- **E** and **Z** raise or lower by 25 cm. Hold Shift for 5 cm. **R** turns, **G** toggles snapping and **F** focuses the selection. Right-drag in **Angle** to orbit, middle-drag or use **Pan** to slide, then scroll to zoom. Use **Fit** to frame tall work.
+- **E** and **Z** raise or lower by 25 cm. Hold Shift for 5 cm. **R** turns, **G** toggles snapping and **F** focuses the selection. Right-drag in **Angle** to orbit, above or below the ground. **Under** goes straight below, so you can set spikes on the bottom of a part without raising or turning it. Middle-drag or use **Pan** to slide, and scroll to zoom. Use **Fit** to frame tall work.
 - The inspector changes actual size, mass and price. Changing a support carries attached parts with it. Edit a rope's length separately. A pulley shares one length between its two sides. A red connection identifies what limited an edit.
 - **Test with raider** runs a soldier, squad, zombies or a troll. **Gravity only** checks the structure by itself. Use **Stress** and **Path**, then **First failure** to review a break. **Edit** restores the design from before the test.
 - Under **Mechanisms**, place a trigger and a device. Choose **Cord**, then the trigger and then the recipient. Each output has its own cord. Choose a **Lever** in battle and dispatch a guard or mason. A contact alarm needs the actual moving part to reach the switch. A rail gate follows group orders only if enabled in its inspector.
 - **Save** stores a named design. **Place in yard** creates an independent instance. The standard yard continues to use standard parts. Existing fixed-castle and part restrictions still apply.
+
+## The guide to every mechanism
+
+The field guide has a **Trap designer** group with a page for each trigger, device and line tool. **How these work** in the designer opens it. The design on the bench is set aside and comes back when the guide closes. Each page has an example trap that the player can open whole or build step by step.
+
+- The examples are in `src/game/mechanismPlans.ts`, under the id of the page. The picture on the page, the designer and the tests all use the same plan.
+- A new kind in `fittings` needs a page in `entries.ts`, an example and a demo. `tests/mechanism-guide.test.ts` fails until it has them, and runs every example from several starting places.
+- Raiders walk round anything that hangs below head height, so hold a swinging load higher than that.
+
+## Pulley systems
+
+**Lessons → Pulley systems** teaches six rigs: single whip, gun tackle, luff tackle, twofold purchase, gyn tackle and a tackle on a tackle. The frame and stones stand ready. The player adds the ropes and wheels with numbered steps, or alone with a coach that says what is still missing.
+
+- `src/game/tackles.ts` holds the rigs. The drawing, the steps, the coach and the guide page **Block and tackle** all come from the same plan. To add a rig, add a line to `TACKLES`.
+- `purchaseOf` reads any rope the player draws and names it in the inspector. It counts the ropes that pull up on the load, and refuses ropes that pull sideways.
+- Success is measured from the recording. `tests/tackles.test.ts` checks that every rig really lifts at its stated ratio, and that the same stone fails on a single whip.
+- Leave room between the counterweight and the load, or they jam. The counterweight must run from a wheel on the beam.
 
 ## What persists
 

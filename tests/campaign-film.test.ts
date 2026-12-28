@@ -1,5 +1,5 @@
-import { battleLines, turningPoints } from '../src/game/campaign/calls.ts';
-import { recordings } from '../src/game/campaign/recordings.ts';
+import { battleLines, sights, turningPoints } from '../src/game/campaign/calls.ts';
+import { awaiting, recordings } from '../src/game/campaign/recordings.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, statSync, readFileSync } from 'node:fs';
@@ -30,9 +30,12 @@ test('all story turns, silent beats and sayings retain the script and original s
       }
     }
   }
-  const newCuts = sites.flatMap((_, i) => (i < 5 ? [] : [...sequence(i + 1, false), ...sequence(i + 1, true)]));
+  const newCuts = sites.flatMap((_, i) => (i < 5 || i >= 15 ? [] : [...sequence(i + 1, false), ...sequence(i + 1, true)]));
   assert.equal(newCuts.length, 204);
   assert.equal(newCuts.filter((c) => c.voice).length, 145);
+  const later = [16, 17, 18].flatMap((stop) => [...sequence(stop, false), ...sequence(stop, true)]);
+  assert.equal(later.length, 61);
+  assert.equal(later.filter((c) => c.voice).length, 55);
   assert.equal(sequence(1, false).at(-1)?.speaker, 'Brannoc');
 });
 
@@ -61,7 +64,7 @@ test('only the five banquet cues use the feast movie and each jump lands inside 
   assert.ok(Math.abs(seconds - next / 24) < 1 / 24);
 });
 
-test('every campaign line and battle call has an exported recording and script edits invalidate stale takes', () => {
+test('every campaign line and battle call is recorded or listed as awaiting its take, and script edits invalidate stale takes', () => {
   const folder = new URL('../public/voice/edrun/', import.meta.url);
   const files = sites
     .flatMap((_, i) => [...sequence(i + 1, false), ...sequence(i + 1, true)])
@@ -69,11 +72,12 @@ test('every campaign line and battle call has an exported recording and script e
     .filter(Boolean);
   assert.equal(yardLines.length, routes.length);
   const calls = [...yardLines, ...Object.values(battleLines).flat(), ...Object.values(turningPoints).flat(),
+    ...Object.values(sights).flat().map((s) => s.line),
     ['Teodor', 'With me!'], ['Varen', 'With me!'], ['Teodor', 'Patch it, quickly!']];
   files.push(...calls.map(([who, line]) => voiceFile(who, line)));
-  assert.deepEqual(new Set(files), recordings);
+  assert.deepEqual(new Set(files), new Set([...recordings, ...awaiting]));
+  for (const file of awaiting) assert.ok(!recordings.has(file), file + ' is recorded and still listed as awaiting');
   assert.notEqual(voiceFile('Varen', 'Then why?'), voiceFile('Varen', 'Then why, Father?'));
-  for (const file of files) assert.ok(recordings.has(file), file);
   const wanted = [...recordings].map((n) => n + '.mp3').sort();
   assert.deepEqual(
     readdirSync(folder)

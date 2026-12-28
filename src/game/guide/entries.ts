@@ -4,21 +4,29 @@
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
 import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
-import { REACH, REPAIR } from '../../sim/defenders.ts';
-import { HOME_BALLISTA, KIT } from '../../sim/engine-throw.ts';
+import { HEIGHTS, OVER } from '../../sim/storeys.ts';
+import { REPAIR } from '../../sim/defenders.ts';
+import { REACH } from '../../sim/ranges.ts';
+import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
+import { RISE } from '../../sim/bastion-plan.ts';
+import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, riseShare, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind } from '../../sim/model.ts';
+import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
+import { DRIVE, LASTS, NEAR, REST } from '../../sim/wind.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { STEP, type Shape } from '../../sim/formations.ts';
-import { hardwareCost, weightOfGear, withGear } from '../../sim/fittings.ts';
+import { fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
+import { lineRating } from '../../sim/cablePhysics.ts';
 import { XP, grade } from '../../sim/veterans.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
+import { FUSE } from '../../sim/fuse.ts';
+import { LIFE } from '../../sim/smoke.ts';
 import { CALLS } from '../../sim/survival.ts';
 import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
@@ -45,6 +53,7 @@ export const GROUPS = {
   village: { name: 'The village', heads: ['Set it up', 'Good for', 'What beats it'] },
   engines: { name: 'Your engines', heads: ['Set it up', 'Good for', 'What beats it'] },
   traps: { name: 'Traps', heads: ['Set it up', 'Good for', 'What beats it'] },
+  mechanisms: { name: 'Trap designer', heads: ['Set it up', 'Good for', 'Common mistakes'] },
   people: { name: 'Your people', heads: ['Put them to work', 'Good for', 'What beats them'] },
   raiders: { name: 'Raiders', heads: ['What they do', 'Watch out for', 'How to stop them'] },
   siege: { name: 'Raider engines', heads: ['What it does', 'Watch out for', 'How to stop it'] },
@@ -63,7 +72,7 @@ export function weight(k: Kind): number {
   return x * y * z * (s.mat === 'stone' ? STONE : WOOD);
 }
 const n = (v: number) => String(+v.toFixed(1)), kg = (v: number) => (v >= 1000 ? `${n(v / 1000)} tonnes` : `${v >= 100 ? Math.round(v / 10) * 10 : Math.round(v)} kg`), m = (v: number) => `${n(v)} m`, sec = (v: number) => `${n(v)} s`, price = (v: number) => `${v} ${v === 1 ? 'credit' : 'credits'}`;
-const pull = (k: FastenKind) => `${n((TUNE[k].limit) / TUNE.gravity / 1000)} tonnes`;
+const pull = (k: FastenKind, limit: number = TUNE[k].limit) => `${n(limit / TUNE.gravity / 1000)} tonnes`;
 const size = (k: Kind) => { const [x, y, z] = SPEC[k].size; return isFlat(k) ? `${n(x)} by ${m(z)}` : SPEC[k].shape === 'log' ? m(Math.max(x, y)) + ' long' : `${n(x)} by ${n(y)} by ${m(z)}`; };
 /** How long one axeman needs for a fresh piece. */
 const chop = (kind: 'log' | 'gate') => `about ${Math.round(chopTime({ kind, dims: SPEC.post.size, wear: 0 } as unknown as Body) / TUNE.chopRate)} s`;
@@ -86,10 +95,10 @@ const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'l
     ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
     ...more,
   ], t);
-const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : ENEMIES[k].name, k, [
+const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : k === 'volley' ? 'Raider volley cart' : ENEMIES[k].name, k, [
   ['Weight', kg(ENGINE[k].mass)],
-  ['Crew', k === 'ballista' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
-  ['With crew', k === 'ballista' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
+  ['Crew', k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : k === 'bastion' ? `A siege giant, ${GARRISON} orc archers` : String(HANDS[k])],
+  ['With crew', k === 'ballista' || k === 'volley' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
   ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more,
 ], t);
 const reach = (k: { min: number; max: number }) => `${k.min} to ${m(k.max)}`;
@@ -99,7 +108,7 @@ const strong = (limit: number): Fact => ['Hard to break', limit === TUNE.splitLo
 piece('build', 'post', [], {
   what: 'An upright log, tied to the ground. A row of them is the quickest wall you can build.',
   how: ['A post is held by the rope at its foot and by whatever it is tied to. A hard hit near the top pulls on that rope like a lever, and when the rope goes the post falls.', 'Posts standing in a row do not help each other much. In the demo one post takes the whole blow and the six beside it never move.'],
-  steps: ['Pick Post. [Click the ground to set one, or drag to set a row.|Drag on the ground to aim, lift your finger, then press Place.]', 'Keep the gaps small. Posts in a dragged row stand close enough that nobody fits through.', 'Lay a beam across the tops, or lean a brace against the back.'],
+  steps: ['Pick Post. [Click the ground to set one, or drag to set a row.|Tap the ground, or drag the dashed grip for a row, then press Place.]', 'Keep the gaps small. Posts in a dragged row stand close enough that nobody fits through.', 'Lay a beam across the tops, or lean a brace against the back.'],
   good: ['A first wall when credits are short', 'Legs for a deck, so archers stand high', 'A frame on both sides of a gate'],
   bad: ['Axemen. They chop through a fresh post in seconds', 'Fire, which climbs from post to post', 'Heavy stones, when nothing holds the top'], also: ['beam', 'brace', 'axeman'],
   know: { text: 'At Holme beach in Norfolk, 55 oak posts were set in a ring from trees felled in the spring of 2049 BC. Wet peat kept them until the sea uncovered them about 4,000 years later.', source: 'Lynn Museum, Seahenge', url: 'https://artsandculture.google.com/story/seahenge-lynn-museum/pwVhBxecshzaMQ?hl=en' },
@@ -131,7 +140,7 @@ piece('build', 'plank', [], {
 piece('build', 'stone', [strong(TUNE.splitStone)], {
   what: 'A cut block. Stones stay put because they are heavy and because they grip each other.',
   how: ['Axes do nothing to stone and fire does not spread through it. A wall one stone thick shrugs off blows that would fell a post.', 'Set dry, the stones can shift. The bottom courses are held down by the weight above, so the top course is always the weakest.', 'One course is a step, not a wall. People climb over it, so build at least two high. Rubble you leave lying in a gap gets dragged aside.'],
-  steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Drag to aim, then press Place.]', 'Set each course half a stone over from the one below, like bricks.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
+  steps: ['Pick Stone. [Click for one, or drag a rectangle for a whole course.|Tap the ground, or drag the dashed grip for a course, then press Place.]', 'Point at a stone to set the next one square on top of it, or choose how wide and how high and place a whole wall.', 'Choose Dry or Mortar before you place them, or select a stone later and change it.'],
   good: ['Walls where axemen are coming', 'A fire break. A gap of one metre stops flames', 'Height, once it is wide enough'],
   bad: ['Trebuchets', 'Boulders at the top course', 'Rain, which makes stone slippery'], also: ['mortar', 'block', 'trebuchet'],
   know: { text: 'The broch of Mousa in Shetland is a round tower of stones laid without any mortar. It is thought to have been built around 300 BC and still stands about 13 metres high.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/mousa-broch/' },
@@ -158,7 +167,15 @@ piece('build', 'merlon', [], {
   good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
   know: all.find(e => e.id === 'plank')!.know,
 });
-for (const id of Object.keys(BUILDS) as Build[]) {
+const HIDES_FACT = { text: 'Besiegers and defenders both feared fire. A siege tower might be covered in animal skins soaked in water, or in metal plates, so that it would not burn.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/article/1230/siege-warfare-in-medieval-europe' };
+piece('build', 'roof', [['Sizes', `1×1 to ${ROOF.wide}×${ROOF.deep} m`], ['In slate', `Twice as strong, at ${ROOF.slate} times the price and weight`]], {
+  what: 'A ridged roof on posts. It keeps off arrows, tipped rocks and anything that dives out of the sky, for whoever stands under it.',
+  how: ['Bats, harpies and the rest cannot come down on people under a roof. The sides are open, so what flies low or lands beside it still can get at them, and so can anybody on foot.', 'Wet hides seldom catch fire. Slate never does, but the posts under it are wood and still burn.', 'Slate takes twice the blow that hides do. A mangonel breaks hides from anywhere, but slate only with its longest throws. A stone from a catapult or a trebuchet goes straight through either, and the pieces come down on whoever is there.', 'It turns see-through when somebody under it is hidden from you, and whenever you have people selected.'],
+  steps: ['Pick Roof and choose the covering, how wide and how deep.', '[Click|Aim] at the ground for a roof on four posts of its own. Point at a post or a beam, or choose Roof only, to lay it on what stands there.', '[Drag for a row of them.|Place the next one beside it. They line up.]', 'To pick somebody under it, [click|tap] on them as if the roof were not there. [Click|Tap] any other part of the roof to select the roof.'],
+  good: ['Archers and masons when there are bats or harpies about', 'Crews and people waiting behind the wall', 'Bowmen who shoot down from a height'], bad: ['Stones from catapults and trebuchets', 'Axes and fire at the posts', 'An engine of yours that throws high. It hits the roof over it'], also: ['hoarding', 'post', 'harpy'],
+  know: HIDES_FACT,
+});
+for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding' && id !== 'platform')) {
   const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
   const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
@@ -171,6 +188,20 @@ for (const id of Object.keys(BUILDS) as Build[]) {
     also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
 }
+add('build', 'platform', 'Platform', 'platform', [['Sizes', 'From 2×2 m, as large as you drag it'], ['Floor at', HEIGHTS.map(h => `${+(h + OVER).toFixed(1)} m`).join(' or ')], ['Before ties', `${price(buildCost('platform'))} for 3×3 m in wood`], ['Highest floor', `about ${Math.floor(HIGHEST - 1.1)} m`]], {
+  what: BUILDS.platform.line,
+  how: ['It is built of ordinary pieces: posts, beams, boards, shields and stairs, or stone pillars, stone beams and slate. You can take any of them away, move them, and build on with whatever you like.', 'In stone it does not burn and axes cannot touch it. It costs more, and stone cannot stand on a wooden floor. Wood on stone is fine.', 'Everything above hangs on the posts below. Three floors high is a lot of weight to come down when a corner is knocked away.', 'People find their way up and down by themselves, also over several floors. Raiders do as well, once they are at the foot of the stairs.'],
+  steps: ['Pick Platform and choose wood or stone, how high the floor is, walls or an open space below it, battlements and stairs.', '[Press at one corner and drag to the opposite one.|Drag from corner to corner, then press Place.] The price moves along with it.', 'Drag on top of the floor for the next one. It lines up with the posts below, and can be smaller, so that a terrace is left in front.', 'Turn it to have the stairs on another side. Without room beside the platform they go up through a hole in the floor.', 'Open View and choose a level under Floors to hide everything above it. You can build there, select people or send them there. Choose All to see the whole castle.'],
+  good: ['Several rows of archers over one gate', 'A last place to hold when the wall is lost', 'Raising engines and lookouts'], bad: ['Heavy stones at the pillars', 'Fire and axes, when it is of wood', 'Raiders who find the stairs unguarded'], also: ['stairs', 'post', 'woodCrenels', 'roof'],
+  know: all.find(e => e.id === 'plank')!.know,
+});
+add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide}×${ROOF.deep} m`], ['Before ties', `${price(buildCost('hoarding'))} for 2×2 m`], ['Weight', kg(BUILDS.hoarding.parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
+  what: BUILDS.hoarding.line,
+  how: ['Boards a metre high hide whoever stands behind them, and the roof stops what comes from above. The gap between the two is for bows.', 'It hangs out over the front, so a guard with a pile of rocks can heave them over the boards on to whoever is at the foot of the wall.', 'It is held down by the wall and by posts behind it. When either goes, the whole gallery goes.'],
+  steps: ['Build a wall about two metres high or more.', 'Pick Hoarding, choose the size and the covering, and point at the top of the wall. Turn it if it hangs out on the wrong side.', 'Put archers behind the boards, or a rock pile at the front with a guard behind it.', 'Lean a flight of stairs against the back, so that others can get up to it.'],
+  good: ['Raiders at the foot of the wall', 'Archers under fire', 'Bats and harpies'], bad: ['A stone from a mangonel or a catapult', 'Fire at the posts behind it', 'A wall that is knocked away under it'], also: ['roof', 'rocks', 'archer'],
+  know: all.find(e => e.id === 'plank')!.know,
+});
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
   what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
   how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],
@@ -185,7 +216,7 @@ const knot = (k: FastenKind, name: string, more: Fact[], t: Text) => add('fasten
 knot('rope', 'Rope', [['Joins', 'Timber, stone or ground']], {
   what: 'The tie every log starts with. Cheap, and it gives a little before it breaks.',
   how: ['A rope joint holds two pieces at the spot where they touch. Pull hard enough and it lets go, and the log is loose.', 'In the demo two posts take the same light hit. One is tied at the foot and stays. The other was never tied.'],
-  steps: ['To span a gap, choose Fasten, then Draw ropes. In The Long Siege, pause and choose Ropes. Tap a dot on each part. Drag either knot to move it or turn off Snap for a finer adjustment.', 'In Trap Designer, choose Rope or Chain. Chain costs more and holds a heavier load. Switch on Stress and check Peak after a test to see where the load was highest.', 'Select the rope and choose Add pulley, then pick a third part. Add tripwire lets you draw both ends on the top grid. A linked rope lets out extra length when a raider crosses. The knots stay attached.', 'Use Test release to try a cut on a copy of your build. Save trap blueprint keeps the whole connected assembly under Plans.', 'Just build. New wood ties itself with rope where it touches wood or the ground.', 'To tie or untie by hand, pick Fasten [({fasten})|] and [click|tap] a joint. Each [click|tap] steps through rope, iron and none.', 'Square marks on a joint mean rope. A hollow ring means nothing holds it.', 'Select a timber and choose Show stress. Red marks a part at risk. Try a brace under the free end.', 'Under Ropes & releases, choose the joint. During the siege a guard or mason can cut its cord or pull its lever. A mason can strengthen a reachable joint once.', 'For an automatic release, place a tripwire or set a pressure plate for the combined weight of raiders. A breakaway rope lets go at the load you choose. A pulley can move a gate or drawbridge if its stone falls far enough.'],
+  steps: ['To span a gap, choose Fasten, then Draw ropes. In The Long Siege, pause and choose Ropes. Tap a dot on each part. Drag either knot to move it or turn off Snap for a finer adjustment.', 'In Trap Designer, choose Rope or Chain. Chain costs more and holds a heavier load. Switch on Stress and check Peak after a test to see where the load was highest.', 'To join ropes or chains in Trap Designer, drop an end anywhere along another one. They share the load there, so the stretch they both hang from pulls hardest. Each stretch can snap by itself.', 'Select the rope and choose Add pulley, then pick a third part. Add tripwire lets you draw both ends on the top grid. A linked rope lets out extra length when a raider crosses. The knots stay attached.', 'Use Test release to try a cut on a copy of your build. Save trap blueprint keeps the whole connected assembly under Plans.', 'Just build. New wood ties itself with rope where it touches wood or the ground.', 'To tie or untie by hand, pick Fasten [({fasten})|] and [click|tap] a joint. Each [click|tap] steps through rope, iron and none.', 'Square marks on a joint mean rope. A hollow ring means nothing holds it.', 'Select a timber and choose Show stress. Red marks a part at risk. Try a brace under the free end.', 'Under Ropes & releases, choose the joint. During the siege a guard or mason can cut its cord or pull its lever. A mason can strengthen a reachable joint once.', 'For an automatic release, place a tripwire or set a pressure plate for the combined weight of raiders. A breakaway rope lets go at the load you choose. A pulley can move a gate or drawbridge if its stone falls far enough.'],
   good: ['Light walls and decks', 'Spreading your credits over more joints'],
   bad: ['Heavy blows near the top of a tall post', 'Axes and fire, which take the log itself'], also: ['iron', 'mason', 'post'],
   know: { text: 'The oldest piece of string we know of is a scrap of twisted bark fibre from a cave in France. It is more than 41,000 years old and was probably made by Neanderthals.', source: 'Scientific Reports', url: 'https://www.nature.com/articles/s41598-020-61839-w' },
@@ -219,7 +250,7 @@ piece('gates', 'gate', [['Opens in', '2.2 s']], {
 piece('gates', 'bridge', [['Moves in', '2.8 s']], {
   what: 'A deck across a moat that you can lift. It starts raised.',
   how: ['Lowered, it is the easy way over, and raiders will take it. Raised, it leaves them at the water’s edge.', 'Lift it while they are on it and they go in. Nobody in this yard can swim in armour, only the zombie bear can swim at all. In the demo a footman finds that out.'],
-  steps: ['You need a yard with a moat.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with {turn}|] if it faces the wrong way.', 'During the siege use Open gates [({order5})|] to lower it, and again to raise it.'],
+  steps: ['You need water: a yard with a moat, or a Moat you dug yourself, one row wide.', 'Pick Drawbridge and point at your own bank. The hinge goes on your side, the free end over the water. Turn it [with {turn}|] if it faces the wrong way.', 'During the siege use Open gates [({order5})|] to lower it, and again to raise it.'],
   good: ['Sallies across the moat', 'Luring raiders to one spot, then lifting it', 'Keeping rams and towers away from the wall'],
   bad: ['Ladder carriers, who lay a ladder over a narrow moat', 'Axemen and fire, once they reach it'], also: ['gate', 'ladder', 'guard'],
   know: { text: 'At Caerlaverock Castle in Scotland the oak from the moat bridges survived because it stayed wet. Its tree rings told historians when the castle was built, around 1270, and dated an older castle nearby.', source: 'Dendrochronicle', url: 'https://dendrochronicle.co.uk/castle-wood-at-caerlaverock/' },
@@ -228,7 +259,7 @@ piece('gates', 'bridge', [['Moves in', '2.8 s']], {
 piece('gates', 'steps', [['Reaches', '0.8 to 1.6 m']], {
   what: 'Three steps up to a low wall. Soldiers use them when you send them up, and raiders do when they get the chance.',
   how: ['They stand on the ground with their high end against the wall. Anybody on foot can walk up them.', 'In the Long Siege and in Survival you can send a soldier up while the siege runs. Without steps they can only get up where you placed them.'],
-  steps: ['Build a low wall of stone, one or two courses of block high.', 'Pick Short stairs and point at the side of the wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then the top of the wall.'],
+  steps: ['Build a low wall of stone, one or two courses of block high.', 'Pick Short stairs and point at the side of the wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then [right click|tap] the top of the wall.'],
   good: ['Getting archers on to a low wall and off again', 'A quick way back to the bell', 'Walls too low for a full flight'],
   bad: ['The outside of a wall. Raiders walk straight up', 'Axes and fire', 'Walls of more than 1.6 metres'], also: ['stairs', 'block', 'archer'],
   know: { text: 'The wall walk of Lincoln Castle can be reached by a spiral stair of 64 steps. You would need 22 sets of these.', source: 'Lincoln Castle', url: 'https://lincolncastle.com/explore/medieval-wall-walk' },
@@ -236,7 +267,7 @@ piece('gates', 'steps', [['Reaches', '0.8 to 1.6 m']], {
 piece('gates', 'stairs', [['Reaches', '2 to 2.8 m']], {
   what: 'A wooden flight up to a deck or a high wall. With it your soldiers are no longer stuck where you put them.',
   how: ['In the Long Siege and in Survival soldiers can be sent about while the siege runs. They find the stairs themselves and walk round to them.', 'Raiders climb them as well. In the demo the archer goes up and has the better view.'],
-  steps: ['Pick Stairs and point at the edge of a deck or the side of a wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then the deck. A green ring shows where they will stand.', 'A red cross tells you why they cannot go, for example when there is no way up.'],
+  steps: ['Pick Stairs and point at the edge of a deck or the side of a wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then [right click|tap] the deck. A green ring shows where they will stand.', 'A red cross tells you why they cannot go, for example when there is no way up.'],
   good: ['Moving archers to the side that is under attack', 'Bringing wounded people down', 'The inner side of your wall'],
   bad: ['The outside, where raiders can use them', 'Axes and fire, which cut off whoever is up there'], also: ['steps', 'plank', 'ladder'],
   know: { text: 'People often say castle stairs turn clockwise so that defenders had room to swing a sword. Historians have traced the story to writers of the last century or so, and plenty of castles have stairs that turn the other way.', source: 'Newcastle Castle', url: 'https://www.newcastlecastle.co.uk/castle-blog/spiral-stairs' },
@@ -286,7 +317,7 @@ house('pile', [['Room for', `${BASE.pile} of each`], ['One armful', `${BASE.load
 house('barracks', [['Archer, mason', sec(ARMS.archer!)], ['Guard', sec(ARMS.guard!)], ['Crossbow', sec(ARMS.crossbow!)], ['Knight', sec(ARMS.knight!)], ['Can wait', `${LINE} orders`]], {
   what: 'A squat stone hall where villagers put on gear and come out as soldiers.',
   how: ['You pay when you order. The villager with the least to do walks over, goes in, and comes out armed. They are gone from the fields for good, unless you send them back to work.', 'One person at a time gets ready here. A second barracks gets two ready at once.', 'Orders go on while raiders are in the yard. If the villager on the way falls, the next one goes.', 'Call an order off and you get everything back. If the barracks falls, you get back whatever was still waiting.'],
-  steps: ['Pick Barracks under Units and set it inside your wall.', 'Select it and order someone, or press a soldier under Units.', '[Click|Tap] the ground or a wall top while it is selected to plant the flag. New soldiers gather there.'],
+  steps: ['Pick Barracks under Units and set it inside your wall.', 'Select it and order someone, or press a soldier under Units.', '[Right click|Tap] the ground or a wall top while it is selected to plant the flag. New soldiers gather there.'],
   good: ['Filling a gap in the middle of a wave', 'Archers who walk straight up to the wall', 'Sending people from a safe corner'],
   bad: ['An empty village. Every soldier is one pair of hands fewer', 'Raiders at the door. It can be pulled down like any house'], also: ['villager', 'stairs', 'archer'],
   know: { text: 'In a Roman fortress eight soldiers shared two small rooms. They slept in one, and kept their kit and cooked in the other.', source: 'English Heritage, Roman legionary', url: 'https://www.english-heritage.org.uk/members-area/kids/roman-england/roman-legionary/' },
@@ -319,8 +350,8 @@ house('healer', [['Reaches', '14 m']], {
 // ---- your engines ----
 const worked = 'Put a guard or a mason close beside it, within 2.5 metres. Archers will not work it.';
 piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', sec(HOME_BALLISTA.cad)], ['Turns', `${HOME_BALLISTA.arc}° each way`], ['Bolt', kg(HOME_BALLISTA.mass)]], {
-  what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line.',
-  how: ['The bolt flies almost straight, so it hits what it can see and nothing behind a wall. It punches into engines and goes hard on anyone in the way.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
+  what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line that goes through everyone in the way.',
+  how: ['The bolt flies almost straight, and the stock tips only 15° up or down. The crew has to see the target, so behind a wall it is no use until it stands higher than the wall.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
   steps: ['Pick Ballista and set it on the ground, on stone or on a deck with a clear view. Select it to see its reach drawn on the ground.', 'Turn it [with {turn}|] to face the raiders’ engines.', worked, 'In the siege, use Focus [({order1})|] and [click|tap] the engine you want gone.'],
   good: ['Catapults and their crews', 'A ram or tower on its way in'],
   bad: ['A wall in front of it', 'Anything outside its fan', 'An archer’s arrow at its crew'], also: ['mangonel', 'catapult', 'guard'],
@@ -328,11 +359,19 @@ piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', 
 });
 piece('engines', 'mangonel', [['Range', reach(KIT.mangonel!)], ['Throws every', sec(KIT.mangonel!.cad)], ['Turns', `${KIT.mangonel!.arc}° each way`], ['Stone', kg(KIT.mangonel!.mass)]], {
   what: 'A throwing arm that lobs a stone high over your own wall.',
-  how: ['The stone goes up and over, so the mangonel can work from safety behind a wall. The first shots land wide, then it finds the range.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
+  how: ['The arm always throws at about 45°, and the crew pulls harder to throw further. It can work from behind a low wall, but a tall one close in front of it stops the stone.', 'Somebody on your side has to see the target, such as an archer up high. The first stones land wide. The crew watches them come down and corrects.', 'Each throw kicks backward. On the ground that is harmless. On a light deck it shakes the joints loose.'],
   steps: ['Pick Mangonel and set it behind your wall. Select it to see the fan it can reach, and the ring close by that it cannot.', 'Turn it [with {turn}|] toward the engines.', worked, 'Use Focus [({order1})|] to choose its target.'],
   good: ['Engines that stand still', 'Groups waiting outside the wall'],
   bad: ['Anyone who gets close. It cannot shoot near its own feet', 'A weak deck under it', 'Someone walking alone. The stone comes down behind them', 'Raiders see a stone coming and step aside'], also: ['ballista', 'catapult', 'iron'],
   know: { text: 'A song from the siege of Toulouse in 1218 says the stone thrower that killed the crusade leader Simon de Montfort was worked by noblewomen, girls and wives of the town.', source: 'Medievalists.net', url: 'https://www.medievalists.net/2015/06/hero-or-villain-two-views-on-simon-de-montfort-crusade-leader/' },
+});
+piece('engines', 'volley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(KIT.volley!.cad)], ['Turns', `${KIT.volley!.arc}° each way`], ['Bolts', String(FAN.bows)]], {
+  what: 'Ten crossbows on a cart, all let off with one lever.',
+  how: ['The crew wait until a crowd is close. Then the bows go off one after another, in less than a second. A bolt goes straight through a shield, and through the first person into the next.', 'Whoever is hit is thrown down and stays down for four seconds. The others around them stop and duck. A charge at a broken gate ends right there.', 'Then somebody has to wind all ten back with the windlass and lay in new bolts. That takes a quarter of a minute. The cart starts the siege wound and loaded.', 'It only shoots at people and animals. Bolts do nothing to an engine or a wall.'],
+  steps: ['Pick Volley cart and set it behind a gap or a gate, with open ground in front of it. Select it to see its reach.', 'Turn it [with {turn}|] to face the way they will come. It covers a narrow strip.', worked, 'Keep fighters close by for the time it takes to wind.'],
+  good: ['A charge at a broken gate or a gap', 'Shield bearers'],
+  bad: ['A wall in front of it', 'One raider alone. Most of the bolts miss', 'Engines, and big beasts that need heavier blows', 'A second group that comes while it is being wound'], also: ['crossbow', 'ballista', 'shield'],
+  know: { text: 'Around the year 950 the Chinese writer Tao Gu described war crossbows that were joined together. When one trigger was released, as many as twelve of them went off.', source: 'Wikipedia, History of crossbows', url: 'https://en.wikipedia.org/wiki/History_of_crossbows' },
 });
 piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
   what: 'A heap of rocks on the edge of a wall, waiting for someone to push them over.',
@@ -350,20 +389,29 @@ const unlit = 'Only raiders set it off. Your own people can cross it.';
 piece('traps', 'caltrops', [['Wound', '1 hit, once per raider'], ['Slows to', '40% speed'], ['Wears out after', '5 raiders']], {
   what: 'A scatter of iron spikes. However one falls, a point sticks up.',
   how: ['The first patch a raider steps on hurts his foot and leaves him limping. Every patch slows him to less than half speed while he is on it, but no other patch wounds him again.', 'They seldom kill, however many you lay. They hold people still in front of your archers.'],
-  steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.'],
+  steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.', 'To put spikes on a log, a wall or a deck instead, open the Trap designer, choose Spikes and pick a side of the part. Anyone thrown onto them, or hit with them, is hurt far worse.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
   uses: { label: 'Holds 5', note: 'Five raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
 piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
-  what: 'A deep hole under a lid of sticks. It looks like ground until somebody steps on it.',
-  how: ['The first raider drops in and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
+  what: 'A deep hole full of sharpened stakes, under a lid of sticks. Raiders notice it only when one of them steps on it.',
+  how: ['The first raider drops onto the stakes and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
   steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
   good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
   uses: { label: 'Holds 2', note: 'It swallows two raiders. In Survival, pay 4 credits per occupied space to clear it.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
   know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
+});
+piece('traps', 'moat', [['Depth', m(MOAT.depth)], ['Takes', `${trapCapacity('moat')} bundles to fill`]], {
+  what: 'A square of deep water, two metres across. Sections side by side join up into one moat.',
+  how: ['A Dornak can wade across. Siege giants, trolls and golems that fall in climb back onto the bank they came from. They are vulnerable while getting out. Rams and towers stop at the bank. Nobody digs a tunnel under it.', `Raiders without a ladder fetch bundles of brushwood from the back of the field and throw them in. ${trapCapacity('moat')} ordinary bundles fill one section. A troll carries two bundles’ worth at once and a siege giant carries four.`, 'While they fill it, shield bearers stand in front of them, and rams and towers wait for a way wide enough. Zombies fetch nothing. They walk in, and their bodies fill it.', 'Aim at the first crossing. If the line backs up, raiders at the rear fetch more brushwood to widen it.'],
+  steps: ['Pick Moat and point at level ground inside the build area. Drag to dig a row, or a wider block.', 'Dig right up to the rock or the edge on both sides. They walk round any gap.', 'Put archers where they can see the bank.', 'To get your own people over, lay a Drawbridge across it.'],
+  good: ['Rams and siege towers', 'Sappers', 'Holding a crowd in front of your archers', 'Two rows, too wide for a ladder'],
+  bad: ['Ladder carriers, who lay a ladder over a single row', 'Brushwood, when nobody shoots at those who bring it', 'Anything that flies', 'Zombie bears, which swim', 'A Dornak, which wades through with its riders dry'],
+  uses: { label: `Takes ${trapCapacity('moat')} bundles`, note: 'What was thrown in stays there. Between waves in Survival, and at any time in The Long Siege, you can dig it out for up to half the price.', own: 'Your ordinary troops drown if they fall in.', safe: false }, also: ['bridge', 'ladderman', 'archer'],
+  know: { text: 'At the siege of Jerusalem in 1099 heralds offered a silver penny to anyone who threw three large stones into the ditch, so that a siege tower could be rolled up to the wall.', source: 'HistoryNet, First Crusade: Siege of Jerusalem', url: 'https://www.historynet.com/first-crusade-siege-of-jerusalem.htm' },
 });
 piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   what: 'A loop of rope on the ground that closes round one ankle.',
@@ -393,22 +441,241 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
   know: { text: 'Rolling things downhill is very old. In 401 BC, Xenophon’s Greek army was held up on a mountain road by tribesmen who rolled boulders down on it all night, some as big as a cartload.', source: 'Xenophon, Anabasis, Perseus Digital Library', url: 'https://cts.perseids.org/read/greekLit/tlg0032/tlg006/perseus-eng2/4.2.1-4.2.8' },
 });
 
-const hound = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, 'dog');
-add('traps', 'dog', 'War dogs', 'warg', [['Cost', price(hardwareCost(hound.gear))], ['Weight', kg(weightOfGear(hound))], ['Works', 'Until it falls or runs off'], ['Built in', 'The Trap designer']], {
+// ---- the Trap designer: every trigger, device and line, with an example trap from mechanismPlans.ts ----
+/** A page about something under Mechanisms. Its name there comes first in the facts when the page is called something else. */
+function gear(k: Fitting, name: string, icon: string, facts: Fact[], text: Text) {
+  const p = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, k);
+  const after = unlockAfter(k), idea = lockOf(k, []);
+  if (after) facts.push(['In Survival', 'After wave ' + after]);
+  if (idea) facts.push(['In the Long Siege', 'Research ' + idea.name]);
+  add('mechanisms', k, name, icon, [['Cost', price(pieceCost(p))], ['Weight', kg(weightOfGear(p))], ...facts], text);
+}
+const spent = 'Once each raid', reset = 'In Survival you can reset the trap between waves.';
+gear('trip', 'Trip line', 'trap', [['Set off by', 'Any raider, ram or siege tower']], {
+  what: 'A low line across the path. The first raider over it pulls every cord you have tied to it.',
+  how: ['The line does nothing by itself. It is a trigger. Trigger cords run from it to whatever should happen: a rope that lets go, a crossbow, a gate, a cask, a bell.', 'It goes off for any raider, however light. If you want to let small ones pass, use a pressure plate. Your own people can step over it.', 'The trap needs a moment to move. In the example the line lies about a metre and a half in front of the spot where the log hits.'],
+  steps: ['Build the part that does the damage first. Here it is a log on two ropes, pulled back and held by two more. Hold it above head height, or raiders see it and walk round.', 'Under Mechanisms choose Trip line and put it across the path, on the side the raiders come from.', 'Under Tools choose Cord. [Click|Tap] the trip line, then each rope that should let go.', 'Press Test with raider. If the trap comes down behind the raider, move the line further out. If it comes down in front, move it closer.'],
+  good: ['A narrow way in, where nobody can walk round it', 'Setting off several things with one step', 'Swinging logs and falling loads'],
+  bad: ['Leaving out the cord. A line with no cord does nothing', 'Putting the line right under the load, so it falls behind the raider', 'Leaving room at the ends to walk past'], also: ['signal', 'wire', 'plate', 'rope'],
+  uses: { label: spent, note: `The first one over it sets it off. ${reset}`, own: 'The falling part hits anyone who stands there.', safe: false },
+  know: { text: 'Spring-guns were set off by a tripped string in the same way. In the 18th century they guarded graveyards against body snatchers. Setting one to harm people has been against the law in England since 1827.', source: 'Wikipedia, Spring-gun', url: 'https://en.wikipedia.org/wiki/Spring-gun' },
+});
+gear('plate', 'Pressure plate', 'trap', [['Goes off at', `${fitGear('plate').threshold} kg, or what you choose`]], {
+  what: 'A board that feels weight. It goes off only when enough stands on it, so you choose who sets off the trap.',
+  how: ['Trip load is the weight that sets it off. All raiders on it count together. Your own people do not count.', `A footman weighs about 80 kg and a troll close to 300 kg. At ${fitGear('plate').threshold} kg one footman is enough. At 250 kg a single footman walks over it and nothing happens.`, 'When it goes off it pulls all of its cords at the same moment.'],
+  steps: ['Under Mechanisms choose Plate and lay it flat where raiders will step.', 'Select it and set Trip load.', 'Choose Cord, then the plate, then each rope or device it should work. The example has two cords, one for each rope that holds up the deck.', 'Test with a raider, then with a squad or a troll, to see who sets it off.'],
+  good: ['Keeping a trap for the heavy ones', 'A path where raiders walk in a file', 'Dropping a load that hangs from more than one rope'],
+  bad: ['A trip load of more than one raider weighs, when you want to stop a scout', 'Tying only one of two ropes, so the deck tips and hangs there', 'A plate so small that they step past it'], also: ['alarm', 'trip', 'signal', 'plank'],
+  uses: { label: spent, note: `It goes off at the first load that is heavy enough. ${reset}`, own: 'The stones fall on anyone who stands there.', safe: false },
+  know: { text: 'Nearly 2,000 years ago Hero of Alexandria described a machine that sold holy water. A coin fell on a pan, its weight tipped a lever, and the lever opened a valve until the coin slid off.', source: 'Wikipedia, Hero of Alexandria', url: 'https://en.wikipedia.org/wiki/Hero_of_Alexandria' },
+});
+gear('lever', 'Lever', 'fasten', [['Pulled by', 'A guard or a mason']], {
+  what: 'A trigger for your own people. The trap waits until you say so.',
+  how: ['In a raid you pick the lever and call somebody. The nearest guard or mason who can walk there goes and pulls it.', 'Give them time. They walk to it first, and then need a moment to pull.', 'In a test run nobody has to walk. Pause and press the button that pulls it.'],
+  steps: ['Build the load on its ropes. The example is the same deck of stones as on the page about the pressure plate.', 'Under Mechanisms choose Lever. Put it behind your line, where you can see the path and raiders cannot reach it.', 'Choose Cord, then the lever, then every rope it should let go.', 'Press Test with raider, wait until the raider is under the deck, pause, and press Pull lever.'],
+  good: ['Waiting until the whole crowd is under the load', 'Saving water or oil for the right moment', 'Places where your own people walk too'],
+  bad: ['A lever out in front, where nobody can get to it alive', 'Having archers only. They do not pull levers', 'Calling somebody when the raiders are already past'], also: ['guard', 'mason', 'plate', 'water', 'plank'],
+  uses: { label: spent, note: `One pull lets go of everything on its cords. ${reset}`, own: 'You choose the moment, so you can wait until your people are clear.', safe: true },
+  know: { text: 'Archimedes wrote down the law of the lever in the third century BC. Two weights balance when their distances from the turning point are in the opposite ratio to the weights.', source: 'Encyclopedia.com, Archimedes and the Simple Machines That Moved the World', url: 'https://encyclopedia.com/science/encyclopedias-almanacs-transcripts-and-maps/archimedes-and-simple-machines-moved-world' },
+});
+gear('contact', 'Contact switch', 'trap', [['Set off by', 'A moving gate or cart']], {
+  what: 'A small switch that goes off when a gate or a cart runs into it. It lets one machine start the next.',
+  how: ['Raiders do not set it off. Only the moving part of a rail gate or a wheel cart does.', 'A cart needs time to get there, so the distance is a delay you can choose. In the example the trip line lets the cart go, and the crossbow at the side shoots about a second and a half later, just as the raider walks past it.', 'Its cords then work like those of any other trigger.'],
+  steps: ['Place a Wheel cart, and a Trip line with a cord to the cart. That starts the chain.', 'Put the Contact at the far end of the track, at the height of the cart, just before the end stop.', 'Run a Cord from the contact to the next device.', 'Test, and move the contact along the track until the timing is right.'],
+  good: ['A delay between the trigger and the blow', 'Traps that go off one after another', 'Ringing a bell when a gate has opened all the way'],
+  bad: ['Placing it past the end stop, where the cart never arrives', 'Placing it too high or too low, so the cart passes it', 'Expecting a raider to press it'], also: ['cart', 'slide', 'bow', 'signal'],
+  uses: { label: spent, note: `It goes off at the first touch. ${reset}`, own: 'The bolt hits whoever is in its way.', safe: false },
+  know: { text: 'Machines in which each step sets off the next are named after the cartoonist Rube Goldberg. His name went into the dictionary in 1966 as a word for doing something simple in a very roundabout way.', source: 'Wikipedia, Rube Goldberg machine', url: 'https://en.wikipedia.org/wiki/Rube_Goldberg_machine' },
+});
+add('mechanisms', 'signal', 'Trigger cord', 'rope', [['Cost', '1 credit each'], ['Runs from', 'A trigger'], ['Runs to', 'A rope or a device'], ['Holds up', 'Nothing']], {
+  what: 'The thin cord that joins a trigger to what it sets off. Without one, no trap goes off.',
+  how: ['A cord always starts at a trigger: a trip line, a pressure plate, a lever or a contact switch.', 'It ends at a rope or chain, which then lets go, or at a device: a gate, a cart, a crossbow, a cask or the alarm.', 'One trigger can have many cords. In the example one step swings the log, rings the bell and looses the bolt together.', 'A cord carries no weight. Fire can burn through it, and a falling part can cut it.'],
+  steps: ['Place the trigger and the thing it should work.', 'Under Tools choose Cord, [click|tap] the trigger, then [click|tap] the rope or device.', 'Do it again from the same trigger for each further thing.', 'If the cord runs through the danger, select the trigger and use Reroute to lead it round.'],
+  good: ['Making one step do several things', 'Hiding the working parts far from the trigger', 'Letting go of two ropes at the same moment'],
+  bad: ['Using a rope where you need a cord. A rope pulls, a cord only gives the signal', 'Leading a cord through burning oil', 'Starting at the device. The trigger comes first'], also: ['trip', 'plate', 'lever', 'contact', 'rope'],
+  know: { text: 'Hero of Alexandria built a mechanical play almost ten minutes long. It ran by itself on ropes, knots and simple machines, with no one to help it along.', source: 'Wikipedia, Hero of Alexandria', url: 'https://en.wikipedia.org/wiki/Hero_of_Alexandria' },
+});
+gear('bow', 'Fixed crossbow', 'archer', [['Shots', 'One each raid'], ['Settings', 'Fire bolt, Aim low']], {
+  what: 'A crossbow on a stand that shoots by itself when its cord is pulled. It shoots straight ahead, once.',
+  how: ['Nobody aims it. It shoots along its guide, so turn it until it points down the path.', 'A second bow from the side makes it hard to be in the wrong place. The example has one straight ahead and one at the side.', 'Fire bolt lights wood or spilled oil. Aim low sends the bolt into the ground about five metres away, which is what you want for oil.'],
+  steps: ['Under Mechanisms choose Crossbow and place it behind the spot you want to hit.', 'Turn it toward the path. Top view shows best where it points.', 'Put a Trip line where the raider should stand when the bolt comes, and run a Cord from the line to each bow.', 'Test. A miss usually means that the line is not where the bolts cross.'],
+  good: ['A narrow path, with the bow at its end', 'Hurting trolls and other big raiders', 'Lighting oil, with Fire bolt and Aim low'],
+  bad: ['Expecting a second shot in the same raid', 'Turning it at your own people. The bolt does not care', 'A wall, a post or a shield bearer in the way'], also: ['pitch', 'trip', 'crossbow', 'shield'],
+  uses: { label: 'One shot each raid', note: `The bolt is loaded again for free when the trap is reset.`, own: 'The bolt hits whoever is in its way.', safe: false },
+  know: { text: 'The historian Sima Qian wrote around 94 BC that craftsmen set crossbows to shoot anyone who broke into the tomb of the First Emperor of China. The tomb itself has never been opened, so nobody has found them.', source: 'Discover Magazine, The Booby Traps of Qin Shi Huang’s Tomb', url: 'https://www.discovermagazine.com/the-booby-traps-of-qin-shi-huangs-tomb-fact-fiction-or-something-even-better-44580' },
+});
+gear('slide', 'Rail gate', 'gate', [['Slides', 'Up, left or right'], ['Settings', 'Rail, end stop, winch, latch']], {
+  what: 'A heavy panel on rails. It slides up like a castle gate, or sideways, and takes away whatever it was holding.',
+  how: ['Rail sets which way it goes and End stop how far. The winch moves it and the latch keeps it open.', 'With a cord it opens when the trigger goes off, and stays open for the rest of the raid. Without one it opens on your order, or together with the other gates if you turn on Follow gate orders.', 'In the example the gate is a prop. A heavy deck leans on it, on a hinge at its foot. When the gate slides out sideways, the deck comes down across the path.', 'It moves about a metre and a half in a second, so put the trip line well out in front. In the example it is four metres.'],
+  steps: ['Under Mechanisms choose Rail gate. Make it as high and wide as you need under Settings.', 'Choose Up, Left or Right, and set the End stop so that it clears the opening.', 'Place what it should hold back or hold up. The two may touch but not overlap.', 'Run a Cord from a trigger to the gate and test it. If something is in its way, it stops there.'],
+  good: ['Holding dogs or a bear in a pen', 'Holding up a wall that should fall', 'A gate of your own size'],
+  bad: ['An end stop so short that the gate stays under the load', 'Something in the way of the rail. The gate stops and jams', 'Leaving out the latch, so it closes again by itself'], also: ['gate', 'dog', 'bear', 'contact', 'hinge'],
+  uses: { label: spent, note: `A gate opened by a trigger stays open. ${reset}`, own: 'What it lets go falls on anyone.', safe: false },
+  know: { text: 'A portcullis was lifted with a winch and chains or ropes, but a single guard could drop it in a moment. Castles with two of them could shut attackers in between. Monk Bar in York and the Tower of London still have working ones.', source: 'Wikipedia, Portcullis', url: 'https://en.wikipedia.org/wiki/Portcullis' },
+});
+gear('cart', 'Wheel cart', 'tower', [['Runs', 'Downhill on its track'], ['Settings', 'Track, rail drop, end stop, armor']], {
+  what: 'A flat cart on a track. Raise one end and it runs downhill, with whatever you have put on it.',
+  how: ['Rail drop raises the start above the end. The more drop, the faster it goes. The posts under the track come with it.', 'A trigger cord holds the brake. Without a cord it rolls off as soon as the raid begins.', 'Weight helps. In the example there is a stone on the bed, and the cart knocks a footman flat. He may well get up again, so have somebody ready.'],
+  steps: ['Under Mechanisms choose Wheel cart. Set Track for its length and Rail drop for the height of the start.', 'Turn it so that the track crosses the path or runs along it.', 'Put a stone on the bed if you like. Top view helps you to set it in the middle.', 'Add a Trip line and a Cord to the cart, and test. The cart needs about a second to pick up speed, so put the line two or three metres out.'],
+  good: ['Knocking down a file of raiders on a narrow path', 'Setting off a contact switch after a delay', 'Carrying a load to where it should fall'],
+  bad: ['No cord, so it is gone before the raiders come', 'Too little drop', 'Taking away the posts under the track'], also: ['contact', 'trip', 'stone', 'logroll'],
+  uses: { label: spent, note: `It runs once and stays at the end stop. ${reset}`, own: 'It runs down anyone on the track.', safe: false },
+  know: { text: 'From about 600 BC the Greeks hauled boats overland at Corinth on wheeled carts that ran in grooves cut in the stone. The track was between six and eight and a half kilometres long and was used for some 650 years.', source: 'Wikipedia, Diolkos', url: 'https://en.wikipedia.org/wiki/Diolkos' },
+});
+gear('pitch', 'Oil cask', 'oil', [['Spills', 'A slick of oil'], ['Lit by', 'A fire bolt or any flame']], {
+  what: 'A barrel of oil. Tip it and the ground is slippery. Light it and the ground burns.',
+  how: ['A cord gives the cask a tipping stand. When it is pulled, the cask falls forward and spills in front of itself.', 'Raiders slip on the oil and fall. It does not burn until something lights it.', 'The example has two trip lines. The first spills both casks. The second, a metre on, sends a burning bolt from the side into the oil.'],
+  steps: ['Under Mechanisms choose Oil cask. Turn it so that it falls toward the path, and leave room in front.', 'Add a Trip line and a Cord to each cask.', 'Place a Crossbow to one side, about five metres off. Turn on Fire bolt and Aim low.', 'Give the bow a trip line of its own, a little nearer to the bell, so the oil is on the ground before the flame arrives.'],
+  good: ['A crowd in a narrow place', 'Slowing raiders under your archers, even unlit', 'Closing a gap with fire for a while'],
+  bad: ['The flame coming before the oil', 'Wooden posts of your own beside it. They burn too', 'No room in front, so the cask cannot tip over'], also: ['oil', 'bow', 'water', 'trip'],
+  uses: { label: spent, note: `It spills once. ${reset}`, own: 'The fire burns your people and your timber as well.', safe: false },
+  know: { text: 'In the fourth century BC Aeneas the Tactician told defenders to pour pitch on the enemy’s shelters and drop tow and sulphur after it. For fires of their own he advised vinegar.', source: 'Aeneas Tacticus, How to Survive Under Siege, chapters 33 to 35', url: 'https://www.aeneastacticus.net/public_html/x_33to35.htm' },
+});
+gear('water', 'Water cask', 'pit', [['Puts out', 'Fire within about 3 m']], {
+  what: 'A barrel of water that puts out every fire close to where it spills.',
+  how: ['It tips on a cord like the oil cask, or breaks when something hits it. Both spill the water.', 'All the water comes at once. What burns within about three metres goes out: timber, casks and burning oil.', 'In the example the oil trap sets the fence behind it on fire. A lever tips two water casks and saves it. Let the test run without the lever and the whole fence burns.'],
+  steps: ['Under Mechanisms choose Water cask. Put it about a metre and a half behind the timber you want to save.', 'Turn it so that it falls toward the fire. It is a metre tall, so leave more than that in front.', 'Give it a Lever, not a trip line, so that you choose when.', 'Test with a squad, let the fence catch fire, then pause and pull the lever.'],
+  good: ['Oil traps near your own walls', 'Wooden gates and towers when torchbearers come', 'Putting out burning oil, so your people can go on'],
+  bad: ['Tipping it before anything burns. The water is gone', 'Too close to the wall, so it leans there and does not spill', 'Too far away. A fire five metres off burns on'], also: ['pitch', 'lever', 'torch', 'post'],
+  uses: { label: spent, note: `It spills once. ${reset}`, own: 'Water hurts nobody.', safe: true },
+  know: { text: 'The holes above a castle gate were used more often for pouring water on fires than for pouring anything on people. Boiling oil was hardly ever used, because it cost too much.', source: 'English Heritage, 10 Things You Might Not Know About Sieges', url: 'https://www.english-heritage.org.uk/visit/inspire-me/10-things-sieges/' },
+});
+gear('smokePot', 'Smoke pot', 'pit', [['Smoke lasts', `About ${LIFE} seconds`], ['Hides', 'About 3 m all round, 2.5 m high']], {
+  what: 'A clay pot that breaks and lets out a cloud of smoke. Nobody can aim through it, on either side.',
+  how: ['It needs no cord. It breaks when it falls about a metre, or when something heavy lands on it.', 'The cloud spreads, drifts with the wind and thins out. While it hangs there, archers and siege crews hold their fire at people behind it.', 'Raider engines still shoot at your walls. They know where those are. From high up you can look over the smoke.', 'In the example the trip line drops a stone on the pot beside the path.'],
+  steps: ['Under Mechanisms choose Smoke pot and set it beside the path.', 'Hang a Stone above it on a Rope, about two metres up.', 'Add a Trip line and a Cord from it to the rope. For your own moment use a Lever instead.', 'Test it and watch where the wind takes the smoke.'],
+  good: ['Bringing your people across open ground under fire', 'Shielding a tower from a ballista for a few seconds', 'Fighting hand to hand where their archers cannot help'],
+  bad: ['Smoke in front of your own archers. They stop shooting too', 'Breaking it too early. It is gone in a few seconds', 'A drop of less than a metre, so the pot stays whole'], also: ['archer', 'ballista', 'lever', 'stone'],
+  uses: { label: spent, note: `A pot breaks once. ${reset}`, own: 'Smoke hurts nobody, but it hides targets from your people too.', safe: true },
+  know: { text: 'When the Romans dug tunnels under the walls of Ambracia in 189 BC, the defenders filled the tunnels with poisonous smoke. It is the first time anyone is known to have used gas against Roman siege tunnels.', source: 'Wikipedia, Ambracia', url: 'https://en.wikipedia.org/wiki/Ambracia' },
+});
+gear('brazier', 'Brazier', 'torch', [['Lights', 'What it touches when it tips or lands hard'], ['Put out by', 'A water cask close by']], {
+  what: 'An iron basket of hot coals. Upright it is harmless. Tip it or drop it and it sets fire to what it lands on.',
+  how: ['It needs no cord of its own. Hang it on a rope and let the rope go, or put it where something will knock it over.', 'It lights oil on the ground, timber and powder barrels. On bare ground nothing catches.', 'Water that spills within about two metres cools the coals for good.', 'In the example one trip line tips an oil cask and lets go of the brazier. The oil is quicker, so the coals fall into it.'],
+  steps: ['Under Mechanisms choose Brazier and hang it from a beam on a Rope, above head height.', 'Place an Oil cask so that it spills below it.', 'Add a Trip line with one Cord to the cask and one to the rope.', 'Test with a squad. If the coals land on somebody or on the cask, hang the brazier further to the side.'],
+  good: ['Lighting oil without a crossbow', 'Setting off a powder barrel', 'Fire without anyone near it, at the pull of a lever'],
+  bad: ['Standing it where your own people or parts may knock it over', 'Hanging it from timber right above the oil if you want to keep the timber', 'A water cask that spills beside it first'], also: ['pitch', 'powderKeg', 'water', 'rope'],
+  uses: { label: spent, note: `The coals fall once. ${reset}`, own: 'The fire burns your people and your timber as well.', safe: false },
+  know: { text: 'The word curfew comes from the Old French for cover fire. William the Conqueror had a bell rung at eight in the evening, and at its sound every light and fire had to be covered.', source: 'Wikipedia, Curfew', url: 'https://en.wikipedia.org/wiki/Curfew' },
+});
+gear('powderKeg', 'Powder barrel', 'oil', [['Fuse', `${FUSE} seconds after it catches fire`], ['Lit by', 'A fire bolt or any flame']], {
+  what: 'A small barrel of black powder. Set it alight and it blows up three seconds later.',
+  how: ['It needs no cord. Any fire that reaches it lights the fuse: a burning bolt, a brazier or burning oil.', 'The blast is the same as that of the demolition dwarf. It throws people down, breaks walls and is worst right beside the barrel. Four metres away you are safe.', 'Water that spills beside it in time puts the fuse out.', 'In the example the line is about four metres in front of the barrel, so the raiders reach it just as it goes off.'],
+  steps: ['Under Mechanisms choose Powder barrel and put it beside the path.', 'Place a Crossbow about four and a half metres to one side, pointing at it. Turn on Fire bolt and Aim low.', 'Put a Trip line well out in front and run a Cord from it to the bow.', 'Test with a squad. If it goes off behind them, move the line further out.'],
+  good: ['A crowd in a narrow place', 'Raiders packed together at a gate', 'Knocking out a siege engine that comes close'],
+  bad: ['Standing it against your own wall or tower', 'A trip line right beside it. They are past before the fuse burns down', 'Your own people within four metres'], also: ['bow', 'brazier', 'water', 'demolitionist'],
+  uses: { label: spent, note: `It blows up once. ${reset}`, own: 'The blast hits your people and your walls as well.', safe: false },
+  know: { text: 'On the evening of 4 November 1605 Guy Fawkes was found guarding 36 barrels of gunpowder under the House of Lords in London. It was enough to leave nothing of the building but rubble.', source: 'Wikipedia, Gunpowder Plot', url: 'https://en.wikipedia.org/wiki/Gunpowder_Plot' },
+});
+gear('alarm', 'Alarm bell', 'bell', [['Does', 'Rings and raises a red flag']], {
+  what: 'A bell with a red flag. It hurts nobody. It tells you that something has reached a place you cannot watch.',
+  how: ['Any trigger can ring it. The flag stays up, so you can see later that it has gone off.', 'With a pressure plate you decide what is worth a bell. The example rings at 250 kg. A single soldier crosses in silence, a troll rings it and gets two bolts as well.', 'The plate feels all raiders on it together, so a tight crowd of soldiers can ring it too.'],
+  steps: ['Under Mechanisms choose Alarm and put it where you will see the flag.', 'Add a trigger on the path. For big raiders use a Plate and raise Trip load.', 'Run a Cord from the trigger to the alarm, and further cords to anything else.', 'Test with a soldier and then with a troll.'],
+  good: ['A second way in, behind the hill', 'Telling a troll from a scout', 'Learning whether a trap has gone off'],
+  bad: ['Expecting it to stop anyone', 'A trip load so low that the first scout uses it up', 'Forgetting that it rings only once'], also: ['plate', 'signal', 'bow', 'troll'],
+  uses: { label: spent, note: `It rings once and the flag stays up. ${reset}`, own: 'It hurts nobody.', safe: true },
+  know: { text: 'The floors of Nijō Castle in Kyoto chirp like birds when somebody walks on them. The story says they were made to warn of intruders, but the sound comes from nails rubbing in their clamps and was probably never planned.', source: 'Wikipedia, Nightingale floor', url: 'https://en.wikipedia.org/wiki/Nightingale_floor' },
+});
+add('mechanisms', 'wire', 'Tripwire', 'trap', [['Cost', price(FASTEN_COST.rope) + ' for each rope on it'], ['Works on', 'Ropes and chains'], ['Setting', 'Let out']], {
+  what: 'A red wire that is tied to a rope. When a raider crosses it, the rope gets longer. It does not come off.',
+  how: ['Let out is how much rope is added when the wire trips. Both ends of the rope stay tied, so the load drops and then hangs.', 'A trip line with a cord does it the other way. There the rope lets go for good.', 'One wire can work several ropes. In the example it lets out both ropes of the platform, so it comes down level.'],
+  steps: ['Hang the load on its ropes first.', 'Under Tools choose Tripwire, [click|tap] a rope, then set the two ends of the wire across the path. Top view is best.', 'Select the rope and set Let out. It should be at least as long as the drop.', 'Press Link another rope for each further rope that should go with it.'],
+  good: ['Dropping a deck level, on all of its ropes at once', 'A load that should stay on its ropes', 'Ropes only. For a crossbow or a gate use a trip line'],
+  bad: ['Let out too short, so the load stops above their heads', 'Linking one rope of two, so it tips', 'Looking for a cord. A tripwire needs none'], also: ['trip', 'rope', 'plank', 'pulley'],
+  uses: { label: spent, note: `One crossing lets out every rope on the wire. ${reset}`, own: 'The load falls on anyone under it.', safe: false },
+  know: { text: 'Hunters have long set deadfalls, a heavy slab or log propped up by a small stick with bait on it. The animal moves the stick and brings the weight down on itself.', source: 'Texas Beyond History, Trapping', url: 'https://www.texasbeyondhistory.net/kids/hunting/trap.html' },
+});
+add('mechanisms', 'chain', 'Chain', 'mortar', [['Holds', pull('rope', lineRating('chain'))], ['A rope holds', pull('rope')], ['Cost', '1.5 credits a metre']], {
+  what: 'An iron line for the loads a rope cannot hold.',
+  how: ['A chain holds two and a half times as much as a rope. It costs more, and you pay by the metre.', 'It ties, runs over pulleys and lets go on a cord just as a rope does.', 'The great stone in the example weighs about two tonnes. Try it: select the chain, press Rope, and test. The rope snaps before anyone comes.'],
+  steps: ['Build two posts and lay a Beam across them. Join the beam to both.', 'Under Tools choose Chain, [click|tap] the underside of the beam, then the top of the stone.', 'Put a Trip line just in front and run a Cord from it to the chain.', 'Test, pause, and select the chain. It shows how hard it is pulled.'],
+  good: ['Great stones and loaded decks', 'A load that swings, which pulls much harder than one that hangs still', 'Ropes that keep turning red under Stress'],
+  bad: ['A strong chain on a weak beam. Then the beam breaks', 'Chains everywhere, when most ropes are strong enough', 'A long drop onto a chain. The jerk can break it'], also: ['rope', 'pulley', 'block', 'signal'],
+  uses: { label: spent, note: `The cord opens the catch. The chain itself is not spent. ${reset}`, own: 'The stone falls on anyone under it.', safe: false },
+  know: { text: 'Constantinople closed its harbour, the Golden Horn, with a great iron chain across the water. Pieces of such chains can still be seen in the museums of Istanbul.', source: 'The Byzantine Legacy, Chain of the Golden Horn', url: 'https://www.thebyzantinelegacy.com/chain' },
+});
+add('mechanisms', 'pulley', 'Pulley', 'rope', [['Cost', 'Free, you pay for the rope'], ['Goes on', 'Any rope or chain'], ['Mounts on', 'Posts, beams and decks']], {
+  what: 'A wheel that a rope runs over, so it can turn a corner. You pull in one place and something moves in another.',
+  how: ['The rope keeps one length. When one side gets shorter, the other gets longer.', 'In the example the stone hangs over the path, but its rope runs up over two wheels and down to a low post at the side. That is where it is held, away from the raiders.', 'A pulley on something that moves goes along with it.'],
+  steps: ['Tie the rope first, from the load to the place where it should be held.', 'Under Tools choose Pulley, [click|tap] the rope, then the point on the beam where it should turn. Do it once for each corner.', 'Drag the numbered wheels to move them.', 'Add a trigger and a Cord to the rope. Test, and look at the pull on the rope.'],
+  good: ['Holding a load from the side', 'A counterweight that lifts a bridge or a gate', 'Keeping the catch out of reach'],
+  bad: ['Choosing Pulley before there is a rope', 'A post that is too thin. The rope pulls on it from both sides', 'Forgetting that slack on one side is used up by the other'], also: ['tackle', 'rope', 'chain', 'bridge', 'signal'],
+  uses: { label: spent, note: `The rope lets go once. ${reset}`, own: 'The stone falls on anyone under it.', safe: false },
+  know: { text: 'The story goes that Archimedes sat on the beach and pulled a loaded ship out of the water by himself, with a set of pulleys, to show the king what they can do.', source: 'Encyclopedia.com, Archimedes and the Simple Machines That Moved the World', url: 'https://encyclopedia.com/science/encyclopedias-almanacs-transcripts-and-maps/archimedes-and-simple-machines-moved-world' },
+});
+add('mechanisms', 'tackle', 'Block and tackle', 'rope', [['Single whip', '1 to 1'], ['Gun tackle', '2 to 1'], ['Luff tackle', '3 to 1'], ['Twofold purchase', '4 to 1'], ['Gyn tackle', '5 to 1']], {
+  what: 'One rope that runs back and forth between wheels on a beam and wheels on the load. A small weight can then lift a great one.',
+  how: ['Count the ropes that pull up on the load. Each carries an equal share, so three ropes let you lift three times your counterweight.', 'You pay for it in distance. With three ropes the counterweight has to fall three metres to lift the load by one.', 'A wheel on the beam only turns the rope round. A wheel on the load moves with it and adds two ropes.', 'The example is a luff tackle: two wheels on the beam, one on the load, and the end of the rope tied to the load.'],
+  steps: ['Tie a Rope from the load to the counterweight. For an even number of ropes, tie it to the beam instead of the load.', 'Under Tools choose Pulley, [click|tap] the rope, then the beam. That is the first wheel.', 'Add the next wheel on the load and the one after it on the beam. Go on like this and end on the beam.', 'Select the rope. The designer tells you what you have built and how strong it is.', 'Lessons in the Trap designer has six pulley systems to build, step by step or alone.'],
+  good: ['Lifting a gate or a great stone with a small counterweight', 'Holding a heavy load with a light catch', 'Slow, steady lifts'],
+  bad: ['Too little height. The counterweight reaches the ground before the load is up', 'Ropes that pull sideways instead of up', 'A counterweight right beside the load. They knock together', 'A thin beam. It carries the load and the pull as well'], also: ['pulley', 'rope', 'chain', 'block'],
+  uses: { label: spent, note: `The catch lets go once. ${reset}`, own: 'Both stones hit anyone under them.', safe: false },
+  know: { text: 'Vitruvius, who built for the Roman emperor Augustus, named his cranes after their wheels. One with three was a trispastos. One with five, two below and three above, was a pentaspastos.', source: 'Vitruvius, On Architecture, book 10', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Vitruvius/10*.html' },
+});
+add('mechanisms', 'hinge', 'Hinge and swivel', 'gate', [['Cost', price(FASTEN_COST.iron)], ['Hinge', 'Swings up and down'], ['Swivel', 'Turns every way']], {
+  what: 'Joints that hold two parts together and still let them move. They turn a plain deck into a falling wall or a drawbridge.',
+  how: ['An iron bracket holds an angle. A hinge lets the part swing like a door on one axle. A swivel lets it turn in every direction.', 'In the example a deck stands almost upright on a hinge at its foot. A rope holds it back. When the rope lets go, the whole deck slams down on the path.', 'A deck on a hinge always falls the way it leans, so it is easy to aim.'],
+  steps: ['Place a Deck and set Tilt, so that it leans over the path.', 'Under Tools choose Join and [click|tap] the square where the deck meets the ground, until it says Hinge.', 'Set a Post behind it and tie a Rope from the post to the top of the deck.', 'Add a Trip line and run a Cord from it to the rope. Test, and move the line until the deck lands on the raider.'],
+  good: ['Falling walls and drawbridges', 'Shelves that drop their stones', 'Aiming a heavy blow'],
+  bad: ['An iron bracket where you want a hinge. Nothing moves', 'A swivel for a platform. It flops over sideways', 'A deck that stands straight up. Lean it, or it may stay there'], also: ['iron', 'plank', 'bridge', 'rope'],
+  uses: { label: spent, note: `The deck falls once. ${reset}`, own: 'It crushes anyone under it.', safe: false },
+  know: { text: 'A door found under a car park in Zürich is about 5,000 years old, one of the oldest in Europe. Its hinges are still in good shape.', source: 'CBS News, Swiss archaeologists unearth 5,000-year-old door', url: 'https://www.cbsnews.com/news/swiss-archaeologists-unearth-5000-year-old-door' },
+});
+gear('ring', 'Joined ropes', 'rope', [['Joins', 'Ropes and chains'], ['Each stretch', 'Can snap by itself']], {
+  what: 'A rope tied to the middle of another rope. One rope can fork and hold a load in two places.',
+  how: ['Ropes that meet at a join share the load. The stretch they all hang from pulls hardest, so make that one a chain if the load is heavy.', 'When the first stretch lets go, everything below it comes loose. In the example one rope forks to both ends of the log, so the trip line needs only one cord. On the page about the trip line, the same log has two ropes and needs two.', 'If one of the other stretches snaps, the rest still hold.'],
+  steps: ['Tie the first Rope as usual. In the example it runs from the post at the back to one end of the log.', 'Choose Rope again. Start at the other end of the log and drop the second end anywhere along the first rope. A join appears there.', 'Put a Trip line in front and run a Cord from it to the stretch between the post and the join.', 'Test, then switch on Stress to see which stretch pulls hardest.'],
+  good: ['Letting go of a long load with one cord', 'Holding a deck or a log at both ends from one post', 'A chain above and ropes below'],
+  bad: ['Leading the cord to a stretch below the join. Then only one end comes loose', 'One thin rope above two heavy loads', 'Tying it right at the end of the rope. Tie to the part instead'], also: ['rope', 'chain', 'signal', 'trip'],
+  uses: { label: spent, note: `The first stretch lets go once. ${reset}`, own: 'The log hits anyone who stands there.', safe: false },
+  know: { text: 'The Inca kept their tax lists and store counts on cords. Knotted strings hung from a main cord, and more strings were tied on to those, sometimes four deep.', source: 'Smarthistory, The Inka khipu', url: 'https://smarthistory.org/?p=62478' },
+});
+add('mechanisms', 'sand', SPEC.sand.name, 'sand', [['Cost', price(SPEC.sand.cost)], ['A new stone', price(SPEC.stone.cost)], ['Lasts', `${trapCapacity('sand')} landings`], ['Size', size('sand')], ...long('sand')], {
+  what: 'A low heap of sand to put under a hanging weight. The stone lands softly and stays whole, so you do not have to buy a new one.',
+  how: ['Hard ground stops a stone almost at once, and a stone that falls from half a metre or more cracks. Sand gives way. It stops the stone over a hand’s breadth instead, so the force is much smaller.', 'It has a limit. A stone that falls flat is safe from about six metres, and one that falls at an angle from about three. A log or a deck lands more softly too.', 'Raiders get no help from it. The stone hits them before it reaches the sand, and it hurts them as much as before. They wade through the bed and take no notice of it.', 'Each landing throws some sand out. A very hard one counts double. When most of it is gone, the bed is thin and stones may crack again.'],
+  steps: ['Choose Sand bed next to the stones, in the Trap designer or in the yard.', 'Put it on the ground right under the weight. Top view helps you to set it in the middle.', 'Test the trap and look at where the stone comes down. If it swings or bounces off a raider, put a second bed there.', 'After a raid pick the bed to see how many landings are left, and top it up. In The Long Siege the Repair button does it.'],
+  good: ['Stones that drop onto a path', 'Counterweights that come down hard', 'Traps that go off in every raid'],
+  bad: ['Putting it beside the place where the stone lands', 'A drop from a very high wall', 'Never topping it up', 'Expecting it to stop raiders'], also: ['stone', 'chain', 'wire', 'plate'],
+  uses: { label: `${trapCapacity('sand')} landings`, note: 'It stays where it is after the raid. Topping up costs less than a new bed, and less than a stone.', own: 'It hurts nobody.', safe: true },
+  know: { text: 'Physicists dropped a steel ball into a box of tiny glass beads and measured how it stopped. One part of the force depends on how fast the ball is going, the other on how deep it is. The sand in this game follows the same rule.', source: 'H. Katsuragi and D. J. Durian, Unified force law for granular impact cratering', url: 'https://arxiv.org/abs/cond-mat/0703072' },
+});
+add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square metre'], ['Fit on', 'Posts, logs, decks, walls and stones'], ['Hurt', 'More, the faster they hit']], {
+  what: 'Iron points on any side of a part. They go with it wherever it falls or swings.',
+  how: ['Speed does the damage. A raider who walks into standing spikes gets one wound in the whole raid. One who is hit by a falling deck with spikes under it can die at once.', 'The example is a deck so thin that it would only knock a footman over. With spikes underneath it kills. Take them off and test it again to see the difference.', 'They make a part no heavier, so the ropes hold as before.'],
+  steps: ['Build the part that falls or swings, and test it once without spikes.', 'Under Tools choose Spikes and [click|tap] the side that will hit the raider. Pick it again to take them off.', 'You can also select a part and pick its sides by name. That is the easy way to reach the bottom of a deck.', 'Test again. The report says who was driven onto the spikes.'],
+  good: ['Under a falling deck', 'On the front of a swinging log', 'Making a light load do the work of a heavy one'],
+  bad: ['Putting them on the wrong side. Points that look away do nothing', 'Expecting a spiked wall to stop a raid by itself', 'Round stones and parts on rails. They hold no spikes'], also: ['plank', 'beam', 'trip', 'hinge', 'caltrops'],
+  uses: { label: 'Works again and again', note: 'The points stay on the part for as long as it is whole. When it breaks, each half keeps its own.', own: 'Your people step round standing spikes, but a falling part drives them into anyone.', safe: false },
+  know: { text: 'At Alesia in 52 BC Caesar’s men sank stakes a foot long in the ground in front of their lines, with iron hooks fixed to them. The soldiers called them spurs.', source: 'Caesar, Gallic War, Perseus Digital Library', url: 'https://cts.perseids.org/read/latinLit/phi0448/phi001/perseus-eng2/7.71-7.80' },
+});
+function animalReset(kind: 'dog' | 'bear') {
+  const cost = hardwareCost({ kind });
+  return `Replacing each released ${kind} costs ${cost} credits in Survival or ${cost} food in the Long Siege. You pay even if it survives.`;
+}
+gear('bear', 'Bear', 'troll', [['Health', '9, a footman has 3'], ['Works', 'Until it falls or runs off']], {
+  what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
+  how: ['It stays in its pen until something opens or breaks it. Then it goes for the nearest person it can reach.', 'When nobody is near it runs away. So do not open the pen too early.', 'It goes for your people as gladly as for theirs.'],
+  steps: ['Open Plans and choose Bear pen, or open the example below. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],
+  good: ['A squad that has just come through a gap', 'A yard where your own people stay on the walls', 'Buying time when the wall is down'],
+  bad: ['Guards beside the gate', 'A pen of thin posts with a gap in it', 'Letting it out when nobody is near. It runs away'], also: ['dog', 'slide', 'trip', 'zombear'],
+  uses: { label: spent, note: animalReset('bear'), own: 'It attacks your people too.', safe: false },
+  know: { text: 'Bears have lived at Český Krumlov castle in Bohemia since the 16th century. The first written record of them in the moat, four of them, is from 1707, and there are bears in it today.', source: 'Amusing Planet, The Bear Moat of Český Krumlov Castle', url: 'https://www.amusingplanet.com/2017/02/the-bear-moat-of-cesky-krumlov-castle.html' },
+});
+gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
   what: 'A fast, lightly built hound in a pen. One dog is a gamble. Two or more are a pack.',
   how: ['A dog stays in its pen until something opens it or breaks it. Alone, it goes for the nearest person it can reach, on either side, and runs away when nobody is near.', 'Two or more loose dogs close together hunt as a pack. They go for beasts first and spare your people.', 'Four dogs can get the better of a troll, and about half the time of a siege giant. Expect to lose some of them.'],
   steps: ['Open Plans and choose War dog kennel for three dogs, or War dog pen for one. Both come with a gate and a tripwire.', 'Point the gate toward the raiders, with the tripwire where they will walk.', 'To build your own, open the Trap designer and look under Wild animals. Close the pen on every side.'],
   good: ['Wargs, trolls and siege giants', 'A crowd that has just come through a gap', 'Two dogs or more, let out together'],
-  bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['warg', 'troll', 'siegeGiant'],
-  uses: { label: 'Once each raid', note: 'The gate opens once. In Survival you can reset the trap between waves.', own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
+  bad: ['A single dog near your own people', 'A pen with a gap in it', 'Keeping dogs apart, so they never form a pack'], also: ['bear', 'slide', 'warg', 'troll', 'siegeGiant'],
+  uses: { label: spent, note: animalReset('dog'), own: 'A lone dog bites either side. A pack leaves your people alone.', safe: false },
   know: { text: 'War dogs are first recorded around 600 BC, when Alyattes of Lydia sent them against the Cimmerians. They killed some of the invaders and drove others away.', source: 'Wikipedia, Dogs in warfare', url: 'https://en.wikipedia.org/wiki/Dogs_in_warfare' },
 });
 
 // ---- your people ----
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
-  how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They skip captains because arrows bounce off their plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
-  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front, chest high or more, with room to stand behind it. They hide there between shots.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
+  how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They save captains for last. About 8% of arrow hits find a gap in plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
+  steps: ['Pick Archer and point at the ground, a deck or the top of a wall.', 'Give them something solid in front, chest high or more, with room to stand behind it. They hide there between shots.', 'Select an archer or an engine, on either side, to see how far they shoot. The color fades where they miss more often.', 'In the siege, use Focus [({order1})|] to choose a target and Fire arrows [({order4})|] against oil and wooden engines.'],
   good: ['Anyone slowed down by a trap', 'Engine crews, who have no cover', 'Climbers on a ladder'],
   bad: ['Shield bearers coming straight at them', 'Bowmen', 'Anyone who reaches them'], also: ['plank', 'caltrops', 'shield'],
   know: { text: 'On Henry VIII’s ship the Mary Rose, divers found an archer with a twisted spine and worn finger bones. Boys began to train with the longbow at about seven, and it shaped their bodies.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },
@@ -437,9 +704,9 @@ unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RE
   good: ['Shield bearers and captains', 'Crews hiding behind a ram', 'Bowmen straight ahead of him'], bad: ['A fast rush of many footmen', 'Arrows from the side', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
-unit('knight', [], {
+unit('knight', [['Plate armour', 'Stops most arrows and all thrown knives']], {
   what: 'Plate armour, a long sword and years of practice.',
-  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
+  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Most arrows and all thrown knives glance off the plate, so enemy bowmen look for someone else to shoot at. Crossbow and ballista bolts, axes, stones and fire still get through.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
   steps: ['In Survival, hold wave 5. In The Long Siege, research Padded coats and then Knights.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
@@ -453,10 +720,24 @@ unit('pikeman', [['Reach', '3 m, only straight ahead']], {
 });
 unit('griffinKnight', [['Reach', '3 m, with a spear as long as a pike'], ['Flies to', 'Raiders, or wherever you send them']], {
   what: 'An elf knight on a griffin, with a spear as long as a pike. They land on raiders, knock them flat and spear them where they lie.',
-  how: ['Without orders they go after raiders by themselves. The griffin drops on the thickest crowd with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs ten seconds before it can stun again.', 'Then they ride round and spear those who are down, whoever knocked them over. That kills most raiders at one thrust. Against somebody on his feet the same spear does much less.', 'During a battle, select the knight and then press the ground or a deck. They fly there, and you can send them on in mid flight. Sent to the ground they hunt around that place. Sent to a deck they stay on it.', 'When nobody is left to go for they fly back to their post. If there are only raiders too heavy to knock down, they look for a tower or a high deck that has been lost, and hold it.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
+  how: ['Without orders they go after raiders by themselves. The griffin drops on the thickest crowd with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs ten seconds before it can stun again.', 'Then they ride round and spear those who are down, whoever knocked them over. That kills most raiders at one thrust. Against somebody on his feet the same spear does much less.', 'During a battle, select the knight and then [right click|tap] the ground or a deck, or a raider to attack that one. They fly there, and you can send them on in mid flight. Sent to the ground they hunt around that place. Sent to a deck they stay on it.', 'When nobody is left to go for they fly back to their post. If there are only raiders too heavy to knock down, they look for a tower or a high deck that has been lost, and hold it.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
   steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They will not land on your own people, or on a giant.'],
   good: ['Breaking up a crowd of raiders', 'Finishing raiders who are down', 'Towers that are cut off'], bad: ['Bowmen, while they are coming in to land', 'More raiders than it can land on at once', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
+});
+unit('vanguard', [['Cable reach', '14 m'], ['Steam', '100 points'], ['Refill', '8 per second'], ['Hunts', 'Trolls, giants, golems, Dornaks, zombie bears, wyverns on the ground']], {
+  what: 'A dwarf in heavy plate with two axes and a steam engine on his back. The bigger the enemy, the better he likes it.',
+  how: ['Left to himself, he looks for a safe deck or wall above the fighting. A tall post beside the road gives him a way to swing behind a giant. He saves steam to get back up after the blow and waits there until he can make another run.', 'He needs a clear way to the shoulders, within 14 metres. From above he can dive straight at them. On the ground he fires both cables, skids up to the giant, leaps and brings both axes down with his whole weight. That is as hard as a small boulder. It can take an arm or a leg off a troll, and two such blows on the same limb take it off a golem.', 'More often than not he goes for the neck of a troll, a siege giant or a golem. He swings past its shoulder or runs round it first. Once behind it he fires into its back, climbs to the neck and hacks with one axe and then the other. If it turns to face him he has to break off. The giant cannot walk or strike while he hangs there. It reaches back over its shoulders for him, stoops and rears up. Every time it rears it may throw him off, about one time in five, and half as often once it has lost an arm. A troll loses its head after 6 blows, a siege giant after 8 and a golem after 12. A cut neck stays cut, so the next vanguard goes on where the last one was thrown off.', 'On a Dornak he goes for the bowmen first. The cables take him up its side to the rail of the platform. He hooks both axes over it, climbs across and fights them up there. About half the blows that land knock a bowman over the rail. They defend themselves with their knives, one may kick him off as he climbs in, and every few seconds the Dornak rears up and may shake him off, about one time in four. When nobody is left on its back, the Dornak walks home. He goes for its body once no bowmen are left up there, or while another vanguard is among them.', 'He kicks off, turns over backwards and lands clear of it, if he can behind its back. Select him to see his steam. He can fire again as long as he has enough. Each pull costs 6 points plus 3 per metre. After a second and a half without a pull, the boiler recovers 8 points a second. If he has nowhere to climb, he keeps clear of the big ones while the boiler fills.', 'Two free vanguards can hunt together. One pulls the face down while the other goes round the back. With three, one on each flank pins a wrist while the third takes the neck. Each partner holding tight multiplies the odds of staying on by 1.8. A giant can still swat the attacker or throw him off. A broken line loses its pull at once.', 'A siege giant fights the cables. Until somebody goes for its neck, it wrenches at them every three seconds. It tears loose about one time in four from one cable and one time in six from two. If it throws the dwarf off its neck, every cable comes loose. Each partner then has an even chance of being pulled off his feet. He flies in along his own cable and lands close to the giant.', 'Against a standing golem, one or two pin the ankles and another circles it on a cable. Leave room for a full turn on level ground. The loop can break a stone leg and bring it crashing down, but it can slip free or fight on from the ground.', 'During a battle, select him and press a wall or a tower. Where there are no stairs he hooks on to the edge, from up to 17 metres away, and the winches take him up the wall. From up there he jumps at giants, and he comes back by himself.', 'His cables are for getting about as well. Give him a long move past gates, posts or trees. He aims high, lets go and can fire again in midair. To turn during a swing, [right click|tap] a new spot on the ground. He needs steam, another high anchor and room to land. Otherwise he lands first and follows the new order from there. In open country he hooks the ground, skids and runs on. He goes up and down walls that way too when the stairs are a long way round. If a breast wall is in the way he climbs on to it and ropes down from its outer edge. Sent to the far side of a wall with no way through, he goes up on it and down again, one wall after another. He walks when raiders are close by or something is in the way.'],
+  steps: ['In Survival, hold wave 11. In The Long Siege, research Knights and then Steam cable gear.', 'Place him on a deck beside the road. Set a tall post a few metres farther out and leave room to land on the far side.', 'For a team attack, space two or three vanguards along the same approach. Leave them free to move. They choose their own jobs.', 'Keep him for the big ones. Leave crowds to the guards.'],
+  good: ['Golems, one limb after another, or the whole head', 'The necks of trolls and siege giants', 'The bowmen on the back of a Dornak', 'Posts that no stairs lead to'], bad: ['Crowds of small raiders, while the boiler fills', 'Bowmen, when he stands on the ground', 'Roofs and trees between him and the giant'], also: ['golem', 'troll', 'siegeGiant', 'knight'],
+  know: { text: 'Steam has moved things for a long time. Hero of Alexandria described a hollow ball that spun round on two jets of steam almost 2,000 years ago. It did no work at all.', source: 'Wikipedia, Aeolipile', url: 'https://en.wikipedia.org/wiki/Aeolipile' },
+});
+unit('demolitionist', [['Cable reach', '9 m'], ['Fuse', '3 s'], ['Blast', '3.8 m wide each way'], ['Barrels', 'One each wave']], {
+  what: 'The vanguard’s cousin. He has left his axes at home and brought a barrel of black powder.',
+  how: ['He climbs out of reach of foot soldiers when he can. He keeps the barrel until you give the order.', 'Select him during a battle and [right click|tap] a raider, a giant or a siege engine. He runs to within reach, fires his two cables and lets them pull him in. He lands beside it, sets the barrel down with the fuse burning, turns round, hooks his cables into the ground or a wall and is dragged clear. Three seconds after he let go of it the barrel goes up.', 'On longer ways he travels by cable with the barrel in his arms. Like the vanguard, he can turn during a swing if you [right click|tap] a new spot near another high anchor. Select him to see his steam. Each pull costs 6 points plus 3 per metre. He keeps enough for his escape before he lights the fuse.', 'Place barrel [({keg})|] sends him to any spot you click, with no enemy there: open ground in the raiders’ way, or the foot of a wall. The dashed ring shows how far the blast reaches. Right click or Esc calls it off.', 'He waits until you pick a target. If he is close to something worth a barrel he does not decide for you.', 'Beside it hardly anything small survives. A catapult, a ram or a siege tower is wrecked, a stone siege tower is badly cracked, a troll goes down or nearly so, and a golem may lose a leg. The blast does not care whose side anybody is on. Your own people and your own walls are hurt as well.', 'A troll, a siege giant or a golem that sees the barrel in time goes up to it. The troll kicks it, the golem knocks it away with its fist, and the siege giant picks it up and throws it, all of them toward your castle. That happens about half the time when the barrel lies before its eyes, and seldom when it lies behind its back.', 'An arrow only wounds him. Fire is another matter: while he carries the barrel, any burn sets it off where he stands.', 'Without his barrel he fights with a hand axe, and not very well. He gets a new barrel when the next wave comes.'],
+  steps: ['In Survival, hold wave 12. In The Long Siege, research Steam cable gear and then Black powder.', 'Place him where he has a clear way to the road the raiders take.', 'Send him while the target is still well away from your walls, so that a barrel that is thrown back falls short.', 'Go for a giant from behind, or while it is busy with somebody else.'],
+  good: ['Rams, catapults and siege towers', 'A crowd that has bunched up', 'Trolls and siege giants that look the other way'], bad: ['Fire arrows and torches', 'Giants that see the barrel in time', 'Your own people standing too close'], also: ['vanguard', 'siegeGiant', 'powderGoblin', 'ram'],
+  know: { text: 'A petard was a small bomb of black powder that was fixed to a gate to blow it in. The saying “hoist with his own petard” is about the engineer who was too slow to get away from it.', source: 'Wikipedia, Petard', url: 'https://en.wikipedia.org/wiki/Petard' },
 });
 unit('villager', [], {
   what: 'The people you are doing this for. They farm, saw, cut stone, think and heal.',
@@ -468,11 +749,11 @@ unit('villager', [], {
 
 // ---- raiders ----
 raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
-  what: 'Watch the ones that crouch. They give the next rank a step up.',
-  how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'Zombies can climb an intact wall as long as the ones underneath hold steady.'],
-  steps: ['The first few bunch up at the wall.', 'They brace on bent knees and pile up in tiers.', 'The rest scramble over their backs and drop into the yard.'],
+  what: 'Watch where the crowd is thickest. That is where they heap up and climb.',
+  how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'No wall is too high if there are enough of them. A higher wall takes a bigger heap and more time.', 'Some lose their grip on the way up and take others down with them.'],
+  steps: ['The first few throw themselves against the wall.', 'The rest pile on top, and the heap grows higher and wider.', 'Many climb at once, over backs and shoulders, and tumble into the yard.'],
   good: ['A crowd at the foot of the wall', 'An empty landing behind it'],
-  bad: ['Bring down one of the supports to drop the climbers', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
+  bad: ['Hit the foot of the heap. Everyone above comes down with it', 'Build higher to win time', 'Leave a guard inside to catch the ones that get over'], also: ['rocks', 'archer', 'guard'],
   know: { text: 'The zombie has roots in Haitian folklore. Here in the bell yard the dead share a curious talent for climbing.', source: 'University of Arizona, Haitian Origins', url: 'https://experts.arizona.edu/en/publications/haitian-origins/' },
 });
 raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', 'Slowly'], ['Morale', 'Never retreats']], {
@@ -485,7 +766,7 @@ raider('zombear', [['Army', 'Zombie horde'], ['Climbs', 'Any wall'], ['Swims', '
 });
 raider('orc', [['Army', 'Fantasy']], {
   what: 'A quick fighter with tusks and an axe. Human soldiers follow close behind.',
-  how: ['Orcs fight alongside footmen from the first Fantasy wave. If they find a way in, they take it.', 'Close every path and they turn their axes on your timber.'],
+  how: ['Orcs join the footmen in the second Fantasy wave. If they find a way in, they take it.', 'An orc can kick a soldier off a wall. A shield braced toward the orc can stop the kick.', 'Close every path and they turn their axes on your timber.'],
   steps: ['Look for the crest on the helmet.', 'Watch the axe bite into the post.', 'Once a gap opens, the whole band can use it.'],
   good: ['A single row of posts', 'An isolated guard'],
   bad: ['Slow the front rank with caltrops', 'Cover the gap with archers'], also: ['footman', 'troll', 'caltrops'],
@@ -509,26 +790,26 @@ raider('orcbow', [['Army', 'Fantasy']], {
 });
 raider('troll', [['Army', 'Fantasy'], ['Height', 'Twice a footman']], {
   what: 'One sweep of the club can send several defenders flying. Knights take less damage and land closer.',
-  how: ['Trolls join Fantasy in wave two of Survival and wave three of The Long Siege.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.'],
+  how: ['Trolls join Fantasy in wave six.', 'They walk slowly. They smash timber quickly and can crack stone with repeated blows.', 'A pack of war dogs hunts a troll first, and it goes to the death. Two dogs win about one time in four, four win more often than not.', 'A troll who falls onto a rank of pikes knocks it open.'],
   steps: ['Watch the shoulders turn as the club comes up.', 'Each blow takes a big bite out of the post.', 'The troll steps through when the timber gives way.'],
   good: ['Timber walls without a second line', 'Defenders bunched together'],
-  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs'], also: ['orc', 'snare', 'archer', 'dog'],
+  bad: ['Catch the troll in a snare', 'Use Focus while your archers have a clear shot', 'Let out a pack of four war dogs', 'A dwarven vanguard, who can take an arm or a leg off', 'A demolitionist’s barrel, set down behind its back so that it does not kick it away'], also: ['orc', 'snare', 'archer', 'dog'],
   know: { text: 'In Norwegian tales the first sunlight can turn a troll to stone. The trolls in this yard walk in broad daylight.', source: 'Visit Norway, Mythical Norway', url: 'https://www.visitnorway.com/typically-norwegian/mythical-norway/' },
 });
 raider('golem', [['Army', 'Fantasy'], ['Height', 'Three times a footman']], {
   what: 'A guardian of moss and stone, woken by the war. It is slow, and very hard to stop.',
-  how: ['A golem joins Fantasy in wave six of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
+  how: ['A golem joins Fantasy in wave nine of Survival and wave eight of The Long Siege, and comes back every few waves after that.', 'It sweeps an arm through everyone in front of it and hits walls, gates and towers with the same blow.', 'Its carved runes burn bright before each attack. When it lifts both fists, the ground is about to jump.'],
   steps: ['The runes flare and both arms go up. Get your people away from its feet.', 'The slam knocks down everyone close by and shakes loose whatever is nearby and badly held.', 'Cracks spread as it takes damage. A hard enough hit makes it stagger, and the slam is lost.', 'About two solid hits from a siege engine on the same arm or leg, or one very heavy load, break it off. With one arm its reach is shorter and there is no slam. Without a leg it crashes down and drags itself on by its fists.'],
   good: ['Arrows and swords alone, which hardly mark it', 'Guards packed tightly behind a gate'],
-  bad: ['Several mangonels and ballistas firing at it together', 'A heavy trap, such as a swinging log or a falling load, that catches an arm or a leg', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
+  bad: ['Two dwarven vanguards. Every second blow on the same limb takes it off', 'Several mangonels and ballistas firing at it together', 'A heavy trap, such as a swinging log or a falling load, that catches an arm or a leg', 'Slowing it with two or three walls while the engines reload', 'Stone tied with mortar, which lasts longer than timber'], also: ['troll', 'mangonel', 'ballista', 'mortar'],
   know: { text: 'In Jewish folklore a golem is a figure of clay brought to life with sacred words. The word appears once in the Hebrew Bible, for something still unfinished.', source: 'Encyclopaedia Britannica, Golem', url: 'https://www.britannica.com/topic/golem-Jewish-folklore' },
 });
 raider('dornak', [['Army', 'Classic'], ['Height', 'The platform rail is twice a footman'], ['Carries', '3 bowmen']], {
   what: 'A huge, gentle plant eater, driven to war with a platform of bowmen on its back.',
-  how: ['A Dornak joins Classic every third wave from wave nine in Survival and The Long Siege. From wave 24 they come in pairs.', 'It walks to the wall or gate the raiders want open and breaks it with head and tusks. Its riders shoot all the way.', 'Once it is through, it kneels and the riders climb down to fight on foot.', 'Arrows and bolts bounce off its brow, its shoulders, its spine and the platform. Its throat, belly and legs are softer.', 'It defends itself on every side: tusks in front, both forefeet on a crowd, and its tail behind.'],
-  steps: ['It shifts its weight back and drops its head. The ram lands a moment later.', 'When it rears up on its hind legs, get away from its feet. The stomp throws down everyone close by.', 'Its tail curls to one side before it whips round.', 'Shoot the riders before it can let them down. When the last one falls the Dornak calms down and walks home, and counts as beaten.', 'Leave it alone then. If you hurt it badly on its way out, it charges whoever did it, once.', 'If it dies with riders aboard they jump clear. Keep your people away from the side it falls to.'],
+  how: ['A Dornak joins Classic every third wave from wave nine in Survival and The Long Siege. From wave 24 they come in pairs.', 'It walks to the wall or gate the raiders want open and breaks it with head and tusks. Its riders shoot all the way.', 'Once it is through, it kneels and the riders climb down to fight on foot.', 'A moat does not stop it. If there is no dry way, it wades across slowly and the riders stay dry.', 'Arrows and bolts bounce off its brow, its shoulders, its spine and the platform. Its throat, belly and legs are softer.', 'It defends itself on every side: tusks in front, both forefeet on a crowd, and its tail behind.'],
+  steps: ['It shifts its weight back and drops its head. The ram lands a moment later.', 'When it rears up on its hind legs, get away from its feet. The stomp throws down everyone close by. It also rears to shake off a vanguard who fights on its back.', 'Its tail curls to one side before it whips round.', 'Shoot the riders before it can let them down. When the last one falls the Dornak calms down and walks home, and counts as beaten.', 'Leave it alone then. If you hurt it badly on its way out, it charges whoever did it, once.', 'If it dies with riders aboard they jump clear. Keep your people away from the side it falls to.'],
   good: ['Timber walls with nothing behind them', 'Defenders standing right behind the gate', 'Archers who aim at its scales instead of its riders'],
-  bad: ['Archers on high decks who can see its riders', 'Stones, ballista bolts and heavy traps', 'Fire', 'A second wall, which costs it time'], also: ['bowman', 'archer', 'ballista', 'gate'],
+  bad: ['Archers on high decks who can see its riders', 'Stones, ballista bolts and heavy traps', 'Fire', 'A second wall, which costs it time', 'Dwarven vanguards, who climb on to its back and throw the bowmen off'], also: ['bowman', 'archer', 'ballista', 'vanguard'],
   know: { text: 'Real armies feared being rammed by elephants. Some old Indian forts still have gates set with iron spikes to keep war elephants from pushing them in.', source: 'Wikipedia, War elephant', url: 'https://en.wikipedia.org/wiki/War_elephant' },
 });
 raider('footman', [], {
@@ -557,7 +838,7 @@ raider('shield', [], {
 });
 raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'A raider who carries a ladder. Two together carry it faster.',
-  how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.', 'If there is another wall behind, some of them take their ladder over with them and use it again.'],
+  how: ['He looks for a wall that the ladder can top, with somewhere to climb down behind. Once it is up, everyone uses it.', 'A ladder can also lie flat across a narrow moat as a bridge.', 'If there is another wall behind, some of them take their ladder over with them and use it again.', 'A hole in the wall does not stop him. He puts his ladder up beside it, so that they do not all have to squeeze through one place.'],
   steps: ['He carries the ladder to the wall he has chosen.', 'He raises it against the top. This takes a few seconds.', 'He climbs, and the others follow.'],
   good: ['Stone walls with nobody on top', 'Low decks', 'A narrow moat'],
   bad: ['A guard on the wall, who pushes the ladder off', 'Archers while he is carrying or climbing', 'A wall too high for the ladder'], also: ['ladder', 'guard', 'stone'],
@@ -565,13 +846,13 @@ raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great ca
 });
 raider('bowman', [], {
   what: 'A raider who stays back and shoots at your people.',
-  how: ['He stops well back, at a spot from which he can see one of your people. If he can, he picks one where few of your archers see him.', 'He has little health and does not like a close fight. Left alone, he slowly empties your walls.'],
+  how: ['He stops well back, at a spot from which he can see one of your people. Once the way in opens, he looks for a reachable wall or platform with a clear shot. He prefers exposed targets and shoots at knights when nobody else is in sight.', 'He has little health and does not like a close fight. Left alone, he slowly empties your walls.'],
   steps: ['He finds a spot 7 to 17 metres away.', 'He shoots again and again, at your archers first.', 'When the way to the bell is open he comes too.'],
   good: ['Archers who stand in the open', 'The person who works your engine'],
   bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
   know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
 });
-raider('captain', [['Plate armour', 'Stops arrows and fire arrows'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
+raider('captain', [['Plate armour', 'Stops most arrows and all thrown knives'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
   what: 'The leader. He keeps the others brave and decides where they break in.',
   how: ['Raiders close to him are only half as easily frightened, and they calm down faster. Once steady, they feel Inspired and attack a little faster and more accurately.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
   steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],
@@ -599,18 +880,18 @@ raider('torch', [['Found in', 'The Long Siege']], {
 // ---- reinforcements ----
 raider('sapper', [['Army', 'Classic'], ['Looks for', 'Walls first, then the post that carries the most'], ['Digs', 'About 10 seconds in the open']], {
   what: 'A miner with a pick. He digs a hole, tunnels under your wall and brings it down.',
-  how: ['A sapper stops about five metres from your wall and digs. Until he is down in the hole, anyone can shoot him. After that no arrow reaches him.', 'A ridge of earth creeps from the hole to the foot of the wall. There he props up the ground, burns the props and crawls back out. Then the wall sinks into the pit.', 'With no wall in the way he goes under the post with the most weight on it. Each sapper digs one tunnel. After that he uses his pick.'],
-  steps: ['Look for the little flame on his helmet.', 'He digs in one place. Shoot him now.', 'The ridge shows where he will come out under your wall.', 'Smoke means the props are burning. You have about five seconds.'],
+  how: ['A sapper stops about five metres from your wall and digs. Until he is down in the hole, anyone can shoot him. After that no arrow reaches him.', 'A ridge of earth creeps from the hole to the foot of the wall. There he props up the ground, burns the props and crawls back out. Then the wall sinks into the pit.', 'Several sappers spread out along your walls, so expect more than one tunnel. They leave gates alone as long as there is a wall to dig at.', 'With no wall in the way he goes under the post with the most weight on it. Each sapper digs one tunnel. After that he uses his pick.'],
+  steps: ['Look for the little flame on his helmet.', 'He digs in one place. Shoot him now.', 'The ridge shows where he will come out under your wall.', 'Smoke means the props are burning. You have about five seconds.', 'To go in after him, right click the hole with soldiers selected.'],
   good: ['A wall that no archer can see over', 'A castle with no mason and no mangonel', 'A deck on four thin posts'],
-  bad: ['Archers with a view of the ground before the wall', 'A mason, who fills in the hole when no raider is near. Everyone inside is buried', 'A crewed mangonel, which aims at the hole. Any heavy stone that lands on it caves it in', 'A moat. Nobody digs under water'], also: ['mason', 'mangonel', 'archer'],
+  bad: ['Archers with a view of the ground before the wall', 'Your own soldiers, up to three in one hole. Nobody digs while they fight down there, and if every sapper dies the wall stands. Those posted beside a hole go in unasked. Archers, masons and anyone holding a barrel stay out', 'A mason, who fills in the hole when no raider is near. Everyone inside is buried, so he waits while your own are in there', 'A crewed mangonel, which aims at the hole. Any heavy stone that lands on it caves it in', 'A moat. Nobody digs under water'], also: ['mason', 'mangonel', 'archer'],
   know: { text: 'In 1215 King John had a tunnel dug under a tower of Rochester Castle. He sent for forty of the fattest pigs, whose fat fed the fire that brought it down.', source: 'Wikipedia, Rochester Castle', url: 'https://en.wikipedia.org/wiki/Rochester_Castle' },
 });
 raider('stealthGrappler', [['Army', 'Classic'], ['Carries', 'One hook, three knives'], ['Climbs', 'Where nobody stands watch']], {
   what: 'A masked climber who crawls through the grass and comes over the wall on a rope.',
-  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.'],
+  how: ['Nobody shoots at a grappler who lies low, unless they come close.', 'They pick a stretch of wall that nobody is guarding, throw a hook and climb hand over hand. On top they throw three knives, and then they fight with a short blade.', 'A rope that already hangs there will do for up to three of them, one above the other, and they keep their own hooks for the next wall. The rest spread out along the wall and throw a second one.', 'Each carries one smoke bomb. With bowmen in sight it goes off where they climb in over the wall, and with a swordsman on top of them it covers their retreat.', 'With their knives gone they drop down inside. Four stones is as deep as they jump, and lower walls or ledges on the way make several small drops of a big one. From a higher wall they let a rope down inside. Two walls with a narrow gap between them do not stop them either. They leap from one to the next. From there they open a shut gate for the others, or run for the bell. Where pikes or blades hold a stair they look for another way up.', 'Where every way down is deeper than that, they climb back down the rope.'],
   steps: ['Watch for something dark in the grass.', 'The hook swings twice and flies.', 'On the wall the knives come out, one after another.'],
   good: ['A long wall with one guard on it', 'Archers with their backs turned'],
-  bad: ['Stand a guard on every stretch of wall. They cut the rope', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
+  bad: ['Stand a guard on every stretch of wall. They cut the rope, and everybody on it falls', 'Build the wall five stones high, with no ledge inside', 'Hit them on the rope. The fall does the rest'], also: ['ladderman', 'guard', 'archer'],
   know: { text: 'The grappling hook is about as old as the Roman navy. It was invented around 260 BC, to catch hold of enemy ships.', source: 'Wikipedia, Grappling hook', url: 'https://en.wikipedia.org/wiki/Grappling_hook' },
 });
 raider('mountedArcher', [['Army', 'Classic'], ['Needs', 'Open ground to turn in']], {
@@ -631,7 +912,7 @@ raider('batSwarm', [['Army', 'Classic'], ['In a swarm', '5 bats'], ['Harm', 'Nex
 });
 raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', 'Reaches both sides']], {
   what: 'A goblin with a keg of powder on its back and no plan for afterwards.',
-  how: ['It runs at the thickest crowd it can find, stops to light the fuse, then dives at them as the keg blows up.', 'Shut out, it goes for the weakest spot in your wall. How the wall is built decides the rest. One keg opens a gate or a fence, and sends loose stones flying. Mortar holds more of the wall together, so it usually takes a second keg. A wall two stones thick holds longest.', 'They keep clear of each other while a fuse burns, and the next one aims for the cracks.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
+  how: ['It runs at the thickest crowd it can find, stops to light the fuse, then dives at them as the keg blows up.', 'Shut out, it goes for the weakest spot in your wall. How the wall is built decides the rest. One keg opens a gate or a fence, and sends loose stones flying. Mortar holds more of the wall together, so it usually takes a second keg. A wall two stones thick holds longest.', 'A ready-made castle cracks too. It takes about three to five kegs in the same place to bring a tower down, where a demolitionist needs two or three barrels.', 'They keep clear of each other while a fuse burns, and the next one aims for the cracks.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
   steps: ['Small, fast and leaning forward.', 'It stops and a spark appears.', 'One second later everyone near it is on the ground.'],
   good: ['Guards packed into a gate', 'Gates and timber fences', 'Stone that is already cracked', 'A row of pikes, shoulder to shoulder'],
   bad: ['Shoot it early. It has little health', 'Hit it once while the fuse burns', 'Leave a step of space between your people', 'Mend cracked stone before the next one comes'], also: ['archer', 'pikeman', 'caltrops'],
@@ -639,10 +920,10 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
 });
 raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about'], ['Club', 'Any fallen post or beam']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do. Heavy blows can split the timber in its hands, especially if it is thin or already cracked. When two or more of your people stand close, one sweep of it sends them all flying.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.', 'When it goes down it can come down on your people. A wall of pikes is open there until they are back on their feet.'],
   steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
   good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time'], also: ['catapult', 'brace', 'troll', 'dog'],
+  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time', 'A dwarven vanguard on his cables', 'A demolitionist’s barrel, if it does not see it in time to throw it back'], also: ['catapult', 'brace', 'troll', 'dog'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {
@@ -662,27 +943,27 @@ raider('harpy', [['Army', 'Fantasy'], ['Takes', 'Somebody who stands alone']], {
   know: { text: 'The name means snatcher. In ancient Greece, when somebody vanished without a trace, people said that the harpies had carried them off.', source: 'Wikipedia, Harpy', url: 'https://en.wikipedia.org/wiki/Harpy' },
 });
 raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
-  what: 'A two-legged dragon that goes for the people who work your engines.',
-  how: ['It flies in over the wall and looks for clear ground next to a ballista or a mangonel. It cannot hurt anyone until it stands on its own feet.', 'On the ground it bites, and it sweeps the crew away with its shoulders. Once the crew is gone it tears at the engine until it breaks.'],
+  what: 'A two-legged dragon that goes for your engines before anybody else.',
+  how: ['It flies in over the wall to a ballista or a mangonel, on the ground or up on a tower. It lands beside the engine, or on top of it if there is no room. It cannot hurt anyone until it stands on its own feet.', 'It tears at the engine until it breaks, and sweeps away whoever stands close with its wings. Then it flies to the next engine. It hunts people once no engine is left.', 'Where three or more people stand close together it glides in low and goes through them like a horse at the gallop, up to eight at a time, and up again. It does less harm than a relief knight. It comes at a wall of pikes from the side or from behind, and turns away if the points are set against it in time. Then it lands beside those who are left.'],
   steps: ['A long shadow crosses the yard.', 'It lands beside an engine and folds its wings.', 'The crew runs, or wishes it had.'],
   good: ['A lone ballista with space around it', 'A crew without guards'],
-  bad: ['Call the eagles. Two of them usually bring it down', 'Fill the ground beside your engines with people or walls. It needs room to land', 'Guards and pikes once it is down', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
+  bad: ['Call the eagles. Two of them usually bring it down', 'Stand four people or more close around an engine. It will not land in a crowd, and has to fight them first', 'Guards and pikes once it is down. Archers behind the pikes hurt it most', 'A cliff or a wall close behind and beside your people. It needs a clear run to come in low', 'Ballista bolts while it flies in'], also: ['giantEagle', 'ballista', 'mangonel', 'pikeman'],
   know: { text: 'Count the legs. In heraldry a dragon has four, and a wyvern has only two, along with its wings and a pointed tail.', source: 'Wikipedia, Wyvern', url: 'https://en.wikipedia.org/wiki/Wyvern' },
 });
 
 // ---- help from outside, and mounts ----
 const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...more], t);
 const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
-helper('reliefCavalry', calling('horn'), {
+helper('reliefCavalry', [...calling('horn'), ['Plate armour', 'Stops most arrows and all thrown knives']], {
   what: 'Blow the horn, and six knights gallop in from behind the raiders.',
-  how: ['Each knight makes one charge with the lance. After that they draw swords and stay to fight.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'If the way in behind the raiders is blocked they come along one side. If every way is blocked, nobody comes and the horn is not used up.'],
-  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
+  how: ['They look for raiders on their own and charge again and again, at least seven seconds from one blow to the next. After each charge they ride on through, get clear and turn round.', 'Two lances in five break on the man they hit. A knight whose lance has broken keeps charging with the sword, which hurts a little less.', 'If raiders close in all round a knight, he fights where he is until there is a gap to ride out through. When a raider reaches your bell, the nearest three knights go for him first.', 'In the saddle only charging tires them. The more tired they are, the longer they wait between charges. They get their breath back when no raider is near. A knight who has lost the horse tires like any other knight.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'Most arrows and all thrown knives glance off their plate, but not off the horse. Bowmen shoot at the horse instead.', 'They always come from behind the raiders, never inside your walls. If the way in there is blocked, or no raider can be reached on horseback, nobody comes and the horn is not used up.'],
+  steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear. The more open ground they have, the more they can charge.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
   good: ['A crowd in the open', 'Engines with their crews'], bad: ['Pits and walls in their path', 'Pikes, and a narrow lane'], also: ['knight', 'warhorse', 'captain'],
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
 });
 helper('giantEagle', calling('eagle'), {
-  what: 'Two eagles, one favour. They come when called, do their job and fly home.',
-  how: ['If a harpy has carried somebody off, an eagle takes them back and sets them down on their feet.', 'They go for a wyvern together, one from the front and one from behind. The two of them usually win, but it may cost you one or both. If one falls, the other fights on alone, and then it is an even fight. One eagle is enough for a harpy most times.', 'Otherwise they circle over the raiders and strike at engine crews who have no cover, each at a different one.'],
+  what: 'Two eagles, one wave. They come when called and stay until the wave is over.',
+  how: ['If a harpy has carried somebody off, an eagle takes them back and sets them down on their feet.', 'They go for a wyvern together, one from the front and one from behind. The two of them usually win, but it may cost you one or both. If one falls, the other fights on alone, and then it is an even fight. One eagle is enough for a harpy most times.', 'Otherwise they circle over the raiders and strike at anyone without cover, engine crews first, then bowmen, each at a different one. They leave shield bearers, trolls and anything bigger alone.', 'They fly home when the last raider of the wave is gone. In The Long Siege they also leave when the next wave comes.'],
   steps: ['Buy an eagle call before a wave in Survival. In The Long Siege, research High eyrie.', 'Save it for a wyvern or a harpy, or for a catapult you cannot reach.', 'Press Call the eagles.'],
   good: ['A wyvern in the air', 'Bringing back a captive', 'Catapult crews in the open'], bad: ['Bowmen', 'Crews under a roof, like the ones in a ram'], also: ['harpy', 'wyvern', 'crew', 'griffinKnight'],
   know: { text: 'A golden eagle in a dive can reach 240 to 320 kilometres an hour. That is as fast as a racing car.', source: 'Wikipedia, Golden eagle', url: 'https://en.wikipedia.org/wiki/Golden_eagle' },
@@ -690,7 +971,7 @@ helper('giantEagle', calling('eagle'), {
 helper('warhorse', [['Carries', 'A relief knight']], {
   what: 'The grey horse under a relief knight. It is trained to run at people.',
   how: ['It gathers speed over open ground and hits hardest at a gallop.', 'If its knight falls it carries on for a bit and then leaves. If the horse falls, the knight gets up and fights on foot.'],
-  steps: ['It comes galloping from beyond the field.', 'It charges once.', 'It stands and turns on the spot while the knight fights.'],
+  steps: ['It comes galloping from beyond the field.', 'It rides through the raiders and out the other side.', 'It turns round and does it again, as long as there is room.'],
   good: ['Open ground'], bad: ['Pikes', 'Pits, snares and spikes'], also: ['reliefCavalry', 'pikeman', 'pit'],
   know: { text: 'Knights did not ride giants. The Museum of London looked at bones, pictures and old texts, and most warhorses turned out to be 14 to 15 hands high, the size of a large pony.', source: 'Wikipedia, Destrier', url: 'https://en.wikipedia.org/wiki/Destrier' },
 });
@@ -712,19 +993,19 @@ helper('griffin', [['Carries', 'A griffin knight']], {
 // ---- raider engines ----
 const thrown = (k: 'catapult' | 'trebuchet' | 'ballista'): Fact[] => [['Range', reach(KIT[k]!)], ['Shoots every', sec(KIT[k]!.cad)], [k === 'ballista' ? 'Bolt' : 'Stone', kg(KIT[k]!.mass)]];
 siege('catapult', 'catapult', thrown('catapult'), {
-  what: 'The common stone thrower. It stands back and wears your wall down, one stone after another.',
-  how: ['Each throw at the same spot improves the crew’s aim. Stones can still stray, especially from far away. If nothing gives way, the crew looks for something weaker.', 'The ring shows where the crew is aiming and how soon the stone will arrive.'],
-  steps: ['The crew walks up and starts to wind.', 'It aims at what stands between the raiders and the bell.', 'It throws, corrects, and throws again.'],
-  good: ['Tall posts with nothing behind them', 'The same spot being hit twice'],
-  bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'Braces and great stones where it aims'], also: ['crew', 'ballista', 'brace'],
+  what: 'The common stone thrower. It makes your wall a bad place to stand on.',
+  how: ['It throws lighter stones at the people on your wall, the thickest group first. They knock people down more than they kill. It also goes for the roofs and timber shields they stand behind. The rest go at the wall, about every fourth stone, or every second if there is no cover to break.', 'When a siege tower is on its way, it clears the place where the ramp will come down, and stops once the tower is there.', 'Each throw at the same spot improves the crew’s aim. Stones can still stray, especially from far away. If nothing gives way, the crew looks for something weaker.', 'The ring shows where the crew is aiming and how soon the stone will arrive.'],
+  steps: ['The crew walks up and starts to wind.', 'It picks a group of people, or what they hide behind.', 'It throws, corrects, and throws again.'],
+  good: ['People who stand close together', 'Hoardings, roofs and timber shields', 'Tall posts with nothing behind them'],
+  bad: ['Archers at the crew', 'Your ballista or mangonel', 'A sally by two guards', 'People who stand apart', 'A demolitionist’s barrel'], also: ['crew', 'ballista', 'hoarding'],
   know: { text: 'The Greek writer Diodorus says the catapult was invented in Syracuse around 399 BC. The ruler Dionysius had gathered the best craftsmen he could find, with high pay, prizes and dinners at his own table.', source: 'Diodorus Siculus, book 14, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/14D*.html' },
 });
 siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
   what: 'The biggest thrower of all. A falling weight swings a long arm and a stone heavier than four men.',
-  how: ['It is slow, and it does not have to be fast. One stone cracks mortar and breaks blocks that a catapult only scratches.', 'It can reach the whole yard from the far edge, so hiding does not help. Stopping it does.'],
-  steps: ['It stands far away from your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
-  good: ['People standing near the place it aims at', 'Tall mortared walls that tip as one'],
-  bad: ['Guards on a sally while it reloads', 'Fire arrows', 'A second wall behind the first', 'Archers on the highest deck you can build'], also: ['block', 'guard', 'mortar'],
+  how: ['It breaks the cover first: hoardings, roofs, timber shields and battlements. When none is left, all trebuchets pound one stretch of wall until it gives way, and widen the gap from there.', 'It stands far behind the camp, where no archer on a wall can reach it. Send people out to wreck it, or hold on until the raid is over.', 'It is not accurate. Each stone weighs a little more or less, and that alone moves the landing by metres. Where one does land, mortar cracks and blocks break.', 'Some throw burning wood and tar instead of a stone. It comes apart in the air and sets light to timber. They leave it at home when it rains.'],
+  steps: ['It stands out of reach of your archers.', 'The crew hauls the weight up. This takes a while.', 'The stone comes in from high up, and everyone near it feels it land.'],
+  good: ['Hoardings and roofs, which take the first stones', 'People standing near the place it aims at', 'Tall mortared walls that tip as one'],
+  bad: ['Guards on a sally while it reloads', 'Patience: it misses more than it hits', 'A second wall behind the first', 'Stone and slate where burning loads come down', 'A demolitionist’s barrel, if he can get close to it'], also: ['block', 'guard', 'mortar'],
   know: { text: 'At Stirling in 1304, Edward I had a giant trebuchet built and named it the War Wolf. The castle wanted to surrender, and he made them wait until he had tried it out.', source: 'Historic Environment Scotland', url: 'https://blog.historicenvironment.scot/2024/04/the-war-wolf-at-stirling-castle/' },
 });
 siege('ballista', 'bolt', thrown('ballista'), {
@@ -735,21 +1016,37 @@ siege('ballista', 'bolt', thrown('ballista'), {
   bad: ['One arrow at the one who works it', 'Great stones in the line of fire', 'Your own ballista, which can shoot back'], also: ['ballista', 'block', 'archer'],
   know: { text: 'The Roman engineer Vitruvius wrote that the two rope springs of a ballista had to be tuned by ear. If both gave the same note when struck, it would shoot straight.', source: 'Vitruvius, On Architecture, book 10', url: 'https://lexundria.com/vitr/10.12/mg' },
 });
+siege('volley', 'raidVolley', [['Range', reach(RAID_VOLLEY)], ['Shoots every', sec(RAID_VOLLEY.cad)], ['Bolts', String(FAN.bows)]], {
+  what: 'The raiders’ volley cart. They nail spiked boards and hides to the front, so arrows do not reach the wheels or the windlass.',
+  how: ['It shoots at people and nothing else, up on a wall too, and picks the place where most of them stand together. It shoots from farther off than your archers can.', 'Whoever is hit goes down. Everybody close by keeps their head down for a few seconds, and that is when the others put up their ladders.', 'It comes in wave eleven of Survival and wave twelve of The Long Siege.'],
+  steps: ['They set it up in the open, facing your people.', 'All ten bows go off within a second.', 'Then one of the crew winds for a quarter of a minute. That is your chance.'],
+  good: ['Archers shoulder to shoulder', 'Your people in front of the wall'],
+  bad: ['People who stand apart', 'A wall or timber shields in front of you. A bolt does not go through them', 'A mangonel, if the cart stands within its reach', 'A sally while it is being wound'], also: ['volley', 'mangonel', 'merlon'],
+  know: { text: 'Around 1480 Leonardo da Vinci drew a large wheel that turned and shot four crossbows, one after another.', source: 'Getty Images, caption of the drawing', url: 'https://gettyimages.ca/detail/news-photo/large-wheel-which-is-resolved-and-fires-four-crossbows-in-news-photo/624168506' },
+});
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every', sec(SWING)]], {
   what: 'A tree trunk with an iron head, slung under a roof on wheels.',
   how: ['It rolls up to a gate if you have one, or else to a wooden wall, and beats on it. The roof keeps arrows off the people who push.', 'A gate breaks after about seven swings, a post after about three.', 'Stones break what they hit. Its roof shelters the crew, so once that is off your archers can reach them. Without its beam it cannot batter at all.'],
-  steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.'],
+  steps: ['Four people push it toward your gate.', 'It stops against the wood and starts to swing.', 'Everyone else waits close by for the door to break.', 'Once there is a way in, they back off and go on to the next gate or the wall beside it, for as long as others are still fighting.'],
   good: ['A gate with a clear road in front', 'A wooden wall without braces'],
-  bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat'], also: ['gate', 'brace', 'ballista'],
+  bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat', 'A demolitionist’s barrel against its side'], also: ['gate', 'brace', 'ballista'],
   know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },
 });
 siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall height', '2 to 4.6 m']], {
   what: 'A wooden tower on wheels, taller than your wall, with a ramp at the top.',
-  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
+  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'While it rolls, the raiders’ engines shoot at whoever stands where the ramp will come down. They stop when it arrives. That is the moment to send your guards there.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
   steps: ['Four people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
-  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach'], also: ['ladder', 'guard', 'archer'],
+  bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach', 'A demolitionist’s barrel at its foot'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
+});
+siege('bastion', 'bastion', [['Speed', `${m(MOVE.bastion.speed)} a second`], ['Wall height', `${RISE[0]} to ${m(RISE[1])}`], ['Fire arrows', 'About 1 in 100 takes hold']], {
+  what: 'The great siege tower of the Fantasy army. Its walls are stone, archers ride inside, and a siege giant pushes it.',
+  how: ['It is bigger than the wooden tower, takes more than twice the beating and reaches higher walls. Six orc archers stand under its roof and shoot over the parapet all the way.', 'Fire is nearly useless. Hardly any fire arrow takes hold on the stone, and if one does, the fire creeps along slowly.', 'Everything depends on the giant. When he falls the tower stands still, until another siege giant takes his place, or a troll, who is slower. The archers go on shooting from where it stopped.', 'The giant is too big for the way through. Once the ramp is down he lets go and fights in front of the wall, with his club or with stones.'],
+  steps: ['A siege giant leans into the back of it and pushes. It is slower than a wooden tower.', 'The archers shoot at whoever they can see on your wall.', 'The ramp comes down on the wall, and raiders climb up inside and walk across.', 'When the archers have nobody left to shoot at, they come over the ramp as well.'],
+  good: ['A high wall that a wooden tower cannot reach', 'Archers on a wall without cover', 'A castle that counts on fire'],
+  bad: ['Anything that brings the giant down: a ballista, a mangonel, dogs', 'Heavy stones at the front wheels. It then goes at half its speed', 'Stones at the roof. The ramp goes with it', 'A moat, or a ditch of rubble'], also: ['siegeGiant', 'tower', 'ballista'],
+  know: { text: 'At Masada, in the war of 66 to 73, the Romans raised a tower about 27 metres high and covered all of it with iron. The darts and stones that flew from it soon drove the defenders off their wall.', source: 'Josephus, The Jewish War, book 7', url: 'https://lexundria.com/j_bj/7.309/wst' },
 });
 add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great castle`], ['Moat width', `up to ${m(MOAT_MAX)}`]], {
   what: 'The simplest siege engine. It turns any low wall into a staircase.',
@@ -762,10 +1059,10 @@ add('siege', 'ladder', 'Ladder', 'ladder', [['Length', m(LADDER.length)], ['Wall
 
 // ---- what you can tell them ----
 const shapes = Object.keys(STEP) as Shape[];
-add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(shapes.length)], ['Needs', 'Two or more soldiers'], ['Groups', 'Up to 9'], ['Works in', 'The Long Siege and Survival'], ['Pike wall ranks', m(STEP.wall[1]) + ' apart']], {
+add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(shapes.length)], ['Needs', 'Two or more soldiers'], ['Groups', 'Up to 9'], ['Works in', 'The Long Siege, Survival and the Sandbox'], ['Pike wall ranks', m(STEP.wall[1]) + ' apart']], {
   what: 'Put soldiers in a group, move them with one order, and choose the shape they stand in.',
   how: ['Everyone in a formation has a place of their own. They walk there side by side, face the same way and close up when somebody falls. After a fight they come back to their place.', 'Pikes and big shields take the front, then swords, then bows. Masons stay at the back.', 'A wall and a square hold their ground and let the enemy come. The others step out to meet them.'],
-  steps: ['Select several soldiers. [Hold Shift and drag a box around them, or double click one to take everyone of that kind.|Tap one, then use the buttons on the card to take more of them.]', 'Press Group [({band})|] and they keep a number. [Shift and that number selects them again.|Its button selects them again.]', 'Choose a shape, or press Next formation [({shape})|]. The small picture shows where people will stand.', '[Click|Tap] the ground to send them there. [Drag with the right button to draw how wide the front should be.|Use the plus and minus buttons to change how wide they stand.]'],
+  steps: ['Select several soldiers. [Drag a box around them, or double click one to take everyone of that kind.|Tap one, then use the buttons on the card to take more of them.]', '[Press Ctrl and a number, and they are that group. The number alone selects them again.|Press Group and they keep a number. Its button selects them again.]', 'Choose a shape, or press Next formation [({shape})|]. The small picture shows where people will stand.', '[Right click|Tap] the ground to send them there, or a raider to attack. [Drag with the right button to draw how wide the front should be. Hold Shift to give them several orders in a row.|Use the plus and minus buttons to change how wide they stand.]', 'Press Attack-move [({charge})|] before you pick the place, and they fight whoever they meet on the way. Stop [({stop})|] halts them, and Hold position [({stay})|] keeps them on the spot whoever comes near.'],
   good: ['Wall: two close ranks that hold a gap. With pikemen it is a pike wall', 'Line: one long rank for a wide front', 'Column: a narrow way or a gate', 'Wedge: pushing into a crowd', 'Square: raiders on every side', 'Loose: boulders and arrows, which then hit fewer people'],
   bad: ['Powder goblins love a close rank. Spread out when one comes', 'Turn the front toward the enemy. A wall is weak from behind', 'Narrow ground makes the ranks shorter and deeper'], also: ['pikeman', 'guard', 'powderGoblin', 'promotions'],
   know: { text: 'At Falkirk in 1298 William Wallace drew up his Scottish spearmen in a ring called a schiltron, behind stakes and ropes. It took archers and horsemen working together to break it.', source: 'Wikipedia, Schiltron', url: 'https://en.wikipedia.org/wiki/Schiltron' },
@@ -788,13 +1085,21 @@ add('nerve', 'wounds', 'Wounds', 'people', [['One bad leg', `${100 * limpOf([bad
   bad: ['In Survival your people keep their wounds until you pay to heal them', 'In the Long Siege wounds heal slowly, and faster near a healer. In all other yards everyone starts fresh'], also: ['caltrops', 'archer', 'morale'],
   know: { text: 'In 1403 the future Henry V, aged sixteen, was hit in the face by an arrow that went in about 15 centimetres. The surgeon John Bradmore designed a special tool to draw out the head, and the prince lived.', source: 'Folger Shakespeare Library', url: 'https://www.folger.edu/blogs/shakespeare-and-beyond/saving-prince-henry/' },
 });
-add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAPTAIN_RADIUS + ' m'], ['Your people', 'never run']], {
+add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAPTAIN_RADIUS + ' m'], ['Your people', 'keep their nerve']], {
   what: 'Select someone to see their moodlets. A wound, a close call or a nearby fire can change how they feel. Frighten raiders enough and they turn and run.',
-  how: ['Wounds, falls and close calls shake a fighter’s nerve. Worried fighters attack a little slower and miss more often. Scared fighters also hesitate before attacking. Nearby flames can scare them too.', 'Some fighters duck, some regroup with a nearby ally and others press on. Wounds and isolation make a retreat more likely. Zombies feel no fear.'],
+  how: ['Wounds, falls and close calls shake a fighter’s nerve. Worried fighters attack a little slower and miss more often. Scared fighters also hesitate before attacking. Nearby flames can scare them too.', 'Some fighters duck, some regroup with a nearby ally and others press on. Wounds and isolation make a retreat more likely. Zombies feel no fear. Your own people have nowhere to run, so they fight on: only fire close by puts them off, and tiredness.'],
   steps: ['The first raiders turn round while others still come on.', 'Watch for raiders who regroup and come back. Another shock can send them running for good.', 'A nearby captain helps raiders recover. Once Inspired, they attack faster and aim better. Fear takes away that bonus.'],
   good: ['Let many things happen at once: a log roll, then arrows', 'Take out the captain first', 'Light the oil when they are close together'],
   bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],
   know: { text: 'At Hastings in 1066 a rumour went round that Duke William was dead, and his men began to run. He pushed back his helmet to show his face, and they turned and fought on.', source: 'English Heritage', url: 'https://www.english-heritage.org.uk/learn/1066-and-the-norman-conquest/what-happened-battle-hastings/' },
+});
+add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Relief knight', `${Math.round(DRIVE * 100)}% for each charge, on foot like a knight`], ['Full rest', `${REST} s away from raiders`]], {
+  what: 'Raiders lose heart, but your own people never run. What wears them down is raiders close by. A thin line gives way under steady pressure, and a deep one lasts.',
+  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.'],
+  steps: ['Select somebody. The ring at their feet empties as they tire. It goes from green to yellow to red.', 'A group shows the same as a small bar on its button.', '[Click|Tap] one person to read their stamina.'],
+  good: ['Stand pikes three or four deep where most raiders come', 'Pull a tired group back before the bar is red, once a fresh one stands in the gap', 'Slow the raid with traps and arrows so that fewer reach the line at once'],
+  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
+  know: { text: 'In 2011 researchers put people in copies of 15th century armour on a treadmill. Walking and running took more than twice as much energy as without it, partly because the legs carry their own share of the steel.', source: 'University of Leeds', url: 'https://www.leeds.ac.uk/news/article/2259/heavy-metal-hardens-battle' },
 });
 
 export const ENTRIES: readonly Entry[] = all;

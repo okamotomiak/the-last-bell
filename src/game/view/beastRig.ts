@@ -69,6 +69,8 @@ export class BeastRig {
   tip = 0;
   /** How far the end of its tail lags behind the root, to the side: an S travels down it instead of one stiff bow. */
   lash = 0;
+  /** What a clip does with each of the four parts of its tail: pitch and yaw, on top of everything else. */
+  readonly whip = new Float64Array(8);
   private readonly muzzle: T.Vector3;
   constructor(body: { userData: Body['userData']; geometry: T.BufferGeometry }, kind: Beast) {
     const { joints, rest, muzzle } = body.userData;
@@ -136,7 +138,7 @@ export class BeastRig {
     let from = pelvis;
     for (let k = 1; k < 5; k++) {
       const i = id['tail' + k];
-      this.hang(i, from, hipPitch * (1 - k * .2) - p.tail * (.45 + k * .14) - p.curl * (k - 1) * .33, hipYaw * (1 - k * .18) + p.tailYaw * (.2 + k * .27) + this.lash * (k - 1.6), (p.roll - p.twist / 2) * (1 - k * .2));
+      this.hang(i, from, hipPitch * (1 - k * .2) - p.tail * (.45 + k * .14) - p.curl * (k - 1) * .33 + this.whip[k * 2 - 2], hipYaw * (1 - k * .18) + p.tailYaw * (.2 + k * .27) + this.lash * (k - 1.6) + this.whip[k * 2 - 1], (p.roll - p.twist / 2) * (1 - k * .2));
       // On its back a tail that lags behind the hips would swing right through them.
       if (this.bends) turn[i].slerp(turn[pelvis], this.bends.w);
       from = i;

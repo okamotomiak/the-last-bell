@@ -156,14 +156,18 @@ test('a free-running line starts slack, then loads the movable support and its o
   assert.ok(length(s) - line.cable!.length < 0.06);
 });
 
-test('removing or splitting any host releases the line once, without attaching it to fragments', (t) => {
-  for (const id of ['beam-1', 'stone-1', 'post-1']) {
+test('removing any host releases the line once, and splitting one away from the knot leaves it on a fragment', (t) => {
+  for (const id of ['beam-1', 'stone-1', 'post-1']) for (const gone of [true, false]) {
     const s = start(t, pulley(true));
     step(s, 6);
-    s.damage(s.body(id)!, 2, 'test', 'Broken');
+    if (gone) s.remove(s.body(id)!);
+    else s.damage(s.body(id)!, 2, 'test', 'Broken');
     step(s, 9);
-    assert.ok(!s.links.some((l) => l.cable));
-    assert.equal(s.drain().events.filter((e) => e.type === 'release' && e.tie === 'line').length, 1);
+    // The beam and the stone break through the middle, right where they are tied.
+    const lost = gone || id !== 'post-1', line = s.links.find((l) => l.cable);
+    assert.equal(!line, lost, id);
+    if (line) assert.equal(line.cable!.path.filter((end) => end.body.parent === id && !end.body.gone).length, 1);
+    assert.equal(s.drain().events.filter((e) => e.type === 'release' && e.tie === 'line').length, lost ? 1 : 0);
     assert.ok(!s.survey().fastenings.some((f) => f.id === 'line'));
   }
   const s = start(t, pulley());

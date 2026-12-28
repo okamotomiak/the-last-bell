@@ -2,23 +2,25 @@
 import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
 import { XP, depth, effect, grade, level, paths, pending, readCareer } from '../../sim/veterans.ts';
-import { label } from '../../sim/model.ts';
+import { kindName, label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
 import { commandSays } from '../story.ts';
+import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
-import { Icon } from './icons.tsx';
+import { B } from './bits.tsx';
+import { Icon, UnitIcon } from './icons.tsx';
 import './promotions.css';
 
 const marks = {
   archer:['target','timer','eye'], crossbow:['target','gear','store'],
-  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], mason:['hammer','fire','shield']
+  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
 };
 type Plans = Parameters<typeof commandSays>[0];
 /** What is known of the raiders' plans. */
 export function Scouts({ of }: { of: Plans | null }) {
   const lines = of ? commandSays(of) : []; if (!lines.length) return null;
-  return <p className="scout-note"><Icon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}</span></p>;
+  return <p className="scout-note"><UnitIcon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}{canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}</span></p>;
 }
 
 export function Company({initial}:{initial?:string}) {
@@ -51,16 +53,16 @@ export function Company({initial}:{initial?:string}) {
   return <>
     <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Defenders, promotions and ammunition">
       <Icon n={count?'star':'people'} size={20}/>{count?'Promote · '+count:'Company'}</button>
-    <dialog className="company" aria-label="Your defenders" ref={ref}
+    <dialog className="company panel vellum" aria-label="Your defenders" ref={ref}
       onKeyDown={e=>e.stopPropagation()} onClose={()=>{if(resume.current)useGame.getState().set({playing:true});}}>
       <header><h2>{count?'Choose a promotion':'Your company'}</h2>
-        <button className="btn" onClick={()=>ref.current?.close()}>Done</button></header>
+        <B n="close" label="Close" go={()=>ref.current?.close()} /></header>
       {active && (()=>{
         const {u,c,role}=active, lv=level(c.xp), avail=pending(c);
         return <>
-          <div className="muster"><Icon n={role} size={50}/>
+          <div className="muster"><UnitIcon n={role} size={50}/>
             <select aria-label="Defender" value={u.id} onChange={e=>{pick(e.target.value);say('');}}>
-              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {r.role} {pending(r.c)?'✦ '+pending(r.c):''}</option>)}
+              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {kindName(r.role)} {pending(r.c)?'✦ '+pending(r.c):''}</option>)}
             </select>
             {ready && ready!==active && <button className="btn" onClick={()=>{pick(ready.u.id);say('');}}>Next ready</button>}
           </div>
@@ -73,7 +75,7 @@ export function Company({initial}:{initial?:string}) {
           <div className="training" onKeyDown={e=>{if(e.repeat&&e.key==='Enter')e.preventDefault();}}>{paths[role].map((names,i)=>{
             const n=depth(c,i), title=names[Math.min(2,avail?n:Math.max(0,n-1))];
             const current={...c,picks:c.picks.filter((_,j)=>j!==c.picks.lastIndexOf(i))};
-            return <button key={i} type="button" disabled={!avail||(!L&&locked)} onClick={e=>{
+            return <button key={i} type="button" className="btn" disabled={!avail||(!L&&locked)} onClick={e=>{
               // A double click must not also choose for the defender who appears next.
               if(e.detail>1 && clicked.current!==u.id) return;
               clicked.current=u.id;

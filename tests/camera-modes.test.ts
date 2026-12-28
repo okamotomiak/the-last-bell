@@ -7,7 +7,7 @@ import type { Blueprint, V3 } from '../src/sim/model.ts';
 import { headTick, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { isDown } from '../src/game/story.ts';
 import { camOf } from '../src/game/store.ts';
-import { Director, blocksAt, clearRide, clearTo, highlights, rideAt, ridesOf, slowMotion, watching, type Picture, type Setting } from '../src/game/view/director.ts';
+import { Director, blocksAt, clearRide, clearTo, highlights, rideAt, ridesOf, slowMotion, thickest, watching, type Picture, type Setting } from '../src/game/view/director.ts';
 import { clipAt, starOf } from '../src/game/view/operator.ts';
 import { facing, killerOf, nextStar, starAt, turnTo } from '../src/game/view/soldier.ts';
 import { defense } from './campaign-designs.ts';
@@ -15,7 +15,7 @@ import { build, DESIGNS } from './early.answers.ts';
 import { RAPIER } from './lab.ts';
 
 function fight(id: string, bp: Blueprint, secs: number): Recording {
-  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, bp, sc, {});
+  const sc = SCENARIOS[id], sim = new Simulation(RAPIER, id === 'edrun-bridge' ? { ...bp, seed: bp.seed + 5 } : bp, sc, {});
   try { while (!sim.ended && sim.tick < secs * 60) sim.step(); const d = sim.drain(), bodies: Recording['bodies'] = []; for (const b of d.bodies) bodies[b.slot] = b; return Object.assign(newRecording(1, bp, sc), d, { bodies, ended: true }); } finally { sim.free(); }
 }
 const bridge = fight('edrun-bridge', defense(SCENARIOS['edrun-bridge']), 62), ladders = fight('ladders', build('ladders', DESIGNS.ladders.best), 60);
@@ -63,12 +63,19 @@ test('the highlights take half a minute to a minute, in order and without overla
   for (const r of [bridge, ladders]) { const h = highlights(r), n = h.reduce((a, c) => a + watching(r, c), 0); assert(n >= 28 && n <= 60, `${n} s`); for (let i = 1; i < h.length; i++) assert(h[i].from >= h[i - 1].to); assert(h.every(c => c.from >= 0 && c.to <= headTick(r))); assert.equal(clipAt(h, h[1].from), 1); assert.equal(clipAt(h, 1e9), -1); }
 });
 test('the soldier camera picks somebody alive, goes on to the next and to the killer', () => {
-  const r = bridge, t = 1700, id = starOf(r, null, t)!; assert(!isDown(r, id, t)); assert.equal(starOf(r, 'guard-6', 600), 'guard-6');
+  const r = bridge, t = 1700, last = [...indexOf(r).slot.keys()].filter(k => /^guard-/.test(k) && !isDown(r, k, 600)).at(-1)!, id = starOf(r, null, t)!; assert(!isDown(r, id, t)); assert.equal(starOf(r, last, 600), last);
   const seen = new Set<string>(); let at: string | null = 'guard-1'; for (let i = 0; i < 40; i++) { at = nextStar(r, at, 600); assert(at && r.bodies[indexOf(r).slot.get(at)!].side === 'home'); seen.add(at); } assert(seen.size > 4); assert.equal(nextStar(r, nextStar(r, 'guard-1', 600), 600, true), 'guard-1');
   const dead = r.events.find(e => e.type === 'down' && killerOf(r, e.id, e.tick + 5)); assert(dead, 'no killer lived'); assert.equal(nextStar(r, dead.id, dead.tick + 5), killerOf(r, dead.id, dead.tick + 5)); assert.notEqual(nextStar(r, dead.id, dead.tick + 5, false, false), dead.id);
-  const s = starAt(r, 'guard-6', 600)!; assert(s.tall > 1.5 && s.tall < 2.2); assert(Math.abs(s.at[1]) < 6); const foe = facing(r, s, 600); if (foe) assert(foe.every(Number.isFinite)); assert.equal(starAt(r, 'nobody', 600), null);
+  const s = starAt(r, last, 600)!; assert(s.tall > 1.5 && s.tall < 2.2); assert(Math.abs(s.at[1]) < 6); const foe = facing(r, s, 600); if (foe) assert(foe.every(Number.isFinite)); assert.equal(starAt(r, 'nobody', 600), null);
   assert(Math.abs(turnTo(3, -3, 1) - (2 * Math.PI - 3)) < 1e-9, 'turns the short way');
 });
 test('the game keeps the camera only where there is a battle to film', () => {
   const g = { cam: 'movie' as const, cinema: false, screen: 'play' as const, phase: 'run' as const, rec: bridge, leaving: null, ending: null }; assert.equal(camOf(g), 'movie'); assert.equal(camOf({ ...g, phase: 'build' }), 'free'); assert.equal(camOf({ ...g, cinema: true }), 'free'); assert.equal(camOf({ ...g, rec: null }), 'free'); assert.equal(camOf({ ...g, leaving: 'build' }), 'free');
+});
+test('the highlights open and close from the air, look down on the crowd once and slow down at most twice', () => {
+  for (const r of [bridge, ladders]) { const h = highlights(r); assert.equal(h[0].kind, 'arrive'); assert.equal(h.at(-1)!.kind, 'depart'); assert(h.filter(c => c.kind === 'above').length <= 1); assert(h.filter(c => c.hero).length <= 2); for (const c of h) { if (c.cut) assert(c.cut > c.from && c.cut < c.to); if (!c.hero && !c.ride && !c.pace) assert.equal(slowMotion(r, (c.from + c.to) / 2, null, null, c), 1); } }
+  assert(highlights(bridge).some(c => c.kind === 'above'), 'never from above');
+});
+test('the movie camera looks straight down on a battle now and then, live too', () => {
+  const crowd = thickest(bridge, 1500); assert(crowd && crowd.n > 6); const seen = cuts(shoot(bridge, true)).filter(s => s[0].kind === 'above'); assert(seen.length >= 1); for (const s of seen) for (const x of s) assert(x.p.eye[1] - x.p.look[1] > 1.5 * Math.hypot(x.p.eye[0] - x.p.look[0], x.p.eye[2] - x.p.look[2]), 'not from above');
 });

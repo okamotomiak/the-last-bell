@@ -1,13 +1,14 @@
 // A siege giant with a pole in its hands. Any loose timber long enough will do: a post, a beam, a brace or the longer half of one. The log
 // stays the same body all the while, so it can burn, be told apart in the replay, and lies where he dropped it.
-import { label } from './model.ts';
-import { ANIM } from './tune.ts';
-import { axisQ, qmul, qo, rot, v, wrap, yawQ } from './math.ts';
+import { label, type V3 } from './model.ts';
+import { ANIM, HZ } from './tune.ts';
+import { add, axisQ, clamp, dot, mul, qmul, qo, rot, v, wrap, yawQ } from './math.ts';
 import type { Body } from './sim.ts';
+import { clear, mown } from './fantasy.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What the recording shows him doing. The codes are free ones that mean something else on other people. He walks as anybody does, further on in the act while his hands are full. */
-export const CLUBS = { grab: ANIM.crank, smash: ANIM.sweep, breach: ANIM.pull, pound: ANIM.leap, bears: .5 } as const;
+export const CLUBS = { grab: ANIM.crank, smash: ANIM.sweep, breach: ANIM.pull, sweep: ANIM.repair, pound: ANIM.leap, bears: .5 } as const;
 /** Ticks to pick one up, how much of that has gone when it leaves the ground, and ticks between blows with it and without. */
 export const GRAB = 84, GRIPS = .42, SMASH = 104, POUND = 78;
 /** How far off he sees one, how long it must be and may be, in metres, and how heavy, in kg. */
@@ -15,6 +16,63 @@ const SEES = 13, LONG = [1.3, 5], HEAVY = 480;
 export const armed = (u: Person) => u.type === 'siegeGiant' && !!u.mem.armed;
 /** How far his blows reach a wall: from how far off he stands to how high up, and where he likes to stand. Others get what suits an axe. */
 export const reach = (u: Person) => u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
+
+/** Fraction of the shaft behind his grip. The replay uses the same lever arm. */
+export const clubButt = (length: number) => clamp(1 - 2.2 / length, .15, .5);
+
+/** Held timber has no contact solver. Resolve the blow once, at the same
+ * contact frame that hurts the target. A sweep meets the whole group at once. */
+export function clubImpact(us: Units, u: Person, blow: 'wall' | 'smash' | 'sweep', mass: number, hit: V3, velocity: V3 = [0, 0, 0]) {
+  const S = us.sim, b = S.body(u.mem.club as string);
+  if (!armed(u) || !b?.held || b.gone || mass <= 0) return;
+  const [radius, length] = b.dims, arm = length * (1 - clubButt(length)), centre = arm - length / 2;
+  // Cylinder inertia about the hand, converted to effective mass at the tip.
+  const inertia = b.rb.mass() * (length ** 2 / 12 + radius ** 2 / 4 + centre ** 2);
+  const tipMass = inertia / (arm * arm);
+  const yaw = Math.atan2(hit[0] - u.x, hit[2] - u.z);
+  const down = blow === 'wall' ? Math.asin(clamp((us.feet(u) + 2 - hit[1]) / arm, 0, .8)) : blow === 'smash' ? .62 : .16;
+  // A wall arrests the swing before the shaft points straight ahead.
+  const gap = Math.hypot(hit[0] - u.x, hit[2] - u.z);
+  const turn = blow === 'wall' ? -Math.acos(clamp((gap - .66) / (arm * Math.cos(down)), .3, 1)) : 0;
+  const q = qmul(yawQ(yaw + turn), axisQ([1, 0, 0], Math.PI / 2 + down)), along = rot(q, [0, 1, 0]);
+  const across = blow !== 'smash', tangent = rot(q, across ? [1, 0, 0] : [0, 0, 1]);
+  // Mean angular speed over the last windup interval in clubwork.ts:
+  // a steep overhead arc, a level sweep, or a shorter turn into a wall.
+  const arcRate = blow === 'smash' ? 1.97 / .08 : blow === 'sweep' ? 1.25 / .07 : 1.2 / .07;
+  const omega = arcRate * HZ / Number(u.mem.every ?? SMASH);
+  const speed = Math.max(0, omega * arm + dot(tangent, [u.vx, 0, u.vz]) - dot(tangent, velocity));
+  const impulse = speed / (1 / tipMass + 1 / mass);
+  // Compare the bending impulse at the hand to a stock post struck two
+  // metres out. The section modulus of a round shaft scales with r cubed.
+  const limit = S.T.splitLog * S.T.woodStrength * (radius / .2) ** 3 * (1 - .8 * b.wear);
+  const load = impulse * arm / (2 * limit);
+  b.load = Math.max(b.load, load);
+  if (load <= 1) {
+    if (load > .45) b.wear = Math.max(b.wear, Math.min(.9, b.wear + .12 * load));
+    return;
+  }
+
+  // The body normally rides at his hip. Put it on the swing before splitting
+  // so both loose ends inherit the motion at contact, not his walking speed.
+  const middle = add(hit, mul(along, -length / 2));
+  b.rb.setTranslation(v(middle), true); b.rb.setRotation(qo(q), true);
+  letGo(us, u);
+  const remaining = Math.max(0, omega - impulse * arm / inertia);
+  b.rb.setLinvel(v(add([u.vx, 0, u.vz], mul(tangent, remaining * centre))), true);
+  b.rb.setAngvel(v(rot(q, across ? [0, 0, -remaining] : [remaining, 0, 0])), true);
+  const tear = add(add(middle, mul(along, .3 * arm - centre)), mul(tangent, radius));
+  S.split(b, tear, u.id, impulse, 'Bent under the impact of the swing');
+}
+
+/** How far round him the club goes when he sweeps with it. */
+export const SWEEPS = 2.8;
+/** Which way to sweep so that it takes the most of them, or null if there are not two that one sweep would reach. */
+export function crowd(us: Units, u: Person): number | null {
+  const near = us.list.filter(o => o.side !== u.side && able(o) && !o.mem.ride && Math.hypot(o.x - u.x, o.z - u.z) < SWEEPS && clear(us, u, o)); if (near.length < 2) return null;
+  let most = 1, way: number | null = null; const at = near.map(o => Math.atan2(o.x - u.x, o.z - u.z));
+  for (const a of at) for (const b of at) { const yaw = a + wrap(b - a) / 2, n = near.filter(o => mown(us, u, o, yaw, SWEEPS)).length, turn = Math.abs(wrap(yaw - u.yaw)); if (n > most || (n === most && way !== null && turn < Math.abs(wrap(way - u.yaw)))) { most = n; way = yaw; } }
+  return way;
+}
 
 /** Lies there for anybody to take. */
 const lies = (us: Units, b: Body) => {

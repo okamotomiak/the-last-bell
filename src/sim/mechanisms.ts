@@ -1,3 +1,5 @@
+import { releaseSmoke } from './smoke.ts';
+import { FUSE, explode } from './fuse.ts';
 import { spendShot } from './ammunition.ts';
 // Workshop hardware is driven by the fixed-step simulation. The designer,
 // the yard and Long Siege all have a single authority for the moving leaf,
@@ -5,7 +7,7 @@ import { spendShot } from './ammunition.ts';
 import type { ImpulseJoint } from '@dimforge/rapier3d-compat';
 import { trackFor } from './railCrossing.ts';
 import { railPoint, railProfile, railRun, type RailPoint } from './rail.ts';
-import { label, pieceLabel, pieceQ, obb, overlaps, railFrame, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
+import { label, pieceLabel, pieceQ, obb, overlaps, railFrame, rolls, fixtureFeet, type Piece, type V3, type Blueprint } from './model.ts';
 import { len, arr, add, mul, sub, dot, dist, rot, qinv, v, qo, clamp } from './math.ts';
 import { able, type Person } from './units.ts';
 import { ANIM, HZ, SETTLE, type SimEvent } from './tune.ts';
@@ -20,13 +22,15 @@ import {
   cordId,
   movingGear,
   triggers,
-  liquid,
+  liquid, looseGear, vessel,
   weightOfGear,
   type GearState,
   type Gear,
 } from './fittings.ts';
 
 type Mechanism = {
+  fuseAt?: number;
+  leak?: { last: V3; until: number; left: number };
   blockedUntil?: number;
   rail?: Body['rb'];
   route?: RailPoint[];
@@ -91,7 +95,7 @@ export class Mechanisms {
     const g = p.gear!,
       state: GearState = { ...p.motion },
       along = journey(p);
-    if (liquid(g.kind) && state.barrel) {
+    if (looseGear(g.kind) && state.barrel) {
       const { pos, rotation, velocity, spin } = state.barrel;
       b.rb.setTranslation(v(pos), true);
       b.rb.setRotation(qo(rotation), true);
@@ -491,7 +495,7 @@ export class Mechanisms {
   private fire(m: Mechanism, other?: string, power?: number) {
     const { p, g, state, b } = m,
       s = this.sim;
-    if (b.gone || state.used || p.inactive) return;
+    if (b.gone || state.used || p.inactive || vessel(g.kind)) return;
     // A cord works the tipper behind the cask. A loose barrel has no
     // actuator. The physics step decides if the rim ever tilts far enough.
     if (liquid(g.kind)) {
@@ -574,6 +578,7 @@ export class Mechanisms {
     b.rb.recomputeMassPropertiesFromColliders();
     b.rb.wakeUp();
     if (g.kind === 'pitch') {
+      m.leak = { last: at, until: s.tick + 6 * HZ, left: 5 };
       const id = 'slick-' + p.id;
       if (!s.body(id)) s.traps.lay({ id, kind: 'oil', x: at[0], y: floor + 0.03, z: at[2], yaw: p.yaw });
       this.report(m, 'trap', 'slick', 'spilled oil', by);
@@ -581,11 +586,65 @@ export class Mechanisms {
         s.traps.torch([at[0], floor, at[2]], p.id);
     } else {
       this.report(m, 'splash', 'water', 'spilled water', by);
+      for (const pot of this.parts.values()) {
+        if (pot.g.kind === 'brazier' && !pot.b.gone && !pot.state.used && dist(s.pos(pot.b), at) < 2.4) {
+          pot.state.used = true;
+          this.report(pot, 'splash', 'stop', 'cooled by water', b.id);
+        }
+      }
       for (const q of s.bodies)
         if (!q.gone && q.fire > 0 && dist(s.pos(q), at) < 2.4 + Math.min(1.2, Math.max(...q.dims) * 0.4))
           s.fire.douse(q, 1, b.id);
     }
   }
+  breakVessel(b: Body, by: string) {
+    if (b.gone) return;
+    const s = this.sim, p = s.pos(b), kind = b.fitting?.gear?.kind, lit = b.fire;
+    s.emit('fracture', b.id, pieceLabel(b.id, b.fitting!) + ' broke apart', p, { other: by });
+    s.remove(b);
+    if (b.fitting?.inactive) return;
+    if (kind === 'smokePot') releaseSmoke(s, b.id, p);
+    if (kind === 'powderKeg' && lit)
+      s.later(() => explode(s.units, [p[0], p[1] - .25, p[2]], b.id, 'home'));
+  }
+
+  private rollOil(m: Mechanism) {
+    const { b, leak } = m, s = this.sim;
+    if (!leak || !leak.left || s.tick > leak.until || !b.fire) return;
+    const [x,y,z] = s.pos(b);
+    if (Math.hypot(x - leak.last[0], z - leak.last[2]) < 1.6 ||
+        len(arr(b.rb.angvel())) < .75 || Math.abs(rot(s.rotation(b), [0,1,0])[1]) > .65) return;
+    const hit = s.w.castRay(new s.R.Ray({x,y,z}, {x:0,y:-1,z:0}), b.dims[0] / 2 + .14,
+      true, undefined, undefined, b.col, b.rb, c => !c.isSensor() && s.bodyOf(c)?.kind !== 'unit');
+    if (!hit) return;
+    const floor = y - hit.timeOfImpact, id = 'trail-' + b.id + '-' + leak.left--;
+    leak.last = [x, floor, z];
+    s.traps.lay({ id, kind: 'oil', x, y: floor + .03, z, yaw: m.p.yaw });
+    s.traps.torch(leak.last, b.id, id);
+  }
+
+  private vesselStep(m: Mechanism) {
+    const {b, g} = m, s = this.sim, hit = b.fresh;
+    const impact = (hit?.J ?? 0) / b.rb.mass();
+    if (g.kind === 'smokePot') {
+      // The impulse is shared by both bodies. A stationary pot can be crushed from above.
+      if (hit && impact >= 3) this.breakVessel(b, hit.by);
+    } else if (g.kind === 'powderKeg') {
+      if (!b.fire) m.fuseAt = undefined;
+      else if (s.tick >= (m.fuseAt ??= s.tick + FUSE * HZ)) this.breakVessel(b, b.id);
+    } else {
+      // A standing bowl keeps its coals above the supporting surface.
+      const tipped = rot(s.rotation(b), [0,1,0])[1] < .55;
+      if (!tipped && impact < 2.8) return;
+      for (const id of s.touching(b)) {
+        const target = s.body(id);
+        if (target) s.fire.ignite(target, b.id);
+      }
+      const [x,y,z] = s.pos(b);
+      s.traps.torch([x, y - (tipped ? b.dims[0] : b.dims[1]) / 2, z], b.id);
+    }
+  }
+
   private checkCords(m: Mechanism, hazards: Body[]) {
     const s = this.sim,
       from = cordStart(m.p);
@@ -646,7 +705,15 @@ export class Mechanisms {
         }
         if (m.rail && state.at === g.stop) this.roll(m);
       }
-      if (b.gone || state.used || p.inactive) continue;
+      if (b.gone || p.inactive) continue;
+      if (state.used) {
+        if (g.kind === 'pitch') this.rollOil(m);
+        continue;
+      }
+      if (vessel(g.kind)) {
+        this.vesselStep(m);
+        continue;
+      }
       if (liquid(g.kind)) {
         const hit = b.fresh,
           impact = (hit?.J ?? 0) / b.rb.mass();
@@ -684,7 +751,7 @@ export class Mechanisms {
         inv = qinv(pieceQ(p));
       // A ram or a tower rolling over it counts with its whole weight.
       const roller = s.engines.list.find(e => {
-        if (e.side !== 'raid' || !e.alive || (e.type !== 'ram' && e.type !== 'tower')) return false;
+        if (e.side !== 'raid' || !e.alive || !rolls(e.type)) return false;
         const [x, y, z] = rot(qinv(s.rotation(e.b)), sub(b.home, s.pos(e.b)));
         return Math.abs(x) < e.b.dims[0] / 2 && Math.abs(z) < e.b.dims[2] / 2 && Math.abs(y + e.b.dims[1] / 2) < 0.38;
       });

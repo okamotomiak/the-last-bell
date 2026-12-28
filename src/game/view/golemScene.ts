@@ -5,7 +5,7 @@ import { ANIM } from '../../sim/tune.ts';
 import type { Limb } from '../../sim/wounds.ts';
 import { ACT, CONTACT, CRAWL, GOLEM_POSE, HANGS, HAUL, PLANT, type Act } from '../../sim/golem.ts';
 import { LENGTH, cyc, tip, type Show } from './show.ts';
-import { FLUNG, grasp } from './golemLimbs.ts';
+import { FLUNG, hangs } from '../../sim/golemLine.ts';
 import { Quaternion, Vector3 } from 'three';
 
 /** Its left shoulder joint, from between its feet. */
@@ -62,8 +62,7 @@ export function golemScene(g: Show, only: string) {
     }
   }
   if (only === 'trap' || only === 'crawl') { // caught in the bend of one arm he is dragged in and lifted off his feet, swept across the front of it and let go
-    const t0 = plan.find(p => p[1] === 'grab')![0], T0 = ACT.grab / HZ, hit = t0 + T0 * CONTACT.grab, off = t0 + T0 * FLUNG, z0 = at(t0)[0], e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }, F = new Vector3();
-    const held = (t: number) => { grasp((t - t0) / T0, F); return [.42 - F.x, .87 + .8 * Math.max(0, F.y - .95), z0 + F.z]; }, up = 2.4, FLY = (up + Math.sqrt(up * up + 19.6 * (held(off)[1] - .3))) / 9.8;
+    const t0 = plan.find(p => p[1] === 'grab')![0], T0 = ACT.grab / HZ, hit = t0 + T0 * CONTACT.grab, off = t0 + T0 * FLUNG, z0 = at(t0)[0], e = (x: number, a: number, b: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); }; const held = (t: number) => { const [x, y, z] = hangs((t - t0) / T0); return [-x, y, z0 + z]; }, up = 2.4, FLY = (up + Math.sqrt(up * up + 19.6 * (held(off)[1] - .3))) / 9.8;
     const foe = g.man('guard', 'home', 0, z0 + 2.5, 180, (t, a) => {
       const s = t - hit, caught = e(s, -.04, .1), fly = Math.min(FLY, Math.max(0, t - off)), air = fly / FLY;
       if (only === 'trap') a[0] -= 2.3 * Math.min(1, Math.max(0, (5.6 - t) / 1.9)); // clear of the log until it has swung

@@ -102,7 +102,7 @@ test('a home mangonel wrecks engines in about 2, 3 and 1 hits, and leaves burnab
     // Keep the loader working when the dismounted crew counterattacks.
     bp.units.push({ id: 'guard-2', kind: 'guard', x: 1, y: 0, z: 2, yaw: 0 });
     let wreckedAt = 0, bits: [string, V3][] = [];
-    const r = run(bp, { ...box, repel: false, duration: 70, engines: [spec(type, 1, 14, { aim: 'bell' })] }, {}, s => {
+    const r = run(bp, { ...box, repel: false, duration: 70, engines: [spec(type, 1, 14, { aim: 'bell', crew: 0 })] }, {}, s => {
       if (!wreckedAt && !engine(s, id).alive) wreckedAt = s.tick;
       if (wreckedAt && s.tick === wreckedAt + 180) bits = s.bodies.filter(b => b.parent === id && isPiece(b) && !b.gone).map(b => [b.id, s.pos(b)]);
     });
@@ -137,7 +137,8 @@ function deck(kind: 'weak' | 'four' | 'propped', tied = true): Blueprint {
 }
 test('recoil: brings down a weak deck, a braced one holds through ten shots', () => {
   const shoot = (bp: Blueprint, fire = true) => {
-    let far = 0; const r = run(bp, { ...box, duration: 95, engines: fire ? [spec('trebuchet', 0, 16, { hp: 99, crew: 0 })] : [] }, {}, s => { const e = engine(s, 'mangonel-1'); e.need = 0; if (e.alive) { e.rate = 1; s.engines.throwing.work(e); const p = s.pos(e.b); if (s.tick > 90) far = Math.max(far, Math.hypot(...p.map((x, i) => x - e.b.home[i]))); } }); return { far, n: of(r.events, 'fired').length, alive: engine(r.sim, 'mangonel-1').alive };
+    bp = { ...bp, units: [...bp.units, { id: 'mason-9', kind: 'mason', x: 5, y: 0, z: 4, yaw: 0 }] }; // sees the target for it
+    let far = 0; const r = run(bp, { ...box, duration: 150, engines: fire ? [spec('trebuchet', 0, 16, { hp: 99, crew: 0 })] : [] }, {}, s => { const e = engine(s, 'mangonel-1'); e.need = 0; if (e.alive) { e.rate = 1; s.engines.throwing.work(e); const p = s.pos(e.b); if (s.tick > 90) far = Math.max(far, Math.hypot(...p.map((x, i) => x - e.b.home[i]))); } }); return { far, n: of(r.events, 'fired').length, alive: engine(r.sim, 'mangonel-1').alive };
   };
   const idle = shoot(deck('weak'), false), weak = shoot(deck('weak')), propped = shoot(deck('propped')), four = shoot(deck('four')), loose = shoot(deck('four', false)); console.log('# recoil', JSON.stringify({ idle, weak, propped, four, loose }));
   assert.ok(idle.alive && idle.far < 0.1, 'the weak deck carries the weight'); assert.ok(!weak.alive || weak.far > 0.5, 'and fails under fire'); for (const d of [propped, four]) assert.ok(d.alive && d.n >= 10 && d.far < 0.1, JSON.stringify(d)); assert.ok(propped.far < four.far, 'props take up the shaking'); assert.ok(loose.alive && loose.far < 0.3, `untied it crept ${loose.far}`);
@@ -210,12 +211,12 @@ test('stones break the part of an engine they hit: a tower without its top canno
 });
 test('engines fight engines: a bolt goes through everyone in line, a stone bursts into chips, crews stay at their engine, and an engine under fire answers', () => {
   const sim = new Simulation(RAPIER, armed('ballista'), { ...box, engines: [spec('catapult', 1, 14, { crew: 0 })] }), T = (sim.engines as unknown as { throwing: { track(b: unknown, by: string, acc: V3): void } }).throwing;
-  const line = [6, 7, 8, 9].map(z => sim.units.recruit('footman', 0, z)), near = [4.6, 5.5, 7].map(x => sim.units.recruit('footman', x, 11)), guard = sim.units.find('guard-1')!; let close: Person | null = null;
+  const line = [6, 7, 8, 9].map(z => sim.units.recruit('footman', 0, z)), near = [4.9, 5.5, 7].map(x => sim.units.recruit('footman', x, 11)), guard = sim.units.find('guard-1')!; let close: Person | null = null;
   const hold = () => [...line, ...near, ...(close ? [close] : [])].forEach(u => { if (u.state === 'down') return; const z = line.includes(u) ? 6 + line.indexOf(u) : u === close ? -3.2 : 11, x = u === close ? 2.5 : line.includes(u) ? 0 : u.x; u.b.rb.setTranslation({ x, y: u.y, z }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.x = x; u.z = z; u.stress = 0; });
   for (let i = 0; i < 90; i++) { hold(); sim.step(); }
   assert.equal(guard.engine, 'ballista-1', 'the guard works the ballista'); const crewed = guard.engine; close = sim.units.recruit('footman', 2.5, -3.2);
   const bolt = sim.make('bolt-t', 'ballista-1', 'bolt', [0.05, 1.3, 0.05], [0, 1.15, 3], [0, 0, 0, 1], false, { mass: 18, side: 'home' }); bolt.rb.setLinvel({ x: 0, y: 0.6, z: 38 }, true); T.track(bolt, 'ballista-1', [0, 0, 0]);
-  const stone = sim.boulder([4, 4, 11], [0, -6, 0], 140, 'raid', 'catapult-1'); T.track(stone, 'catapult-1', [0, 0, 0]);
+  const stone = sim.boulder([4, 4, 11], [0, -18, 0], 140, 'raid', 'catapult-1'); T.track(stone, 'catapult-1', [0, 0, 0]);
   for (let i = 0; i < 90; i++) { hold(); sim.step(); }
   assert.deepEqual(line.map(u => u.state === 'down'), [true, true, true, true], 'all four in line');
   assert.deepEqual(near.map(u => u.maxHp - u.hp), [2, 1, 0], 'chips: hard close by, less further out, none past reach'); assert.ok(sim.drain().events.some(e => e.type === 'shatter'));

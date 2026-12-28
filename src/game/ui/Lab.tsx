@@ -1,16 +1,15 @@
 'use client';
 import { useState } from 'react';
-import { defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
-import { painted, portrait } from '../portraits.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, type Siege } from '../siege.ts';
+import { LOCATIONS, locationName, CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, maxGap, setWaves, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
-import { Icon } from './icons.tsx';
+import { Icon, UnitIcon } from './icons.tsx';
 
 const setDials = (dials: Record<string, number>) => { useGame.setState({ dials }); keep('dials', dials); };
 const Slots = () => { const { slot, lab, set } = usePick('slot', 'lab', 'set'); return <Seg<Slot> label="Next run is kept as" value={slot} of={(['a', 'b'] as const).map(k => [k, `Run ${k.toUpperCase()}${lab[k] ? ' ✓' : ''}`] as const)} go={k => set({ slot: k })} />; };
@@ -24,9 +23,15 @@ export function Dials() {
     </>
   );
 }
+const minutes = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+/** When the later waves come, and a warning if the player has since made the battle too short for them. */
+const arrivals = (x: Siege) => {
+  const at = Array.from({ length: x.waves - 1 }, (_, i) => (i + 1) * x.gap);
+  return `${at.length > 1 ? 'Later waves come' : 'The second wave comes'} at ${at.map(minutes).join(' and ')}. ${at.at(-1)! >= x.duration ? `The battle ends at ${minutes(x.duration)}, so raise Length under Ending.` : `The battle lasts ${minutes(x.duration)}.`}`;
+};
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
-  const { siege: x, setSiege: put, editGround, setLocation } = usePick('siege', 'setSiege', 'editGround', 'setLocation'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
+  const { siege: x, setSiege: put, editGround, setLocation, clearMap, set } = usePick('siege', 'setSiege', 'editGround', 'setLocation', 'clearMap', 'set'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
   const { bp, tool } = usePick('bp','tool');
   const [team,setTeam] = useState(0), [groups,setGroups] = useState([1,0]);
   const defending = team===1, company = groups[team];
@@ -38,6 +43,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           {LOCATIONS.map(id => <option key={id} value={id}>{locationName(id)}</option>)}
         </select>
       </label>
+      <div className="map-tools"><button type="button" className="btn" onClick={() => set({ dialog: 'drafts' })} title="Save this map, or load one you saved">Save or load</button><button type="button" className="btn" onClick={clearMap} title="Remove the castle, every soldier on both sides, the engines, rocks and moat">Clear map</button></div>
       <div className="sandbox-roster">
         <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
           setTeam(next);
@@ -48,7 +54,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
             <><span className="num">{n} / {LIMIT.people} with crew</span><button type="button" className="btn" disabled={!n}
               onClick={() => put({ people: Object.fromEntries(TROOPS.map(t=>[t,0])) as Siege['people'], engines:[] })} title="Remove all attacking troops and siege engines">Clear army</button></>}
         </div>
-        <span className="dim">{defending ? 'Pick a defender, then click in the yard.' : 'Shift-click + to add 5 at once.'}</span>
+        <span className="dim">{defending ? 'Pick a defender, then click in the yard.' : 'Shift-click + or − for 5 at once. Double-click a number to type it.'}</span>
         <div className="companies" role="group" aria-label="Troop group">
           {COMPANIES.map(({name,kinds},i)=>{
             const total = kinds.reduce((sum:number,t)=>sum+count(t),0);
@@ -59,8 +65,8 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           })}
         </div>
         {COMPANIES[company].kinds.map(t=>{
-          const pic=portrait(t) ?? painted(t), a=RAIDERS[t], spec=UNIT_SPEC[t];
-          const badge=pic ? <img src={pic} alt="" width="26" height="26" /> : <Icon n={t} size={22} />;
+          const a=RAIDERS[t], spec=UNIT_SPEC[t];
+          const badge=<UnitIcon n={t} size={26} />;
           return defending ? <button type="button" className="btn place-defender" key={t} aria-label={'Place '+spec.name}
             title={spec.blurb} aria-pressed={tool===t} onClick={()=>pickTool(tool===t?'select':t)}>
             {badge}<span>{spec.name}</span><b className="num">{count(t)||'+'}</b>
@@ -70,9 +76,9 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
         })}
       </div>
       {!defending && <><details className="fold" open><summary>Attack timing</summary>
-        <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put({ waves })} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={30} step={1} unit="s" go={gap => put({ gap })} />}</details>
+        <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put(setWaves(x, { waves }))} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={maxGap(x.waves)} step={1} unit="s" help={arrivals(x)} go={gap => put(setWaves(x, { gap }))} />}</details>
       <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
-        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < CREW[t]} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
+        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < (t === 'bastion' ? bodiesWith(t) : CREW[t])} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
       <details className="fold"><summary>{x.location ? 'Castle' : 'Ground'}{sky ? ' and weather' : ''}</summary>
         {x.location ? <p className="dim">The walls can fall in battle. Edit the gates, traps and garrison here. Choose Your yard to shape the ground.</p> : <>

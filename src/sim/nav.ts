@@ -1,16 +1,22 @@
 // Walkability grid rebuilt from live collision shapes, plus A* for one raider at a time.
-import type { Rect, V3 } from './model.ts';
+import type { Box, Rect, V3 } from './model.ts';
 
 export const CELL = 0.25,
   STEP = 0.45,
   /** One stone high, a great stone at most. People get over that much of stone or of anything that has come down, hands and all. */
   SCALE = 0.75,
   HEADROOM = 1.95;
-/** No second level here. */
+/** The most levels a place can have: the ground, and three floors over it with room to walk under each. */
+export const LEVELS = 4;
+/** No such level here. */
 const NONE = -99;
 import { RADII } from './roster.ts';
 export { RADII };
-const GIANT = 3.55, COLOSSUS = 4.8; // what a troll and a golem need overhead
+const GIANT = 3.55; export const COLOSSUS = 4.8; // what a troll and a golem need overhead
+/** Deeper than this nobody walks: water. */
+const DEEP = -.3;
+/** Two stones set side by side leave a seam of a couple of centimetres. A line of cells in it would read as open ground at the foot of the wall, so it is closed where both are this near. */
+const SEAM = .015;
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {
   c: V3;
@@ -22,41 +28,54 @@ export interface Solid {
   rail?: 'runner' | 'foot';
   /** Stone, or something that lies about: see SCALE. */
   low?: boolean;
-}
+  /** One tread of a flight of stone stairs. */
+  step?: boolean;
+  /** A roof: nobody walks on it, only under it. */
+  roof?: boolean; /** a board that lies flat, part of a floor */ laid?: boolean }
 
 /** A way across that is not walking: a ladder, a siege tower ramp. From cell a to cell b, one way. */
 /** What waiting for one person ahead is worth in path cost: a second, at the pace they walk. */
 export const WAIT = 2.2 / CELL;
 /** And what it costs to get over a stone. */
 const OVER = 0.7 * WAIT;
-export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number }
+export interface NavLink { /** A ladder laid across water. */ crossing?: boolean; id: string; a: number; b: number; cost: number; /** raiders on their way to it who have not started up yet */ queue?: number; /** feet positions from start to finish */ via: V3[]; /** metres per second */ rate: number; /** the largest size of body that fits through */ most?: number; /** metres that one is ahead before the next one starts */ apart?: number; /** the way they face all along it */ yaw?: number }
 export interface PathOptions {
   /** Extra seconds-like cost to go through a blocker by name, or Infinity. Lets axemen plan a breach. */
   through?: (blocker: string) => number;
   /** How much danger matters. 1 is normal, 0 ignores it. */
   fear?: number;
   links?: boolean;
-  /** Height of the feet at the start and at the goal, where a place has two levels. */
-  y0?: number; y1?: number;
+  /** Extra cost of a cell of deep water that somebody means to fill up, or Infinity. Only counts together with `through`. */
+  wade?: (c: number) => number;
+  /** Height of the feet at the start and at the goal, where a place has several levels. */
+  y0?: number; y1?: number; /** whoever goes has stood on one spot for a while */ parked?: boolean;
   /** Keeps off the ground raiders refuse to cross. */
   shun?: boolean;
   /** Danger map to weigh instead of the raiders' one. */
   map?: Float32Array;
+  /** A place so crowded that they would have to wait: what a step onto each of its cells costs on top. */
+  crush?: Crush | null;
+  /** The ladder they have just put up themselves. They go over that one. */
+  own?: string;
 }
+export interface Crush { cells: Set<number>; each: number }
 /** What a blocker is made of, read from its id. */
 export const SOFT = 1, HARD = 2, ROCK = 3, OTHER = 4, ENGINE = 5, HOUSE = 6;
-const matter = (id: string) => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
+const matter = (id: string) => (/^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)/.test(id) ? SOFT : /^(stone|block|wedge)/.test(id) ? HARD : id === 'rock' ? ROCK : /^(catapult|trebuchet|ballista|mangonel|volley|ram)-/.test(id) ? ENGINE : /^(farm|lumber|quarry|house|study|store|healer|pile|barracks)-/.test(id) ? HOUSE : OTHER);
 export interface PathResult { cells: number[]; ok: boolean; cost: number; /** blockers the path goes through, in order */ breach: string[] }
 
 export class Nav {
   w: number; d: number; n: number; yard: Rect;
   /** Walking height per cell, and the ground height under it (negative in a moat). */
   height: Float32Array; base: Float32Array;
-  /** Set once there are stairs or somebody is sent somewhere. From then on every place has two levels: cell c, and c + n for a deck with room to walk under it. Until then the second one is left out. */ tall = false;
+  /** Set once there are stairs or somebody is sent somewhere. From then on every place has several levels: cell c, c + n for a deck with room to walk under it, c + 2n for a deck over that, and so on. Until then only the first one is kept. */ tall = false;
+  /** How many levels are in use: 1 until `tall`, then as many as the highest castle has, 2 at least. */ levels = 1;
   /** Set once a troll has come. Until then the third size is left out. */ giants = false; /** The same for the fourth size, a golem. */ colossi = false; /** What shuts a cell for a golem alone. Smaller people must not read it. */ wide: Int32Array; blocked: Uint8Array[]; owner: Int32Array; lastBlockTick: Int32Array; lastBlocker: Int32Array; names: string[] = [];
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
   danger: Float32Array;
+  /** The same for grapplers, who also go around whoever holds a stair or a gap. */
+  slyDanger: Float32Array;
   /** The same for defenders: they fear other things. */
   homeDanger: Float32Array;
   /** Index into names of whatever gives a cell its height, -1 for bare ground. And what each name is made of. */
@@ -64,18 +83,27 @@ export class Nav {
   /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
+  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean }[][]; private fixedSolids: Solid[] = [];
-  constructor(yard: Rect, moats: Rect[] = [], depth = 1.5) {
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
+  /** Height of the hills. They are the ground itself, not something that stands on it. */ private land: Float32Array;
+  constructor(yard: Rect, moats: Rect[] = [], depth = 1.5, hills: Box[] = []) {
     this.yard = yard;
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
-    const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * 2).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * 2).fill(v);
-    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * 2); this.queue = i2();
-    this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * 2).fill(1, n));
+    const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * LEVELS).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * LEVELS).fill(v);
+    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.slyDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
+    this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
-    this.spans = Array.from({ length: n }, () => []);
-    for (let c = 0; c < n; c++) if (moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1)) this.base[c] = -depth;
+    this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);
+    this.bank = RADII.map((r, k) => Uint8Array.from({ length: n }, (_, c) => +(k > 1 && Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
+    this.land = f(); for (const { c: [x, y, z], h: [a, b, d] } of hills) for (let c = 0; c < n; c++) if (Math.abs(this.x(c) - x) < a && Math.abs(this.z(c) - z) < d) this.land[c] = Math.max(this.land[c], y + b);
+    this.wet(moats, depth);
+  }
+  /** Where the water is. Everything else is dry ground. Takes effect with the next rebuild. */
+  wet(moats: readonly Rect[], depth: number) {
+    for (let c = 0; c < this.n; c++) this.base[c] = moats.some(m => this.x(c) > m.x0 && this.x(c) < m.x1 && this.z(c) > m.z0 && this.z(c) < m.z1) ? -depth : this.land[c];
+    for (let c = 0; c < this.n; c++) this.shore[c] = +this.beside(c, this.base);
   }
   cell(x: number, z: number) {
     const i = Math.floor((x - this.yard.x0) / CELL),
@@ -89,9 +117,36 @@ export class Nav {
     return this.yard.z0 + (Math.floor((c % this.n) / this.w) + 0.5) * CELL;
   }
   /** The level of a place that someone with their feet at y is on. */
-  node(x: number, z: number, y: number) { const c = this.cell(x, z); return this.tall && c >= 0 && Math.abs(this.height[c + this.n] - y) < Math.abs(this.height[c] - y) ? c + this.n : c; }
+  node(x: number, z: number, y: number) {
+    const c = this.cell(x, z); if (!this.tall || c < 0) return c; let best = this.near(c, y); if (y - this.height[best] < 1.2) return best;
+    // feet on the last few centimetres of a floor, over a cell whose middle is past the edge of it
+    const i = c % this.w; let off = 1.25 * CELL;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const m = c + dj * this.w + di; if (i + di < 0 || i + di >= this.w || m < 0 || m >= this.n) continue;
+      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if (q >= this.n && Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
+    }
+    return best;
+  }
+  /** Somebody with their feet at y cannot be on the ground of this cell, though they are over it. */
+  off(c: number, y: number) { return c >= 0 && c < this.n && (y > DEEP && this.height[c] < DEEP || this.height[c] > y + 1.2); }
+  /** Where somebody stands who has their feet at y. Like `node`, but the cell they are over need not be the ground they are on: the middle of it may be in the water beside the bank, or it may count as the top of the wall or round tower they are right up against. That is only looked into for whoever has been `parked` there a while: others are past it with their next step. */
+  stand(x: number, z: number, y: number, parked = false) {
+    const c = this.node(x, z, y); if (!parked || !this.off(c, y)) return c;
+    const i = c % this.w; let off = 1.25 * CELL, best = c;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const m = c + dj * this.w + di; if (i + di < 0 || i + di >= this.w || m < 0 || m >= this.n) continue;
+      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if (Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
+    }
+    return best;
+  }
   /** The level of cell m that a step from a leads to. */
-  lift(a: number, m: number) { return this.tall && Math.abs(this.height[m + this.n] - this.height[a]) < Math.abs(this.height[m] - this.height[a]) ? m + this.n : m; }
+  lift(a: number, m: number) { return this.tall ? this.near(m, this.height[a]) : m; }
+  /** The level of ground cell c nearest to a height. */
+  private near(c: number, y: number) {
+    let best = c, off = Math.abs(this.height[c] - y);
+    for (let l = 1, q = c + this.n; l < this.levels && this.height[q] !== NONE; l++, q += this.n) { const d = Math.abs(this.height[q] - y); if (d < off) { off = d; best = q; } }
+    return best;
+  }
 
   /** Vertical line through each covered cell, clipped against the box grown sideways by r. */
   private raster(s: Solid, r: number, put: (c: number, lo: number, hi: number) => void) {
@@ -147,24 +202,27 @@ export class Nav {
         // Keep the track out of the floor height. Infantry negotiate runners
         // in the movement controller. Posts and the actual cart stay solid.
         if (!r && s.rail) return;
-        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low }));
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low, roof: s.roof, step: s.step }));
       });
     };
-    fill(0);
+    fill(0); this.closeSeams(all, ids); let floors = this.tall ? 2 : 1, changed = false;
     for (let c = 0; c < this.n; c++) {
-      let h = this.base[c], who = -1, low = 0;
+      let h = this.base[c], who = -1, low = 0, step = 0;
       const sp = this.spans[c];
       if (sp.length > 1) sp.sort((a, b) => a.lo - b.lo);
       for (const s of sp) {
         if (s.lo > h + HEADROOM) break;
-        if (s.hi > h) { h = s.hi; who = s.id; low = +!!s.low; }
+        if (s.hi > h) { h = s.hi; who = s.id; low = +!!s.low; step = +!!s.step; }
       }
-      this.height[c] = h; this.top[c] = who; this.low[c] = low;
+      this.steep[c] = step; this.height[c] = h; this.top[c] = who; this.low[c] = low;
       if (!this.tall) continue;
-      let up = NONE, on = -1; low = 0; for (const s of sp) { if (s.lo <= h + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; low = +!!s.low; } }
-      this.low[c + this.n] = low; this.height[c + this.n] = up; this.top[c + this.n] = on;
+      for (let l = 1, under = h; l < LEVELS; l++) {
+        let up = NONE, on = -1; low = 0; const a = c + l * this.n;
+        if (under !== NONE) for (const s of sp) { if (s.roof || s.lo <= under + HEADROOM) continue; if (on >= 0 && s.lo > up + HEADROOM) break; if (s.hi > up) { up = s.hi; on = s.id; low = +!!s.low; } }
+        if (Math.abs(this.height[a] - up) > STEP) changed = true; this.low[a] = low; this.height[a] = up; this.top[a] = on; under = up; if (on >= 0 && l >= floors) floors = l + 1;
+      }
     }
-    let changed = false;
+    const levels = Math.max(floors, this.levels); this.levels = floors;
     for (let k = 0; k < (this.colossi ? 4 : this.giants ? 3 : 2); k++) {
       if (k === 2 && !this.giants) continue;
       if (k !== 2) fill(RADII[k]); const room = k === 3 ? COLOSSUS : k === 2 ? GIANT : HEADROOM;
@@ -172,13 +230,23 @@ export class Nav {
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
         // deep water stops everyone until something fills it or spans it
-        let b = h < -0.3 ? 1 : 0,
+        let b = h < DEEP || this.bank[k][c] || (k > 1 && h < STEP && this.brink(c)) ? 1 : 0,
           who = -1;
         if (this.top[c] >= 0 && this.stuff[this.top[c]] >= ENGINE) { b = 1; who = this.top[c]; } // nobody walks about on an engine or a building
+        const onStep = k === 3 && this.steep[c] > 0; let was = 0, low = 0;
         for (const s of this.spans[c]) {
           if ((s.rail === 'runner' && k < 2) || s.lo > h + room || s.hi < h + 0.05) continue;
+          // a golem is wider than a tread is deep: it always has the one after next against its shins, and that is no wall
+          if (k === 3 && (s.step || onStep) && s.hi <= h + 2 * STEP) continue;
           if (s.hi > h + (s.low && k < 2 && h <= this.base[c] + SCALE ? SCALE : STEP) || s.mv) {
             b = 1;
+            if (k === 3) {
+              // on top of a gate the arch is too low, but it is the gate that stands in a golem's way
+              const by = this.top[c] >= 0 && s.lo > Math.max(h + STEP, this.base[c] + room) ? this.top[c] : s.id, soft = +(this.stuff[by] === SOFT);
+              // stone before wood, and of either the lowest: a wall goes down at its foot, not at its battlements
+              if (who < 0 || soft < was || (soft === was && s.lo < low)) { who = by; was = soft; low = s.lo; }
+              continue;
+            }
             who = s.id;
             if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
           }
@@ -194,12 +262,30 @@ export class Nav {
         }
         if (k === 1) this.owner[c] = b ? who : -1;
         if (!this.tall) continue;
-        const a = c + this.n, y = this.height[a]; let shut = y === NONE || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
-        if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
-        if (shut !== bl[a]) { changed = true; bl[a] = shut; }
+        for (let a = c + this.n; a < levels * this.n; a += this.n) {
+          const y = this.height[a]; let shut = y === NONE || this.bank[k][c] || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
+          if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
+          if (shut !== bl[a]) { changed = true; bl[a] = shut; }
+        }
       }
     }
     return changed;
+  }
+  /** Fills the seams between stones and between the boards of a floor, for the walking height alone. */
+  private closeSeams(all: Solid[], ids: number[]) {
+    const beside = new Map<number, Nav['spans'][number]>();
+    all.forEach((s, i) => {
+      if (!s.low && !s.laid) return;
+      this.raster(s, s.low ? SEAM : 2 * SEAM + .01, (c, lo, hi) => { if (!this.spans[c].some(o => o.id === ids[i])) beside.set(c, [...(beside.get(c) ?? []), { lo, hi, id: ids[i], mv: s.moving, low: s.low }]); });
+    });
+    for (const [c, near] of beside) for (const s of near) if (near.some(o => o !== s && Math.min(o.hi, s.hi) - Math.max(o.lo, s.lo) > (s.low ? .1 : .02) /* boards are thin, and a loaded one gives a little */)) this.spans[c].push(s);
+  }
+  /** Whether open water lies right beside a cell. Someone as wide as a troll would have a foot over the edge there. */
+  brink(c: number) { return this.shore[c % this.n] > 0 && this.beside(c % this.n, this.height); }
+  private beside(c: number, ground: Float32Array) {
+    const i = c % this.w;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const q = c + dj * this.w + di; if (i + di >= 0 && i + di < this.w && q >= 0 && q < this.n && ground[q] < DEEP) return true; }
+    return false;
   }
   /** Whether someone of size k gets from one height to the other: a step, or over a stone. */
   mounts(a: number, b: number, k: number) { const d = this.height[a] - this.height[b]; return d <= STEP && d >= -STEP || k < 2 && d <= SCALE && d >= -SCALE && !!this.low[d > 0 ? a : b]; }
@@ -213,16 +299,16 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger, y0, y1 } = opt, no = opt.shun && size < 3 ? this.shun : null;
-    let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
+    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own, wade } = opt, no = opt.shun && size < 3 ? this.shun : null;
+    let s = y0 === undefined ? this.cell(sx, sz) : this.stand(sx, sz, y0, opt.parked);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const blocker = size === 3 ? this.wide : this.lastBlocker;
-    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < -0.3 || blocker[c] < 0 ? Infinity : through(this.names[blocker[c]])) : 0);
+    const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < DEEP ? wade?.(c) ?? Infinity : blocker[c] >= 0 ? through(this.names[blocker[c]]) : wade && this.brink(c) ? .1 : Infinity) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
     const rise = (a: number, m: number) => (this.height[m] > this.height[a] && !this.mounts(a, m, size) && this.top[m] >= 0 ? through!(this.names[this.top[m]]) : 0);
     const hop = links && this.links.length ? new Map<number, NavLink[]>() : null;
-    if (hop) for (const l of this.links) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
+    if (hop) for (const l of this.links) if (size <= (l.most ?? 3)) hop.set(l.a, [...(hop.get(l.a) ?? []), l]);
     const run = ++this.run,
       heap: number[] = [],
       key: number[] = [];
@@ -307,9 +393,9 @@ export class Nav {
           } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size) || !this.passable(c, this.lift(c, nj * this.w + i), size))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
+          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (crush?.cells.has(mb) ? crush.each : 0) + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
         }
-      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.cost + (l.queue ?? 0) * WAIT);
+      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.id === own ? 1 : l.cost + (l.queue ?? 0) * WAIT);
     }
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
@@ -320,7 +406,7 @@ export class Nav {
   /** Connected walking ground, ignoring ladders. A narrow lane may fit only small bodies. */
   regions(out: Int32Array, size: number, no = this.shun) {
     const q = this.queue, blocked = this.blocked[size], w = this.w;
-    const count = this.tall ? this.n * 2 : this.n;
+    const count = this.n * this.levels;
     out.fill(0);
     let id = 0;
     for (let start = 0; start < count; start++) {
@@ -348,16 +434,16 @@ export class Nav {
     let far = 0; const put = (c: number) => { if (!out[c]) { out[c] = 1; q[tail++] = c; if (steps) steps[c] = far; } };
     for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % w) + di, j = ((s / w) | 0) + dj, c = j * w + i; if (i >= 0 && j >= 0 && i < w && j < this.d && !b[c] && Math.hypot(this.x(c) - x, this.z(c) - z) <= r) put(c); }
     const ok = (a: number, m: number) => !b[m] && !(no && no[m % this.n]) && this.mounts(a, m, size);
-    while (this.tall && head < tail) { // the same on two levels
+    while (this.tall && head < tail) { // the same on several levels
       const c = q[head++], i = c % w, o = c % this.n, j = (o / w) | 0; if (steps) far = steps[c] + 1; const at = (di: number, dj: number) => { if (i + di < 0 || i + di >= w || j + dj < 0 || j + dj >= this.d) return -1; const m = this.lift(c, o + dj * w + di); return ok(c, m) ? m : -1; }, l = at(-1, 0), e = at(1, 0), u = at(0, -1), d = at(0, 1);
       for (const m of [l, e, u, d, l >= 0 && u >= 0 ? at(-1, -1) : -1, e >= 0 && u >= 0 ? at(1, -1) : -1, l >= 0 && d >= 0 ? at(-1, 1) : -1, e >= 0 && d >= 0 ? at(1, 1) : -1]) if (m >= 0) put(m);
-      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+      for (const n of this.links) if (size <= (n.most ?? 3)) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
     }
     while (head < tail) {
       const c = q[head++], i = c % w, j = (c / w) | 0; if (steps) far = steps[c] + 1; const l = i > 0 && ok(c, c - 1), e = i < w - 1 && ok(c, c + 1), u = j > 0 && ok(c, c - w), d = j < this.d - 1 && ok(c, c + w);
       if (l) put(c - 1); if (e) put(c + 1); if (u) put(c - w); if (d) put(c + w);
       if (l && u && ok(c, c - w - 1)) put(c - w - 1); if (e && u && ok(c, c - w + 1)) put(c - w + 1); if (l && d && ok(c, c + w - 1)) put(c + w - 1); if (e && d && ok(c, c + w + 1)) put(c + w + 1);
-      for (const n of this.links) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
+      for (const n of this.links) if (size <= (n.most ?? 3)) { if (from ? n.a === c : n.b === c) put(from ? n.b : n.a); }
     }
   }
   /** Distance in metres from every cell to the nearest standing wall the defender built. */
@@ -396,6 +482,7 @@ export class Nav {
   nearestFree(c: number, size: number) {
     const i = c % this.w,
       j = ((c % this.n) / this.w) | 0;
+    const high = this.height[c] > this.base[c % this.n] + HEADROOM;
     let best = c,
       bd = 1e9;
     for (let dj = -4; dj <= 4; dj++)
@@ -404,7 +491,8 @@ export class Nav {
           b = j + dj;
         if (a < 0 || b < 0 || a >= this.w || b >= this.d) continue;
         const m = this.lift(c, b * this.w + a),
-          dd = di * di + dj * dj;
+          // on a floor the top of its parapet comes last
+          dd = di * di + dj * dj + (high && Math.abs(this.height[m] - this.height[c]) > STEP ? 99 : 0);
         if (!this.blocked[size][m] && dd < bd && Math.abs(this.height[m] - this.height[c]) < 1) {
           bd = dd;
           best = m;
@@ -413,6 +501,12 @@ export class Nav {
     return best;
   }
   /** Straight walk between cells with no blocked cell on the way. */
+  /** Something too high to climb by hand stands on the straight line between the two. */
+  walled(a: number, b: number) {
+    const x = this.x(a), z = this.z(a), dx = this.x(b) - x, dz = this.z(b) - z, n = Math.ceil(Math.hypot(dx, dz) / (CELL * .5)), top = Math.max(this.height[a], this.height[b]) + SCALE; let p = a;
+    for (let i = 1; i < n; i++) { const c = this.cell(x + dx * i / n, z + dz * i / n); if (c < 0) return true; p = this.lift(p, c); if (this.height[p] > top) return true; }
+    return false;
+  }
   clear(a: number, b: number, size: number) {
     const x0 = this.x(a),
       z0 = this.z(a),

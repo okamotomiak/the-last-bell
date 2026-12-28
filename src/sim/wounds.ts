@@ -5,11 +5,13 @@ export const HARMS = ['arrow', 'bolt', 'cut', 'blow', 'burn', 'spike'] as const;
 export type Part = (typeof PARTS)[number];
 export type Harm = (typeof HARMS)[number];
 export interface Scar { part: Part; how: Harm; origin?: string; /** this blow took the limb off: a golem, a troll or a bear */ off?: true }
-/** One wound, or one arrow caught on a shield. yaw and pitch are the way it came, seen from the body it hit. */
+/** One wound, or one projectile caught on a shield. yaw and pitch are the way it came, seen from the body it hit. */
 export interface Wound { origin?: string; tick: number; id: string; part: Part | 'shield'; how: Harm; by: string; yaw: number; pitch: number; /** bandaged before this run */ old?: true; /** put them out of the fight */ last?: true; /** the limb came off with it */ off?: true }
 /** How firm someone stands, 0 to 1. One entry each time it changes. */
 /** why is what has frightened them most. Older recordings don't have it. */
 export interface Mood { tick: number; id: string; v: number; why?: Fear }
+/** How much wind a fighter of the castle has left, 1 for fresh, in tenths. One entry each time it changes. */
+export interface Wind { tick: number; id: string; v: number }
 
 /** How often a harm lands on the head, the body, an arm or a leg. */
 const ODDS: Record<Harm, [number, number, number, number]> = { arrow: [0.06, 0.32, 0.28, 0.34], bolt: [0.05, 0.75, 0.1, 0.1], cut: [0.08, 0.22, 0.45, 0.25], blow: [0.12, 0.28, 0.3, 0.3], burn: [0, 0.2, 0.4, 0.4], spike: [0, 0, 0, 1] };
@@ -49,8 +51,8 @@ const stonework: Record<Part, string> = {
 const winged: Record<Part, string> = { ...upright, body: 'Body', armL: 'Left wing', armR: 'Right wing' };
 export const fourLegs = (kind: BodyKind) => kind === 'warg' || kind === 'dornak';
 export const partName = (part: Part, kind: BodyKind) => (fourLegs(kind) ? quadruped : kind === 'golem' ? stonework : kind === 'winged' ? winged : upright)[part];
-export function woundText(w: { part: Part | 'shield'; how: Harm; old?: boolean; off?: boolean }, kind: BodyKind = 'person'): string {
-  if (w.part === 'shield') return 'Arrow in the shield';
+export function woundText(w: { by?: string; part: Part | 'shield'; how: Harm; old?: boolean; off?: boolean }, kind: BodyKind = 'person'): string {
+  if (w.part === 'shield') return caughtKnife(w) ? 'Knife in the shield' : 'Arrow in the shield';
   if (w.off) return kind === 'golem' ? `${upright[w.part]} broken off` : `${partName(w.part, kind)} torn off`;
   const at = partName(w.part, kind).toLowerCase();
   if (kind === 'golem') return w.how === 'blow' ? (w.part === 'body' ? 'Rune core cracked, its light is failing' : `Stone fractured at the ${at}`)
@@ -80,3 +82,6 @@ export function readScars(x: unknown): Scar[] | undefined {
   return x.map(w => { if (!w || !PARTS.includes(w.part) || !HARMS.includes(w.how)) throw new Error('Invalid wounds.'); return { part: w.part, how: w.how, ...(w.off === true && isLimb(w.part) && { off: true as const }),
     ...(typeof w.origin === 'string' && /^[A-Za-z][A-Za-z0-9 -]{0,63}$/.test(w.origin) && { origin: w.origin }) }; });
 }
+
+// Older recordings marked every shield block as an arrow, including grapplers' knives.
+export const caughtKnife = (w: { how: Harm; by?: string }) => w.how === 'cut' || !!w.by?.startsWith('stealthGrappler-');

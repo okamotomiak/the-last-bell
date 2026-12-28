@@ -1,6 +1,6 @@
 'use client';
 import { BattleCalls, RoadOrders } from '../campaign/BattleCalls.tsx';
-import { isMount } from '../../sim/roster.ts';
+import { CARD_TIME, cardOf, cardType, newcomer } from '../campaign/lessons.ts';
 import { carts } from '../../sim/campaign.ts';
 import { humanName, namesIn, rosterLabel } from '../names.ts';
 import { fellShort, goalOf, taskText } from '../../sim/goals.ts';
@@ -8,7 +8,8 @@ import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
-import { canMove, chooseAll, MANY, squadOf } from '../squad.ts';
+import { WORTH } from '../../sim/demolition.ts';
+import { canMove, charge, chooseAll, kegs, MANY, placing as placeNext, squadOf, stay, strikeAt, toldLast } from '../squad.ts';
 import { BandBar, FormBar } from './Bands.tsx';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
@@ -17,13 +18,14 @@ import { CameraButtons } from './Camera.tsx';
 import { alive, creditsAt, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
-import { B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
+import { usePhone, B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
+import { Cards, Squad } from './Touch.tsx';
 import { live } from '../view/live.ts';
-import { Icon, ResultBell } from './icons.tsx';
+import { Icon, ResultBell, UnitIcon } from './icons.tsx';
 
 export const EV: Partial<Record<EvType, string>> = {
-  split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
+  split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', trip: 'fasten', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
   'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', rank: 'star', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', wave: 'captain', built: 'hammer', raised: 'hammer', learnt: 'research', born: 'villager', refused: 'close', salvage: 'erase', hide: 'house', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
 };
 export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {
@@ -35,6 +37,11 @@ export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {
 };
 export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach', 'mine'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'part', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
 
+function Counter({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
+  return <button type="button" className={`counter ${className ?? ''}`} title={title}
+    onClick={() => useGame.getState().say(title)}>{children}</button>;
+}
+
 /** Top bar during a siege: time, raiders, bell, and the one thing to watch. */
 export function Status() {
   useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
@@ -44,18 +51,19 @@ export function Status() {
   else if (th.text !== last.current.text && (now - last.current.at > 700 || th.level === 2)) last.current = { text: th.text, at: now };
   return (
     <div className="status">
-      {r.scenario.supply && <p title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{creditsAt(r, c)}</b> credits</p>}
-      <p className="time"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b><span>{t < 0 ? '' : 's left'}</span></p>
+      {r.scenario.supply && <Counter title="Credits left to buy ammunition"><Icon n="coin" size={18}/><b className="num">{creditsAt(r, c)}</b> credits</Counter>}
+      <Counter className="time" title="Time left to defend the bell"><Icon n="clock" size={18} /><b className="num">{t < 0 ? 'Ready' : Math.ceil(Math.max(0, r.scenario.duration - t))}</b>{t >= 0 && <><small>s</small><span> left</span></>}</Counter>
       {r.scenario.id==='edrun-ash'?<p className="cart-count" title="At least four of six villagers must reach the carts"><b className="num">{r.events.filter(e=>e.type==='delivered'&&e.tick<=c).length}/6</b> safe · need 4</p>:r.scenario.convoy&&<p className="cart-count" title="Carts that have reached safety"><b className="num">{carts(r.scenario,over?timeOf(over.tick):t).cleared}/{r.scenario.convoy}</b> carts</p>}
       {r.scenario.must && <p className="cart-count" title={taskText(r.scenario.must)}>{r.scenario.must.type === 'machine' ? <><b className="num">{goalOf(r.scenario.must, r.blueprint, r.events, c, true).now}/{r.scenario.must.n}</b> by traps</> : <>{goalOf(r.scenario.must, r.blueprint, r.events, c, true).got ? 'Ram broken' : 'Break the ram'}</>}</p>}
-      {horde || (r.scenario.id === 'survival' && waiting > 0) ? <p title={`${active + waiting} ${horde ? 'zombies' : 'raiders'} left, including reinforcements`}><Icon n="people" size={18} /><b className="num">{active}</b><span>active</span>{waiting > 0 && <><b className="num warm">+{waiting}</b><span>waiting</span></>}</p>
-        : <p title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{active + waiting}</b><span>raiders left</span></p>}
+      {horde || (r.scenario.id === 'survival' && waiting > 0) ? <Counter title={`${active + waiting} ${horde ? 'zombies' : 'raiders'} left, ${active} active and ${waiting} waiting`}><Icon n="people" size={18} /><b className="num">{active}</b><span>active</span>{waiting > 0 && <><b className="num warm">+{waiting}</b><span>waiting</span></>}</Counter>
+        : <Counter title="Raiders left, including engine crews and reinforcements"><Icon n="people" size={18} /><b className="num">{active + waiting}</b><span>raiders left</span></Counter>}
       {r.scenario.objective && <div className={`bellbox ${over ? (over.won ? 'good' : 'bad') : L ? 'bad' : 'good'}`}><Icon n="bell" size={18} />{L && !over ? <Meter v={L.p} tone="bad" label="Raiders taking the bell" /> : <span>{over ? (over.won || fellShort(over.reason) ? 'Held' : 'Lost') : 'Safe'}</span>}</div>}
       <p className={!over && (th.spatial || !last.current.text) ? 'sr-only' : `threat l${over ? 0 : th.level}`} aria-live="polite">{over ? (over.won ? 'It is over. You held.' : `${over.reason}`) : namesIn(th.spatial ? th.text : last.current.text, r, true)}</p>
     </div>
   );
 }
 export function SquadControls({ kinds }: { kinds: string[] }) {
+  const charging = useGame(g => g.charging), g = useGame.getState(), ids = squadOf(g), held = ids.length > 0 && !!g.rec && ids.every(i => { const c = toldLast(g.rec!, i, player.cursor); return c?.type === 'stay' && !!c.hold; });
   // The same destination list can be used with Tab, by touch, or by mouse.
   const send = () => {
     const menu = document.querySelector<HTMLDetailsElement>('.top details:has(.choose)');
@@ -63,42 +71,48 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
   };
   return (
     <div role="group" aria-label="Selected squad" className={treatment(2) ? 'squad-wheel' : 'squad-strip'}>
+      <button type="button" className="btn" aria-pressed={charging} title="Then pick a place. They fight whoever they meet on the way" onClick={charge}><Icon n="sally" size={18} /> {charging ? 'Now pick a place' : 'Attack-move'}<Kbd k="charge" /></button>
+      <button type="button" className="btn" title="Stop where they are" onClick={() => stay()}><Icon n="pause" size={18} /> Stop<Kbd k="stop" /></button>
+      <button type="button" className="btn" aria-pressed={held} title="Stay on the spot and fight only who comes within reach" onClick={() => stay(true)}><Icon n="hold" size={18} /> Hold position<Kbd k="stay" /></button>
       <button type="button" className="btn" onClick={send}><Icon n="target" size={18} /> Move to…</button>
       <button type="button" className="btn" onClick={() => chooseAll()}>Everyone</button>
       <button type="button" className="btn" onClick={() => useGame.getState().set({ sel: null, squad: [] })}>Deselect</button>
       <div>{kinds.map(k => <button type="button" key={k} className="btn" onClick={() => chooseAll(k)}>All {MANY[k as UnitKind] ?? RAIDERS[k as Fighter]?.many ?? k}</button>)}</div>
-      {treatment(2) && <i aria-hidden><Icon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
+      {treatment(2) && <i aria-hidden><UnitIcon n={kinds.length === 1 ? kinds[0] : 'people'} size={34} /></i>}
     </div>);
 }
 const Cmd = ({ i, n, text, on, title, reason, state }: { i: number; n: string; text: string; on?: boolean; title: string; reason?: string; state?: string }) =>
-  <button type="button" className="cmd" aria-pressed={on} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
-    <Icon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
+  <button type="button" className="cmd" aria-pressed={on} data-order={i} disabled={!!reason} title={reason || title} onClick={() => command(i)}>
+    <UnitIcon n={n} size={23} /><span>{text}</span><Kbd k={`order${i}`} />
     {(reason || state) && <small>{reason || state}</small>}
   </button>;
 /** Orders under the right thumb. Only the ones that can do something. */
 export function Orders() {
-  useTick(); const { rec: r, orders: o, aiming, sel } = usePick('rec', 'orders', 'aiming', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
+  const tight = usePhone();
+  useTick(); const { rec: r, orders: o, aiming, placing, sel } = usePick('rec', 'orders', 'aiming', 'placing', 'sel'), bp = useGame(g => g.bp), known = useGame(g => g.ledger?.known), can = useMemo(() => (r ? canOrder() : null), [r, bp, known]); // eslint-disable-line
   if (!r || !can || r.result) return null; const c = player.cursor;
   const squad = squadOf(useGame.getState());
   const limits = orderLimits();
   const targetName = (id: string) => humanName({ id })?.split(' ')[0] ?? label(id);
   const marks = aiming ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.type === 'captain') && !isDown(r, b.id, c)).slice(0, 5) : [], gone = o.target && (isDown(r, o.target, c) || !r.bodies.some(b => b?.id === o.target && alive(b, c))), mine = sel && isFoe(r, sel) && sel !== o.target ? sel : null, all = can.gates.every(id=>o.open.includes(id));
+  const powder = kegs(useGame.getState()), worth = powder.length ? r.bodies.filter(b => b?.side === 'raid' && alive(b, c) && (b.kind === 'engine' || b.kind === 'unit' && !!WORTH[b.type ?? '']) && !isDown(r, b.id, c)).sort((a, b) => WORTH[b.type!] - WORTH[a.type!]).slice(0, 5) : [];
   return (
     <div className="orders" role="toolbar" aria-label="Orders">
       {aiming && <div className="panel aim" role="status"><p>Tap a raider or an engine</p>{marks.map(b => <button type="button" key={b.id} className="btn" onClick={() => order({ type: 'target', id: b.id })}>{rosterLabel(b)}</button>)}</div>}
       {r.scenario.roadOrders && <RoadOrders r={r}/>}
       {can.gates.length > 1 && <div className="gates">{can.gates.map(id => <button type="button" key={id} className="btn" aria-pressed={o.open.includes(id)} onClick={() => order({ type: 'gate', id, open: !o.open.includes(id) })}>{pieceLabel(id,bp.pieces.find(p=>p.id===id))} {o.open.includes(id) ? 'open' : 'shut'}</button>)}</div>}
-      {canMove(useGame.getState()) && <BandBar r={r} tick={c} />}
-      {squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
-      {squad.length > 1 && <FormBar />}
-      <div className="cmds" aria-label="Whole army">
+      {canMove(useGame.getState()) && (tight ? <Cards r={r} tick={c} /> : <BandBar r={r} tick={c} />)}
+      {powder.length > 0 && <div className="panel aim" role="status"><p>{placing ? `${coarse() ? 'Tap' : 'Click'} the spot for the barrel` : 'Pick a target for the barrel'}</p><button type="button" className="btn" aria-pressed={placing} title={placing ? 'Keep the barrel' : 'He sets it down where you click, with nobody there as well'} onClick={placeNext}>{placing ? 'Cancel' : 'Place barrel'}<Kbd k="keg" /></button>{!placing && worth.map(b => <button type="button" key={b.id} className="btn" onClick={() => strikeAt(b.id)}>{rosterLabel(b)}</button>)}</div>}
+      {tight && squad.length > 0 && <Squad />}{!tight && squad.length > 0 && !treatment(2) && <SquadControls kinds={[...new Set(squad.map(id => id.split('-')[0]))]} />}
+      {!tight && squad.length > 1 && <FormBar />}
+      {(!tight || !squad.length) && <div className="cmds" aria-label="Whole army">
         {can.target && <Cmd i={1} n="target" text={aiming ? 'Cancel' : o.target && !gone ? `On ${targetName(o.target)}` : mine ? `Focus ${targetName(mine)}` : 'Focus'} on={aiming || (!!o.target && !gone)} title="Everyone who can shoots at one target" />}
         {can.stance && <Cmd i={2} reason={limits[2]} state={o.stance === 'hold' ? 'Holding' : 'Falling back'} n={o.stance === 'hold' ? 'fall' : 'hold'} text={o.stance === 'hold' ? 'Fall back' : 'Hold'} on={o.stance === 'back'} title={o.stance === 'hold' ? 'Bring everyone in around the bell' : 'Send everyone back to their posts'} />}
         {can.sally && <Cmd i={3} reason={limits[3]} n={o.sally ? 'hold' : 'sally'} text={o.sally ? 'Return' : 'Sally out'} on={o.sally} title={o.sally ? 'Call melee troops back' : 'Send melee troops out to fight attackers and wreck engines'} />}
         {can.fire && <Cmd i={4} reason={limits[4]} n="fire" text={o.fire ? 'Fire on' : 'Fire arrows'} on={o.fire} title="Archers light their arrows" />}
         {can.gates.length > 0 && <Cmd i={5} n="gate" text={all ? 'Shut gates' : 'Open gates'} on={can.gates.some(id=>o.open.includes(id))} title={all ? 'Shut every gate and raise every bridge' : 'Open every gate and lower every bridge'} />}
         {helpers().map(h => <Cmd key={h.who} i={h.i} n={h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'} text={h.who === 'horn' ? 'Blow the horn' : 'Call the eagles'} reason={h.reason} state={h.state} title={RAIDERS[h.who === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} />)}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -109,7 +123,7 @@ function Rush() {
 }
 export function Transport({ frames }: { frames?: boolean }) {
   const { playing, speed, set } = usePick('playing', 'speed', 'set'), slow = useKey('slower'), fast = useKey('faster'), keys = [slow && `${slow} slower`, fast && `${fast} faster`].filter(Boolean).join(', ');
-  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2'], [4, '4']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{!frames && <Rush />}{frames && <span className="frames"><B n="back" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="next" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}<CameraButtons /></div>;
+  return <div className="transport" role="toolbar" aria-label="Playback"><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} k="Space" go={toggle} className="main" />{small() ? <button type="button" className="btn num" aria-label={`Speed ${speed}, change`} onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })}>{speed === 0.25 ? '¼' : speed}×</button> : ([[0.25, '¼'], [1, '1'], [2, '2'], [4, '4']] as const).map(([v, name]) => <button type="button" key={v} className="btn num" aria-pressed={speed === v} aria-label={`Speed ${name}`} title={`Speed ${name}${keys && ` (${keys})`}`} onClick={() => set({ speed: v })}>{name}×</button>)}{!frames && <Rush />}{frames && <span className="frames"><B n="frameBack" label="Back one frame" k="frameback" go={() => step(-1)} /><B n="frameNext" label="Forward one frame" k="framenext" go={() => step(1)} /><span className="leaps"><B n="back" label="Previous event" text="Previous event" k="eventback" go={() => leap(-1)} /><B n="next" label="Next event" text="Next event" k="eventnext" go={() => leap(1)} /></span></span>}<CameraButtons /></div>;
 }
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
@@ -157,10 +171,11 @@ export function Hint() { const { hint, phase } = usePick('hint', 'phase'), x = u
 /** The simulation is slower than the clock on weak devices. Say so instead of seeming stuck. */
 export function Catching() { useTick(); const n = useRef(0), g = useGame.getState(), r = g.rec; n.current = r && g.playing && !r.ended && player.cursor >= headTick(r) - 0.5 ? n.current + 1 : 0; return n.current > 5 ? <p className="panel catching" role="status">{r!.frames.length ? 'Catching up' : 'Getting the yard ready'}</p> : null; }
 export function Run() {
-  useTick(); const { rec: r, review, meet, coach, news, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'coach', 'news', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
+  useTick(); const { rec: r, review, meet, news, seen, skipping, patient, set, tool } = usePick('rec', 'review', 'meet', 'news', 'seen', 'skipping', 'patient', 'set', 'tool'), c = player.cursor, over = r?.result && c >= r.result.tick ? r.result : null;
   useEffect(() => { let lock: { release(): Promise<void> } | undefined, off = false; void (navigator as { wakeLock?: { request(t: 'screen'): Promise<typeof lock & object> } }).wakeLock?.request('screen').then(l => { if (off) void l.release(); else lock = l; }).catch(() => {}); return () => { off = true; void lock?.release().catch(() => {}); }; }, []);
-  // each new kind of raider or engine is introduced once, after the tutorial
-  const fresh = r && coach < 0 && (!news || news.startsWith('raid:')) && c > SETTLE ? r.bodies.find(b => b?.side === 'raid' && b.type && ['unit', 'engine'].includes(b.kind) && b.type !== 'crew' && !isMount(b.type) && alive(b, c) && !useGame.getState().seen.includes(`raid:${b.type}`)) : null; useEffect(() => { if (fresh) meet(`raid:${fresh.type}`); }, [fresh, meet]);
+  // each new kind of raider or engine is introduced once. In the campaign a card is left up for a while before the next one takes its place.
+  const at = useRef(-Infinity), free = !news || (!!cardType(news) && (!r?.scenario.convoy || c - at.current > CARD_TIME || c < at.current)), fresh = r && !over && free ? newcomer(r, c, seen) : undefined;
+  useEffect(() => { if (fresh) { at.current = player.cursor; meet(cardOf(useGame.getState().rec!.scenario, fresh.type!)); } }, [fresh, meet]);
   return <><Hint />{r?.scenario.convoy&&!over&&!skipping&&<BattleCalls r={r} cursor={c}/>}{skipping && !over ? <div className="panel catching skip" role="status"><Icon n="next" size={18} /><span>{patient ? 'No way in' : 'No way in, skipping ahead'}</span><button type="button" className="btn" onClick={() => set({ patient: !patient })}>{patient ? 'Skip ahead' : 'Watch it'}</button></div> : <Catching />}<div className="above run">{over ? <div className="panel verdict rise" role="status">{r!.scenario.objective && <ResultBell won={over.won} />}<p className={over.won ? 'good' : 'bad'}>{over.won ? (r!.scenario.convoy ? over.reason : r!.scenario.objective ? 'The bell still stands' : 'Run complete') : r!.scenario.id==='edrun-ash' ? over.reason : 'The bell is lost'}</p><button type="button" className="go" onClick={review}>{over.won ? 'See how it went' : 'See why'}</button><B n="film" label="Watch the highlights" text="Highlights" go={() => { review(); playReel(); }} /></div> : tool !== 'select' ? <><Tip /><Adjust /></> : <Orders />}</div></>;
 }
 export const breaks = (r: Recording, tick: number) => r.events.filter(e => e.tick <= tick && isFailure(e) && e.type !== 'shift').length;

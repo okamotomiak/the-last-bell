@@ -2,6 +2,9 @@
 import { useState, type CSSProperties } from 'react';
 import type { EngineType } from '../../sim/model.ts';
 import { bodyKind, PARTS, type BodyKind } from '../../sim/wounds.ts';
+import { gearAt, KNIVES } from '../../sim/grapplerGear.ts';
+import type { Recording } from '../recording.ts';
+import { BOILER } from '../../sim/steam.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { treatment } from '../trials.ts';
 import { Icon } from './icons.tsx';
@@ -84,6 +87,19 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
   );
 }
 
+export function SteamGauge({ value = BOILER.capacity }: { value?: number }) {
+  const points = Math.floor(value);
+  return <div className="steam-gauge" role="meter" aria-label="Steam" aria-valuenow={points} aria-valuemin={0}
+    aria-valuemax={BOILER.capacity} title="Longer pulls use more steam. The boiler refills between pulls.">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+      <path d="M4 12C7 9 1 8 4 5M9 12C13 8 5 6 9 2M14 12C17 9 11 8 14 5M2 15H16" />
+    </svg>
+    <strong>Steam</strong>
+    <span className="steam-track"><i style={{ width: (value * 100 / BOILER.capacity) + '%' }} /></span>
+    <span className="num">{points} / {BOILER.capacity}</span>
+  </div>;
+}
+
 export function PersonCondition({ hp, list, bow, out = false, describesLeg = false, id, type, animal }: { animal?: BodyMeta['animal']; describesLeg?: boolean; id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
   const kind = bodyKind(type);
   const { rows, blocked, penalties } = bodyChart(list, bow, kind);
@@ -106,4 +122,13 @@ export function EngineCondition({ type, hp, lost = 0, fire, wrecked }: {
     <Diagram kind={type} fire={fire} hp={hp} rows={rows} inactive={wrecked} status={status} warning={fire || wrecked || !!penalty || hp <= .34} />
     {fire && !wrecked && penalty && <p className="bad">{penalty}</p>}
   </>;
+}
+
+export function GrapplerTools({ r, id, tick }: { r: Recording; id: string; tick: number }) {
+  const gear = gearAt(r.shots, r.events, id, tick);
+  return <div className="grappler-tools" role="group" aria-label="Grappler tools remaining">
+    <span>Knives <b>{gear.knives}/{KNIVES}</b></span>
+    <span>Hook <b>{gear.hook}/1</b></span>
+    <span>Smoke bomb <b>{gear.smoke}/1</b></span>
+  </div>;
 }

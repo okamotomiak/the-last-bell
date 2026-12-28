@@ -37,7 +37,7 @@ export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(
 export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
 /** Bodies that are not built like a person: size on the walk grid, radius, half height. */
-const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
+const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], vanguard: [1, .34, .34], demolitionist: [1, .34, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
 export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
   const own = BUILT[type]; if (own) return { size: own[0], r: own[1], hh: own[2] };
   const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' || type === 'siegeGiant' ? 2 : big ? 1 : 0;
@@ -47,10 +47,10 @@ export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].
   return {size, r, hh};
 }
 
-export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' ||
+export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='knight' || kind==='pikeman' || kind==='vanguard' || kind==='demolitionist' ||
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
-  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight'] },
+  { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'] },
   { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
   { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
@@ -63,7 +63,7 @@ const duties: Record<RaiderType, string> = {
   shield: 'Raises a broad shield against incoming arrows. Place in front of archers.',
   ladder: 'Keeps enemy ladders off the wall and defends the landing.',
   bowman: 'Covers the approach with arrows. Place on high ground.',
-  captain: 'Inspires nearby allies. Plate turns aside arrows, though bolts get through.',
+  captain: 'Inspires nearby allies. Plate turns aside arrows and thrown knives, though bolts get through.',
   torch: 'Sets enemy siege engines on fire at close range.',
   crew: 'Works a nearby engine or fights on foot when none needs help.',
   orc: 'An axe fighter who can take a hit and cut through engine crews.',
@@ -81,13 +81,18 @@ const duties: Record<RaiderType, string> = {
   siegeGiant: 'Throws fallen stones, swings fallen posts, and beats on walls with its fists.',
   necromancer: 'Rings a cracked bell and raises the fallen as zombies.',
   harpy: 'Hunts archers, and carries off somebody who stands alone.',
-  wyvern: 'Lands beside an engine, scatters its crew and wrecks it.',
+  wyvern: 'Goes for your engines first, even up on a tower, and wrecks them one by one. Then it glides in low and knocks whole rows of people down.',
   reliefCavalry: 'Answers the horn.', giantEagle: 'Answers the call.', warhorse: 'Carries a knight.', bayHorse: 'Carries an archer.', griffin: 'Carries a knight through the air.',
   zombear: 'Charges at attackers. Unafraid of fire or fallen allies.',
 };
+/** What a point of a wave's budget is worth in Sandbox credits. Waves buy raiders for about two thirds of what a castle pays for the same strength,
+ *  so in Sandbox, where the two totals stand side by side, raiders and their engines cost more. Wave sizes and experience keep to TROOP_COST. */
+export const SANDBOX_RATE = 1.5;
+export const sandboxPrice = (points: number) => Math.round(points * SANDBOX_RATE);
 const roles: Partial<Record<RaiderType, string>> = { shield: 'Shield bearer', ladder: 'Ladder carrier', golem: 'Forest golem' };
+/** Raiders as Sandbox fields them, on either side. Nobody else can buy them one by one. */
 export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).map(k => [
-  k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: TROOP_COST[k], blurb: duties[k] },
+  k, { name: roles[k] ?? FOLK[k].name, hp: FOLK[k].hp, cost: sandboxPrice(TROOP_COST[k]), blurb: duties[k] },
 ])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;
 /** The two that are built, walk, sound and fall alike. */
 export const hulk = (type?: string) => type === 'troll' || type === 'siegeGiant';

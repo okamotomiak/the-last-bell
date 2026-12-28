@@ -5,7 +5,8 @@ import { Color, Line3, Matrix4, Quaternion, Vector3 } from 'three';
 import { readFileSync } from 'node:fs';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
 import { Simulation } from '../src/sim/sim.ts';
-import { battle, staged, studio } from './gore.lab.ts';
+import { oldBattle } from './old-battles.ts';
+import { battle as fight, staged, studio } from './gore.lab.ts';
 import { RAPIER } from './lab.ts';
 import { fateAt, goreCues, KNOCKS } from '../src/game/view/gore.ts';
 import { cBLOOD, Particles } from '../src/game/view/particles.ts';
@@ -58,9 +59,13 @@ const SCENES: Record<string, { make(): Recording; dead: string }> = {
   staged: { make: () => staged(6), dead: 'axeman-6' }, 'duel-yard': { make: () => battle('duel-yard', 900, 3), dead: 'axeman-2' },
   cowering: { make: () => yard(9781, [{ t: 0, count: 12, type: 'axeman' }], 900), dead: 'axeman-7' }, 'in a crowd': { make: () => yard(10791, [{ t: 0, count: 6, type: 'axeman' }, { t: 3, count: 3, type: 'footman' }, { t: 6, count: 5, type: 'axeman' }], 1070), dead: 'axeman-9' },
 };
+/** The duel yard as it is, fought as it was when the kills were made, if that is kept. */
+function battle(name: 'duel-yard', ticks: number, seed: number): Recording {
+  const old = oldBattle(`yard-${seed}`, ticks); if (!old) return fight(name, ticks, seed); const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')); return Object.assign(newRecording(1, bp, scenario), old);
+}
 /** The duel yard with five knights against whoever comes. */
 function yard(seed: number, groups: unknown[], ticks: number): Recording {
-  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, groups, seed }, sim = new Simulation(RAPIER, b, sc, {});
+  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, groups, seed }, old = oldBattle(`${groups.length > 1 ? 'mix' : 'axes'}-${seed}`, ticks); if (old) return Object.assign(newRecording(1, b, sc), old); const sim = new Simulation(RAPIER, b, sc, {});
   for (let i = 0; i < ticks && !sim.ended; i++) sim.step(); const r = Object.assign(newRecording(1, b, sc), sim.drain()); sim.free(); return r;
 }
 interface Seen { b: Matrix4[]; w: Matrix4; loose?: Matrix4[]; taken: boolean }

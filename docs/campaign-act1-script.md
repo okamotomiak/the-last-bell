@@ -9,6 +9,8 @@ shown in game. No em or en dashes in game text.
 
 About 45 lines across 8 voices, plus 10 battle lines.
 
+Mission numbers here are those of the first twelve. Three stops were added later, so the numbers in the game are higher after the first of them. See [[campaign-world]].
+
 ## Prologue: The Feast
 
 > **Context.** The great hall of Kingsbell, the night before Teodor is crowned. It is the only time the player sees the family whole, so each line plants something that pays off later: Teodor's careless joke (his flaw), Aldwyn's gentle rebuke (he will not shame either son in public), and the private talk where Varen's real wound shows. Aldwyn's promise, "there is a place for you in this kingdom too", is repeated by Teodor at the very end. The cup of wine is the only hint of what Varen does. Plays as stills and voice, no gameplay.
@@ -156,6 +158,42 @@ About 45 lines across 8 voices, plus 10 battle lines.
 **Varen:** Yes, it was a fever. *(a long pause)* My father died from a fever...
 
 *Somewhere, very faint, a bell that is not ringing.*
+
+## Later stop: Rook Keep (between Missions 3 and 4)
+
+> **Context.** The old king's river keep, one night before the ford. It plants the carved eagles over the gate, two brothers from one nest, and shows how far Mardek has gone. Gameplay: a castle at night with a drawbridge, ladders, a grappler, a ram and a siege tower.
+
+**Saying:** "When the others sleep, take one more step."
+
+**Before**
+
+**Brannoc:** Your grandfather built this keep to watch the river. Nobody has manned it in thirty years.
+
+**Mary:** Who are the birds over the gate?
+
+**Brannoc:** Two brothers from one nest. They used to come when a king called.
+
+**Mary:** Why did they stop?
+
+**Brannoc:** Kings stopped calling.
+
+**Tam:** Lights on the road. Hundreds of them. And something tall.
+
+**Brannoc:** A ram and a siege tower. Mardek means to have us before we reach the river.
+
+**Teodor:** Then the carts have until dawn. Raise the bridge.
+
+**After**
+
+*Dawn. The siege tower burns under the wall.*
+
+**Hedda:** Eat something, the pair of you. The river's an hour off.
+
+**Brannoc:** That ram was cut from the king's own forest. Mardek has stopped asking for permission.
+
+**Teodor:** Does my brother know what is done in his name?
+
+**Brannoc:** He knows what he doesn't ask.
 
 ## Mission 4: Greywater Ford
 

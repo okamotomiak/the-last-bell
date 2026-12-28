@@ -5,6 +5,7 @@ import { isWooden, type Body, type Simulation } from './sim.ts';
 import { ANIM, HZ } from './tune.ts';
 import { able, crushing, type Person } from './units.ts';
 import { LEAST, touch, vast } from './golem.ts';
+import { SandBeds } from './sand.ts';
 
 export interface OilSpill {
   cask: string;
@@ -32,10 +33,11 @@ export class Traps {
   private pricked = new WeakSet<Person>();
   private previous = new Map<Person, V3>();
   private lines = 0;
+  readonly sand: SandBeds;
   private operators = new Map<Person, Trap>();
 
   constructor(sim: Simulation) {
-    this.sim = sim;
+    this.sim = sim; this.sand = new SandBeds(sim);
     for (const p of sim.bp.pieces) if (!p.inactive && isTrap(p.kind)) this.lay(p);
   }
   lay(p: Piece) {
@@ -44,6 +46,9 @@ export class Traps {
       const floor = p.mounted ? surfaceAt(handle[0], handle[2], sim.bp.pieces, sim.s.terrain) : 0;
       const cord = p.mounted ? Math.max(0.16, p.y - floor - 0.95) : undefined;
       const b = sim.make(p.id, null, 'trap', d, [p.x, p.y, p.z], q, false, { type: p.kind, side: 'home', mode: 'kinematic', shape, cord });
+      // Nobody trips over sand, and nobody walks round it.
+      if (p.kind === 'sand') { b.wear = trapDepletion(p) / 2; this.sand.lay(b, rot(q, [0, 0, 1])); return; }
+      if (p.kind === 'moat') { b.wear = trapDepletion(p) / 2; sim.moats.lay(b); return; }
       if (sim.s.id === 'survival') b.aux = trapDepletion(p);
       if (p.kind === 'logroll' && !p.mounted) this.lines++;
       this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: b.aux > 0, until: 0, crossed: new Set() });
@@ -74,6 +79,7 @@ export class Traps {
     }
   }
   lift(id: string) {
+    this.sand.lift(id); this.sim.moats.lift(id);
     const t = this.traps.get(id);
     if (!t) return;
     this.clear(t);
@@ -193,6 +199,7 @@ export class Traps {
   }
 
   before() {
+    if (this.sand.any) this.sand.before();
     if (!this.lines) return;
     for (const u of this.sim.units.list) if (u.side === 'raid' && able(u)) this.previous.set(u, this.sim.pos(u.b));
   }
@@ -378,11 +385,11 @@ export class Traps {
   }
 
   /** Sets light to oil at p. Returns true when there was some. */
-  torch(p: V3, by: string): boolean {
+  torch(p: V3, by: string, only?: string): boolean {
     const S = this.sim;
     for (const t of this.traps.values()) {
       const b = t.b;
-      if (b.type !== 'oil' || b.aux || Math.abs(p[1] - t.ground) > 0.35 || !this.inside(t, p)) continue;
+      if ((only && b.id !== only) || b.type !== 'oil' || b.aux || Math.abs(p[1] - t.ground) > 0.35 || !this.inside(t, p)) continue;
       if (b.fire) return true;
       b.fire = 1; t.seen = true; t.until = S.tick + Math.round(14 * HZ * (1 - 0.65 * S.weather.rain));
       S.emit('trap', b.id, `${label(by)} set ${label(b.id)} alight`, b.home, { other: by });
@@ -394,6 +401,8 @@ export class Traps {
 
   /** Preserve a half-filled pit and charge even if oil is still burning at victory. */
   repairWear(id: string) {
+    const worn = this.sand.wear(id) ?? this.sim.moats.wear(id);
+    if (worn !== undefined) return worn;
     const t = this.traps.get(id);
     if (!t) return 0;
     if (t.b.type === 'oil' && t.until) return 0.5;
@@ -403,6 +412,7 @@ export class Traps {
 
   /** A trap still set at the end of a wave is kept. */
   survives(id: string) {
+    if ((this.sand.wear(id) ?? this.sim.moats.wear(id)) !== undefined) return true;
     const t = this.traps.get(id);
     return !!t && (t.b.type === 'caltrops' ? t.b.aux < 0.5 : !t.b.aux && !t.until);
   }

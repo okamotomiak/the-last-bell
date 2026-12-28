@@ -6,12 +6,14 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pen } from '../src/game/view/batch.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
-import { Painter } from '../src/game/view/painter.ts';
+import { Painter, pieceThing } from '../src/game/view/painter.ts';
+import { blank } from '../src/game/designer.ts';
 
 import { BUILDINGS } from '../src/sim/model.ts';
 import { World } from '../src/game/view/world.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
-import type { SimEvent } from '../src/sim/tune.ts';
+import { QP, QQ, STRIDE, type SimEvent } from '../src/sim/tune.ts';
+import type { Recording } from '../src/game/recording.ts';
 
 async function readKit() {
   const bytes = await readFile(new URL('../public/field-kit.glb', import.meta.url));
@@ -53,8 +55,13 @@ test('every imported piece has a render batch and late loading preserves pose an
     assert.equal(beam.geometry.getAttribute('iB'), state);
     assert.deepEqual(beam.instanceMatrix.array, pose);
     for (const world of maps) world.installKit(kit);
-    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 109);
+    assert.equal(new Set([...kit.values()].map((m) => m.materials[0].name)).size, 101);
+    // a pit is shaped by the game itself, so that it can be a hole with stakes in it
+    assert.ok(!kit.has('body_pitLid') && !kit.has('body_pitHole'));
+    // These maps are built stone by stone and place none of these; the campaign still uses some.
+    const built = new Set(['land_dais', 'land_crag', 'land_coast', 'castle_step', 'castle_arch']);
     for (const [name, model] of kit) {
+      if (built.has(name)) continue;
       const matched: Mesh[] = p.batches.map((b) => b.mesh).filter((mesh) => mesh.material === model.materials);
       for (const world of maps) {
         world.group.traverse((o) => {
@@ -166,9 +173,13 @@ test('village skins preserve their staged height through construction, damage, f
         // seven skins must leave those two drawing their original batches.
         const modular = kind === 'pile' || kind === 'barracks';
         const fitted = buildings['finished'][kind], original = buildings['b'][kind];
-        assert.equal(fitted.n, Number(!modular), kind);
+        // A worn one that is cut into parts is drawn as what still stands of it.
+        const ruins = buildings.ruins, left = built === 1 && wear >= .55 && ruins.has(kind) ? ruins.of[kind].left[wear >= .8 ? 1 : 0] : undefined;
+        assert.equal(fitted.n, Number(!modular && !left), kind);
+        if (left) assert.equal(left.n, 1, kind);
+        assert.equal(!!left, built === 1 && wear >= .55 && !modular && kind !== 'farm', kind);
         assert.equal(original.n, Number(modular), kind);
-        const skin = modular ? original : fitted;
+        const skin = left ?? (modular ? original : fitted);
         assert.ok(Math.abs(skin.mesh.geometry.getAttribute('iB').getZ(0) + 200 - expected) < .0001, kind);
         assert.equal(buildings['l'].scaffold.n, Number(built < 1 && kind !== 'farm'));
       }
@@ -298,4 +309,76 @@ test('a placement before the detailed grass loads still clears the same area', (
   } finally {
     world.dispose();
   }
+});
+
+test('a widened crossing keeps the staked brush only at its outer edges', () => {
+  const painter = new Painter(), { tread, fascine, fascineEdge } = painter['b'];
+  const draw = (vertical: boolean, wear: number, wide = false) => {
+    const pieces = [-2, 0, 2].map((d, i) => ({
+      kind: 'moat' as const, id: 'moat-' + i, x: vertical ? 0 : d, z: vertical ? d : 0,
+      y: .03, yaw: 0, wear: d === 0 || wide ? wear : 0,
+    }));
+    const still = pieces.map(p => pieceThing(p));
+    painter.setStill(still);
+    painter.paint({ time: 0, dt: 1, tick: 0, rec: null, still, ghosts: [], blueprint: { ...blank(), pieces },
+      ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null });
+  };
+  try {
+    for (const vertical of [false, true]) {
+      draw(vertical, .5);
+      assert.equal(tread.n, 1);
+      assert.equal(fascine.n, 0);
+      const m = new Matrix4();
+      tread.mesh.getMatrixAt(0, m);
+      const grain = new Vector3(1, 0, 0).transformDirection(m);
+      assert.ok(Math.abs(vertical ? grain.z : grain.x) > .999);
+      assert.equal(fascineEdge.n, 2);
+      draw(vertical, .5, true);
+      assert.equal(tread.n, 3);
+      assert.equal(fascineEdge.n, 2);
+      draw(vertical, .4375);
+      assert.equal(fascineEdge.n, 0);
+      assert.equal(tread.n, 0);
+      assert.ok(fascine.n > 0);
+    }
+  } finally { painter.dispose(); }
+});
+
+test('falling tower roofs draw only their current pose through pauses, rewinds and late loading', () => {
+  const world = new World(SCENARIOS.lantern, true);
+  try {
+    const c = world.castle!;
+    const towers = c['spans'].filter(s => s.bay.kind === 'tower' && s.bay.boxes[0].roof).slice(0, 2);
+    const rec: Recording = {
+      id: 1, blueprint: blank(), scenario: SCENARIOS.lantern, ended: true, result: null,
+      events: [], notes: [], aims: [], shots: [], commands: [],
+      bodies: towers.map(({ bay }, slot) => ({
+        slot, id: 'roof-' + bay.index, parent: bay.id, kind: 'stone', dims: [3, 2, 3],
+        born: 1 + slot * 3, died: 10, frame: false, cut: [false, false],
+      })),
+      frames: [0, 10].map(tick => {
+        const xf = new Int16Array(STRIDE * 2);
+        for (const slot of [0, 1]) {
+          xf[slot * STRIDE + 1] = (12 - tick) * QP;
+          xf[slot * STRIDE + 6] = QQ;
+        }
+        return { tick, n: 2, xf };
+      }),
+    };
+    c.fall(rec, 1);
+    const fallback = c['falling'].get(rec.bodies[0].id)!.mesh;
+    assert.ok(fallback.visible);
+    world.installKit(kit);
+    const slate = c['slate']!.mesh;
+    for (const tick of [1, 2, 2, 5, 9, 10, 0, 3]) {
+      c.fall(rec, tick);
+      const count = tick < 1 || tick >= 10 ? 0 : tick < 4 ? 1 : 2;
+      assert.equal(slate.count, count);
+      assert.equal(slate.visible, count > 0);
+      if (count) assert.equal(slate.instanceMatrix.array[13], 12 - tick);
+      assert.ok(!fallback.visible);
+    }
+    c.fall(null, 0);
+    assert.equal(slate.count, 0);
+  } finally { world.dispose(); }
 });

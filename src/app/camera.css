@@ -17,3 +17,17 @@
 @media (max-width: 700px) { .cambar .btn > span:not(.icon), .cambar kbd { display: none; } .cambar .whom b { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-width: 1250px) { [data-phase='review'][data-panel='true'] .cams { display: none; } } /* the time bar needs the room, and the panel has a button of its own */
 .cambar .btn.ico:has(> span + span), .verdict .btn.ico { padding-inline: 10px 14px; width: auto; }
+/* a film in the making is drawn at its own size, whatever the window is */
+.shell[data-filming='true'] .yardview { background: #000; } .shell[data-filming='true'] .yardview, .shell[data-filming='true'] .yardview * { pointer-events: none !important; } .shell[data-filming='true'] .yardview canvas { width: 100% !important; height: 100% !important; object-fit: contain; } .shell[data-filming='true'] .yardview .vignette, .shell[data-filming='true'] .letterbox { display: none; }
+/* which floors of the castle are shown */
+.view-floors { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 3px 10px; }
+.view-floors > div { display: flex; flex-wrap: wrap; flex: 1 0 auto; max-width: 100%; gap: 4px; }
+.view-floors .btn { flex: 1 0 auto; justify-content: center; padding: 3px 9px; }
+.view-floors .btn[aria-pressed='false'] { background: none; box-shadow: none; border-image: var(--art-plaque); }
+.view-floors .btn[aria-pressed='false']:hover { border-image: var(--art-plaque-hv); }
+
+/* the map of the yard in a battle. What is selected ends above it */
+.stage > .chart { left: var(--gap); bottom: var(--gap); right: auto; top: auto; z-index: 4; padding: 5px; line-height: 0; }
+.stage > .chart canvas { display: block; cursor: crosshair; touch-action: none; }
+.stage:has(> .chart) > .picked { max-height: calc(100% - 206px - 3 * var(--gap)); overflow-y: auto; }
+@media (max-width: 1099px), (max-height: 699px), (pointer: coarse) { .stage > .chart { display: none; } .stage:has(> .chart) > .picked { max-height: none; } }

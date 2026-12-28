@@ -30,7 +30,7 @@ const R = new THREE.Quaternion(), S = new THREE.Vector3(), P = new THREE.Vector3
 export function easeLimb(l: Limb, upper: THREE.Matrix4, root: THREE.Matrix4, bend: number, tick: number, since: number, /** how many times faster: jaws do not wait */ fast = 1) {
   R.setFromRotationMatrix(M.extractRotation(root)).invert(); upper.decompose(P, Q, S); if (!(S.x > .01)) return bend; Q.premultiply(R);
   if (since < 0 || since * fast >= LIMP) { l.q.copy(Q); l.bend = bend; l.tick = tick; return bend; }
-  if (!(Math.abs(tick - since - l.tick) < 2.5)) return bend;
+  if (!(Math.abs(tick - since - l.tick) < 6.5)) return bend; // a slow machine shows every sixth tick
   const k = 1 - ease((since * fast + 1) / (LIMP + 1)); upper.compose(P, Q.slerp(l.q, k).premultiply(R.invert()), S); return bend + (l.bend - bend) * k;
 }
 /** How far a shin is bent back from its thigh. */

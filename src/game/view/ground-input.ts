@@ -47,3 +47,5 @@ export function groundKey(e: KeyboardEvent, id?: string | null): boolean {
   if (id === 'remove') { put(null); return true; }
   return false;
 }
+/** A rock is in hand. Every step of its way makes a new yard, so this has to outlive the listeners. */
+export const rockHeld = () => !!drag;

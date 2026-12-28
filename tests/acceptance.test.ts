@@ -1,4 +1,5 @@
 // Acceptance tests from section 8 of the plan. Run: npm test
+import { solid } from '../src/sim/shards.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER, run } from './lab.ts';
@@ -66,8 +67,8 @@ test('stone fracture: a hard hit cracks one block into fragments that fill the o
   const f = r.events.find((e) => e.type === 'fracture');
   assert.ok(f);
   const kids = r.sim.bodies.filter((b) => b.parent === f.id);
-  assert.equal(kids.length, 2);
-  assert.ok(Math.abs(kids[0].dims[0] + kids[1].dims[0] - 0.9) < 1e-6);
+  assert.ok(kids.length >= 2 && kids.length <= 6);
+  assert.ok(Math.abs(kids.reduce((sum, b) => sum + solid(b.shard!)!.volume, 0) - 0.9 * 0.5 * 0.5) < 1e-6);
 });
 test('stability: reference structures stand for 60 seconds', () => {
   for (const bp of [
@@ -275,7 +276,7 @@ test('replay data: parents and fragments never overlap in time, last frame cover
 test('challenges: every starter is legal and loses, every challenge has a three star answer', () => {
   const T = (z: number, n: number, dx: number) => row('stone', n, (-(n - 1) * dx) / 2, dx, z, 90);
   const answers = {
-    timber: D('timber', [...row('post', 9, -3.1, 0.775, -2.4), ...row('beam', 2, -1.3, 2.6, -2.4)]),
+    timber: D('timber', [...row('post', 9, -2.8, 0.7, -2.4), ...row('beam', 2, -1.3, 2.6, -2.4)]),
     steps: D('steps', [...T(-2.1, 8, 0.65), ...row('stone', 5, -2.16, 1.08, -2.1)]), // two courses: people climb over one
     bell: D('bell', [...row('post', 9, -3.1, 0.775, -3.6), ...row('post', 7, -3, 1, -3)]),
   };

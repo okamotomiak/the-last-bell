@@ -9,6 +9,8 @@ import { shoulders } from '../src/sim/layout.ts';
 import { depth, ENTER, SAP } from '../src/sim/sapping.ts';
 import { frameAt, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { standsIn } from '../src/game/view/holes.ts';
+import { bays } from '../src/sim/masonry.ts';
+import { stones as masonryStones } from '../src/sim/ashlar.ts';
 
 const wall = (rows = 4) => D('timber', stones(rows, 0), 'mortar') as Blueprint;
 /** Rock on both sides, so that the wall closes the way. */
@@ -72,7 +74,7 @@ for (const [name, pitch] of [['a row of posts', .775], ['a tight palisade', .42]
 test('chips from a stone beside the hole cut him while he digs, not once he is under', () => {
   for (const under of [false, true]) { const g = dig(wall()); try {
     assert.ok(under ? g.deep() : g.step(3000, () => g.hole()?.work > 60), g.told()); const E = g.s.engines, find = E.find.bind(E); E.find = (id => id === 'mangonel-9' ? { id, type: 'mangonel' } : find(id)) as typeof E.find;
-    const b = g.s.boulder([g.u.x + .8, .3, g.u.z], [0, 0, 0], 140, 'home'), hp = g.u.hp; (E.throwing as unknown as { shatter(f: object): void }).shatter({ by: 'mangonel-9', b }); assert.equal(g.u.hp < hp, !under, `${under ? 'under' : 'digging'}: ${hp} to ${g.u.hp}`); assert.equal(g.u.state === 'fallen', !under);
+    const b = g.s.boulder([g.u.x + .8, .3, g.u.z], [0, 0, 0], 140, 'home'), hp = g.u.hp; (E.throwing as unknown as { shatter(f: object): void }).shatter({ by: 'mangonel-9', b, vel: [0, -16, 0] }); assert.equal(g.u.hp < hp, !under, `${under ? 'under' : 'digging'}: ${hp} to ${g.u.hp}`); assert.equal(g.u.state === 'fallen', !under);
   } finally { g.free(); } }
 });
 test('two who come out of one hole do not stand in each other', () => {
@@ -115,4 +117,52 @@ test('drawn between two records he does not leap out of the hole as he goes unde
     for (const kept of [true, false]) { r.frames = all.filter(f => kept || f.tick !== open); let was = NaN; // a record is made every other tick: it may or may not fall on the one he goes under at
       for (let t = open - 6; t <= open + 10; t += .25) { pose(r, man.slot, t, frameAt(r, t), P); const y = P[1] - standsIn(r, P[0], P[1], P[2], t, man.dims[0] + man.dims[1]); assert.ok(!(Math.abs(y - was) > .1), `${kept} ${t - open}: ${was} to ${y}`); was = y; } }
   } finally { sim.free(); }
+});
+test('several of them dig at different stretches of a long wall, and leave its gate alone', () => {
+  const bp = D('timber', Array.from({ length: 22 }, (_, i) => -9.45 + i * .9).filter(x => Math.abs(x) > 1.6).flatMap(x => [0, 1, 2, 3].map(k => ['stone', x, 0, .25 + k * .5] as Put)), 'mortar') as Blueprint; bp.pieces.push({ id: 'gate-1', kind: 'gate', x: 0, y: 1.1, z: 0, yaw: 0 } as never);
+  const g = dig(bp, [], 3, { terrain: shoulders(9.9, 1.5, -3, 1.5) }); try {
+    g.men.forEach((u, i) => u.b.rb.setTranslation({ x: (i - 1) * .9, y: u.y, z: 9 }, true)); assert.ok(!g.us.war.reach(g.u)); g.step(1500); const L = g.us.saps.list; assert.ok(L.length >= 2, `${L.length} holes`);
+    for (const h of L) { assert.ok(/^stone/.test(h.what), `${h.id} goes for ${h.what}`); assert.ok(Math.abs(h.to[0]) > 1.8, `${h.id} is ${h.to[0].toFixed(1)} m from the gate`); for (const o of L) assert.ok(o === h || Math.hypot(o.to[0] - h.to[0], o.to[2] - h.to[2]) > 3, 'two at one place'); }
+  } finally { g.free(); }
+});
+test('at a castle of cut stone they go for the walls, each at another place, and a wall that is dug out lets them in', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const sc = { ...structuredClone(FORTS.frost), duration: 200 } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+  try {
+    for (let i = 0; i < 60; i++) s.step(); const men = [0, 1, 2, 3].map(i => s.units.recruit('sapper', i * 2 - 3, 20)); for (const u of men) u.hp = u.maxHp = 90;
+    let way = false; for (let i = 0; i < 4500 && !way; i++) { s.step(); s.drain(); way = s.units.saps.list.length > 0 && s.units.saps.list.every(h => h.done) && men.some(u => s.units.war.reach(u)); }
+    const L = s.units.saps.list; assert.equal(L.length, 4); for (const h of L) { assert.match(s.fortress!.kind(h.what) ?? h.what, /^(wall|parapet)$/); for (const o of L) assert.ok(o === h || Math.hypot(o.to[0] - h.to[0], o.to[2] - h.to[2]) > 3, 'two at one place'); }
+    assert.ok(way, 'the walls went down and there is still no way in'); assert.ok(s.bodies.some(b => /^gate-/.test(b.id) && !b.gone), 'the gates went too');
+  } finally { s.free(); }
+});
+test('a tower with its foot dug away goes over, roof, crew and all, and one that keeps enough of it stands', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  const sc = { ...structuredClone(FORTS.frost), duration: 200 } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+  try {
+    const at: [number, number, number] = [4.2, 0, .4], id = s.fortress!.footing(at[0], at[2])!, bay = bays(sc).find(b => b.id === id)!;
+    const left = () => s.bodies.filter(b => b.id.startsWith('ashlar-' + bay.index + '-')).length, all = masonryStones(bay).length; assert.equal(s.fortress!.kind(id), 'tower');
+    const man = s.units.recruit('archer', at[0] - .4, at[2]); s.step(); man.b.rb.setTranslation({ x: at[0] - .4, y: bay.crown + 1, z: at[2] }, true); for (let i = 0; i < 60; i++) s.step(); assert.ok(s.units.feet(man) > bay.crown - .5, `he is not on the tower, ${s.units.feet(man)}`);
+    s.fortress!.undermine([at[0] - 3, 0, at[2]], .9, 'sapper-1'); assert.ok(left() < all / 4, 'a nibble at the edge brought it down'); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-')));
+    s.fortress!.undermine([at[0] - .6, 0, at[2] - .1], 1.25, 'sapper-1'); for (let i = 0; i < 90; i++) s.step(); assert.ok(left() > all * .8, `${left()} of ${all} stones came loose`); assert.ok(s.bodies.some(b => b.id === 'roof-' + bay.index && !b.gone), 'its roof stays in the air');
+    for (let i = 0; i < 600; i++) s.step(); assert.ok(!s.bodies.some(b => b.id.startsWith('roof-') && !b.gone), 'the roof is still whole'); assert.ok(man.b.gone || s.units.feet(man) < 2.5, 'he is still up there');
+    const lie = s.bodies.filter(b => !b.gone && b.parent === id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
+  } finally { s.free(); }
+});
+test('a ram or a catapult brings a tower down once its mortar can no longer carry it, and not with the first few blows', async () => {
+  const { FORTS } = await import('../src/sim/challenges/castles.ts'), { Simulation } = await import('../src/sim/sim.ts'), { RAPIER } = await import('./lab.ts');
+  for (const [by, y, power] of [['ram-1', 1, 1300], ['boulder-1', 2.8, 1300]] as const) {
+    const sc = { ...structuredClone(FORTS.frost), duration: 200, engines: [], groups: [] } as Scenario, bp = structuredClone(sc.starter); bp.units = []; const s = new Simulation(RAPIER, bp, sc);
+    try {
+      for (let i = 0; i < 20; i++) s.step(); const F = s.fortress!, bay = bays(sc).find(b => b.id === F.footing(4.2, .4))!, fell = () => s.bodies.some(b => b.id === 'roof-' + bay.index);
+      let blows = 0;
+      while (!fell() && blows < 20) {
+        const x = [0, .6, -.6, 1.1, -1.1].map(d => 4.2 + d), seen = x.map(x => s.w.castRay(new RAPIER.Ray({ x, y, z: 9 }, { x: 0, y: 0, z: -1 }), 9, true, undefined, undefined, undefined, undefined, c => F.section(c.handle) === bay.id)), k = seen.findIndex(Boolean), face = seen[k];
+        assert.ok(face, `nothing left to hit after ${blows}`); const p: [number, number, number] = [x[k], y, 9 - face.timeOfImpact];
+        if (by === 'ram-1') F.struckByRam(face.collider.handle, p, power, by); else F.blow(face.collider.handle, p, power, by);
+        blows++; for (let i = 0; i < 40; i++) s.step();
+      }
+      assert.ok(fell(), `${by}: it stands after ${blows}`); assert.ok(blows >= 4 && blows <= 10, `${by}: ${blows} blows`);
+      for (let i = 0; i < 600; i++) s.step(); const lie = s.bodies.filter(b => !b.gone && b.parent === bay.id).map(b => s.pos(b)[1]), up = lie.filter(y => y > 4).length; assert.ok(up < lie.length * .2, `${up} of ${lie.length} stones are still up`);
+    } finally { s.free(); }
+  }
 });

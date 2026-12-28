@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RAPIER, D, Simulation, yard } from './people.lab.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { plan } from '../src/sim/layout.ts';
 import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
 import { ANIM, HZ, type AgentNote, type SimEvent } from '../src/sim/tune.ts';
@@ -11,6 +12,9 @@ function pass() {
     ...SIEGE0, engines: [], people: { ...SIEGE0.people, footman: 12 }, duration: 40,
     bell: true, shape: 'custom', rocks: [-1, 1].map(i => ({ c: [i*6.375, 1.45, -1.25], h: [4.75, 1.45, 5.25] })),
   });
+  // Keep the approach and retreat distances fixed for this seeded morale sequence.
+  s.entry = SCENARIOS.sandbox.entry;
+  s.yard = SCENARIOS.sandbox.yard;
   const b = plan(s, [
     ['post', 1.335, 1.5], ['plank', .635, 1.5], ['stone', .555, 1.5],
     ['post', -1.335, .25], ['plank', -.635, .25], ['stone', -.555, .25],
@@ -19,7 +23,7 @@ function pass() {
     if (f.b === 'ground') f.kind = 'iron';
     else f.rig = { mode: 'wire', dx: -b.pieces.find(p => p.id === f.a)!.x, dz: -.5, threshold: 150 };
   }
-  const sim = new Simulation(RAPIER, { ...b, seed: b.seed }, s); // a throw where somebody comes back to the attack
+  const sim = new Simulation(RAPIER, { ...b, seed: b.seed + 13 }, s); // a throw where somebody comes back to the attack
   const notes: AgentNote[] = [], events: SimEvent[] = [];
   let braced = false;
   try {

@@ -7,11 +7,11 @@ import type { Wound } from '../src/sim/wounds.ts';
 
 const art = new PeopleArt(), batches = art.all, origin = new Matrix4();
 const wound = (part: Wound['part']): Wound => ({ part, how: 'cut', id: 'unit', tick: 10, by: 'foe', yaw: 0, pitch: 0 });
-function draw(type: Parameters<PeopleArt['draw']>[0], parts: Wound['part'][], code: number, p: number, tick = 20) {
+function draw(type: Parameters<PeopleArt['draw']>[0], parts: Wound['part'][], code: number, p: number, tick = 20, shieldHit: Wound['how'] = 'arrow') {
   for (const b of batches) b.begin();
   const walk = newWalk();
   walk.d = p * 1.12;
-  art.draw(type, origin, code, p, code === ANIM.move ? 1.12 : 0, walk, 1, 1 / 60, .5, 1, 0, 0, 1, parts.map(wound), tick);
+  art.draw(type, origin, code, p, code === ANIM.move ? 1.12 : 0, walk, 1, 1 / 60, .5, 1, 0, 0, 1, parts.map(part => part === 'shield' ? { ...wound(part), how: shieldHit } : wound(part)), tick);
   return walk.pose;
 }
 
@@ -60,7 +60,7 @@ test('wounded arms struggle on the lift and recover in time for the actual hit o
 
 test('a shield hit, future wound or fallen pose never triggers a standing limp', () => {
   const healthy = draw('guard', [], ANIM.move, .1);
-  assert.deepEqual(draw('guard', ['shield'], ANIM.move, .1), healthy);
+  assert.deepEqual(draw('guard', ['shield'], ANIM.move, .1, 50), healthy);
   assert.deepEqual(draw('guard', ['legL'], ANIM.move, .1, 9), healthy);
   assert.deepEqual(draw('guard', ['legR', 'armL'], ANIM.down, .5), draw('guard', [], ANIM.down, .5));
 });
@@ -175,7 +175,7 @@ test('a caught arrow follows the shield through recoil and settling', () => {
     art['b'].arrow.mesh.getMatrixAt(0, shaft);
     return { board, local: shaft.premultiply(board.clone().invert()) };
   }
-  const start = sample(0), recoil = sample(3), end = sample(30);
+  const start = sample(0), recoil = sample(3), end = sample(40); // full-body shield recoil lasts 0.64 s
   assert.ok(Math.abs(recoil.board.elements[14] - start.board.elements[14]) > .02);
   assert.deepEqual(start.board, end.board);
   assert.ok(start.local.elements.every((v, i) => Math.abs(v - recoil.local.elements[i]) < .00001));
@@ -194,4 +194,23 @@ test('the warg favors the paw named in the injury diagram, including on rewind',
     draw('warg', [limb], ANIM.move, .2, 10);
     for (let i = 0; i < 4; i++) assert.ok(Math.abs(height(i) - before[i] - (index === i ? .11 : 0)) < .001);
   }
+});
+
+test('a shield catch embeds the knife point and carries the grip through recoil', () => {
+  const local = (tick: number) => {
+    draw('guard', ['shield'], ANIM.shield, 0, tick, 'cut');
+    const { dagger, arrow, heater } = art['b'];
+    assert.equal(arrow.n, 0);
+    assert.equal(dagger.n, 1);
+    const board = new Matrix4(), knife = new Matrix4();
+    heater.mesh.getMatrixAt(0, board);
+    dagger.mesh.getMatrixAt(0, knife);
+    return knife.premultiply(board.invert());
+  };
+  const hit = local(10), recoil = local(13);
+  assert.ok(hit.elements.every((v, i) => Math.abs(v - recoil.elements[i]) < .00001));
+  assert.ok(new Vector3(0, 0, .25).applyMatrix4(hit).z < 0);
+  assert.ok(new Vector3(0, 0, -.079).applyMatrix4(hit).z > .22);
+  draw('guard', ['shield'], ANIM.shield, 0, 9, 'cut');
+  assert.equal(art['b'].dagger.n, 0);
 });

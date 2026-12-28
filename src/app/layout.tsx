@@ -8,6 +8,8 @@ import './polish.css';
 import './camera.css';
 import './campaign.css';
 import './hud.css';
+import './touch.css';
+import './debrief.css';
 
 const ui = Alegreya_Sans({ variable: '--font-ui', subsets: ['latin'], weight: ['400', '500', '700'] });
 const display = Grenze({ variable: '--font-display', subsets: ['latin'], weight: ['500', '600'] });

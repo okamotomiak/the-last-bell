@@ -85,7 +85,7 @@ test('in close the spear is held almost level', async () => {
 test('in close nobody holds a sword bolt upright or stays down on one knee, and an axe that goes home does not end in the ground', async () => {
   let steep = 0, waits = 0, kneels = 0, seen = 0, low = 9;
   for (const [kind, foe] of [['guard', 'footman'], ['guard', 'shield'], ['knight', 'footman'], ['guard', 'orc']] as const) {
-    const r = fight(kind, foe, .55, 700), s = await stage(r), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.from].type === 'orc');
+    const r = fight(kind, foe, .55, 700, 5), s = await stage(r), hits = indexOf(r).exchanges.filter(e => e.result === 'hit' && r.bodies[e.from].type === 'orc');
     for (let t = 100; t < 699; t++) {
       s.draw(t);
       for (const [slot, b] of r.bodies.entries()) {
@@ -147,28 +147,20 @@ test('someone rolling over on the ground is not spun round with it', async () =>
   s.p.dispose();
 });
 
-test('the club carries a troll on round and a step along, but not after the one it sent flying', async () => {
+test('the club carries a troll on round and forward over two boots set wide, and neither boot slides', async () => {
   const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
-  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!;
-  let was = NaN, lurch = 0, round = 0, along = 0;
-  for (let t = hit.tick - 30; t < hit.tick + 40; t++) {
-    s.draw(t); const P = s.of(id).pose;
-    if (t > hit.tick) { lurch = Math.max(lurch, Math.abs(P[OZ] - was)); round = Math.max(round, P[OW] + P[TY]); along = Math.max(along, P[OZ]); }
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!, boots: number[][] = [];
+  let was = NaN, lurch = 0, back = 0, round = 0, from = 0, along = 0, slide = 0;
+  for (let t = hit.tick - 30; t < hit.tick + 25; t++) {
+    s.draw(t); const w = s.of(id), P = w.pose;
+    if (t < hit.tick) { back = Math.min(back, P[OW] + P[TY]); from = Math.min(from, P[OZ]); }
+    else { lurch = Math.max(lurch, Math.abs(P[OZ] - was)); round = Math.max(round, P[OW] + P[TY]); along = Math.max(along, P[OZ]); }
     was = P[OZ];
+    if (t >= hit.tick - 15) { boots.push(w.feet.flatMap(f => [f.x, f.z])); slide = Math.max(slide, ...boots.at(-1)!.map((v, i) => Math.abs(v - boots[0][i]))); }
   }
-  assert.ok(lurch < .035 && round > .7 && along > .25, `at most ${lurch} in a tick, ${along} along and ${round} round`);
-  s.p.dispose();
-});
-
-test('a troll throws the free arm back against the swing and stops himself with a long step', async () => {
-  const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
-  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!, arm: number[] = []; let x = 0, z = 0, step = 0;
-  for (let t = hit.tick - 45; t < hit.tick + 25; t++) {
-    s.draw(t); const w = s.of(id), f = w.feet[1]; arm.push(w.pose[LX]);
-    if (t === hit.tick - 6) { x = f.x; z = f.z; } else if (t > hit.tick) step = Math.max(step, Math.hypot(f.x - x, f.z - z));
-  }
-  const fore = Math.min(...arm.slice(0, 45)), aft = Math.max(...arm.slice(45));
-  assert.ok(fore < -.8 && aft > .5, `the arm goes from ${fore} to ${aft}`); assert.ok(step > .4, `the boot is set ${step} m ahead`);
+  const [x0, z0, x1, z1] = boots[0], apart = Math.hypot(x0 - x1, z0 - z1);
+  assert.ok(lurch < .035 && round - back > 1.4 && along - from > .2, `at most ${lurch} in a tick, ${along - from} along and ${round - back} round`);
+  assert.ok(apart > 1.5 && slide < .02, `the boots are ${apart} m apart and slide ${slide} m`);
   s.p.dispose();
 });
 

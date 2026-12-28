@@ -6,7 +6,7 @@ import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { newRecording, pose, POSE, readable } from '../src/game/recording.ts';
 import { cableFor } from '../src/sim/cablePhysics.ts';
 import { Simulation } from '../src/sim/sim.ts';
-import { SPEC, cost, pieceCost, priceShare, parseBlueprint, placementError, type Piece, type Blueprint } from '../src/sim/model.ts';
+import { SPEC, HIGHEST, cost, pieceCost, priceShare, parseBlueprint, placementError, type Piece, type Blueprint } from '../src/sim/model.ts';
 import { drawingSpace, fitView, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { plan } from '../src/sim/layout.ts';
@@ -67,7 +67,7 @@ test('editor, collision checks, import and replay agree beyond normal post and f
   assert.equal(xf[1],80);
   assert.equal(sim.body('post-1')!.dims[1],160);
   assert.match(placementError({...post,x:5},[{...log,cut:[12,.3,.3]}],bench)??'',/Overlaps/);
-  assert.equal(placementError({...post,y:11},[],bench),'Too high');
+  assert.equal(placementError({...post,y:HIGHEST+1},[],bench),'Too high');
 });
 test('fit, pick the high eye, rotate into Sandbox and play back both standard and extended positions', t => {
   const yard = SCENARIOS.sandbox;

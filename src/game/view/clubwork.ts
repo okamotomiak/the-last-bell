@@ -1,19 +1,19 @@
 // The siege giant with a pole for a club, and his bare fists on a wall. The battle only says that he has it, see clubs.ts there: where it is in
 // his hands is worked out here, and the log is drawn there instead of where the battle has it.
 import * as THREE from 'three';
-import { CLUBS } from '../../sim/clubs.ts';
+import { clubButt, CLUBS } from '../../sim/clubs.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { HIP, legAt, rowAt, SOLE, stance } from './footPoses.ts';
 import { POUND } from './giant-data.ts';
 import { giantAct } from './reinforcePoses.ts';
-import { GL, GO, GP, GR, GW, GX, GY, GZ, HY, J, LH, LK, OZ, PL, PR, RH, RK, TP, HP } from './people.ts';
+import { GL, GO, GP, GR, GW, GX, GY, GZ, HY, J, LH, LK, OZ, PL, PR, HW, TY, RH, RK, TP, HP } from './people.ts';
 
 const K = 2.36, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 /** The one being drawn: whether it is in his hands, half as thick and as long as it is, in his own measure, ticks since he took it, how far below his fists the wall ends, 0 to 1, and how far off and how high the club meets it, in metres. */
 export const club = { on: false, rad: .085, len: 1, since: 999, low: 0, off: 2, high: 1.15, log: undefined as BodyMeta | undefined };
-export const blows = (code: number) => code === CLUBS.smash || code === CLUBS.breach || code === CLUBS.pound;
+export const blows = (code: number) => code === CLUBS.smash || code === CLUBS.sweep || code === CLUBS.breach || code === CLUBS.pound;
 
 /** How tightly he closes a hand: on what he holds, and into a fist to hit with. */
 export const clenched = (code: number, holds: number, right: boolean) => right && code === CLUBS.pound ? 1 : holds;
@@ -28,7 +28,7 @@ export function takesClub(r: Recording | null | undefined, idx: Index | null | u
 export const inHands = (r: Recording, idx: Index, id: string, tick: number) => { const e = idx.clubs.size ? idx.clubbed(id, tick) : undefined; return e?.club === 'takes' && idx.liveSlot(e.id, tick) !== undefined; };
 
 /** How much of it is behind his right hand: he takes it by the middle and lets it slide until he has it by the end, or a long one by where he can still swing it. */
-const AHEAD = 2.2 / K, butt = () => clamp(1 - AHEAD / club.len, .15, .5), held = () => mix(.5, butt(), seg(club.since, 4, 34));
+const butt = () => clubButt(club.len * K), held = () => mix(.5, butt(), seg(club.since, 4, 34));
 const A = new Float32Array(POSE), B = new Float32Array(POSE), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = new THREE.Vector3(), ALONG = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 /** The log as it lies in his hands, for the painter to draw like any other: from the ground into them in a third of a second. */
 export function clubPose(r: Recording, idx: Index, shaft: THREE.Matrix4, scale: number, tick: number) {
@@ -69,10 +69,16 @@ function breaks(p: number) {
   J.fill(0); stance(BREACHES, p); const n = (1 - butt()) * club.len, down = Math.asin(clamp((.85 - club.high / K) / n, 0, .8)), round = -Math.acos(clamp((club.off / K - .28) / (n * Math.cos(down)), .3, 1));
   ROUND[5][4] = down; ROUND[5][5] = round; ROUND[6][4] = down - .06; ROUND[6][5] = round - .12; const g = rowAt(ROUND, p, G); grip(g[0], g[1], g[2], g[3], g[5]); J[GW] = g[4];
 }
+/** Through a crowd: wound up behind his right side as at a wall, but down on bent knees, level at the height of their chests, and nothing stops it. It goes on round to his left with the whole of him after it, and from there back up on to the shoulder. */
+const SWEEPING: Rows = [
+  [0, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0], [.14, .74, -.05, .08, -.35, 0, 0, -.2, .02, .06, 0], [.3, .68, -.1, .14, -.95, .06, .05, -.26, 0, .14, .04], [.4, .66, -.1, .16, -1.05, .06, .02, -.26, 0, .24, .02], [.48, .62, .02, .28, -.5, 0, 0, -.26, 0, .3, 0], [.55, .58, .1, .36, .1, -.04, -.05, -.24, .01, .3, 0],
+  [.63, .58, .12, .34, .7, -.06, -.05, -.22, .02, .3, 0], [.72, .62, .1, .24, 1, -.04, 0, -.2, .02, .3, 0], [.8, .67, .06, .18, .85, -.02, 0, -.18, .02, .28, 0], [.9, .74, .03, .13, .35, 0, 0, -.1, .04, .18, .03], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+const LEVEL: Rows = [[0, ...REST.slice(0, 4), 0, 0], [.12, -.31, 1.18, .24, -1.7, -.45, .4], [.27, -.34, 1, .04, -.55, -1.95, 1], [.4, -.34, .9, 0, -.25, -2.4, 1], [.48, -.24, .78, .22, .1, -1.35, 1], [.55, .02, .73, .42, .16, -.1, 1], [.62, .22, .75, .38, .05, 1.05, 1], [.71, .3, .84, .26, -.15, 1.75, 1], [.79, .25, .94, .27, -.5, 1.7, 1], [.9, -.08, 1.12, .32, -1.55, .7, .5], [1, ...REST.slice(0, 4), 0, 0]];
 /** What he does with it and to get it, and what his fists do. True if it was one of these. */
 export function clubs(code: number, p: number): boolean {
   if (code === CLUBS.grab) { J.fill(0); stance(GRABS, p); const g = rowAt(FETCH, p, G); grip(g[0], g[1], g[2], g[3], g[4], g[5]); return true; }
   if (code === CLUBS.smash) { J.fill(0); stance(SMASHES, p); const g = rowAt(SWING, p, G), far = clamp((2.35 - (1 - butt()) * club.len * K * .8) / K, .18, .42) - .4; /* a long one he keeps closer to him, so that its end is what lands */ grip(g[0], g[1], g[2] + far * seg(p, .42, .54) * (1 - seg(p, .74, .92)), g[3], g[4]); return true; }
+  if (code === CLUBS.sweep) { J.fill(0); stance(SWEEPING, p); J[HW] = -.6 * J[TY]; const g = rowAt(LEVEL, p, G); grip(g[0], g[1], g[2], g[3], g[5]); J[GW] = g[4]; return true; }
   if (code === CLUBS.breach) { breaks(p); return true; }
   if (code !== CLUBS.pound) return false;
   J.fill(0); giantAct(POUND, p); const low = club.low; // at a low wall he gets down to it

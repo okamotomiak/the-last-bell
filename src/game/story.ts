@@ -2,7 +2,7 @@
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
 import { canSally } from '../sim/roster.ts';
-import { isBow, raidBodies, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, raidBodies, rolls, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { Rival } from '../sim/survival.ts';
@@ -17,25 +17,27 @@ export const RAIDERS: Record<Fighter, Who> = {
   knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
   griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Lands in the middle of your people and throws them flat, then spears whoever is still on the ground. Shoot it on the way in, and do not stand close together.' },
-  reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, then stays and fights.' },
-  giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Two come at a call. They take on a wyvern together, fight a harpy, snatch a captive back or strike exposed engine crews. Then they fly home.' },
+  vanguard: { name: 'Dwarven vanguard', many: 'dwarven vanguards', line: 'Fires steam cables into your giants, leaps at them on the winches and takes their limbs off with two axes, or hangs on their backs until the head is off. Catch them on the ground while the boiler fills.' },
+  demolitionist: { name: 'Dwarven demolitionist', many: 'dwarven demolitionists', line: 'Has his steam cables pull him in beside your engines and giants, sets down a barrel of powder and is gone before it blows up. He has only one for each wave.' },
+  reliefCavalry: { name: 'Relief knight', many: 'relief knights', line: 'Rides in when the horn is blown, gallops into the raiders from behind, and charges them again and again.' },
+  giantEagle: { name: 'Giant eagle', many: 'giant eagles', line: 'Two come at a call. They take on a wyvern together, fight a harpy, snatch a captive back or strike exposed raiders, engine crews first. They stay until the wave is over.' },
   warhorse: { name: 'Warhorse', many: 'warhorses', line: 'Carries a relief knight.' },
   bayHorse: { name: 'Bay horse', many: 'bay horses', line: 'Carries a mounted archer.' },
   griffin: { name: 'Griffin', many: 'griffins', line: 'Carries a griffin knight.' },
   sapper: { name: 'Sapper', many: 'sappers', line: 'Digs a hole a few metres out and tunnels under your wall. Shoot him while he digs. After that only a mason or a heavy stone on the hole will stop him.' },
-  stealthGrappler: { name: 'Grappler', many: 'grapplers', line: 'Crawls up unseen and climbs a rope where nobody stands watch. Carries three knives. Cut the rope while they climb.' },
+  stealthGrappler: { name: 'Grappler', many: 'grapplers', line: 'Crawls up unseen and climbs a rope where nobody stands watch. Carries three knives, then drops or ropes down inside. Cut the rope while they climb.' },
   mountedArcher: { name: 'Mounted archer', many: 'mounted archers', line: 'Circles out in the open and shoots on the move. Narrow ground stops the horse.' },
   batSwarm: { name: 'Bat swarm', many: 'bat swarms', line: 'Flies in the faces of archers who stand close together and spoils a volley. It hardly hurts anyone.' },
   powderGoblin: { name: 'Powder goblin', many: 'powder goblins', line: 'Runs at a crowd or a weak wall with a keg on its back. One hit in time puts the fuse out.' },
   siegeGiant: { name: 'Siege giant', many: 'siege giants', line: 'Picks up loose stone and throws it at the next wall. A fallen post becomes its club, and with nothing at hand it uses its fists. Clear the rubble.' },
   necromancer: { name: 'Necromancer', many: 'necromancers', line: 'Rings a cracked bell to raise the fallen of both sides, each once. Any hit breaks the ringing off.' },
   harpy: { name: 'Harpy', many: 'harpies', line: 'Hunts archers first and carries off whoever stands alone. Keep them in pairs.' },
-  wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista or mangonel, scatters its crew and tears it apart. It has to land to hurt anyone.' },
+  wyvern: { name: 'Wyvern', many: 'wyverns', line: 'Lands beside a ballista, mangonel or volley cart, scatters its crew and tears it apart. With no engine to go for, it glides in low and knocks people down in rows, from the side or from behind, where no pike points.' },
   archer: { name: 'Archer', many: 'archers', line: 'Finds a clear shot at your defenders and advances when the way is clear.' },
   guard: { name: 'Guard', many: 'guards', line: 'Advances behind a raised shield and fights for the bell.' },
   mason: { name: 'Mason', many: 'masons', line: 'Attacks the supports that block the way to the bell.' },
   crossbow: { name: 'Crossbow', many: 'crossbowmen', line: 'Fires a heavy bolt through shields, then winds the bow back behind a tall shield of his own.' },
-  zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd can form a living ramp over your wall. Break the base to drop climbers.' },
+  zombie: { name: 'Zombie', many: 'zombies', line: 'Never retreats. A crowd heaps itself up against your wall, however high, and climbs over. Break the foot of the heap to bring part of it down.' },
   zombear: { name: 'Zombie bear', many: 'zombie bears', line: 'Fast and dead. Its claws take it over any wall, up to towers and down inside. It swims a moat too, but slowly. It hunts the nearest person, not the bell.' },
   orcbow: { name: 'Orc archer', many: 'orc archers', line: 'Hangs back and shoots your people who have no cover.' },
   orc: { name: 'Orc', many: 'orcs', line: 'A quick axe fighter that hacks through timber when the road is blocked.' },
@@ -56,8 +58,10 @@ export const ENEMIES: Record<string, Who> = {
   catapult: { name: 'Catapult', many: 'catapults', line: 'Lobs a heavy stone every eight seconds. Its crew has no cover.' },
   trebuchet: { name: 'Trebuchet', many: 'trebuchets', line: 'Slow, and strong enough to break any wall.' },
   ballista: { name: 'Ballista', many: 'ballistas', line: 'Flat, fast bolts that split a log or knock out a stone.' },
+  volley: { name: 'Volley cart', many: 'volley carts', line: 'Ten crossbows behind spiked boards. One volley knocks your people down and keeps the rest from shooting back.' },
   ram: { name: 'Ram', many: 'rams', line: 'Rolls up to a gate or a wooden wall and beats on it.' },
   tower: { name: 'Siege tower', many: 'siege towers', line: 'Rolls to your wall and drops a ramp on top.' },
+  bastion: { name: 'Stone siege tower', many: 'stone siege towers', line: 'A siege giant pushes it to your wall while six orc archers shoot from inside. Its stone hardly burns.' },
 };
 /** One line about any piece, person or engine. */
 export function about(id: string): { name: string; line: string } | null {
@@ -81,8 +85,8 @@ export function raidCount(s: Scenario) {
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : '') }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = hands ? `, crew of ${hands}` : '';
-    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: e.type === 'ram' || e.type === 'tower' ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
+    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = e.type === 'bastion' ? ', pushed by a siege giant' : hands ? `, crew of ${hands}` : '';
+    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: rolls(e.type) ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
     if (hands) out.push({ t: 0, icon: e.type, text: w.name + crew });
     for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
   }
@@ -100,7 +104,7 @@ export function ordersFor(bp: Pick<Blueprint, 'pieces' | 'units'>) {
   const has = (k: string) => bp.pieces.some(p => p.kind === k) || (bp.units ?? []).some(u => u.kind === k);
   const troops = bp.units ?? [], sally = troops.some(u=>canSally(u.kind));
   const fire = troops.some(u=>isBow(u.kind) || u.kind==='dornak');
-  return { target: fire || sally || has('ballista') || has('mangonel'), stance: troops.length>0, sally, fire, gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id) };
+  return { target: fire || sally || has('ballista') || has('mangonel') || has('volley'), stance: troops.length>0, sally, fire, gates: bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id) };
 }
 
 // ---- during ----
@@ -123,13 +127,13 @@ const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: 
   trap: [2.3, 1, e => e.device === 'alarm' || e.device === 'slick' ? e.observed : null],
   jam: [3.5, 1, e => e.device ? e.observed : null],
   fired: [1.6, 1, e => e.device === 'bolt' ? e.observed : null],
-  splash: [1.7, 1, e => e.device === 'water' || e.observed.endsWith(' swimming across') ? e.observed : null],
+  splash: [1.7, 1, e => e.device === 'water' || / (swimming|wading) across$/.test(e.observed) ? e.observed : null],
   fracture: [4, 2, e => e.masonry ? e.observed : null],
-  mine: [6, 2, e => { const s = e.hole!.step; return s === 'dig' || s === 'under' || s === 'lit' || s === 'fall' || s === 'filled' || s === 'crushed' ? e.observed : null; }],
+  mine: [6, 2, e => { const s = e.hole!.step; return s === 'dig' || s === 'under' || s === 'enter' || s === 'cleared' || s === 'lit' || s === 'fall' || s === 'filled' || s === 'crushed' ? e.observed : null; }],
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
   'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
   climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing ${e.observed.endsWith('out of the water') ? 'out of the water' : 'in'}`],
-  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|gate|bridge|stairs|steps)-/.test(e.id) ? (e.observed.endsWith(' caught fire') ? e.observed.slice(0, -12) : label(e.id)) + ' is on fire' : null)],
+  'bell-detached': [9, 2, () => 'The bell has broken loose'], ignite: [6, 1, e => (/^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)-/.test(e.id) ? (e.observed.endsWith(' caught fire') ? e.observed.slice(0, -12) : label(e.id)) + ' is on fire' : null)],
   chop: [4, 1, e => (e.id.startsWith('ram') ? `${label(e.id)} is striking ${label(e.other ?? 'your wall')}` : e.observed)],
 };
 /** The one thing to watch right now. */
@@ -155,7 +159,7 @@ export function foesToWatch(r: Recording, tick: number): string[] {
   for (const b of r.bodies) {
     if (b?.side !== 'raid' || (b.kind !== 'unit' && b.kind !== 'engine') || b.type === 'crew' || !alive(b, tick) || isDown(r, b.id, tick)) continue;
     const p = placeAt(r, b.slot, fi); if (!p) continue; const d = Math.min(Math.hypot(p[0]-bx,p[2]-bz),r.scenario.watchBell?Math.hypot(p[0]-r.scenario.watchBell[0],p[2]-r.scenario.watchBell[2]):Infinity), state = noteAt(r, b.id, tick)?.state; if (state === 'retreat') continue;
-    list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : b.type === 'tower' || b.type === 'ram' ? 3 : b.kind === 'engine' ? 4 : 5 });
+    list.push({ id: b.id, d, rank: b.id === cap ? 0 : b.kind === 'unit' && d < r.scenario.ring + 1.2 ? 1 : state === 'climb' ? 2 : rolls(b.type) ? 3 : b.kind === 'engine' ? 4 : 5 });
   }
   list.sort((a, b) => a.rank - b.rank || a.d - b.d); const real = list.filter(x => x.rank < 5); return (real.length ? real : list.slice(0, 1)).map(x => x.id);
 }

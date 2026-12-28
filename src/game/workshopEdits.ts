@@ -18,7 +18,7 @@ import {
   placementError,
   sizeOf,
   tilted,
-  wireError,
+  wireError, wirePoints,
   type Blueprint,
   type Fastening,
   type Piece,
@@ -29,15 +29,17 @@ import {
 import { add, anglesOf, axisQ, dot, len, mul, qinv, qmul, rot, sub } from '../sim/math.ts';
 import { hingeSeat } from '../sim/hinge.ts';
 import { startHeight, firstRun } from '../sim/rail.ts';
-import { bench, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
-import { knots, lengthOf, wireShift, type Knot } from './ropeEditor.ts';
+import { canSpike } from '../sim/spikes.ts';
+import { bench, room, refitTrack, centre, half, round, stock, workLimit, type Stock } from './designer.ts';
+import { buildArea, outsideError, yardFit, type Yard } from './designYard.ts';
+import { knots, lengthOf, tidyJoins, wireShift, type Knot } from './ropeEditor.ts';
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
-import { animal, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
+import { animal, vessel, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
-  if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return [];
+  if (p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return [];
   if (p.gear?.drop !== undefined) return (p.gear.drop || p.gear.endHeight || p.gear.sections) ? [] : [['Bed width', 0, .1], ['Bed length', 2, .1]];
   if (p.gear && !movingGear(p.gear.kind))
     return p.gear.kind === 'trip'
@@ -96,16 +98,20 @@ export type StockBrush = {
   lift?: number;
   /** stones only: dress them to a ball */
   round?: boolean;
+  /** faces to set with spikes, for each kind of part */
+  spikes?: Partial<Record<Stock, number>>;
 };
 export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
-  if (p.tree || p.kind === 'gate' || p.kind === 'logroll') return p;
+  if (p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
   if (b.round && canRound(p)) return p.cut.every((n) => n === p.cut![0]) ? { ...p, round: true } : roundStone(p);
   if (canTilt(p) && p.kind !== 'brace' && b.tilt) p.roll = b.tilt;
   if (canTilt(p) && b.lean) p.pitch = b.lean;
   delete p.postHeight;
+  const spikes = b.spikes?.[b.stock];
+  if (spikes && canSpike(p)) p.spikes = spikes;
   return p;
 }
 export type Change = { bp: Blueprint; reason?: string; limit?: string };
@@ -204,7 +210,7 @@ export function fitBrace(bp: Blueprint, a: Knot, b: Knot, thickness: number, pre
   if (length < 0.1) return 'Leave more space between the supports.';
   const [x, y, z] = add(A, mul(dir, left + length / 2)).map(round);
   const p: Piece = { ...facing, x, y, z, cut: [round(length), thickness, thickness] };
-  const issue = placementError(p, bp.pieces, bench);
+  const issue = placementError(p, bp.pieces, room);
   if (issue) return issue;
   const touching = contacts([p, ...supports.filter((p): p is Piece => !!p)], []);
   if (![a, b].every((k) => touching.some((c) => pairKey(c.a, c.b) === pairKey(k.id, p.id))))
@@ -373,12 +379,12 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
       f.cable.slack = round(Math.max(0, spare));
       if (!f.cable.slack) delete f.cable.slack;
     }
-    const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, bench, f.rig));
+    const issue = cableError(f, pieces) || (f.rig && wireError(map.get(f.a)!, room, f.rig));
     if (issue) return problem(bp, issue, f.id);
   }
   for (const id of moving) {
     const p = map.get(id)!;
-    const issue = placementError(p, pieces, bench);
+    const issue = placementError(p, pieces, room);
     if (issue) return problem(bp, issue, id);
   }
   for (const p of pieces)
@@ -484,6 +490,15 @@ export function raiseSides(bp: Blueprint, ids: string[], rim: number[]): Change 
   const moving = new Set(bp.pieces.filter((p) => ids.includes(p.id) && p.kind === 'plank' && !p.gear).map((p) => p.id));
   if (!moving.size) return { bp };
   return constrain(bp, bp.pieces.map((p) => (moving.has(p.id) ? { ...p, rim: next && [...next] as Piece['rim'] } : p)), bp.fastenings, true, moving);
+}
+/** Sets spikes on one face of the chosen parts, or takes them off. Parts that can't hold spikes stay as they are. */
+export function spikeFace(bp: Blueprint, ids: string[], face: number, on: boolean): Change {
+  const pieces = bp.pieces.map((p) => {
+    if (!ids.includes(p.id) || !canSpike(p)) return p;
+    const { spikes: had = 0, ...bare } = p, spikes = on ? had | (1 << face) : had & ~(1 << face);
+    return spikes ? { ...bare, spikes } : bare;
+  });
+  return { bp: { ...bp, pieces } };
 }
 // Rotate about the low edge, going through flat when swapping ends.
 export function tiltDeck(bp: Blueprint, p: Piece, roll: number) {
@@ -614,10 +629,14 @@ export function turnPart(bp: Blueprint, p: Piece) {
 export type Reflection = { copy: Piece[]; links: Fastening[]; outside: number; issue?: string };
 // A mirrored deck's ends trade places; its sides don't.
 const mirrorRim = (r: Piece['rim']) => r && { rim: [r[1], r[0], r[2], r[3]] as Piece['rim'] };
-export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
-  const src = bp.pieces.filter((p) => ids.includes(p.id)),
+// The left and right faces trade places too.
+const mirrorSpikes = (s?: number) => s && { spikes: (s & ~3) | ((s & 1) << 1) | ((s >> 1) & 1) };
+// Both Mirror and Paste must give every copied endpoint a new identity. Keep
+// anchors and complete connections only, including intermediate pulleys.
+function cloneParts(source: Blueprint, ids: string[], destination: Blueprint, plane?: number) {
+  const src = source.pieces.filter((p) => ids.includes(p.id)),
     map = new Map<string, string>(),
-    used = new Set(bp.pieces.map((p) => p.id));
+    used = new Set(destination.pieces.map((p) => p.id));
   const copy = src.map((p) => {
     let n = 1;
     const label = p.kind;
@@ -625,13 +644,15 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     const id = label + '-' + n;
     map.set(p.id, id);
     used.add(id);
-    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim) };
+    if (plane === undefined) return { ...structuredClone(p), id };
+    return { ...p, id, x: round(2 * plane - p.x), yaw: -p.yaw, ...(p.roll && { roll: -p.roll }), ...mirrorRim(p.rim), ...mirrorSpikes(p.spikes) };
   });
   const links: Fastening[] = [];
   const joints = new Map<string, string>();
   let outside = 0;
-  const taken = new Set(bp.fastenings.map((f) => f.id));
-  for (const f of bp.fastenings) {
+  const taken = new Set(destination.fastenings.map((f) => f.id));
+  const prefix = plane === undefined ? 'paste-' : 'mirror-';
+  for (const f of source.fastenings) {
     const members = fasteningMembers(f);
     if (!members.some((id) => map.has(id))) continue;
     if (!members.every((id) => map.has(id))) {
@@ -640,21 +661,23 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
     }
     const t = structuredClone(f);
     let n = 1;
-    while (taken.has('mirror-' + n)) n++;
-    t.id = 'mirror-' + n;
+    while (taken.has(prefix + n)) n++;
+    t.id = prefix + n;
     taken.add(t.id);
     joints.set(f.id, t.id);
     t.a = map.get(f.a)!;
     t.b = map.get(f.b) ?? ground;
     if (t.cable) {
-      t.cable.a[0] *= -1;
-      t.cable.b[0] *= -1;
+      if (plane !== undefined) {
+        t.cable.a[0] *= -1;
+        t.cable.b[0] *= -1;
+      }
       for (const wheel of wheels(t.cable)) {
         wheel.id = map.get(wheel.id)!;
-        wheel.point[0] *= -1;
+        if (plane !== undefined) wheel.point[0] *= -1;
       }
     }
-    if (t.rig) {
+    if (t.rig && plane !== undefined) {
       t.rig.dx *= -1;
       if (t.rig.wire) {
         t.rig.wire[0] *= -1;
@@ -666,23 +689,30 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
   for (const p of copy)
     if (p.gear) {
       const old = p.gear;
-      p.gear = remapGear(old, map, joints, ([x, y, z]) => [-x, y, z], true);
+      p.gear = plane === undefined
+        ? remapGear(old, map, joints, (via) => via)
+        : remapGear(old, map, joints, ([x, y, z]) => [-x, y, z], true);
       outside += (old.cords?.length ?? 0) - (p.gear.cords?.length ?? 0);
     }
-  for (const p of bp.pieces)
+  for (const p of source.pieces)
     if (!map.has(p.id)) for (const c of p.gear?.cords ?? []) if ((c.line ? joints : map).has(c.to)) outside++;
+  return { copy, links, outside };
+}
+
+export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection {
+  const { copy, links, outside } = cloneParts(bp, ids, bp, plane);
   const all = [...bp.pieces, ...copy];
   const issue =
     all.length > workLimit
       ? 'The copy would fill the bench.'
-      : copy.map((p) => placementError(p, all, bench)).find(Boolean) ||
+      : copy.map((p) => placementError(p, all, room)).find(Boolean) ||
         links
           .map(
             (f) =>
               f.rig &&
               wireError(
                 copy.find((p) => p.id === f.a)!,
-                bench,
+                room,
                 f.rig,
               ),
           )
@@ -690,11 +720,72 @@ export function mirror(bp: Blueprint, ids: string[], plane: number): Reflection 
   return { copy, links, outside, issue: issue ?? undefined };
 }
 
+// Like the undo stack, the clipboard holds a snapshot of an immutable draft.
+// Resolve IDs at paste time so repeated pastes never share parts or triggers.
+export type PartClipboard = { source: Blueprint; ids: string[] };
+export function pasteParts(bp: Blueprint, clip: PartClipboard, side = false, yard?: Yard) {
+  const { copy, links, outside } = cloneParts(clip.source, clip.ids, bp);
+  const group = tidyJoins({ ...bp, pieces: copy, fastenings: links });
+  if (!group.pieces.length) return 'Select the parts at both ends of the rope too.';
+  if (group.pieces.length + bp.pieces.length > workLimit) return 'The bench holds ' + workLimit + ' pieces.';
+  const ties = group.fastenings;
+  const area = buildArea(yard);
+  // Prefer a visible gap on the horizontal axis in the current view. Search
+  // both ways, then try the other axis. Keep height and local offsets intact.
+  function offsets(axis: 0 | 2) {
+    const limits = group.pieces.flatMap((p) => {
+      const c = centre(p)[axis], r = half(p)[axis];
+      return [c - r, c + r];
+    });
+    for (const f of ties) {
+      if (!f.rig?.wire) continue;
+      const anchor = group.pieces.find((p) => p.id === f.a)!;
+      limits.push(...wirePoints(anchor, room, f.rig).map((pt) => pt[axis]));
+    }
+    const lo = Math.min(...limits), hi = Math.max(...limits);
+    const min = (axis ? area.z0 : area.x0) - lo, max = (axis ? area.z1 : area.x1) - hi;
+    const step = Math.ceil((hi - lo + .25) * 4) / 4;
+    const values = new Set<number>();
+    for (let d = step; d <= Math.max(max, -min); d += step) {
+      if (d <= max) values.add(d);
+      if (-d >= min) values.add(-d);
+    }
+    // A different-sized obstruction or the yard boundary can leave room
+    // between regular repeats. Try just beyond the edges of existing parts.
+    for (const p of bp.pieces) {
+      const c = centre(p)[axis], r = half(p)[axis];
+      for (const d of [c + r - lo, c - r - hi])
+        if (d >= min && d <= max && Math.abs(d) >= hi - lo - .001) values.add(round(d));
+    }
+    return [...values].map((d): V3 => axis ? [0, 0, d] : [d, 0, 0]);
+  }
+  const moves = [...offsets(side ? 2 : 0), ...offsets(side ? 0 : 2)];
+  // The original spot may be vacant after deletion or opening another plan.
+  moves.push([0, 0, 0]);
+  // Use the same geometry checks as a yard test, independent of the player's
+  // budget. An already blocked draft can still be edited to make it fit.
+  const scene = yard && { ...yard.sc, allowed: bench.allowed, budget: null, stoneSupply: Infinity };
+  const conflict = (draft: Blueprint) => yard && scene && yardFit(draft, yard.bp, scene, yard.centre).error;
+  const checkYard = yard && (!bp.pieces.length || !conflict(bp));
+  for (const delta of moves) {
+    const pieces = group.pieces.map((p) => shifted(p, delta));
+    if (outsideError(bp, { ...bp, pieces, fastenings: ties }, yard)) continue;
+    const all = [...bp.pieces, ...pieces];
+    if (pieces.some((p) => placementError(p, all, room))) continue;
+    if (ties.some((f) => f.rig && wireError(pieces.find((p) => p.id === f.a)!, room, f.rig))) continue;
+    const next = { ...bp, pieces: all, fastenings: [...bp.fastenings, ...ties] };
+    if (checkYard && conflict(next)) continue;
+    return { bp: next, ids: pieces.map((p) => p.id), outside, delta };
+  }
+  return 'No room to paste here. Move parts to clear space on the grid.';
+}
+
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
   if (gear && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
-  const next = { ...p, gear },
+  const { spikes, ...bare } = p;
+  const next: Piece = { ...bare, gear, ...(!gear && spikes && { spikes }) },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));
-  const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, bench);
+  const why = cordIssue(pieces, bp.fastenings) ?? placementError(next, pieces, room);
   if (why) return why;
   if (gear?.drop !== undefined && p.gear?.drop !== undefined &&
       (gear.sections!==p.gear.sections || firstRun(gear)!==firstRun(p.gear) ||
@@ -705,7 +796,7 @@ export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint |
           contacts(bp.pieces,[]).some(c=>c.b!=='ground' && (c.a===p.id || c.b===p.id)))
         return 'Unload the cart and free its joints before raising or lowering the start.';
       next.y=round(p.y+lift);
-      const bad=placementError(next,pieces,bench);
+      const bad=placementError(next,pieces,room);
       if(bad) return bad;
     }
     return refitTrack(bp,p,next);
@@ -717,7 +808,7 @@ export function signal(bp: Blueprint, source: Piece, target: Cord): Blueprint | 
   if (!g || !triggers(g.kind)) return 'First pick a trip line, pressure plate, lever or contact switch.';
   if (g.cords?.some((c) => cordId(c) === cordId(target)))
     return 'Already linked. Select the trigger to reroute or remove the cord.';
-  if (!target.line && !bp.pieces.some((p) => p.id === target.to && p.gear && !animal(p.gear.kind) && !triggers(p.gear.kind)))
+  if (!target.line && !bp.pieces.some((p) => p.id === target.to && p.gear && !animal(p.gear.kind) && !vessel(p.gear.kind) && !triggers(p.gear.kind)))
     return 'Choose a mechanism or a rope to release.';
   return configureGear(bp, source, { ...g, cords: [...(g.cords ?? []), target] });
 }

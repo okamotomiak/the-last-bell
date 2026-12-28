@@ -63,8 +63,12 @@
   background: #182325;
   border-bottom: 3px double #987445;
 }
-.bench-head img {
-  height: 22px;
+.bench-head .category-symbol {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid #f6cc82;
+  border-radius: 50%;
 }
 .bench-need {
   color: #ffd98d;
@@ -204,47 +208,75 @@
   border-block: 1px solid #625a43;
   flex: 1;
 }
+/* The same parchment roundels as the build dock. Give mechanisms room
+   for a full name beside the illustration, even on a narrow workbench. */
 .bench-parts,
 .bench-tools {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 4px;
 }
-.bench-tools {
-  grid-template-columns: repeat(3, 1fr);
+.bench-parts[data-pairs] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .stock-choice {
+  --face: 40px;
   display: grid;
   place-content: center;
   justify-items: center;
   align-items: center;
   gap: 4px;
   min-width: 0;
-  min-height: 59px;
-  font-size: 0.93em;
-  padding: 5px 1px;
-  line-height: 1.02;
+  min-height: var(--tap);
+  font-size: 1em;
+  padding: 6px 3px;
+  text-shadow: 0 1px 2px #100908;
   background: none;
-  color: var(--color-chalk);
+  color: #fff3db;
   border: 0;
   border-image: var(--art-tile);
 }
-.stock-choice img {
-  width: 31px;
-  height: 31px;
-  object-fit: contain;
-  filter: drop-shadow(1px 2px 1px #151915);
+.bench-rack .animal-note {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.15;
 }
-.stock-choice img[src*="shop-"] { filter:drop-shadow(1px 1px 1px #130f09) drop-shadow(0 0 1px #eece87ad); }
-.stock-choice[data-stock=chain] img { filter:brightness(2.1) saturate(.38) drop-shadow(0 0 1px #fff4be); }
-.stock-choice[data-stock=trip] img { filter:brightness(1.6) drop-shadow(0 0 1px #ffd37b); }
-.stock-choice[data-stock=water] img { filter:drop-shadow(0 0 2px #7abace); }
+.stock-choice span {
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.bench-parts[data-pairs] .stock-choice {
+  --face: 36px;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: start;
+  text-align: left;
+  gap: 7px;
+  padding: 6px 8px;
+}
+.stock-choice > small {
+  grid-column: 1 / -1;
+  justify-self: center;
+  line-height: 1.1;
+  text-align: center;
+  text-wrap: balance;
+}
+.stock-choice .build-icon {
+  width: var(--face);
+  height: var(--face);
+  border-color: #f6cc82;
+  background: #ffedc7;
+  box-shadow: 0 0 0 1px #241b11, 0 2px 3px #140d08;
+}
+.stock-choice[aria-pressed='true'] .build-icon {
+  box-shadow: 0 0 0 2px #ffcb55;
+}
+.trap-designer .bench-grips .btn {
+  padding-inline: 8px;
+  min-width: var(--tap);
+}
 .bench-stencil.invalid { stroke:#f17059; }
 .mirror-options { padding-block:5px; border-bottom:1px solid var(--rule); margin-bottom:6px; }
-.bench-tools img {
-  width: 28px;
-  height: 40px;
-}
+
 .stock-choice:not([aria-pressed='true']):hover {
   border-image: var(--art-tile-hv);
 }
@@ -724,16 +756,14 @@
     margin: 5px 0 3px;
   }
   .stock-choice {
-    min-height: 51px;
-    gap: 1px;
-    padding: 3px 1px;
+    --face: 34px;
+    gap: 3px;
+    padding: 5px 2px;
   }
-  .stock-choice img {
-    width: 27px;
-    height: 27px;
-  }
-  .bench-tools img {
-    height: 24px;
+  .bench-parts[data-pairs] .stock-choice {
+    --face: 32px;
+    padding: 5px 7px;
+    gap: 5px;
   }
   .bench-zoom {
     right: 6px;
@@ -782,7 +812,7 @@
     min-height: 2.35em;
     line-height: 1.15;
   }
-  .bench-snap .icon {
+  .bench-snap .build-icon {
     display: none;
   }
   .bench-top {
@@ -810,7 +840,7 @@
     flex: 1;
     padding-inline: 8px;
   }
-  .bench-rack[data-detail] :is(h2, .bench-parts, .bench-tools),
+  .bench-rack[data-detail] :is(h2, .bench-guide, .bench-parts, .bench-tools, .animal-note),
   .bench-rack:not([data-detail]):not([data-test]) .bench-detail {
     display: none;
   }
@@ -829,7 +859,12 @@
     margin: 3px 0;
   }
   .bench-rack .stock-choice {
+    --face: 30px;
     font-size: 14px;
+  }
+  .bench-parts[data-pairs] .stock-choice {
+    padding-inline: 6px;
+    gap: 4px;
   }
 }
 @media (max-width: 830px) {
@@ -875,9 +910,6 @@
   }
 }
 @media (max-width: 780px) and (max-height: 480px) {
-  .bench-rack:not([data-test]) h2 {
-    display: none;
-  }
   .bench-tools {
     margin-top: 4px;
   }
@@ -959,21 +991,14 @@
     border-left: 0;
     padding-bottom: 7px;
   }
-  .bench-rack:not([data-test]):not([data-detail]) {
-    display: grid;
-    grid-template-columns: 4fr 3fr;
-    column-gap: 4px;
-    grid-template-rows: auto 1fr;
-  }
   .bench-rack .bench-tabs {
-    grid-column: 1/-1;
     padding-block: 5px;
   }
   .bench-rack:not([data-test]) h2 {
     display: none;
   }
   .bench-rack .stock-choice {
-    font-size: 13px;
+    font-size: 14px;
     min-width: 0;
     white-space: normal;
   }
@@ -1060,7 +1085,7 @@
   padding-inline: 18px;
 }
 @media (max-width: 990px), (max-height: 700px) {
-  .bench-foot [aria-label='Raider start'] .icon {
+  .bench-foot [aria-label='Raider start'] .unit-icon {
     display: none;
   }
   .trap-designer .bench-foot [aria-label='Raider start'] {
@@ -1182,7 +1207,7 @@
     padding: 3px;
     border-left: 1px solid var(--seam);
   }
-  .bench-zoom .icon {
+  .bench-zoom .build-icon {
     display: none;
   }
   .trap-designer .bench-zoom .btn {
@@ -1234,6 +1259,7 @@
 }
 .bench-lessons img {
   width: 50px;
+  height: auto;
   object-fit: contain;
   flex: none;
 }
@@ -1247,6 +1273,10 @@
 .bench-lessons .btn small {
   color: #f3eedf;
   margin-top: 3px;
+}
+.bench-guide {
+  margin-bottom: 6px;
+  width: 100%;
 }
 .free-build {
   margin-top: 14px;
@@ -1383,6 +1413,18 @@ polygon.bench-stencil {
   .cut-list .stock-choice { min-height:44px; }
 }
 
+.designer-stress > .bench-row { flex-wrap: wrap; }
+@container workbench (width < 365px) {
+  .designer-stress > .bench-row { gap: 3px; }
+  .designer-stress > .bench-row .btn { min-width: 0; padding-inline: 5px; }
+}
+.designer-stress { max-width: calc(100% - 24px); }
+@container workbench (width < 715px) or (height < 345px) {
+  .designer-stress { max-width: calc(100% - 65px); }
+}
+@container workbench (height < 190px) {
+  .designer-stress { max-width: calc(100% - 115px); }
+}
 .designer-stress .bench-all { flex: none; width: auto; min-width: 78px; white-space: nowrap; }
 
 /* Raised deck sides: a plank seen from above with four edges to tap. */
@@ -1397,4 +1439,43 @@ polygon.bench-stencil {
 .deck-plan .e0 { left: -6px; } .deck-plan .e1 { right: -6px; }
 .deck-plan .e2, .deck-plan .e3 { left: 0; right: 0; height: 12px; }
 .deck-plan .e2 { top: -6px; } .deck-plan .e3 { bottom: -6px; }
+/* Spikes: a button for each side of the part. */
+.spike-sides { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.spike-sides small { grid-column: 1 / -1; }
+.spike-sides .btn { min-width: 0; padding-inline: 4px; font-size: .82rem; }
+.spike-face { fill: #f6c1672e; stroke: #ffdc8d; stroke-width: 1.5; }
 @media (prefers-reduced-motion: reduce) { .deck-plan { transition: none; } }
+
+/* Pulley systems under Lessons. The drawing comes from the plan of the lesson. */
+.bench-sheet h3 { margin: 18px 0 4px; color: #f8c776; }
+.tackle-art { flex: none; width: 46px; height: 84px; }
+.tackle-art:not([data-small]) { width: 100%; height: auto; max-height: 330px; }
+.tackle-art rect { stroke: #20170d; stroke-width: 1.5; }
+.tackle-art [data-mat='wood'] { fill: #8a6238; }
+.tackle-art [data-mat='stone'] { fill: #9a9b94; }
+.tackle-art .soil { stroke: #6f6a4d; stroke-width: 3; }
+.tackle-art polyline { fill: none; stroke: #f2d79c; stroke-width: 2.6; stroke-linejoin: round; }
+.tackle-art:not([data-small]) polyline { stroke: #7a3f12; stroke-width: 3; }
+.tackle-art polyline[data-second] { stroke: #7fd0e8; }
+.tackle-art:not([data-small]) polyline[data-second] { stroke: #1f6b86; }
+.tackle-art .wheel { fill: #d59a3f; stroke: #20170d; stroke-width: 1.5; }
+.tackle-art .knot { fill: #f2d79c; stroke: #20170d; stroke-width: 1; }
+.tackle-art text { font: bold 10.5px sans-serif; text-anchor: middle; fill: #20170d; }
+.tackle-list { grid-template-columns: 1fr 1fr; }
+.tackle-list em { font-style: normal; font-weight: bold; display: block; }
+.tackle-page { display: grid; grid-template-columns: minmax(150px, 2fr) 3fr; gap: 10px 20px; align-items: start; }
+.tackle-page p { margin: 0 0 .6em; }
+.tackle-page > .btn, .tackle-page > .tackle-task { grid-column: 1 / -1; margin: 0; }
+.tackle-ratio { display: block; font-size: 1.6em; color: #f8c776; }
+.tackle-read { margin: 0; }
+.tackle-read b { display: block; }
+@media (max-width: 560px) {
+  .tackle-list { grid-template-columns: 1fr; }
+}
+
+.bench-strip { display:flex; min-width:0; background:#182325; }
+.bench-strip > :is(.bench-top,.bench-foot) { flex:1; min-width:0; }
+.bench-strip > button.btn { flex:none; width:44px; min-height:44px; padding:0; justify-content:center; color:#ffda8c; }
+.trap-designer[data-phone=true] .bench-top .bench-snap { order:-1; }
+.trap-designer[data-phone=true] .bench-foot:not([data-test]) .bench-fold { order:-2; }
+.trap-designer[data-phone=true] .bench-foot [aria-label="Test with raider"] { order:-1; }

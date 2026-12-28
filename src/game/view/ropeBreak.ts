@@ -37,11 +37,17 @@ const viaCentre = new Vector3(),
 function place(tip: Route['a'], centre: Vector3, turn: Quaternion, rec: Recording | null, t: number, frame: number) {
   const p = tip.piece;
   if (rec) {
-    const slot = indexOf(rec).liveSlot(p.id, t);
-    if (slot === undefined || !pose(rec, slot, t, frame, xf)) return false;
+    const local = tip.local.toArray(), host = indexOf(rec).holder(p.id, t, local);
+    if (!host || !pose(rec, host.slot, t, frame, xf)) return false;
     centre.fromArray(xf);
     turn.fromArray(xf, 3);
-    const offset=anchorShift(rec,slot,t,frame,tip.local.toArray());
+    // Knots are wrapped by the size of the whole piece. On a broken one, work
+    // from where its middle would be if the half in hand still had the rest.
+    if (host.mid) {
+      local[host.ax] -= host.mid;
+      centre.addScaledVector(point.set(0, 0, 0).setComponent(host.ax, 1).applyQuaternion(turn), -host.mid);
+    }
+    const offset=anchorShift(rec,host.slot,t,frame,local);
     if(offset)centre.add(point.fromArray(offset).applyQuaternion(turn));
     tip.pos.copy(tip.local).applyQuaternion(turn).add(centre);
     if (horizontalLog(p)) turn.multiply(undoRoll);
@@ -230,7 +236,7 @@ function remnant(
   draw: Stroke,
   color: string,
 ) {
-  const slot = rec && indexOf(rec).liveSlot(tip.piece.id, cut);
+  const slot = rec && indexOf(rec).holder(tip.piece.id, cut, tip.local.toArray())?.slot;
   const death = rec && slot != null ? rec.bodies[slot].died : Infinity;
   const sample = Math.min(t, death - 0.01);
   if (!place(tip, centre, turn, rec, sample, rec ? frameAt(rec, sample) : 0)) return;
@@ -298,7 +304,7 @@ export function drawLine(
       const step=end===0?1:-1;
       const anchor=line.path[end].pos;
       if(rec){
-        const slot=indexOf(rec).liveSlot(line.path[end].piece.id,cut);
+        const slot=indexOf(rec).holder(line.path[end].piece.id,cut,line.path[end].local.toArray())?.slot;
         if(slot===undefined||rec.bodies[slot].died<=tick)continue;
       }
       lineDir.subVectors(cutPath[end+step],cutPath[end]);

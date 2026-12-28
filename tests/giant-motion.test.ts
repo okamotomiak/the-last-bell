@@ -39,5 +39,10 @@ test('his fist lands on the wall when the blow counts, lower if the wall is', ()
   club.low = 0; act(CLUBS.pound, .55); const h = hand(); assert.ok(h.z > 1.1 && h.y > 2, `${h.toArray()}`); club.low = 1; act(CLUBS.pound, .55); assert.ok(hand().y < h.y - .7, `${hand().toArray()}`); club.low = 0;
 });
 test('the club is taken up, swung and brought back without a jump', () => {
-  Object.assign(club, { on: true, len: 1, since: 999, off: 2, high: 1.15 }); for (const code of [CLUBS.grab, CLUBS.breach, CLUBS.smash, CLUBS.pound]) { let was: number[] | undefined; for (let p = 0; p < 1; p += .01) { act(code, p); const now = [...J.slice(0, 5), ...J.slice(13, 17), J[GX], J[GY], J[GZ], J[GP] / 2, J[GW] / 2]; if (was) for (let i = 0; i < now.length; i++) assert.ok(Math.abs(now[i] - was[i]) < .5, `act ${code} slot ${i} at ${p.toFixed(2)}: ${was[i]} to ${now[i]}`); was = now; } } club.on = false;
+  Object.assign(club, { on: true, len: 1, since: 999, off: 2, high: 1.15 }); for (const code of [CLUBS.grab, CLUBS.breach, CLUBS.smash, CLUBS.sweep, CLUBS.pound]) { let was: number[] | undefined; for (let p = 0; p < 1; p += .01) { act(code, p); const now = [...J.slice(0, 5), ...J.slice(13, 17), J[GX], J[GY], J[GZ], J[GP] / 2, J[GW] / 2]; if (was) for (let i = 0; i < now.length; i++) assert.ok(Math.abs(now[i] - was[i]) < .5, `act ${code} slot ${i} at ${p.toFixed(2)}: ${was[i]} to ${now[i]}`); was = now; } } club.on = false;
+});
+test('the sweep comes round level from behind his right side to his left, at the height of a chest', () => {
+  Object.assign(club, { on: true, len: 1, rad: .085, since: 999 }); act(CLUBS.sweep, .4); assert.ok(pole().x < -1.5 && pole().z < 0, 'wound up'); let was = -9;
+  for (let p = .47; p < .64; p += .01) { act(CLUBS.sweep, p); const e = pole(); assert.ok(e.y > .8 && e.y < 2 && J[GL] > .9, `${e.y} m up at ${p.toFixed(2)}`); assert.ok(e.x > was, 'one way all along'); was = e.x; }
+  act(CLUBS.sweep, .55); assert.ok(pole().z > 2.4 && Math.abs(pole().x) < 1, `ahead of him as it counts: ${pole().toArray().map(x => x.toFixed(1))}`); act(CLUBS.sweep, .7); assert.ok(pole().x > 1.5, 'and through'); club.on = false;
 });

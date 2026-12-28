@@ -1,14 +1,15 @@
 'use client';
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
-import { scoreKey } from '../../sim/armies.ts';
+import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import type { Call } from '../../sim/saddle.ts';
 import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, preview, repair, repairCost, salvageValue } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS } from '../story.ts';
 import { useGame } from '../store.ts';
+import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
-import { Icon, ResultBell } from './icons.tsx';
+import { BuildIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import {TrapResets} from './TrapResets.tsx';
 import { Coming } from './Build.tsx';
 
@@ -20,18 +21,20 @@ export function Between() {
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
-  const nextTool = survivalUnlocks.find(([,n])=>sv.wave<=n);
-  const gained = survivalUnlocks.find(([,n])=>sv.wave===n+1);
+  const namesAfter = (wave: number) => survivalUnlocks.filter(([,n]) => n === wave).map(([kind]) => unlockName(kind)).join(', ');
+  const upcoming = namesAfter(sv.wave);
+  const gained = survivalUnlocks.filter(([,n]) => sv.wave === n + 1);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
-      {gained && <p className="warm"><Icon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      {sv.practice && <p className="warm">Practice. This siege does not count for your best.</p>}
+      {gained.map(([kind]) => <p key={kind} className="warm"><BuildIcon n={kind} size={22}/> Now available · {unlockName(kind)}</p>)}
       <details className="wave-path">
-        <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
+        <summary>{upcoming?'After wave '+sv.wave+' · '+upcoming:'All equipment unlocked'}</summary>
         <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
         {survivalUnlocks.map(([kind,n])=><div key={kind}>
-          <Icon n={kind} size={22}/><span>{unlockName(kind)}</span>
+          <BuildIcon n={kind} size={22}/><span>{unlockName(kind)}</span>
           <b className={n<sv.wave?'good':'dim'}>{n<sv.wave?'Ready':'After wave '+n}</b>
         </div>)}
       </details>
@@ -51,11 +54,12 @@ export function Between() {
         <small className="dim">Select one thing in the yard to mend, heal or clear it alone.</small>
       </div>}
       <p className="room"><Icon n="people" size={18} /> {here} of {Math.max(room, here)} defenders. {more === null ? 'That is all the yard can feed this wave.' : `Your walls shelter ${room}. Add ${more} credits of wood or stone to make room for one more.`}</p>
+      {next.joining && <p className="warm">{next.joining}.</p>}
       <p className="warning"><Icon n="warn" size={18} /> {next.warning}</p>
       <div className="chores">{(Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]).map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
-        return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><Icon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
+        return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><UnitIcon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>
       <Coming s={s} />
-      <p className="dim">Score {Math.round(sv.score)}. {sv.wave <= 10 ? `${10 - sv.wave + 1} to go.` : 'Past the tenth wave, every wave counts for your best.'}</p>
+      <p className="dim">Score {Math.round(sv.score)}. {sv.won ? `The siege is won.${sv.practice ? '' : ' Every wave from here counts for your best.'}` : sv.wave === LAST_WAVE ? 'This is the last wave.' : `${LAST_WAVE - sv.wave + 1} waves to go.`}</p>
     </>
   );
 }
@@ -63,12 +67,13 @@ export function Between() {
 export function Ending() {
   const { ending, sv, set, build, bests, phase } = usePick('ending', 'sv', 'set', 'build', 'bests', 'phase'); if (!ending || !sv || phase !== 'review') return null; const held = sv.history.filter(h => h.won).length, down = sv.history.reduce((n, h) => n + h.down, 0), wrecked = sv.history.reduce((n, h) => n + h.wrecked, 0), best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)];
   return (
-    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held ten waves' : 'The siege is over'}>
+    <div className="ending"><div className="panel rise vellum" role="dialog" aria-label={ending === 'won' ? 'You held fifteen waves' : 'The siege is over'}>
       <ResultBell won={ending === 'won'} /><h2>{ending === 'won' ? 'The last bell still rings' : 'The bell is lost'}</h2>
-      <p>{ending === 'won' ? 'Ten waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
+      <p>{ending === 'won' ? 'Fifteen waves broke on your walls. The raiders have gone home, and the yard is yours.' : `${held ? `Your castle held ${s1(held, 'wave')}.` : 'The first wave broke through.'} Look at what gave way, then build a better one.`}</p>
       <p>Wave {sv.history.at(-1)?.wave} ammo cost · <b className="num">{s1(sv.ammoSpent ?? 0, 'credit')}</b></p>
+      {sv.practice && <p className="dim">Practice. This siege does not count for your best.</p>}
       <dl><div><dt>Score</dt><dd className="num">{Math.round(sv.score)}</dd></div><div><dt>Raiders down</dt><dd className="num">{down}</dd></div><div><dt>Engines wrecked</dt><dd className="num">{wrecked}</dd></div><div><dt>Best</dt><dd className="num">{best?.score ?? 0}</dd></div></dl>
-      <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>
+      <div className="row2">{ending === 'won' ? <><button type="button" className="go" autoFocus onClick={build}>Keep going</button><button type="button" className="btn" onClick={() => set({ ending: null })}>Watch the last wave</button></> : <><button type="button" className="go" autoFocus onClick={() => set({ ending: null })}>See why it fell</button><AgainButtons mode="survival" seed={sv.seed} /><button type="button" className="btn" onClick={() => { build(); useGame.setState({ screen: 'survival' }); }}>New siege</button></>}</div>
     </div></div>
   );
 }

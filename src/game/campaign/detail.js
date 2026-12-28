@@ -14,7 +14,8 @@ const stops = [
   ['Teodor','Brannoc','Tam'],['Teodor','Brannoc','Varen','Mardek','Ilse'],
   ['Brannoc','Teodor','Hedda'],['Teodor','Brannoc'],['Tam','Brannoc','Hedda','Teodor'],
   ['Brannoc','Teodor','Hedda','Mardek','Varen','Ilse'],['Teodor','Brannoc','Ilse','Hedda','Varen'],
-  ['Teodor','Varen','Brannoc','Ilse','Hedda'],['Hedda','Brannoc'],['Teodor']
+  ['Teodor','Varen','Brannoc','Ilse','Hedda'],['Hedda','Brannoc'],['Teodor'],
+  ['Brannoc','Teodor','Tam','Hedda'],['Teodor','Brannoc'],['Brannoc','Teodor']
 ];
 const extras = { Guard: 'footman', Sentry: 'guard', Hedda: 'goodwife', Tam: 'villager' };
 
@@ -29,7 +30,7 @@ function release(mesh) {
 // Include the recalled sayings and silent countershots.
 export function castAt(stop) {
   return [...(roadCast[stop] ?? []), ...(stops[stop] ?? []),
-    ...(stop >= 6 && stop <= 13 ? ['Aldwyn'] : []),
+    ...((stop >= 6 && stop <= 13) || stop >= 16 ? ['Aldwyn'] : []),
     ...([7,13].includes(stop) ? ['Guard'] : [])];
 }
 

@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { cost, SPEC, type Blueprint } from '../../sim/model.ts';
+import { mechanismLock } from '../../sim/unlocks.ts';
 import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
@@ -8,7 +9,7 @@ import { extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trap
 import { openDesigner } from '../designMode.ts';
 import { canOpen } from '../designer.ts';
 import { openPlans } from './PlanShelf.tsx';
-import { Icon } from './icons.tsx';
+import { BuildIcon, CategorySymbol, Icon } from './icons.tsx';
 
 export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSaved?: (name:string)=>void }) {
   const [name, setName] = useState<string | null>(null);
@@ -21,7 +22,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
     return (
       <button type="button" className="btn" onClick={() => setName('')}>
         <Icon n="copy" size={19} />
-        Save trap blueprint
+        Save trap plan
       </button>
     );
   const save = async () => {
@@ -47,7 +48,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
         void save();
       }}
     >
-      <label htmlFor="trap-title">Trap blueprint · {shape.pieces.length} pieces</label>
+      <label htmlFor="trap-title">Trap plan · {shape.pieces.length} pieces</label>
       <input
         id="trap-title"
         aria-label="Trap name"
@@ -102,17 +103,15 @@ export async function armPlan(plan: TrapPlan) {
 
 /** The trap designer's own place at the head of the build bar: bronze, so it reads as a destination, not a piece. */
 export const DesignerTile = () => <button type="button" className="tile designer-tile" aria-label="Trap designer" title="Design and test a trap" onClick={()=>openDesigner()}>
-  <img src="/ui/icons/designer.webp" alt="" width={34} height={34} draggable={false}/><span>Trap designer</span></button>;
+  <BuildIcon n="designer" size={34} /><span>Trap designer</span></button>;
 
-export function TrapTile() {
-  const on = useGame(g => g.tool === 'gate' || g.tool === 'logroll');
+export function PlansButton() {
+  const active = useGame(g => g.tool === 'gate' || g.tool === 'logroll');
+  const open = useGame(g => g.dialog === 'plans');
   return (
-    <button type="button" className="tile" aria-pressed={on} aria-label="Plans"
-      title="Place one of your saved plans, a gate or a ready-made trap"
-      onClick={openPlans}>
-      <img src="/ui/icons/plans.webp" alt="" width={40} height={40} draggable={false} />
-      <span>Plans</span>
-      <i>Gates &amp; traps</i>
+    <button type="button" className="medal plans-medal" aria-current={active} aria-label="Plans"
+      aria-haspopup="dialog" aria-expanded={open} title="Plans · Gates, traps and saved designs" onClick={openPlans}>
+      <CategorySymbol name="Plans" />
     </button>
   );
 }
@@ -120,8 +119,9 @@ export function TrapTile() {
 export function TrapPicker() {
   const plan = useGame(g => g.wall.plan);
   const supplies = useGame(g => g.ledger);
+  const wave = useGame(g => g.sid === 'survival' ? g.sv?.wave : undefined);
   if (!plan) return null;
-  const issue = supplies && constructionIssue(plan, supplies);
+  const issue = mechanismLock(plan.pieces, wave) ?? (supplies && constructionIssue(plan, supplies));
   return (
     <div className="choose panel trap-picker">
       <b>{plan.name}</b>

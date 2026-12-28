@@ -12,17 +12,20 @@ import {
   type Blueprint,
   type Fastening,
   type Piece,
+  type Rect,
   type V3,
 } from '../../sim/model.ts';
 import { canRound, canTilt, RIM, SPEC, spillAngle } from '../../sim/model.ts';
 import { brushPart, dressStones, raiseSides, groundHinged, leanPart, measures, sized, shiftParts, resizeParts, tiltPart, turnPart, type Change } from '../workshopEdits.ts';
-import { blank, bench, groupAt, half, join, joints, parts, round, type JointChoice } from '../designer.ts';
+import { blank, room, groupAt, half, join, joints, round, type JointChoice } from '../designer.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { readStress } from '../stressRead.ts';
 import { TUNE } from '../../sim/tune.ts';
+import { purchaseOf } from '../tackles.ts';
 import { weight } from '../guide/entries.ts';
-import { knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
-import { Icon } from './icons.tsx';
+import { isJoin, knots, rehang, removePulley, setLine, lengthOf } from '../ropeEditor.ts';
+import { BuildIcon } from './icons.tsx';
+import { workshopWoodcut } from '../portraits.ts';
 import { toolHelp } from './designHints.ts';
 import { jointHelp, jointHint, jointOptions, jointValue } from './jointHelp.ts';
 import type { Brush, Tool } from './DesignBoard.tsx';
@@ -42,13 +45,13 @@ import {
   cordId,
 } from '../../sim/fittings.ts';
 import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
-import { configureGear } from '../workshopEdits.ts';
+import { configureGear, spikeFace } from '../workshopEdits.ts';
+import { canSpike, faceNames, spikeCost } from '../../sim/spikes.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 export const labels: Record<Tool, string> = {
   ...(Object.fromEntries(Object.entries(fittings).map(([k, v]) => [k, v.label])) as Record<Fitting, string>),
   signal: 'Cord',
   post: 'Post',
-  tree: 'Tree',
   gate: 'Gate',
   logroll: 'Log rack',
   beam: 'Log',
@@ -57,45 +60,35 @@ export const labels: Record<Tool, string> = {
   plank: 'Deck',
   stone: 'Stone',
   block: 'Great stone',
+  sand: 'Sand bed',
   brace: 'Brace',
   merlon: 'Panel',
   rope: 'Rope',
   pulley: 'Pulley',
   wire: 'Tripwire',
   link: 'Link',
-  select: 'Move',
+  select: 'Select',
   erase: 'Remove',
   pan: 'Pan',
   joint: 'Join',
+  spikes: 'Spikes',
   entry: 'Raider',
 };
-const photos: Partial<Record<Tool, string>> = {
-  ...Object.fromEntries(parts.filter((k) => !Object.hasOwn(fittings, k)).map((k) => [k, k])),
-  ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])),
-  merlon: 'trap-panel',
-  sawn: 'shop-sawn',
-  beam: 'shop-log',
-  plank: 'trap-deck',
-  wire: 'tripwire',
-  pulley: 'pulley',
-  rope: 'rope',
-};
-export function ToolChoice({ tool, t, choose, mark }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean }) {
-  const image = photos[t];
-  const art: Partial<Record<Tool, string>> = { joint: 'hammer', link: 'fasten', pan: 'away', entry: 'footman' };
+export function ToolChoice({ tool, t, choose, mark, requirement }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean; requirement?: string }) {
   return (
     <button
       type="button"
       className="stock-choice"
       aria-label={labels[t]}
-      aria-description={toolHelp[t]}
+      aria-description={requirement ? requirement + '. You can still design and test. ' + toolHelp[t] : toolHelp[t]}
       data-focus={mark || undefined}
       data-stock={t}
       aria-pressed={tool === t}
       onClick={choose}
     >
-      {image ? <img src={'/ui/icons/' + image + '.webp'} alt="" draggable={false} /> : <Icon n={art[t] ?? t} size={27} />}
+      <BuildIcon n={workshopWoodcut(t)} size={40} />
       <span>{labels[t]}</span>
+      {requirement && <small className="warm">{requirement}</small>}
     </button>
   );
 }
@@ -174,6 +167,19 @@ const StoneShape = ({ round, set }: { round: boolean; set: (round: boolean) => v
   </div>
 );
 const EDGES = ['Left end', 'Right end', 'Back side', 'Front side'];
+/** Six buttons, one for each side, named by where that side faces now. */
+function SpikeSides({ p, set }: { p: Piece; set: (face: number, on: boolean) => void }) {
+  const price = spikeCost(p), names = faceNames(p);
+  return (
+    <div className="spike-sides" role="group" aria-label="Spikes">
+      <small>{price ? `Spikes · ${price} ${price === 1 ? 'credit' : 'credits'}` : 'Spikes. Pick a side.'}</small>
+      {names.map((name, i) => {
+        const on = !!((p.spikes ?? 0) & (1 << i));
+        return <button key={i} type="button" className="btn" aria-pressed={on} onClick={() => set(i, !on)}>{name}</button>;
+      })}
+    </div>
+  );
+}
 /** Four tappable edges drawn as the deck looks from above, turned with it. */
 function DeckSides({ p, set }: { p: Piece; set: (rim: number[]) => void }) {
   const rim = p.rim ?? [0, 0, 0, 0], h = Math.max(...rim) || .15;
@@ -435,11 +441,15 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
     trip: 'A raider crossing this span pulls every connected cord.',
     lever: 'Call a guard or mason to pull this lever during a raid.',
     contact: 'The first moving gate or cart to touch this switch pulls the cord.',
+    ring: 'Ropes tied here share the load. A stretch that holds up several of them carries all of their weight.',
     dog: 'Fast bite · 3 health. Alone it bites either side or runs away. Two or more together hunt as a pack and spare your people.',
     bear: 'Heavy swipe · 9 health. Pen it behind a gate. It attacks either side or flees if nobody is in reach.',
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
     water: 'Tip or break to douse fires. A cord adds a tipping stand. Leave room in front.',
-    pitch: 'Tip or break to spill oil. A cord adds a tipping stand. Leave room in front.',
+    smokePot: 'Break it with a hard landing or a falling weight. Smoke blocks sight for both sides.',
+    brazier: 'A standing bowl holds the coals. Tip or drop it onto wood or oil to start a fire.',
+    powderKeg: 'Light the barrel to start a three-second fuse. Water can put it out.',
+    pitch: 'Tip to spill oil. A burning cask leaves a trail as it rolls.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
     cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
       : (braked ? 'Brake on. The trigger cord releases the cart.'
@@ -497,7 +507,9 @@ function SignalSettings({
   p,
   update,
   activate,
+  area,
 }: {
+  area: Rect;
   bp: Blueprint;
   p: Piece;
   update: (g: Gear) => void;
@@ -533,8 +545,8 @@ function SignalSettings({
                   key={i}
                   label={['Bend across', 'Bend height', 'Bend depth'][i]}
                   value={round(via[i] + from[i])}
-                  min={[-10, 0.05, -7][i]}
-                  max={[10, Infinity, 7][i]}
+                  min={[Math.min(area.x0, via[0] + from[0]), 0.05, Math.min(area.z0, via[2] + from[2])][i]}
+                  max={[Math.max(area.x1, via[0] + from[0]), Infinity, Math.max(area.z1, via[2] + from[2])][i]}
                   change={(n) => {
                     const next: V3 = [...via];
                     next[i] = round(n - from[i]);
@@ -558,7 +570,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
     <div className="bench-stack">
       {!p.tree && !fit && (
         <b>
-          {p.kind !== 'gate' && p.kind !== 'logroll' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
+          {p.kind !== 'gate' && p.kind !== 'logroll' && p.kind !== 'sand' && mass(p) + ' kg · '}{pieceCost(p)+feet} credits{feet ? ' with posts' : ''}
           {foot && (stock === 'post' || stock === 'brace') ? ' + ' + FASTEN_COST[footKind] + ' foot' : ''}
         </b>
       )}
@@ -570,15 +582,16 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
       )}
       {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
+      {canSpike(p) && !fit && <SpikeSides p={p} set={(face, on) => { const had = p.spikes ?? 0; set({ ...brush, spikes: { ...brush.spikes, [stock]: on ? had | (1 << face) : had & ~(1 << face) } }); }} />}
       {canRound(p) && <StoneShape round={!!brush.round} set={(round) => set({ ...brush, round, cuts: { ...brush.cuts, stone: undefined, block: undefined } })} />}
       {!fit && ['post', 'brace'].includes(stock) && (
         <label className="bench-check">
           <input type="checkbox" checked={foot} onChange={(e) => set({ ...brush, foot: e.target.checked })} /> Fix foot with {footKind}
         </label>
       )}
-      {!fit && stock !== 'tree' && (
+      {!fit && (
         <button className="btn" onClick={() => set({ ...brush, yaw: (yaw + 90) % 360 })}>
-          <Icon n="turn" size={20} /> Turn · {yaw}°
+          <BuildIcon n="turn" size={22} /> Turn · {yaw}°
         </button>
       )}
       {!fit && canTilt(p) && (
@@ -598,12 +611,11 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
           ? 'Pick two supports or a post and the ground. Drag either end later with Move.'
           : stock === 'gate' ? 'Opens and shuts on order. Keep the space above it clear. Choose Rail gate for custom travel.'
           : stock === 'logroll' ? 'Trip on the ground, or place this rack alone on a wall edge in the yard for a guard to release.'
+          : stock === 'sand' ? 'Put it on the ground right under a hanging stone. It wears down with each landing and is cheap to top up.'
           : stock === 'sawn'
             ? 'A flat face for a crossbeam or track. Use Log for a round piece that rolls.'
             : stock === 'beam'
               ? 'Round timber. Rolls freely on a slope.'
-              : stock === 'tree'
-                ? 'Rooted all the way down. A tree won’t move under load.'
                 : stock === 'post' || stock === 'brace'
                   ? 'Fix the foot to anchor it. Use Join to change a connection.'
                   : stock === 'plank'
@@ -619,6 +631,8 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
 }
 
 type Inspector = {
+  /** The ground parts may stand on. */
+  area: Rect;
   bp: Blueprint;
   piece?: Piece;
   rope?: Fastening;
@@ -635,6 +649,7 @@ type Inspector = {
   reflect: () => void;
 };
 export function Selection({
+  area,
   bp,
   piece: p,
   rope: f,
@@ -672,9 +687,10 @@ export function Selection({
               ? 'Heavy pull'
               : 'Light pull';
     const c = f.cable;
-    const change = (next: Fastening) => edit(setLine(bp, bench, next), f.id);
+    const change = (next: Fastening) => edit(setLine(bp, room, next), f.id);
     const connected = groupAt(bp, f);
     const path = linePath(f, bp.pieces);
+    const pull = purchaseOf(bp, f);
     const ceiling = MAX_SLACK - (f.rig?.payout ?? 0);
     return (
       <div className="bench-stack bench-rope">
@@ -684,6 +700,7 @@ export function Selection({
             .join(' → ')}
         </b>
         <small>Holds {(rating / 1000).toFixed(1)} kN before strain</small>
+        {pull && <p className="tackle-read"><b>{pull.name} · {pull.ratio} to 1</b> {pull.ratio === 1 ? 'One rope lifts ' : pull.ratio + ' ropes lift '}{label(pull.load)}.</p>}
         {c.via && <small>All spans share one length. Drag a numbered wheel to move it.</small>}
         {film ? (
           load !== undefined ? (
@@ -804,16 +821,17 @@ export function Selection({
     return film ? (
       <small>Pick a rope to read its current length and tension.</small>
     ) : (
-      <small>Choose a part to place. Select it again with Move to change its position or inspect its joints.</small>
+      <small>Place a part, then use Move to reposition it or inspect its joints.</small>
     );
   const contacts = joints(bp).filter((j) => j.a === p.id || j.b === p.id);
   const update = (g?: Gear) => edit(configureGear(bp, p, g), p.id);
   const move = (next: Piece) => apply(turnPart(bp, next), p.id);
+  const nameOf = (id: string) => { const q = bp.pieces.find((q) => q.id === id); return isJoin(q) ? pieceLabel(id, q) : label(id); };
   const ties = bp.fastenings.filter((f) => f.cable && knots(f).some((k) => k.id === p.id));
   return (
     <div className="bench-stack">
       <b>
-        {label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
+        {isJoin(p) ? pieceLabel(p.id, p) : label(p.id)} · {p.tree ? 'Rooted' : (p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand' ? '' : mass(p) + ' kg · ') + pieceCost(p) + ' credits'}
       </b>
       {!film && (
         <>
@@ -821,12 +839,12 @@ export function Selection({
             <button className="btn" aria-pressed={multi} onClick={() => addMore(!multi)}>
               {ids.length > 1 ? ids.length + ' selected' : 'Select several'}
             </button>
-            <button className="btn" onClick={reflect}>
+            {!isJoin(p) && <button className="btn" onClick={reflect}>
               Mirror
-            </button>
+            </button>}
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
-          {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update }} />}
+          {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update, area }} />}
           {p.gear && <GearSettings p={p} update={update} braked={cartBrake(p.id, bp.pieces)} />}
           {!p.gear && p.kind === 'merlon' && (
             <div className="bench-row">
@@ -843,8 +861,9 @@ export function Selection({
               Return to panel
             </button>
           )}
-          <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />
+          {!isJoin(p) && <Dimensions p={p} change={(i, n) => apply(resizeParts(bp, ids, i, n), p.id)} />}
           {p.kind === 'plank' && !p.gear && <DeckSides p={p} set={(rim) => apply(raiseSides(bp, ids, rim), p.id)} />}
+          {canSpike(p) && <SpikeSides p={p} set={(face, on) => apply(spikeFace(bp, ids, face, on), p.id)} />}
           {canRound(p) && !p.gear && <StoneShape round={!!p.round} set={(round) => apply(dressStones(bp, ids, round), p.id)} />}
           {(['x', 'y', 'z'] as const).map((key, i) =>
             key === 'y' && p.tree ? null : (
@@ -852,8 +871,8 @@ export function Selection({
                 key={key}
                 label={['Across', 'Height', 'Depth'][i]}
                 value={p[key]}
-                min={[-10, half(p)[1], -7][i]}
-                max={[10, Infinity, 7][i]}
+                min={[Math.min(area.x0, p.x), half(p)[1], Math.min(area.z0, p.z)][i]}
+                max={[Math.max(area.x1, p.x), Infinity, Math.max(area.z1, p.z)][i]}
                 step={step}
                 change={(value) => {
                   const d: V3 = [0, 0, 0];
@@ -863,7 +882,7 @@ export function Selection({
               />
             ),
           )}
-          {!p.tree && (
+          {!p.tree && !isJoin(p) && (
             <NumberStep
               label="Turn"
               value={p.yaw}
@@ -926,13 +945,15 @@ export function Selection({
           {ties.map((f) => (
             <button key={f.id} className="btn" onClick={() => activate('select', f.id)}>
               {f.rig?.wire ? 'Linked ' : ''}
-              {f.cable?.material === 'chain' ? 'Chain' : 'Rope'} · {label(p.id === f.a ? f.b : f.a)}
+              {f.cable?.material === 'chain' ? 'Chain' : 'Rope'} · {nameOf(p.id === f.a ? f.b : f.a)}
             </button>
           ))}
           <div className="bench-row">
-            <button className="btn" onClick={() => copy(p)}>
-              Copy
-            </button>
+            {!p.tree && !isJoin(p) && (
+              <button className="btn" onClick={() => copy(p)}>
+                Use as brush
+              </button>
+            )}
             <button className="btn" onClick={() => remove(p.id)}>
               Remove
             </button>

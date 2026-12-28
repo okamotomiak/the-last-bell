@@ -32,13 +32,27 @@ export function sweep(us: Units, u: Person, target?: Person) {
   u.pose = ANIM.sweep; u.poseT = p;
   if (swing.hit || p < .55) return;
   swing.hit = true;
-  const y = us.feet(u) + 1.14, bare = fist(u), k = bare ? .7 : 1;
+  mow(us, u, swing.yaw, reach, fist(u), 'Flung back by a troll');
+}
+
+/** Whether a club that comes round from one side to the other meets somebody: ahead or to either side, but not behind. */
+export const mown = (us: Units, u: Person, o: Person, yaw: number, far: number) => {
+  if (o.side === u.side || o.b.gone || o.mem.hidden || o.hp <= 0 || o.state === 'fallen' || o.state === 'recovering') return false;
+  const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz);
+  return d >= .01 && d <= far && Math.sin(yaw) * dx + Math.cos(yaw) * dz >= .33 * d && Math.abs(us.feet(o) - us.feet(u)) <= .85;
+};
+/** Nothing solid between them. What he holds in his own hands does not count. */
+export const clear = (us: Units, u: Person, o: Person) => us.sim.shots.sees([u.x, us.feet(u) + 1.14, u.z], [o.x, o.y + .22, o.z], u.mem.armed ? [String(u.mem.club)] : []);
+/** Everybody it meets goes flying, the troll's victims and the siege giant's alike. */
+export function mow(us: Units, u: Person, yaw: number, far: number, bare: boolean, why: string) {
+  const S = us.sim, k = bare ? .7 : 1;
+  let struck = 0;
   for (const o of us.list) {
-    if (o.side === u.side || o.b.gone || o.mem.hidden || o.hp <= 0 || o.state === 'fallen' || o.state === 'recovering') continue;
+    if (!mown(us, u, o, yaw, far)) continue;
     const dx = o.x - u.x, dz = o.z - u.z, d = Math.hypot(dx, dz);
-    if (d < .01 || d > reach || x * dx + z * dz < .33 * d || Math.abs(us.feet(o) - us.feet(u)) > .85) continue;
     const pos: V3 = [o.x, o.y + .22, o.z];
-    if (!S.shots.sees([u.x, y, u.z], pos)) continue;
+    if (!clear(us, u, o)) continue;
+    struck += o.mass;
     const knight = o.type === 'knight', guard = o.type === 'guard';
     const speed = knight ? 3.6 : guard ? 4.9 : 6.3;
     const lift = knight ? 3.35 : guard ? 4.18 : 4.85;
@@ -46,11 +60,12 @@ export function sweep(us: Units, u: Person, target?: Person) {
     o.b.rb.applyImpulse({ x: dx / d * speed * k * o.mass, y: lift * k * o.mass, z: dz / d * speed * k * o.mass }, true);
     us.hurt(o, knight || bare ? 1 : 2, u.id, bare ? 'Knocked aside by a fist' : 'Caught by a sweeping club');
     if (o.hp > 0) {
-      us.topple(o, 'Flung back by a troll', u.id);
+      us.topple(o, why, u.id);
       o.mem.flung = 1;
     }
     S.exchange({ tick: S.tick, from: u.b.slot, to: o.b.slot, bash: true, result: 'hit', pos });
   }
+  return struck;
 }
 
 // Look straight ahead toward the bell for a low wall, or spring at a
@@ -74,6 +89,11 @@ export function pounce(us: Units, u: Person) {
     if (m > distance && foe) break;
   }
   if (!foe && !front) return false;
+  // The gap between two posts reads as open ground, but it is too narrow for shoulders. Tall posts behind a low wall are a wall too high to jump.
+  if (front) for (let m = front; m < Math.min(d, front + 2.4); m += .1) {
+    const c = cell(m); if (c < 0) continue; if (n.height[c] > ground + WARG_RISE) return false; if (!n.blocked[0][c] || n.height[c] > ground + .36) continue;
+    for (const e of [-.4, -.2, .2, .4]) { const q = n.cell(u.x + x * m + z * e, u.z + z * m - x * e); if (q >= 0 && n.height[q] > ground + WARG_RISE) return false; }
+  }
   if (front > 2.45) {
     // Approach a viable takeoff even if the ordinary walking route goes around.
     const run = cell(front - 1.9), here = cell(0);

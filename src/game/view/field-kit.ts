@@ -3,33 +3,25 @@
 import * as T from 'three';
 import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
-import { modelMaterial, S } from './material.ts';
+import { cutMaterial, modelMaterial, S, woodMaterial } from './material.ts';
+import { blockGeo, loadCut } from './cutStone.ts';
+import { loadWood, TIMBER } from './timberSkin.ts';
 import type { Retinue } from './retinue.ts';
 import type { Batch } from './batch.ts';
-import type { Model } from './stonewatch.ts';
+import { LIMESTONE, stoneModel, type Model } from './stonewatch.ts';
 
-// A few pegs and ribs reach the edge of these two models while the boards sit
-// well inside, so whatever rested on them looked afloat. Bring the boards out
-// to the faces the physics uses: the axis, and where each face was modelled.
-const boards: Record<string, [axis: 1 | 2, low: number, high: number]> = {
-  body_deck: [1, -0.472, 0.017],
-  body_merlon: [2, -0.064, 0.44],
+// Cut stone keeps nothing of these models but the shape of the two that are no plain blocks.
+const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
+  body_ashlar: { color: new T.Color(0.64, 0.76, 0.96), block: true },
+  body_great: { color: new T.Color(1.12, 1.04, 0.86), block: true },
+  body_wedge: { color: new T.Color(0.96, 0.92, 0.86) },
+  // as the castles they fall from
+  body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE },
 };
-function fillOut(name: string, geo: T.BufferGeometry) {
-  if (!boards[name]) return;
-  const [axis, low, high] = boards[name], { position, normal } = geo.attributes, n = new T.Vector3();
-  for (let i = 0; i < position.count; i++) {
-    const at = position.getComponent(i, axis), edge = Math.min(high, Math.max(low, at));
-    const slope = at === edge ? 1 / (high - low) : 0.12;
-    position.setComponent(i, axis, (edge - low) / (high - low) - 0.5 + (at - edge) * 0.12);
-    n.fromBufferAttribute(normal, i);
-    n.setComponent(axis, n.getComponent(axis) / slope).normalize();
-    normal.setXYZ(i, n.x, n.y, n.z);
-  }
-}
-
+/** What the game shapes itself after all: a pit needs a real hole with stakes in it, and a lid one can see them through. */
+const OURS = new Set(['body_pitLid', 'body_pitHole']);
 export function prepareKit(scene: T.Object3D): Retinue {
-  const kit: Retinue = new Map();
+  const kit: Retinue = new Map(); let wooden = false;
   const patched = new Set<T.MeshStandardMaterial>();
   for (const mesh of scene.children) {
     if (!(mesh instanceof T.Mesh) || !(mesh.material instanceof T.MeshStandardMaterial))
@@ -38,19 +30,26 @@ export function prepareKit(scene: T.Object3D): Retinue {
       mat = mesh.material;
     if (!geo.index || !mat.map || !geo.attributes.uv || kit.has(mesh.name))
       throw Error('Invalid equipment slot ' + mesh.name);
+    const stone = CUT[mesh.name];
+    if (stone) {
+      kit.set(mesh.name, stoneModel(stone.block ? blockGeo() : geo, cutMaterial(mat.name, stone.color), stone.tint ?? 0));
+      mat.map.dispose(); mat.dispose();
+      continue;
+    }
+    if (OURS.has(mesh.name)) { mat.map.dispose(); mat.dispose(); continue; }
+    if (TIMBER[mesh.name]) { wooden = true; mat.map.dispose(); mat.dispose(); continue; }
     if (!patched.has(mat)) {
       modelMaterial(mat);
       patched.add(mat);
     }
-    fillOut(mesh.name, geo);
     const n = geo.attributes.position.count;
     const flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
-    const kind = ['boulder', 'throw-stone', 'stone', 'block', 'wedge'].includes(mat.name)
+    const kind = ['boulder', 'throw-stone'].includes(mat.name)
       ? S.stone
       : ['ram-log', 'plank', 'merlon', 'post', 'beam', 'brace', 'gate-leaf', 'bridge-leaf'].includes(mat.name)
         ? S.wood
         : S.plain;
-    const metal = ['sword','longsword','spear','axe','hammer','mattock','chain','gear','caltrops','saw','heater','round','pavise','bolt','arrow','quarrel'].includes(mat.name);
+    const metal = ['lance','sword','longsword','spear','axe','hammer','mattock','chain','gear','caltrops','saw','heater','round','pavise','bolt','arrow','quarrel'].includes(mat.name);
     const leather = ['strap','quiver','boltcase','bag','flask','sling'].includes(mat.name);
     const timber = ['wheel','ramp','ladder-long','load','crate','barrel','winch','bow','mallet','club','arm','pulley','logroll','scaffold'].includes(mat.name);
     const pos = geo.attributes.position;
@@ -79,7 +78,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
               : 0;
       const surface =
         mesh.name === 'land_crag' || mesh.name === 'land_coast' ? S.cliff :
-        grass || pine ? S.grass : ['ring', 'stone-crenel', 'rubble'].includes(mat.name) ? S.stone : kind;
+        grass || pine ? S.grass : mat.name === 'rubble' ? S.stone : kind;
       if (building && box) {
         const height = (y - box.min.y) / (box.max.y - box.min.y);
         flags.setXYZW(i, S.plain, 1, 0, -32 - height);
@@ -93,6 +92,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
     geo.addGroup(0, geo.index.count, 0);
     kit.set(mesh.name, { geometry: geo, materials: [mat] });
   }
+  if (wooden) { const skin = woodMaterial('timber'); for (const [name, shape] of Object.entries(TIMBER)) kit.set(name, { geometry: shape(), materials: [skin] }); }
   return kit;
 }
 
@@ -113,11 +113,12 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
 
 /** What only the reinforcements carry. Fetched when the first of them is drawn, see scripts/pack-props.mjs. */
 export const loadGear = () => gear ??= loader.loadAsync('/reinforce-kit.glb').then(gltf => prepareKit(gltf.scene)); let gear: Promise<Retinue> | undefined;
+/** The lances of the relief knights and what they break into, and the spears of the griffin knights. Fetched when the first of them comes, see scripts/pack-lance.mjs. */
+export const loadLances = () => lances ??= loader.loadAsync('/lance.glb').then(gltf => prepareKit(gltf.scene)).catch(error => { lances = undefined; throw error; }); let lances: Promise<Retinue> | undefined;
 let pending: Promise<Retinue> | undefined;
 export function loadKit() {
-  return (pending ??= loader
-    .loadAsync('/field-kit.glb')
-    .then((gltf) => prepareKit(gltf.scene))
+  return (pending ??= Promise.all([loader.loadAsync('/field-kit.glb'), loadCut(), loadWood()])
+    .then(([gltf]) => prepareKit(gltf.scene))
     .catch((error) => {
       pending = undefined;
       throw error;

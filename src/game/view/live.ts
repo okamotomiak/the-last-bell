@@ -6,6 +6,7 @@ import { chosen } from '../groups.ts';
 import { useGame } from '../store.ts';
 import type { V3 } from '../../sim/model.ts';
 import type { Matrix4 } from 'three';
+import type { RootState } from '@react-three/fiber';
 import type { Drill } from '../bands.ts';
 
 export const live = {
@@ -18,12 +19,18 @@ export const live = {
   slide: null as Moved | null,
   /** where a formation would stand while a line is dragged out for it */
   drill: null as Drill | null,
+  /** where the barrel would go, under the mouse */
+  keg: null as V3 | null,
   /** joint under the cursor with the fastening tool, as a pair key */
   joint: null as string | null,
   /** a ghost left standing by a lifted finger, waiting for Place or Cancel */
   pending: false,
-  /** two finger movement since the last frame: pixels, and a zoom factor */
-  pinch: { x: 0, y: 0, k: 1 },
+  /** what fingers did to the camera since the last frame: pixels, a zoom factor, a turn in radians and a tilt in pixels */
+  pinch: { x: 0, y: 0, k: 1, turn: 0, tilt: 0 },
+  /** the last press anywhere came from a finger */
+  touch: false,
+  /** a finger is picking people out of a battle, which slows down meanwhile */
+  ponder: false,
   /** true while a pointer drag belongs to the editor */
   busy: false,
   /** the orbit controls, switched off the moment the editor takes a press */
@@ -37,6 +44,16 @@ export const live = {
   clean: false,
   /** how fast a replay runs around a big moment, 1 the rest of the time */
   slow: 1,
+  /** how much light a film lets through: 0 is black */
+  fade: 1,
+  /** a film is being made picture by picture, so how long a picture takes says nothing about the computer */
+  studio: false,
+  /** when the sky and the air are ready to be filmed */
+  air: Promise.resolve() as Promise<unknown>,
+  /** when the models are in place */
+  kit: Promise.resolve() as Promise<unknown>,
+  /** the canvas, for whoever films it */
+  stage: null as (() => RootState) | null,
   /** what is in focus, in metres from the camera, and how soft the rest is, 0 to 1 */
   soft: { at: 10, k: 0 },
   /** whose eyes the camera sits behind. The painter fills in the head and leaves it out of the picture. */

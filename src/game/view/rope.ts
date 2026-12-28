@@ -31,9 +31,10 @@ export function ropeOver(hook: number, deep: number, low: number, feet?: number,
   const s = Math.min(1, (top - low) / 1.2) * Math.max(0, ...holds.map(h => h[2])); for (let i = 1; i <= 6; i++) { const f = i / 6; way.push([out + (over + .05 - out) * f + .05 * s * Math.sin(Math.PI * f), top + (low - top) * f, side * (1 - f) ** 2 + .2 * s * f * Math.sin(time * 3.7 - 4 * f)]); }
   return way;
 }
-/** The hook she threw last, once it holds. */
+const thrownBy = (ix: Index, id: string, tick: number) => { let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; } return s; };
+/** The hook she hangs by: the one she threw last, once it holds, or somebody else's whose rope she has taken hold of since. */
 export function hookOf(ix: Index, id: string, tick: number) {
-  let s: Shot | undefined; for (const i of ix.tossed) { const o = ix.shots.get(i)!; if (o.what === 'hook' && o.by === id && o.end !== null && o.end <= tick && (!s || o.born > s.born)) s = o; } return s;
+  const s = thrownBy(ix, id, tick), lent = ix.borrowed.get(id)?.findLast(b => b.tick <= tick); return lent && lent.line !== id && (!s || lent.tick > s.born) ? thrownBy(ix, lent.line, tick) : s;
 }
 /** How much of the climb is left with her middle this high: the battle lets go of the rope .88 over the hook. */
 export const riseOf = (hook: Shot, y: number) => { const t = (hook.end! - hook.born) / 60; return hook.from[1] + hook.vel[1] * t + hook.acc[1] * t * t / 2 + .88 - y; };

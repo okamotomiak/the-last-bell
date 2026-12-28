@@ -405,8 +405,11 @@ export class ActorBatch extends Batch {
     for (const [i, m] of own.entries()) { was[i].decompose(origin, turnA, size); m.decompose(to, turnB, much); this.set(i, m.compose(origin.lerp(to, k), turnA.slerp(turnB, k), size.lerp(much, k)), FINE(i)); }
     this.n = all;
   }
-  /** The skinning matrix last written for a joint of the current instance. */
-  joint(index: number, out: T.Matrix4) { return out.fromArray(this.poses.value.image.data as Float32Array, this.row + index * 16); }
+  /** The skinning matrix of a joint. The cable pass runs after the last
+   * actor, so it also needs to be able to read earlier rows of the palette. */
+  joint(index: number, out: T.Matrix4, instance = this.n - 1) {
+    return out.fromArray(this.poses.value.image.data as Float32Array, (instance * this.joints + index) * 16);
+  }
   override end() {
     super.end();
     if (this.n) this.poses.value.needsUpdate = true;

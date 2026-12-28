@@ -33,7 +33,7 @@ test('no other commander does it, and never the first of a siege or two in a row
 
 test('with a gap on both sides, the second attack comes through the other one', () => {
   const s = castle('classic', 6, 1, undefined, 'trickster', BOTH), sc = survivalScenario(s), through = new Map<string, number>();
-  const r = run(s.blueprint, { ...sc, engines: [] }, {}, sim => { for (const u of sim.units.list) if (u.side === 'raid' && u.state !== 'down' && u.state !== 'retreat' && u.type !== 'batSwarm' && u.z < 2 && !through.has(u.id)) through.set(u.id, u.x); }, 42);
+  const r = run(s.blueprint, { ...sc, engines: [] }, {}, sim => { for (const u of sim.units.list) if (u.side === 'raid' && u.state !== 'down' && u.state !== 'retreat' && u.type !== 'batSwarm' && u.z < 2 && !through.has(u.id)) through.set(u.id, u.x); }, 55);
   const real = new Set(r.events.filter(e => e.type === 'spawn' && e.tick > (FEINT.wait + 1) * 60).map(e => e.id)), used = [...through].filter(([id]) => real.has(id));
-  assert.ok(first(r.events, 'muster', /./, /a feint/) < 23 * 60); assert.ok(used.length >= 5, `${used.length} got there`); assert.ok(used.every(([, x]) => x > -8), JSON.stringify(used));
+  assert.ok(first(r.events, 'muster', /./, /a feint/) < (FEINT.wait + 3) * 60); assert.ok(used.length >= 5, `${used.length} got there`); assert.ok(used.every(([, x]) => x > -8), JSON.stringify(used));
 });

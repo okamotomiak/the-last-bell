@@ -4,7 +4,7 @@ import {
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
-import { NO_HOLD, attached, dragged, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
+import { NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
 
 type Edit = (b: Blueprint) => Blueprint;
 const r3 = (v: number) => +v.toFixed(3) + 0;
@@ -37,10 +37,22 @@ const named = (p: Piece) => pieceLabel(p.id, p).replace(/ \d+$/, '');
 export const alike = (id: string, pieces: Piece[]) => { const p = pieces.find(q => q.id === id); return p ? pieces.filter(q => named(q) === named(p)).map(q => q.id) : []; };
 /** The same in the yard, where groups stay whole: a loose stone finds the loose stones, a tower finds the other towers. */
 export function similar(id: string, bp: Blueprint): string[] {
+  const who = bp.units?.find(u => u.id === id); if (who) return bp.units.filter(u => u.kind === who.kind).map(u => u.id);
   const own = bp.pieces.filter(p => !p.fixed), mine = members(id, bp); if (mine.length < 2) return alike(id, own.filter(p => members(p.id, bp).length < 2));
   const parts = (ids: string[]) => own.filter(p => ids.includes(p.id)).map(named).sort().join(), want = parts(mine), out = new Set<string>();
   for (const p of own) if (!out.has(p.id)) { const all = members(p.id, bp); if (all.length === mine.length && parts(all) === want) for (const i of all) out.add(i); }
   return [...out];
+}
+/** True for somebody who stands in the yard, not for a piece. */
+export const isPerson = (id: string, bp: Blueprint) => !!bp.units?.some(u => u.id === id);
+/** The selection after picking these too. It holds people or pieces, never both: a box around a manned wall takes
+ * its people, unless pieces were picked before. One that is in already goes out, with its group. */
+export function pickedToo(g: { sel: string | null; squad: string[]; bp: Blueprint }, ids: string[]): { sel: string | null; squad: string[] } | null {
+  const people = ids.filter(i => isPerson(i, g.bp)), pieces = ids.filter(i => g.bp.pieces.some(p => p.id === i && !p.fixed));
+  const had = chosen(g), those = had.length > 0 && !isPerson(had[0], g.bp), loose = those ? (pieces.length ? pieces : people) : people.length ? people : pieces; if (!loose.length) return null;
+  const was = had.length && isPerson(had[0], g.bp) === isPerson(loose[0], g.bp) ? had : [];
+  const off = loose.length === 1 && was.includes(loose[0]) ? members(loose[0], g.bp) : [], now = off.length ? was.filter(i => !off.includes(i)) : [...new Set([...was, ...loose])];
+  return { squad: now, sel: off.length ? now[0] ?? null : loose[0] };
 }
 /** The upright box around several pieces. */
 export function boundsOf(list: Piece[]): OBB {
@@ -106,21 +118,33 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
   if ((by.lift ?? 0) > 0 && !error && low + dy - Math.max(...rise) > 0.05 && !hangs(moved.filter((_, i) => feet[i]), rest, [...kept, ...ties])) error = NO_HOLD;
 
   // Defenders on top come along.
-  const riders = (bp.units ?? []).filter(u => { const y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain); return Math.abs(y - u.y) < 0.05 && surfaceAt(u.x, u.z, rest, sc.terrain) < y - 0.05; })
+  const riders = (bp.units ?? []).filter(u => { const y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain, 0.12, u.y + 0.05); return Math.abs(y - u.y) < 0.05 && surfaceAt(u.x, u.z, rest, sc.terrain, 0.12, u.y + 0.05) < y - 0.05; })
     .map((u): Unit => ({ ...u, ...at(u.x, u.z), y: r3(u.y + dy), yaw: (u.yaw + yaw + 360) % 360 }));
   for (const u of riders) error ??= unitError(u, pieces, (bp.units ?? []).filter(v => !riders.some(w => w.id === v.id)), sc);
   const ghosts: Ghost[] = [...moved.map(piece => ({ piece, error })), ...riders.map(unit => ({ unit, error }))];
   if (!error) ghosts[0].assembly = { base: bp, next: seat({ ...bp, pieces, units: (bp.units ?? []).map(u => riders.find(r => r.id === u.id) ?? u), fastenings: [...kept, ...ties] }, sc) };
   return ghosts;
 }
+/** Several people moved or turned together. Each keeps their place among the others and stands on whatever is there. */
+function shiftPeople(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Ghost[] {
+  const mine = bp.units.filter(u => ids.includes(u.id)), a = ((by.yaw ?? 0) * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const mid = (k: 'x' | 'z') => { const v = mine.map(u => u[k]); return (Math.min(...v) + Math.max(...v)) / 2; }, [mx, mz] = [mid('x'), mid('z')];
+  const moved = new Map(mine.map(u => { const dx = u.x - mx, dz = u.z - mz, x = r3(mx + dx * c + dz * s + (by.dx ?? 0)), z = r3(mz + dz * c - dx * s + (by.dz ?? 0)); return [u.id, { ...u, x, z, y: foothold(u, x, z, bp, sc), yaw: (u.yaw + (by.yaw ?? 0) + 360) % 360 }] as const; }));
+  const units = bp.units.map(u => moved.get(u.id) ?? u), ghosts: Ghost[] = [...moved.values()].map(unit => ({ unit, error: unitError(unit, bp.pieces, units, sc) }));
+  if (!ghosts.some(g => g.error)) ghosts[0].assembly = { base: bp, next: { ...bp, units } };
+  // Nobody goes when somebody cannot, and the reason is the first thing in the list.
+  return ghosts.sort((a, b) => Number(!!b.error) - Number(!!a.error));
+}
+const people = (ids: string[], bp: Blueprint) => ids.length > 1 && ids.every(i => isPerson(i, bp));
 const one = (g: Ghost | null) => g && [g];
 /** Turning, raising or tilting. A single piece keeps the rules it always had. */
 export const turnedAll = (ids: string[], by: Step & { roll?: number }, bp: Blueprint, sc: Scenario) =>
-  ids.length < 2 ? one(turned(ids[0], by, bp, sc)) : by.roll ? null : shift(ids, by, bp, sc);
+  ids.length < 2 ? one(turned(ids[0], by, bp, sc)) : people(ids, bp) ? (by.yaw ? shiftPeople(ids, { yaw: by.yaw }, bp, sc) : null) : by.roll ? null : shift(ids, by, bp, sc);
 export const nudgedAll = (ids: string[], dx: number, dz: number, bp: Blueprint, sc: Scenario) =>
-  ids.length < 2 ? one(nudged(ids[0], dx, dz, bp, sc)) : shift(ids, { dx, dz }, bp, sc);
+  ids.length < 2 ? one(nudged(ids[0], dx, dz, bp, sc)) : people(ids, bp) ? shiftPeople(ids, { dx, dz }, bp, sc) : shift(ids, { dx, dz }, bp, sc);
 /** `id` is the piece under the cursor. It lines up with its neighbours, the others follow. */
 export function draggedAll(id: string, ids: string[], a: Aim, bp: Blueprint, sc: Scenario, free = false) {
+  const u = people(ids, bp) ? bp.units.find(v => v.id === id) : undefined, to = u && dragged(id, a, bp, sc, free)?.unit; if (u && to) return shiftPeople(ids, { dx: to.x - u.x, dz: to.z - u.z }, bp, sc);
   const p = bp.pieces.find(q => q.id === id); if (ids.length < 2 || !p) return one(dragged(id, a, bp, sc, free));
   const [x, z] = snapped(p.kind, p.yaw, a.x, a.z, bp.pieces.filter(q => !ids.includes(q.id)), sc, id, p.roll, free);
   return shift(ids, { dx: x - p.x, dz: z - p.z }, bp, sc);

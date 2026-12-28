@@ -70,7 +70,7 @@ test('engines standing across the whole yard do not make it give up', () => {
 test('golems arrive late, build to a giant assault in wave 60 and show stone wounds', () => {
   for (const level of ['easy', 'normal', 'hard'] as const) for (const village of [true, false]) {
     const wave = (n: number) => creatures('fantasy', n, level, village);
-    const first = village ? 8 : 6;
+    const first = village ? 8 : 9;
     for (let n = 1; n < first; n++) assert.equal(wave(n).golem, undefined);
     assert.equal(wave(first).golem, 1);
     for (const n of [10,20,30,40,50]) {

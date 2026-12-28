@@ -137,7 +137,7 @@ for (const s of Object.values(CASTLES)) {
     const sim = empty(s);
     try {
       // Fire across the opening, below the arch, into the flank of one tower.
-      sim.boulder([narrows ? 7.4 : 0, 3.57, 0.65], [narrows ? -24 : 24, 0, 0], 340, 'raid');
+      sim.boulder([narrows ? 7.4 : 0, 4.22, 0.65], [narrows ? -24 : 24, 0, 0], 340, 'raid');
       const events = advance(sim, 45);
       const tower = events.find((e) => e.observed.startsWith('Tower lost'))!;
       const arch = events.find((e) => e.observed === 'Gate arch collapsed')!;
@@ -168,7 +168,7 @@ for (const s of Object.values(CASTLES)) {
 test('a ram can breach masonry when there is no wooden gate to attack', () => {
   const s = CASTLES.narrows;
   const r = run({ ...s.starter, pieces: [], fastenings: [], units: [] }, {
-    ...s, groups: [], objective: false, engines: [{ id: 'ram-1', type: 'ram', t: 0, x: -8.025, z: 8, yaw: 180 }],
+    ...s, groups: [], objective: false, engines: [{ id: 'ram-1', type: 'ram', t: 0, x: -6, z: 8, yaw: 180 }],
   }, {}, undefined, 56);
   try {
     const crack = r.events.find(e => e.type === 'strain' && e.masonry);
@@ -197,18 +197,20 @@ test('raise and lower work on assembled fortifications without lifting units or 
   } finally { useGame.setState(before); }
 });
 
-for (const tool of tools) {
+// a hoarding needs a wall under it: see roofs.test.ts
+for (const tool of tools.filter(t => t !== 'hoarding')) {
   const brush = { tool, yaw: 45, roll: null, lift: 0, fastenWith: 'rope' as const };
   const origin = { x: 0, z: 0, yaw: 45, roll: 0 };
   test(tool + ' makes a stable, editable, round-trippable assembly and rejects partial builds', () => {
     const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] };
-    const make = (x: number) => ghosts(brush, { ...origin, x }, origin, bp, s);
+    const make = (x: number) => ghosts(brush, { ...origin, x }, { ...origin, x }, bp, s);
     const list = make(0), after = place(list, s)(bp);
     assert.equal(after.pieces.length, BUILDS[tool].parts.length);
     assert.equal(new Set(after.pieces.map(p => p.id)).size, list.length);
     assert.deepEqual(parseBlueprint(JSON.parse(JSON.stringify(after)), SCENARIOS).pieces, after.pieces);
     assert.equal(cost(after), buildCost(tool) + after.fastenings.length);
-    assert.equal(place(make(s.build.x1), s)(bp), bp);
+    if (tool === 'platform') assert.equal(place(ghosts(brush, origin, origin, after, s), s)(after), after); // from the very edge it is moved in
+    else assert.equal(place(make(s.build.x1), s)(bp), bp);
     if (tool === 'watchtower') {
       const y = surfaceAt(0, 0, after.pieces, []); assert.ok(y > 2);
       assert.equal(unitError({ id: 'archer-1', kind: 'archer', x: 0, y, z: 0, yaw: 45 }, after.pieces, [], s), null);
@@ -244,10 +246,11 @@ for (const tool of tools) {
   });
 }
 
-test('a sized stone wall goes down in staggered courses and stands; a timber wall follows its post count', () => {
+test('a sized stone wall goes down with every stone square on the one below and stands; a timber wall follows its post count', () => {
   const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, at = { x: 0, z: 0, yaw: 0, roll: 0 };
   const wall = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'mortar', wall: { ...WALL, wide: 4, high: 3 } }, at, at, bp, s);
-  assert.equal(wall.length, 4 + 3 + 4); assert.ok(wall.every(g => !g.error));
+  assert.equal(wall.length, 4 * 3); assert.ok(wall.every(g => !g.error));
+  for (const g of wall.slice(4)) assert.ok(wall.slice(0, 4).some(f => f.piece!.x === g.piece!.x && f.piece!.z === g.piece!.z), g.piece!.id);
   assert.deepEqual([...new Set(wall.map(g => g.piece!.y))].length, 3);
   const after = place(wall, s, 'mortar')(bp), sim = new Simulation(RAPIER, after, { ...s, groups: [], impacts: [] });
   try { advance(sim, 210); for (const p of after.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.05, p.id); } } finally { sim.free(); }

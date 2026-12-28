@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import R from '@dimforge/rapier3d-compat';
-import { blank, stock, designPlan } from '../src/game/designer.ts';
+import { blank, stock, designPlan, openDesign } from '../src/game/designer.ts';
+import { starterPlans } from '../src/game/starterPlans.ts';
+import { SETTLE } from '../src/sim/tune.ts';
 import { DesignTest } from '../src/game/designerTest.ts';
 import { extractTrap, previewTrap } from '../src/game/trapPlans.ts';
 import { Simulation } from '../src/sim/sim.ts';
@@ -11,7 +13,7 @@ import { cost, pieceCost, fasteningCost, sizeOf, type Fastening, type Piece, typ
 import { IDEAS, newVillage, readLong, longScenario, materialPrice } from '../src/sim/village.ts';
 import { applyResult, buy, parseSurvival, newSurvival, fundTrap, rebuild, type SurvivalState } from '../src/sim/survival.ts';
 await R.init();
-function part(bp: Blueprint, k: Fitting, x: number, z: number, key = 1) {
+function part(bp: Blueprint, k: Exclude<Fitting, 'ring'>, x: number, z: number, key = 1) {
   const p = stock(bp, k);
   p.x = x;
   p.z = z;
@@ -452,4 +454,94 @@ test('Long Siege cannot recharge an empty cask or sell spent hardware during a r
   } finally {
     s.free();
   }
+});
+test('Survival puts a broken smoke pot, brazier and powder barrel back between waves', () => {
+  const game = newSurvival('easy', 18);
+  const props = (['smokePot', 'brazier', 'powderKeg'] as const).map((k, i) => part(game.blueprint, k, (i - 1) * 2, 0, i + 1));
+  const result = win(game, { pieces: [], fastenings: [], units: [], rubble: [] });
+  assert.deepEqual(result.blueprint.pieces.filter((p) => !p.inactive).map((p) => p.id).sort(), props.map((p) => p.id).sort());
+});
+
+for (const name of ['War dog pen', 'War dog kennel', 'Bear pen']) {
+  test(`Survival charges full price per released animal in the ${name}, even while alive`, t => {
+    const game = newSurvival('normal', 19);
+    const bp = openDesign(starterPlans().find(p => p.plan.name === name)!.plan);
+    if (typeof bp === 'string') assert.fail(bp);
+    for (const p of bp.pieces) p.assembly = 'rig-1';
+    const animals = bp.pieces.filter(p => p.gear?.kind === 'dog' || p.gear?.kind === 'bear');
+    assert.equal(animals.length, name === 'War dog kennel' ? 3 : 1);
+    Object.assign(game.blueprint, { pieces: bp.pieces, fastenings: bp.fastenings });
+    const d = new DesignTest(R, bp);
+    t.after(() => d.free());
+    d.advance(SETTLE + 120);
+    assert.equal(win(game, d.sim.survey()).lastReset?.credits, 0);
+    d.advance(200, { kind: 'open', id: bp.pieces[0].id });
+    const price = animals.reduce((sum, p) => sum + pieceCost(p), 0);
+    for (const p of animals) {
+      assert.ok(d.sim.survey('live').pieces.some(o => o.id === p.id));
+      assert.equal(d.sim.units.find(p.id)?.state, 'retreat');
+    }
+    const reset = win(game, d.sim.survey());
+    assert.equal(reset.lastReset?.credits, price);
+    assert.equal(reset.credits, game.credits + reset.history[0].earned - price);
+    d.advance(1250);
+    assert.ok(animals.every(p => d.sim.units.escaped.has(p.id)));
+    assert.equal(win(game, d.sim.survey()).lastReset?.credits, price);
+  });
+}
+
+test('Long Siege charges a chasing dog and bear once, even after a mid-raid save and delayed payment', () => {
+  const { village, blueprint } = newVillage('normal', 99);
+  village.next = .01;
+  village.stock.food = 0;
+  const dog = part(blueprint, 'dog', -4, 8);
+  const bear = part(blueprint, 'bear', 4, 8);
+  const price = materialPrice(dog).food! + materialPrice(bear).food!;
+  let s = new Simulation(R, blueprint, longScenario(village));
+  try {
+    next(s, SETTLE);
+    for (const p of [dog, bear]) s.units.recruit('footman', p.x, p.z + 4);
+    next(s, 15);
+    for (const p of [dog, bear]) {
+      assert.equal(s.units.find(p.id)?.state, 'seek');
+      assert.ok(!s.survey().pieces.some(o => o.id === p.id));
+    }
+    let loaded = carry(s);
+    s.free();
+    s = loaded;
+    clear(s);
+    assert.deepEqual(s.realm!.s.pending?.[0].stock, { food: price });
+    loaded = carry(s);
+    s.free();
+    s = loaded;
+    s.realm!.s.stock.food = price - 1;
+    const fund = () => s.command({ type: 'fundTrap', id: dog.assembly! });
+    fund();
+    assert.ok(!s.body(dog.id) && !s.body(bear.id));
+    s.realm!.s.stock.food = price;
+    fund();
+    fund();
+    assert.equal(s.realm!.s.stock.food, 0);
+    assert.ok(s.body(dog.id) && s.body(bear.id));
+    assert.equal(s.realm!.s.pending?.length, 0);
+  } finally { s.free(); }
+});
+
+test('Long Siege replaces a dog let out before the raid and leaves a sold bear alone', t => {
+  const { village, blueprint } = newVillage('normal', 99);
+  village.next = 999;
+  const dog = part(blueprint, 'dog', -4, 8);
+  const bear = part(blueprint, 'bear', 4, 8);
+  const s = new Simulation(R, blueprint, longScenario(village));
+  t.after(() => s.free());
+  s.command({ type: 'sell', id: bear.id });
+  assert.ok(!s.body(bear.id));
+  next(s, SETTLE + 90);
+  assert.equal(s.units.find(dog.id)?.state, 'retreat');
+  s.realm!.s.stock.food = 0;
+  s.realm!.s.next = .01;
+  next(s);
+  clear(s);
+  assert.deepEqual(s.realm!.s.pending?.[0].lost, [dog.id]);
+  assert.deepEqual(s.realm!.s.pending?.[0].stock, materialPrice(dog));
 });

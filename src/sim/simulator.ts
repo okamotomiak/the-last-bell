@@ -26,6 +26,7 @@ export const DIALS: Dial[] = [
   dial('Crowd', 'balance', 'Balance', 'm/s', 0.2, 8, 0.1, 'Steadier people can take a harder knock without falling.'),
   dial('Crowd', 'raiderSpeed', 'Walking speed', 'm/s', 0.5, 5, 0.1, 'Sets the pace before fatigue and equipment slow people down.'),
   dial('Crowd', 'nerve', 'Nerve', '×', 0.1, 5, 0.1, 'Higher nerve keeps raiders in the fight longer.'),
+  dial('Crowd', 'tiring', 'Tiring', '×', 0, 4, 0.1, 'Raise this to wear your soldiers out sooner when raiders are close. At 0 they never tire from fighting.'),
   dial('Crowd', 'chopRate', 'Chopping rate', '×', 0.1, 4, 0.1, 'Raise this to let axemen cut through timber faster.'),
   dial('Crowd', 'arrowPower', 'Arrow power', '×', 0.1, 3, 0.1, 'Sets the power of a bow shot.'),
   dial('Crowd', 'capture', 'Time to hold the bell', 's', 0.5, 15, 0.5, 'A raider must hold the bell for this long without interruption.'),

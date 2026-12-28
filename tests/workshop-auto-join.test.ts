@@ -70,8 +70,9 @@ test('A single dragged deck joins both posts without capturing old contacts', ()
 });
 test('Moving loads and machinery remain loose, as does manual placement', () => {
   const bp = post();
-  for (const k of ['beam', 'stone', 'block', 'tree', 'brace', 'gate', 'bow'] as const)
+  for (const k of ['beam', 'stone', 'block', 'brace', 'gate', 'bow'] as const)
     assert.equal(framePart(stock(bp, k)), false);
+  assert.equal(framePart({ ...stock(bp, 'post'), tree: true, postHeight: undefined }), false);
   for (const k of ['sawn', 'merlon', 'plank', 'post'] as const) assert.equal(framePart(stock(bp, k)), true);
   const loose = check(setPart(bp, { ...stock(bp, 'plank'), y: 2.47 }));
   assert.equal(loose.fastenings.length, 1);

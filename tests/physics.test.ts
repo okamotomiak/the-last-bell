@@ -48,7 +48,8 @@ test('a roof and wall can collapse separately without removing the house', () =>
   s.damage(b,0.57,'storm','Damage'); const h=b.col.halfExtents()!.y;
   assert.equal(s.realm!.room,room-3);
   s.damage(b,0.25,'storm','Damage'); assert.ok(b.col.halfExtents()!.y<h);
-  assert.equal(s.bodies.filter(p=>p.id.startsWith('wreck-')).length,4);
+  // the four sides of the roof and the chimney, then four walls and what was inside
+  assert.equal(s.bodies.filter(p=>p.parent===b.id&&p.wreckPart?.startsWith('house-')).length,10);
   assert.ok(!b.gone); s.free();
 });
 

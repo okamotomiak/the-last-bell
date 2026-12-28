@@ -4,21 +4,24 @@
 import { ANIM } from '../../sim/tune.ts';
 import { actorName } from './cast.ts';
 import { J, HY, TP, TY, HP, HW, LX, LZ, LE, RX, RZ, RE, RH, RK, LH, LK, GX, GZ, GP, GW, GO, GR, GL, SX, SZ, OX, OZ, ST, PR, PL, shouldered, RA, LA, GY } from './people.ts';
-import { POSES } from './folk-data.ts';
+import { post } from './guardMoves.ts';
+import { POSES as FOLK } from './folk-data.ts';
+import { SWEEP } from './sweep-data.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t, round = (x: number) => x - Math.floor(x);
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
-export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody, or 1 while a bear has struck the weapon from their hand: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** how much of the way they go they run */ run: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number;
-  /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number }
-export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'load' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'ram' | 'shove';
-const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, cue: '', at: 0, u: 0 };
+export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody, or 1 while a bear has struck the weapon from their hand: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** how much of the way they go they run */ run: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number; /** the tick of the replay, or -1 where there is none */ now: number;
+  /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number; /** how far down somebody at the foot of a post has to bring his axe, see lowcut.ts */ low: number }
+export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'shove';
+const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, now: -1, cue: '', at: 0, u: 0, low: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
 /** Something in both hands that is neither a weapon nor a tool of theirs: how far apart the palms are on it. */
 export const burden = { what: '' as '' | 'stone' | 'sack' | 'pole' | 'mattock' | 'axe' | 'log', wide: 0 };
 
+const POSES: typeof FOLK = { ...FOLK, 'troll.Club_Sweep': SWEEP };
 export type Pose = keyof typeof POSES;
 interface Rows { secs: number; n: number; w: number; v: Float32Array }
 const read = new Map<Pose, Rows>();
@@ -38,7 +41,7 @@ export function alike(a: Float32Array, i: number, to: Float32Array, k = i) {
   const far = (x: number, y: number, z: number) => Math.abs(x - to[k]) + Math.abs(y - to[k + 1]) + Math.abs(z - to[k + 2]);
   if (far(p, w, o) <= far(p2, w2, o2)) { a[i] = p; a[i + 1] = w; a[i + 2] = o; } else { a[i] = p2; a[i + 1] = w2; a[i + 2] = o2; }
 }
-const now = new Float32Array(WIDE);
+const now = new Float32Array(WIDE + 8);
 /** One moment of a move, u from 0 to 1. */
 export function moment(name: Pose, u: number) {
   const { n, w, v } = rowsOf(name), x = clamp(u, 0, 1) * (n - 1), i = Math.min(n - 2, Math.floor(x)), f = x - i; now.fill(0);
@@ -46,7 +49,7 @@ export function moment(name: Pose, u: number) {
   return now;
 }
 /** Lays one moment of a move over the pose. legs: how much of that the legs get, and thing: what is held. */
-function lay(name: Pose, u: number, by = 1, legs = by, thing = by) {
+export function lay(name: Pose, u: number, by = 1, legs = by, thing = by) {
   if (by <= 0 && legs <= 0 && thing <= 0) return; const m = moment(name, u), w = rowsOf(name).w;
   for (let c = 0; c < BODY.length; c++) { const k = c >= LEGS ? legs : by; if (k) J[BODY[c]] = mix(J[BODY[c]], m[c], k); }
   if (w < WIDE || !thing) return;
@@ -64,10 +67,19 @@ const CONTACT: Partial<Record<Pose, number>> = { 'orc.Diagonal_Strike': .57, 'or
   'axeman.Diagonal_Strike': .53, 'axeman.Overhead_Chop': .53, 'troll.Heavy_Chop': .53, 'troll.Overhead_Split': .49, 'footman.Cut': .41, 'knight.Cut': .43, 'torch.Torch_Swing': .385 };
 const struck = (name: Pose, p: number) => { const c = CONTACT[name] ?? .55; return p < .55 ? p / .55 * c : c + (p - .55) / .45 * (1 - c); };
 
+/** An axe at the foot of a post does not swing on through the air: it bites and sits there, is worked loose and comes back up. */
+function bites(name: Pose, p: number, by = 1) {
+  const c = struck(name, .585), stuck = seg(p, .57, .6), loose = stuck * seg(p, .66, .7) * (1 - seg(p, .74, .78)) * Math.sin((p - .66) * 70);
+  lay(name, p < .585 ? struck(name, p) : c, by); J[GP] += .05 * loose * by; J[TY] += .04 * loose * by; lay(name, 0, seg(p, .76, 1) * by); J[GY] += .2 * seg(p, .76, .86) * (1 - seg(p, .9, 1)) * by;
+  // It comes in from his right with the edge turned to the wood, and goes out again the same way, so that the head never passes through the post.
+  const flat = seg(p, .36, .48) * (1 - seg(p, .86, .97)) * by, out = 1 - seg(p, .47, .585) + seg(p, .76, .85);
+  J[GO] += 1.1 * flat; J[GW] -= (.11 + .6 * out) * flat; J[GZ] -= .1 * flat;
+}
+
 function orc(code: number, p: number, go: number, time: number, seed: number) {
   const free = 1 - act.armed;
   if (code === ANIM.move) lay('orc.Stand', loop('orc.Stand', time, seed), (1 - go) * free);
-  else if (code === ANIM.strike && free === 1) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)), blow = seed * 41 % 1 < .5 ? 'orc.Diagonal_Strike' : 'orc.Overhead_Chop'; lay(blow, struck(blow, p), by); }
+  else if (code === ANIM.strike && free === 1) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)), blow = seed * 41 % 1 < .5 ? 'orc.Diagonal_Strike' : 'orc.Overhead_Chop'; if (act.low) bites(blow, p, by); else lay(blow, struck(blow, p), by); }
   if (act.cue === 'roar') { const u = act.u, by = seg(u, 0, .1) * (1 - seg(u, .88, 1)) * free; lay('orc.Roar', u, by, by * (1 - go)); }
 }
 /** The standard is in his hand while he marches and stands, and on his back when he has to fight. */
@@ -110,11 +122,9 @@ export function raising() {
 const WINCH = ['crew.Winch_Crank', 'crew.Winch_Crank', 'crew.Winch_Strain'] as const;
 function crew(code: number, p: number, go: number, time: number, seed: number) {
   if (code === ANIM.move && !act.cue) lay('crew.Idle', loop('crew.Idle', time, seed), 1 - go);
-  else if (code === ANIM.crank && act.cue !== 'load') { const [name] = turns(WINCH, 4, time, seed); lay(name, p, .8); }
-  else if (code === ANIM.push) { if (act.cue === 'ram') lay('crew.Ram_Swing', act.u, 1); else lay('crew.Ram_Push', loop('crew.Ram_Push', time, seed), .8, .8 * (1 - go)); }
+  else if (code === ANIM.crank) { const [name] = turns(WINCH, 4, time, seed); lay(name, p, .8); }
+  else if (code === ANIM.push) lay('crew.Ram_Push', loop('crew.Ram_Push', time, seed), .8, .8 * (1 - go));
   else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)); lay('mason.Overhead_Split', struck('mason.Overhead_Split', p), by, by, 0); }
-  const { cue, u, at } = act, into = seg(at, 0, 10);
-  if (cue === 'load') { burden.what = u < .5 ? 'stone' : ''; burden.wide = .19; lay('crew.Load_Stone', u, seg(u, 0, .06) * (1 - seg(u, .9, 1))); if (u > .5) J[GR] = J[GL] = 0; }
 }
 /** Whoever helps himself to what lies there. */
 function loots(go: number, time: number, seed: number) {
@@ -188,7 +198,7 @@ function strides(walk: Pose, run: Pose, gait: number, by: number) { const u = ro
 /** The soles lie on the ground, and the heel comes off it only for a leg far behind. */
 function planted(by: number) { for (const [h, k, a] of [[RH, RK, RA], [LH, LK, LA]]) { const shin = J[h] + J[k]; J[a] = mix(J[a], Math.max(0, shin - .6) - shin, by); } }
 /** One whole blow at something that does not fight back: a post, a wall, an engine. */
-function hews(name: Pose, p: number) { lay(name, struck(name, p)); planted(1); }
+function hews(name: Pose, p: number) { if (act.low) bites(name, p); else lay(name, struck(name, p)); planted(1); }
 /** The axe goes over the shoulder on the march and across the body at a run. */
 function axeman(code: number, p: number, gait: number, go: number, time: number, seed: number) {
   const free = 1 - act.armed;
@@ -201,9 +211,11 @@ const CLUB = .8;
 const UP = .3;
 /** The clip begins with the club up already: this much of the swing it takes him to heave it there from where the last blow left it. */
 const LIFT = .32;
+/** Where along the club his right hand and his left are: see haft in people.ts. For the sweep they go elsewhere, see clubSweep.ts. */
+export const CLUB_HAFT: [number, number] = [-.16, .1];
 /** At rest he leans on the club. Against walls it comes down from over his head. */
 function troll(code: number, p: number, gait: number, go: number, time: number, seed: number) {
-  const free = 1 - act.armed;
+  const free = 1 - act.armed; CLUB_HAFT[0] = -.16; CLUB_HAFT[1] = .1;
   if (code === ANIM.move) { lay('troll.Stand', loop('troll.Stand', time, seed), free, (1 - go) * free); planted((1 - go) * free); strides('troll.Walk', 'troll.Run', gait, go * free); J[GY] = mix(J[GY], Math.min(J[GY], CLUB), (1 - go) * free); }
   else if (code === ANIM.strike && free === 1) { const blow = seed * 41 % 1 < .5 ? 'troll.Heavy_Chop' : 'troll.Overhead_Split';
     lay(blow, 1); lay(blow, struck(blow, p), seg(p, 0, LIFT)); planted(1); J[HP] -= UP; }
@@ -241,9 +253,10 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
   else if (type === 'captain') captain(code, gait, go, time, seed); else if (type === 'shield') shield(code, p, gait, go, time, seed); else if (type === 'ladder') ladder(code, go, time, seed);
   else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed); else if (type === 'powderGoblin') goblin(code, p, gait, go, time, seed);
   else if (type === 'axeman') axeman(code, p, gait, go, time, seed); else if (type === 'troll') troll(code, p, gait, go, time, seed); else if (type === 'footman') footman(code, p, gait, go); else if (type === 'knight') knight(code, p, gait, go, time, seed);
+  else if (type === 'guard') post(code, gait, go, act.run, time, seed, act.armed);
   else if (type === 'archer' || type === 'bowman') archer(type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
 }
 /** Those whose blows are all their own already. */
 export const OWN_BLOWS = new Set(['orc', 'axeman']);
 /** Those who take things in their hands that can be turned every way. */
-export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch']);
+export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch', 'sapper']);

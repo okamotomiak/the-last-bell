@@ -1,3 +1,4 @@
+import { mechanismLock } from '../sim/unlocks.ts';
 import { buildKind, canLift, cordIssue, remapGear } from '../sim/fittings.ts';
 import {
   lockedCastle,
@@ -48,7 +49,7 @@ export function validTrapPlan(plan: TrapPlan) {
       if (!plan.fastenings.some(f => f?.a === p.id && f.b === 'ground' && f.kind === 'rope')) return false;
     }
   }
-  if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace','gate','logroll'].includes(p.kind)))) return false;
+  if (plan.workshop && (plan.workshop !== true || plan.pieces.some(p=>p.sling || p.cargo || !['beam','post','plank','merlon','stone','block','brace','gate','logroll','sand'].includes(p.kind)))) return false;
   if (!plan.workshop && !plan.pieces.some(p => p.gear||p.sling || isTrap(p.kind)) && !plan.fastenings.some(f => f?.rig || f?.cable)) return false;
   return plan.fastenings.every(f => {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
@@ -186,7 +187,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   // surface under its lowest part, even when placed on a raised plateau.
   const datum = foot ?? pieces.reduce((low, p) => base(p) < base(low) ? p : low);
   const floor = groundUnder(obb(datum), sc.terrain);
-  let error: string | null = null;
+  let error = mechanismLock(plan.pieces, sc.survivalWave);
   let uneven;
   for (const p of pieces) {
     if (p.cargo) p.cargo = ids.get(p.cargo)!;
@@ -263,6 +264,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   for (const p of pieces) error ??= placementError(p, p.mounted ? next.pieces : bp.pieces, sc, bp.rubble);
   for (const u of bp.units) error ??= unitError(u, pieces, [], sc);
   if (supplies) error ??= constructionIssue({pieces, fastenings}, supplies);
+  else if (sc.village) error ??= planIssue(plan, sc);
   error ??= runError(next, sc);
   return { ghosts: pieces.map(piece => ({ piece, error })), next: error ? bp : next, error, uneven };
 }
@@ -271,7 +273,10 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
 export function planIssue(plan: TrapPlan, sc: Scenario, supplies?: BuildingSupplies | null): string | null {
   if (plan.pieces.some(p => !sc.allowed.includes(buildKind(p))) || (lockedCastle(sc) && plan.fastenings.length))
     return 'Unavailable in this yard';
-  const lock = supplies && buildLock(plan, supplies.known);
+  const issue = mechanismLock(plan.pieces, sc.survivalWave);
+  if (issue) return issue;
+  const village = supplies ?? sc.village;
+  const lock = village && buildLock(plan, village.known);
   return lock ? 'Needs ' + lock.name + ' in Ideas' : null;
 }
 

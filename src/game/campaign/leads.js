@@ -30,6 +30,7 @@ export function validRig(source, id, extra = false) {
 export const roadCast = {
   6: ['Mary', 'Fenn'], 7: ['Wenna'], 9: ['Ungar', 'Kael'], 10: ['Lene', 'Mary'],
   13: ['Kael', 'Lene', 'Mary'], 14: ['Wenna'], 15: ['Osk'],
+  16: ['Mary'], 17: ['Wenna', 'Mary'],
 };
 
 export async function loadLeads(loader, names = roles) {

@@ -8,27 +8,27 @@ import {
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
-import { CASTLES } from '../sim/challenges/castles.ts';
-import { FIGHTERS } from '../sim/roster.ts';
-import { cost, lockedCastle, UNIT_SPEC, raidBodies, type Fighter } from '../sim/model.ts';
-import { bellOn, readRocks, type Room } from './ground.ts';
-import { shoulders } from '../sim/layout.ts';
+import { FORTS } from '../sim/challenges/castles.ts';
+import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
+import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
+import { bellOn, readRocks } from './ground.ts';
+import { raiderCamp, shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
 
 // Preserve the arrival order and times of saved sieges. New lineups use
 // the occupied groups only, so a lone knight arrives at the opening bell.
 const original: Fighter[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'golem', 'dornak', 'zombear'];
 export const TROOPS = [...original, ...FIGHTERS.filter(t => !original.includes(t))];
-export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower'] as const;
+export const ENEMY = ['catapult', 'ballista', 'trebuchet', 'ram', 'tower', 'bastion', 'volley'] as const;
 export const SHAPES = ['open', 'mouth', 'stair', 'custom'] as const;
 export const SKIES = ['dawn', 'day', 'dusk', 'night', 'storm'] as const;
 export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern'] as const;
+export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost', 'hilltop'] as const;
 export type Location = typeof LOCATIONS[number];
-export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : CASTLES[id].name;
+export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
   location?: Location;
   people: Record<Troop, number>; waves: number; gap: number;
@@ -40,7 +40,7 @@ export interface Siege {
   bell: boolean; duration: number; weather: Weather; stones: Stones | null;
 }
 export const LIMIT = { people: SANDBOX_TEAM_LIMIT, engines: 5, pieces: 400 };
-export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4 };
+export const CREW: Record<Enemy, number> = { catapult: 2, ballista: 2, trebuchet: 3, ram: 4, tower: 4, bastion: 1, volley: 2 };
 export const SIEGE0: Siege = {
   people: Object.fromEntries(TROOPS.map(t => [t, t === 'footman' ? 8 : 0])) as Siege['people'], waves: 1, gap: 12,
   engines: [{ type: 'catapult', at: 0 }], shape: 'open', rocks: [], moat: false, large: false, bell: false, duration: 60,
@@ -48,14 +48,17 @@ export const SIEGE0: Siege = {
 };
 /** A Dornak brings its three riders. */
 export const heads = (t: Troop) => raidBodies(t);
-export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + CREW[e.type], 0);
+/** Everybody who comes with one of them. */
+const bodies = (t: Enemy) => (t === 'bastion' ? bodiesWith(t) : CREW[t]);
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + bodies(e.type), 0);
 
 // Waves split one roster. The three riders are in the Dornak's price already.
+// Raiders and engines are at Sandbox prices, so equal totals on the two sides are about equal in strength.
 // Use the actual lineup so a replay never borrows the current editor's costs.
 export function attackCost(s: Scenario) {
   const troops = s.groups.reduce((n, g) => n + g.count * UNIT_SPEC[g.type ?? 'footman'].cost, 0);
   const engines = (s.engines ?? []).reduce((n, e) =>
-    n + MACHINE_COST[e.type] + (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost, 0);
+    n + sandboxPrice(MACHINE_COST[e.type]) + (e.type === 'bastion' ? UNIT_SPEC.siegeGiant.cost + GARRISON * UNIT_SPEC.orcbow.cost : (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost), 0);
   return { troops, engines, total: troops + engines };
 }
 
@@ -67,27 +70,32 @@ export function defenseCost(bp: Blueprint) {
 
 const stair: Box[] = [0, 1, 2].map(i => ({ c: [0, 0.15 * (i + 1), -4.25 - i * 0.9], h: [2.7, 0.15 * (i + 1), 4.45] }));
 /** Rams and towers, throwers beside them, trebuchets behind. */
-const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, catapult: 1, ballista: 1, trebuchet: 2 };
-const largeYard = { x0: -14, x1: 14, z0: -11, z1: 18 };
-const BIG = {
-  yard: largeYard,
-  build: banked(largeYard, -6, 7),
-  entry: { x0: -11, x1: 11, z0: 14.5, z1: 18 },
-};
+const ROW: Record<Enemy, 0 | 1 | 2> = { ram: 0, tower: 0, bastion: 0, catapult: 1, ballista: 1, volley: 1, trebuchet: 2 };
+function siegeField(large: boolean) {
+  const base = SCENARIOS.sandbox;
+  const front = large ? 7 : base.build.z1;
+  const camp = raiderCamp(front, large ? 11 : base.entry.x1);
+  const yard = { ...(large ? { x0: -14, x1: 14, z0: -11 } : base.yard), z1: camp.entry.z1 };
+  return { yard, build: large ? banked(yard, -6, front) : base.build, ...camp };
+}
+const SMALL = siegeField(false), BIG = siegeField(true);
 /** The yard and entry strip rocks must fit in. */
-export const roomOf = (large: boolean): Room => (large ? BIG : SCENARIOS.sandbox);
+export const roomOf = (large: boolean) => large ? BIG : SMALL;
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
-  const castle = x.location && x.location !== 'yard' ? CASTLES[x.location] : undefined;
+  const castle = x.location && x.location !== 'yard' ? FORTS[x.location] : undefined;
   const custom = x.shape === 'custom', room = roomOf(x.large);
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
-  const yard = big ? BIG.yard : base.yard, build = big ? BIG.build : base.build;
-  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, 23] : [8.8, 9.6, 14.5], step = castle ? 12 : big ? 5.5 : 4.6;
+  const { yard, build, entry } = room;
+  // In short yards the front of the camp is already well inside bow range.
+  // Start artillery behind the camp, leaving the leading row to rams and towers.
+  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet], step = castle ? 12 : big ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
-    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row], t: i * 1.5, crew: CREW[e.type], aim: e.type === 'ram' ? 'gate' : e.type === 'ballista' ? 'unit' : e.type === 'trebuchet' ? 'high' : 'wall' };
+    return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row],
+      ...(!castle && row !== 2 && { from: row === 1 ? room.entry.z1 + 4 : room.haulFrom }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;
@@ -101,13 +109,14 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
     return {
       ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, bell: castle.bell, ring: castle.ring, markY: castle.markY,
+      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }), ...(castle.hills && { hills: castle.hills }),
+      bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
     };
   }
   return {
-    ...base, ...battle, yard, build, entry: big ? BIG.entry : base.entry,
+    ...base, ...battle, yard, build, entry,
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
     terrain,
     moats: x.moat ? [{ x0: yard.x0, x1: yard.x1, z0: build.z1 - 2.9, z1: build.z1 - 0.5 }] : [],
@@ -120,6 +129,15 @@ export const shapeRocks = (x: Siege): Box[] =>
 
 /** Longest sandbox battle. Every frame of the replay is kept in memory, so it is not unlimited. */
 export const MAX_SECONDS = 600;
+/** What the last wave always has left to fight in, so no wave is set to come after the end. */
+const LAST_WAVE = 60;
+/** Longest time between waves that still lets every wave come within the longest battle. */
+export const maxGap = (waves: number) => Math.floor((MAX_SECONDS - LAST_WAVE) / Math.max(1, waves - 1));
+/** Changes the waves, and lengthens the battle when the last one would come too late to fight. */
+export function setWaves(x: Siege, p: Partial<Pick<Siege, 'waves' | 'gap'>>): Pick<Siege, 'waves' | 'gap' | 'duration'> {
+  const waves = p.waves ?? x.waves, gap = Math.min(p.gap ?? x.gap, maxGap(waves));
+  return { waves, gap, duration: Math.max(x.duration, waves > 1 ? Math.ceil(((waves - 1) * gap + LAST_WAVE) / 5) * 5 : 0) };
+}
 const num = (v: unknown, lo: number, hi: number, def: number) => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : def);
 const one = <T>(v: unknown, of: readonly T[], def: T) => (of.includes(v as T) ? (v as T) : def);
 const readStones = (v: unknown): Stones | null => { const s = v as Stones; return s && typeof s === 'object' && num(s.count, 0, 8, 0) >= 1 ? { count: Math.round(num(s.count, 0, 8, 2)), mass: num(s.mass, 20, 600, 180), first: num(s.first, 3, 30, 4), gap: num(s.gap, 1, 12, 5), aim: num(s.aim, -7, 7, 0), height: num(s.height, 0.2, 3, 0.8), speed: num(s.speed, 8, 30, 15) } : null; };
@@ -132,13 +150,17 @@ export function readSiege(raw: unknown): Siege {
   }
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
   const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
-  for (const e of engines) room -= CREW[e.type]; for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
+  for (const e of engines) room -= bodies(e.type); for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
+  const waves = Math.round(num(x.waves, 1, 3, 1));
   return {
     ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),
-    people, engines, waves: Math.round(num(x.waves, 1, 3, 1)), gap: num(x.gap, 4, 30, 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, MAX_SECONDS, 60),
+    people, engines, waves, gap: num(x.gap, 4, maxGap(waves), 12), shape: one(x.shape, SHAPES, 'open'), rocks: readRocks(x.rocks, roomOf(x.large === true)), moat: x.moat === true, large: x.large === true, bell: x.bell === true, duration: num(x.duration, 10, MAX_SECONDS, 60),
     weather: { rain: num(w?.rain, 0, 1, 0), wind: [num(w?.wind?.[0], -15, 15, 0), num(w?.wind?.[1], -15, 15, 0)], sky: one(w?.sky, SKIES, 'day') }, stones: readStones(x.stones),
   };
 }
+
+/** The same place with nobody coming and nothing lying about: no army, engines, falling stones, rocks or moat. Weather, size, waves and ending stay as set. */
+export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.fromEntries(TROOPS.map(t => [t, 0])), engines: [], stones: null, shape: 'open', rocks: [], moat: false });
 
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
@@ -187,8 +209,8 @@ export function readDesign(raw: unknown, siege: Siege, journey?: Journey): Desig
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
 export const GROUPS: { name: 'Structure' | 'Bracing' | 'Access' | 'Defenses'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
-  { name: 'Structure', icon: 'stone', kinds: ['post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'watchtower'] },
+  { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'roof', 'watchtower'] },
   { name: 'Bracing', icon: 'brace', kinds: ['brace'] },
   { name: 'Access', icon: 'gate', kinds: ['plank', 'steps', 'stairs', 'gate', 'bridge'] },
-  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll'] },
+  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'hoarding', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'moat', 'snare', 'oil', 'logroll', 'sand'] },
 ];

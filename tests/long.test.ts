@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation } from '../src/sim/sim.ts';
+import { fittings, type Fitting } from '../src/sim/fittings.ts';
 import { SPEC, type Kind, type Piece, type Unit, type UnitKind } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
 import { KIT } from '../src/sim/engine-throw.ts';
@@ -34,7 +35,11 @@ test('a soldier is a villager who took up arms, and can go back', () => {
 });
 test('new people come while there is room and food, and no further', () => { const s = fresh(); s.realm!.s.stock.food = 200; run(s, 60); assert.equal(s.realm!.people, BASE.room + BASE.house); s.free(); });
 test('taking something down pays all of it at first and half of it later', () => {
-  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; run(s, 2); const w = s.realm!.s.stock.wood; put(s, [piece('post-1', 0, 3)]); s.command({ type: 'sell', id: 'post-1' }); assert.ok(Math.abs(s.realm!.s.stock.wood - w) < 0.01); put(s, [piece('post-2', 0, 3)]); run(s, 11); s.command({ type: 'sell', id: 'post-2' }); assert.ok(Math.abs(s.realm!.s.stock.wood - (w - PRICE.post.wood! / 2)) < 0.2, `${w} ${s.realm!.s.stock.wood}`); s.free();
+  const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; run(s, 2); const w = s.realm!.s.stock.wood; put(s, [piece('post-1', 0, 3)]);
+  assert.ok(s.realm!.report(true)!.ledger.fullRefunds?.includes('post-1'));
+  s.command({ type: 'sell', id: 'post-1' }); assert.ok(Math.abs(s.realm!.s.stock.wood - w) < 0.01); put(s, [piece('post-2', 0, 3)]); run(s, 11);
+  assert.ok(!s.realm!.report(true)!.ledger.fullRefunds?.includes('post-2'));
+  s.command({ type: 'sell', id: 'post-2' }); assert.ok(Math.abs(s.realm!.s.stock.wood - (w - PRICE.post.wood! / 2)) < 0.2, `${w} ${s.realm!.s.stock.wood}`); s.free();
 });
 test('an idea needs a workshop and people, then opens what it promises', () => {
   const s = fresh(); run(s, 1); s.drains(); s.realm!.s.stock = { wood: 240, stone: 200, food: 100 }; s.command({ type: 'study', id: 'masonry' }); assert.match(said(s)[0], /workshop/); put(s, [piece('study-1', -8, -3)]); run(s, 26); s.command({ type: 'study', id: 'mortar' }); assert.match(said(s)[0], /first/); s.command({ type: 'study', id: 'masonry' }); run(s, 60);
@@ -45,6 +50,14 @@ test('a burning building stops paying and is gone in the end', () => {
 });
 test('villagers hide while raiders are in and come out after', () => {
   const s = fresh(); run(s, 3); const u = s.units.recruit('footman', 4, -3); run(s, 6); assert.ok(s.realm!.hiding); assert.ok(s.realm!.villagers.some(v => v.mem.hidden || v.state === 'hide')); s.units.hurt(u, 99, 'guard-1', 'Struck', 'blow'); run(s, 9); assert.ok(!s.realm!.hiding); assert.ok(s.realm!.villagers.every(v => !v.mem.hidden)); s.free();
+});
+test('a villager who dies in hiding stays dead when the building is damaged, falls or is sold', () => {
+  for (const wait of [1, 400]) for (const end of ['damaged', 'falls', 'sold']) { // still lying there, and long since taken away
+    const s = fresh(); run(s, 3); s.units.recruit('footman', 4, -3); let i = 0; while (!s.realm!.villagers.some(v => v.mem.hidden) && i++ < 15 * HZ) s.step();
+    const u = s.realm!.villagers.find(v => v.mem.hidden)!, b = s.body(u.mem.hidden as string)!, why = `${end} after ${wait}`; s.units.hurt(u, 99, 'catapult-1', 'Cut by stone chips', 'blow'); for (let k = 0; k < wait; k++) s.step(); assert.equal(u.b.gone, wait > 300, why);
+    if (end === 'sold') s.command({ type: 'sell', id: b.id }); else s.damage(b, end === 'falls' ? 1 : 0.7, 'footman-1', 'Chopped'); run(s, 0.5);
+    assert.equal(u.state, 'down', why); assert.ok(!u.mem.hidden, why); assert.equal(b.gone, end !== 'damaged', why); s.free();
+  }
 });
 test('saving and carrying on keeps the village, and names are never used twice', () => {
   const s = fresh(); run(s, 2); put(s, [piece('farm-1', -8, -3), piece('post-1', 0, 3)]); run(s, 20); const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))), t = new Simulation(RAPIER, r.blueprint, longScenario(r.village)); run(t, 1);
@@ -77,7 +90,11 @@ test('the same seed and orders give the same siege', () => {
 });
 test('waves grow, and every idea can be reached and opens something real', () => {
   const size = (n: number) => { const w = waveOf(4, n, 'normal'); return Object.values(w.people).reduce((a, b) => a + b!, 0) + w.engines.length * 4; }; assert.ok(size(1) <= 3 && size(6) > size(1) && size(16) > size(6));
-  const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length); for (const x of IDEAS) for (const g of x.gives ?? []) assert.ok(LONG.allowed.includes(g as Kind) || LONG.units!.includes(g as UnitKind), g);
+  const known = new Set<string>(); for (let i = 0; i < IDEAS.length; i++) for (const x of IDEAS) if (x.needs.every(n => known.has(n))) known.add(x.id); assert.equal(known.size, IDEAS.length);
+  for (const x of IDEAS) for (const g of x.gives ?? []) {
+    const part = g in fittings ? fittings[g as Fitting].kind : g;
+    assert.ok(LONG.allowed.includes(part as Kind) || LONG.units!.includes(part as UnitKind), g);
+  }
 });
 test('rebuild puts back what the last wave broke and clears what fell', () => {
   const s = fresh(); run(s, 1); s.realm!.s.sites['lumber-1'].want = 0; s.realm!.s.stock.wood = 200;
@@ -155,7 +172,7 @@ test('Long Siege brings the raid and its machines in beyond the expanded trap fi
       assert.equal(s.realm!.s.wave, wave);
       assert.ok(s.units.raiders.some(u => !u.engine && u.z >= LONG.entry.z0));
       for (const e of s.engines.list) {
-        // The crew hauls it 15 m down the road before taking up position.
+        // The limit of the approach must stay clear of the trap field.
         const z = e.haul!;
         assert.ok(s.pos(e.b)[2] > z);
         seen.add(e.type);
@@ -165,5 +182,5 @@ test('Long Siege brings the raid and its machines in beyond the expanded trap fi
       }
     } finally { s.free(); }
   }
-  assert.deepEqual(seen, new Set(['ram','tower','ballista','catapult','trebuchet']));
+  assert.deepEqual(seen, new Set(['ram','tower','ballista','volley','catapult','trebuchet']));
 });

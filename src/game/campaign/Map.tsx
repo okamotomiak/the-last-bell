@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { stops, routes, ford } from './land.js';
+import { places, routes, ford } from './land.js';
+import { ACT, actOf, orderOf, sites, slotOf, story } from '../../sim/campaign.ts';
 import { dress, prepare, world, update, feast, playerModels } from './world.js';
 import { capable, detailLibrary } from './detail.js';
 import { atmosphere } from '../view/atmosphere.js';
@@ -66,8 +67,8 @@ const regions = [
   ['The Ashen Reach', 31, 9],
 ] as const;
 const rooms = ['feast', 'wine', 'brothers', 'throne'];
-const stopsInAct = [0, 1, 2, 3, 12, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14];
-const roadIndex = [0, 5, 8, 10, 12, 15, 18, 25, 32, 35, 40, 42];
+// The bend of the road that each defense stands at, in story order.
+const roadIndex = [0, 5, 8, 9, 10, 12, 15, 17, 18, 25, 29, 32, 35, 40, 42];
 for (const [i, name] of [
   'wolf',
   'stair',
@@ -79,14 +80,19 @@ for (const [i, name] of [
   'tower',
   'hut',
   'forge',
+  'keep',
+  'eyrie',
+  'harl',
 ].entries()) {
-  const [x, z] = stops[stopsInAct[i + 5]];
+  const [x, z] = places[i + 5];
   cameras[name] = [[x + 7, 11 + (z < -20 ? 8 : 0), z + 13], [x, z < -20 ? 6 : 2, z], 43];
 }
 
+const LATER = ['edrun-keep', 'edrun-eyrie', 'edrun-harl'].map((id) => sites.indexOf(id) + 1);
+
 function route(scene: T.Scene, sample: (x: number, z: number) => number, wins: number) {
   if (!wins) return;
-  const points = routes[0].slice(0, roadIndex[Math.min(wins, 11)] + 1);
+  const points = routes[0].slice(0, roadIndex[Math.min(wins, roadIndex.length - 1)] + 1);
   const road = new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)));
   const beads = road.getSpacedPoints(Math.ceil(road.getLength() / 1.05));
   const mesh = new T.InstancedMesh(
@@ -187,18 +193,22 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         indoor = false,
         dirty = true,
         name = '';
-      const pts = stopsInAct.map((i) => {
-        const [x, z] = stops[i];
+      const pts = places.map(([x, z]) => {
         return new T.Vector3(x, map.hm.h(x, z) + 1, z);
       });
       // A crossing from the previous chapter. The bell travels the bends
       // in the same spline as the painted road, stopping on the next site.
       const leg =
-        wins > 0 && wins < 12
+        wins > 0 && wins < story.length
           ? new T.CatmullRomCurve3(
-              routes[0].slice(roadIndex[wins - 1], roadIndex[wins] + 1).map(([x, z]) => new T.Vector3(x, 0, z)),
+              // The later stops stand beside the road, so the march turns off to reach its pin.
+              [
+                ...routes[0].slice(roadIndex[wins - 1], roadIndex[wins] + 1),
+                ...(LATER.includes(slotOf(wins + 1)) ? [places[slotOf(wins + 1) - 1]] : []),
+              ].map(([x, z]) => new T.Vector3(x, 0, z)),
             )
           : null;
+      const act = Math.min(3, Math.floor(wins / ACT) + 1);
       const v = new T.Vector3();
       let departure = 0;
       const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -230,7 +240,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         if (travel >= 1) departure = 0;
         const visible: { label: HTMLElement; pin: Bounds }[] = [];
         labels.forEach((label, i) => {
-          const marching = leg && stopsInAct[i] === wins && travel < 1;
+          const marching = leg && i + 1 === slotOf(wins + 1) && travel < 1;
           if (leg && marching) {
             leg.getPointAt(travel * travel * (3 - 2 * travel), v);
             v.y = Math.max(0, map.hm.h(v.x, v.z)) + 1.05;
@@ -240,11 +250,9 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
             y = ((1 - v.y) * h) / 2;
           label.hidden =
             (name === 'road' &&
-              (wins < 4
-                ? i > 4
-                : wins < 8
-                  ? i < 3 || i === 4 || (i > 8 && i !== 13)
-                  : (i < 9 && i !== 8) || i === 13)) ||
+              actOf(i + 1) !== act &&
+              // The end of the act before is where this one sets out.
+              orderOf(i + 1) !== (act - 1) * ACT) ||
             v.z > 1 ||
             x < 14 ||
             x > w - 14 ||
@@ -311,7 +319,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
         flight = null;
         name = key;
         const roadCam: [V3, V3, number?] =
-          wins < 4 ? cameras.road : wins < 8 ? [[-6, 51, 6], [-6, 4, -22], 47] : [[20, 40, 53], [20, 2, 9], 46];
+          act === 1 ? cameras.road : act === 2 ? [[-6, 51, 6], [-6, 4, -22], 47] : [[20, 40, 53], [20, 2, 9], 46];
         const [eye, focus, fov = 41] = key === 'road' ? roadCam : (cameras[key] ?? cameras.road);
         camera.near = 0.07;
         indoor = rooms.includes(key);

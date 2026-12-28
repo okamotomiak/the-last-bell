@@ -1,7 +1,7 @@
 // Placement assistance belongs to the free-build editor. Recipes, lessons and
 // saved plans already specify exactly which parts must be able to move.
 import { sized } from './workshopEdits.ts';
-import { bench, centre, half, round } from './designer.ts';
+import { room, centre, half, round } from './designer.ts';
 import { canFasten, fasteningMembers, obb, placementError, touch, type Blueprint, type Piece, type V3 } from '../sim/model.ts';
 
 export type Binding = 'iron' | 'rope';
@@ -103,7 +103,7 @@ export function snapFrame(
       offer(i === 0 ? edge : align(0), y, i === 2 ? edge : align(2), distance + 0.02);
     }
   }
-  return options.sort((a, b) => a.score - b.score).find(({ part }) => !placementError(part, bp.pieces, bench))?.part ?? p;
+  return options.sort((a, b) => a.score - b.score).find(({ part }) => !placementError(part, bp.pieces, room))?.part ?? p;
 }
 
 // Build the exact same fastenings as Join, atomically with the placement.

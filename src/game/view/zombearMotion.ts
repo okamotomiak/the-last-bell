@@ -86,6 +86,9 @@ export function savage(p: Pose, rig: BeastRig, u: number, active: number, pick: 
   // The paw it strikes with leaves the ground first. It heaves itself up off the other one.
   if (u < .45) { const w = s(u, .3, .45) / Math.max(load, .001); for (let j = 0; j < 7; j++) p.paw[last][j] = from[j] + (p.paw[last][j] - from[j]) * w; }
 }
+/** A dwarf is a head and a half shorter than whom those blows are made for: it comes down on him from higher up, with its shoulders and with the paws. */
+export function stoops(p: Pose, u: number, active: number) { const by = s(u, .4, .54) * (1 - s(u, .64, .8)) * active; p.pitch += .16 * by; p.y -= .08 * by; for (let i = 0; i < 2; i++) p.paw[i][1] -= Math.min(DEEPER, Math.max(0, p.paw[i][1] - .3)) * by; }
+const DEEPER = .42;
 /** Nose ahead of the middle of the body as it stands. */
 const NOSE = 1.36, tip = new T.Vector3();
 /** Where the body stands to somebody `gap` metres off, whose skin or shield is `skin` metres nearer: back on its haunches, then thrown in. */

@@ -32,7 +32,7 @@ export function haulOf(r: Recording, idx: Index, b: BodyMeta, a: Float32Array, t
   const role = note.reason.includes('too heavy') ? 'strain' : ROLES.find(([w]) => note.reason.startsWith(w))?.[1], o = role && piece(r, note.site); if (!role || !o || !alive(o, tick) || !pose(r, o.slot, tick, frameAt(r, tick), A)) return;
   const h = mine, p = a[8] - ANIM.push, d = o.dims, floor = sole(a, b.dims); h.role = role; h.on = 1; h.calls = 0; h.u = role === 'pick' ? clamp(p / .3, 0, 1) : role === 'put' ? clamp((p - .7) / .29, 0, 1) : p;
   if (role === 'strain') { const c = (tick - note.tick + seed * 9) % TRY / TRY; h.on = seg(c, 0, .07) * (1 - seg(c, .46, .53)); h.calls = seg(c, .56, .66) * (1 - seg(c, .9, 1)); h.u = c; }
-  C.set(A[0], A[1], A[2]); Q.set(A[3], A[4], A[5], A[6]).normalize(); BACK.copy(Q).invert(); if (o.kind === 'boulder') HALF.setScalar(d[0] * .8); else if (o.kind === 'log') HALF.set(d[0] * .9, d[1] / 2, d[0] * .9); else HALF.set(d[0] / 2, d[1] / 2, d[2] / 2);
+  C.set(A[0], A[1], A[2]); Q.set(A[3], A[4], A[5], A[6]).normalize(); BACK.copy(Q).invert(); if (o.kind === 'boulder') HALF.setScalar(d[0] * .8); else if (o.kind === 'log' || o.kind === 'bolt') HALF.set(d[0] * .9, d[1] / 2, d[0] * .9); else HALF.set(d[0] / 2, d[1] / 2, d[2] / 2);
   let rise = 0; for (let i = 0; i < 3; i++) rise += Math.abs(S.set(+(i === 0), +(i === 1), +(i === 2)).applyQuaternion(Q).y) * HALF.getComponent(i);
   const yaw = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])); F.set(Math.sin(yaw), 0, Math.cos(yaw)); const lifts = role === 'pick' || role === 'carry' || role === 'put';
   // He takes a stone by its upper edge to drag it, sets his palms against it to push, and has them under what he carries.
@@ -47,13 +47,13 @@ export const haulBar = (h?: Haul) => !h || (h.role === 'strain' && h.on < .3) ||
 export function palm(right: boolean, out: Vector3) { if (now) out.copy(right ? now.right : now.left); return !!now; }
 
 /** Bent knees with the boots flat under him, one ahead of the other. */
-function crouch(drop: number, apart: number) {
+export function crouch(drop: number, apart: number) {
   const k = 2 * Math.acos(clamp(1 - drop / .82, .3, 1)); J[RK] = k + .15 * apart; J[LK] = k + .3 * apart; J[RH] = -k / 2 - .42 * apart; J[LH] = -k / 2 + .4 * apart; J[RA] = clamp(-J[RH] - J[RK], -.8, .5); J[LA] = clamp(-J[LH] - J[LK], -.8, .5);
 }
 /** How far his hips have to come down, and he has to bend, for his arms to get there. */
 const HIPS = .84, TRUNK = .48;
-function bends(high: number, far: number, arm: number, least: number) {
-  let best = least, off = 9; for (let t = least; t < 1.3; t += .03) { const drop = .04 + .27 * seg(t, .1, 1.2), y = HIPS - drop + TRUNK * Math.cos(t), z = TRUNK * Math.sin(t) - .1 * seg(t, .3, 1.1), d = Math.hypot(y - high, far - z); if (d < arm) return t; if (d < off - .01) { off = d; best = t; } }
+export function bends(high: number, far: number, arm: number, least: number, sink = .27) {
+  let best = least, off = 9; for (let t = least; t < 1.3; t += .03) { const drop = .04 + sink * seg(t, .1, 1.2), y = HIPS - drop + TRUNK * Math.cos(t), z = TRUNK * Math.sin(t) - .1 * seg(t, .3, 1.1), d = Math.hypot(y - high, far - z); if (d < arm) return t; if (d < off - .01) { off = d; best = t; } }
   return best; // out of reach: as near as he gets
 }
 let low = 0;

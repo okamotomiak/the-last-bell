@@ -1470,5 +1470,209 @@
   "generation_id": "9ENpJYhLeK2KkKdpYQUW",
   "prompt": "Two deep rough breaths of a very large winged beast",
   "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "dwarf-effort-1.mp3",
+  "generation_id": "6LFrrZ3EpOaWWYE88IZg",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-effort-2.mp3",
+  "generation_id": "6LFrrZ3EpOaWWYE88IZg",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-effort-3.mp3",
+  "generation_id": "6LFrrZ3EpOaWWYE88IZg",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-effort-4.mp3",
+  "generation_id": "O0igjWhDE6c0WKRfEZCC",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-hurt-1.mp3",
+  "generation_id": "6LFrrZ3EpOaWWYE88IZg",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-hurt-2.mp3",
+  "generation_id": "O0igjWhDE6c0WKRfEZCC",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-fall-1.mp3",
+  "generation_id": "6LFrrZ3EpOaWWYE88IZg",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "dwarf-fall-2.mp3",
+  "generation_id": "O0igjWhDE6c0WKRfEZCC",
+  "prompt": "[grunting with effort, swinging an axe] Hrrgh! [long pause] Hah! [long pause] Hyaaah! [long pause] Rrraagh! [long pause] [grunting in pain] Argh! [long pause] Oof! [long pause] [dying groan] Aaaurgh..",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-effort-1.mp3",
+  "generation_id": "m0PlWzNAGW7qtx0hN6R4",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-effort-2.mp3",
+  "generation_id": "m0PlWzNAGW7qtx0hN6R4",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-effort-3.mp3",
+  "generation_id": "m0PlWzNAGW7qtx0hN6R4",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-effort-4.mp3",
+  "generation_id": "H7s1pFK7H1uNYqv2CmPx",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-hurt-1.mp3",
+  "generation_id": "H7s1pFK7H1uNYqv2CmPx",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-hurt-2.mp3",
+  "generation_id": "m0PlWzNAGW7qtx0hN6R4",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-fall-1.mp3",
+  "generation_id": "H7s1pFK7H1uNYqv2CmPx",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "miner-fall-2.mp3",
+  "generation_id": "m0PlWzNAGW7qtx0hN6R4",
+  "prompt": "[grunting with effort, lifting something heavy] Hnngh! [long pause] Hup! [long pause] Hah! [long pause] Hrrah! [long pause] [grunting in pain] Agh! [long pause] Oof! [long pause] [dying groan] Aaurgh.",
+  "model": "eleven_v4"
+ },
+ {
+  "file": "hookshot-1.mp3",
+  "generation_id": "hxj3FxXT8fKoGMkdJqEM",
+  "prompt": "Pressurised steam gun firing an iron hook on a cable, sharp steam blast then fast metal cable hiss, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "hookshot-2.mp3",
+  "generation_id": "wTwaf7nQrRjjSbVtmAJk",
+  "prompt": "Pressurised steam gun firing an iron hook on a cable, sharp steam blast then fast metal cable hiss, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "hookbite-1.mp3",
+  "generation_id": "cMK5XfEInIZaJHOgDnKX",
+  "prompt": "Small iron grappling hook biting hard into thick hide, one short heavy metallic thunk with cable snapping taut, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "hookbite-2.mp3",
+  "generation_id": "zLWZwDFbiugqsZaEhfXK",
+  "prompt": "Small iron grappling hook biting hard into thick hide, one short heavy metallic thunk with cable snapping taut, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "winch-1.mp3",
+  "generation_id": "Z7DWJbkABsSfHY9phoxQ",
+  "prompt": "Small steam driven winch reeling in steel cable very fast, whirring iron gears and ratchet clicks, one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "winch-2.mp3",
+  "generation_id": "FSRpwhnN4zPICujfDqE1",
+  "prompt": "Small steam driven winch reeling in steel cable very fast, whirring iron gears and ratchet clicks, one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "vent-1.mp3",
+  "generation_id": "lt0FhPxtImggNGrDrH8t",
+  "prompt": "Loud short burst of high pressure steam from a small brass engine, strong hiss that dies away within one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "vent-2.mp3",
+  "generation_id": "p8MAJnXV7P8tkBLm0xz3",
+  "prompt": "Loud short burst of high pressure steam from a small brass engine, strong hiss that dies away within one second, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "axebite-1.mp3",
+  "generation_id": "L55b5AoC6QVbgX3R0lej",
+  "prompt": "Heavy battle axe chopping deep into thick leather and hide, one weighty meaty chop with a steel edge, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "axebite-2.mp3",
+  "generation_id": "vpGUj6grOoIrebzvfo74",
+  "prompt": "Heavy battle axe chopping deep into thick leather and hide, one weighty meaty chop with a steel edge, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "axebite-3.mp3",
+  "generation_id": "nJxUrFKPjttSWUICSGbk",
+  "prompt": "Heavy battle axe chopping deep into thick leather and hide, one weighty meaty chop with a steel edge, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "axestone-1.mp3",
+  "generation_id": "ySIqekvKkeItbldI8Kyo",
+  "prompt": "Heavy steel axe striking solid rock, one bright ringing clang with stone chips falling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "axestone-2.mp3",
+  "generation_id": "edK28yCU98ABpHEFaJmL",
+  "prompt": "Heavy steel axe striking solid rock, one bright ringing clang with stone chips falling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "dwarfstep-1.mp3",
+  "generation_id": "ZEEUod7ISbjuYjlk0TL3",
+  "prompt": "One heavy iron soled boot step on packed earth, short dull stomp with small brass fittings rattling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "dwarfstep-2.mp3",
+  "generation_id": "kPdkbHisqneLaaSUcsZA",
+  "prompt": "One heavy iron soled boot step on packed earth, short dull stomp with small brass fittings rattling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "dwarfstep-3.mp3",
+  "generation_id": "AjsZX5O8RckJOPsiHArw",
+  "prompt": "One heavy iron soled boot step on packed earth, short dull stomp with small brass fittings rattling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "keg-1.mp3",
+  "generation_id": "WKQoAqI3RJb2TZiPgJam",
+  "prompt": "Full oak powder barrel set down hard on earth, one deep hollow wooden thunk with iron hoops rattling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
+ },
+ {
+  "file": "keg-2.mp3",
+  "generation_id": "Czp7RYoMD8VCjhU7JtqL",
+  "prompt": "Full oak powder barrel set down hard on earth, one deep hollow wooden thunk with iron hoops rattling, close, dry, no music",
+  "model": "eleven_text_to_sound_v3"
  }
 ]

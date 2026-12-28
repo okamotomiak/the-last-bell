@@ -1,10 +1,16 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { joint, stones, taper, type Ashlar } from './ashlar.ts';
 import { add, clamp, dist, hash, mul, qo, rot, sub, v, yawQ } from './math.ts';
-import type { Bay, MasonryState } from './masonry.ts';
+import { rough, solid } from './shards.ts';
+import { roofOf, type Bay, type MasonryState } from './masonry.ts';
+import { Mortar } from './mortar.ts';
+import type { Slabs } from './slabs.ts';
 import type { V3 } from './model.ts';
 import type { Solid } from './nav.ts';
 import type { RB, Simulation } from './sim.ts';
+
+/** What a tower's roof weighs, kg per cubic metre of its cone. */
+export const ROOF = 160;
 
 interface Block extends Ashlar {
   rb: RB;
@@ -30,6 +36,7 @@ export class Stonework {
   blocks: Block[];
   private handles = new Map<number, Block>();
   roofLost = false;
+  private mortar?: Mortar;
   constructor(S: Simulation, layout: Ashlar[]) {
     const R = S.R;
     this.blocks = layout.map((o) => {
@@ -82,7 +89,7 @@ export class Stonework {
     if (hit.loose) return;
     const released: Block[] = [],
       ram = by.startsWith('ram-');
-    const shaken: Block[] = [];
+    const shaken: Block[] = []; let ground = false as boolean;
     const detach = (o: Block, force: number) => {
       o.loose = true;
       released.push(o);
@@ -90,7 +97,7 @@ export class Stonework {
       // fracture a tapered stone wedged between intact neighbours cannot
       // move inward at all. The largest fragments continue through Rapier.
       if (o === hit && (ram || force > 730 * S.T.stoneStrength)) {
-        S.w.removeRigidBody(o.rb);
+        S.w.removeRigidBody(o.rb); ground = true;
         const q = yawQ(o.yaw),
           [w, h, d] = o.dims;
         const outward = rot(q, [0, 0, 1]),
@@ -99,15 +106,16 @@ export class Stonework {
         for (const sign of [-1, 1]) {
           const id = 'chip-' + b.index + '-' + o.key + '-' + (sign + 1);
           const off: V3 = [sign * w * 0.21, sign * h * 0.1, side * d * 0.17];
+          const shard = rough([Math.min(w * 0.34, 0.46), Math.min(h * 0.5, 0.32), Math.min(d * 0.47, 0.34)], o.key * 7 + sign + b.index * 131);
           const chip = S.make(
             id,
             b.id,
             'stone',
-            [Math.min(w * 0.34, 0.46), Math.min(h * 0.5, 0.32), Math.min(d * 0.47, 0.34)],
+            solid(shard)!.dims,
             add(o.c, rot(q, off)),
             q,
             false,
-            { wear: 0.5, cut: [true, true] },
+            { wear: 0.5, cut: [true, true], shard },
           );
           chip.shifted = true;
           const eject = b.kind === 'wall' || b.kind === 'parapet' || sign === 1;
@@ -127,30 +135,19 @@ export class Stonework {
         o.role === 'ring',
       );
       if (dist(o.c, hit.c) < 1.6) shaken.push(o);
-      if (!force) {
-        // An undermined stone pitches toward the missing part of its bed.
-        const lost = o.bearing.find(([key]) => this.blocks[key].loose);
-        if (lost) {
-          const [dx, , dz] = sub(this.blocks[lost[0]].c, o.c);
-          o.rb.setAngvel({ x: clamp(dz, -1, 1), y: 0, z: clamp(-dx, -1, 1) }, true);
-        }
-      }
     };
     for (const o of bonded) {
       const d = dist(o.c, hit.c);
       if (d > 1.65) continue;
       const stress = o === hit ? 1 : Math.max(0, 1 - d / 1.65) * (ram ? 1.12 : 0.56);
-      const strength = (o.role === 'merlon' ? 520 : 920) * (0.91 + 0.18 * hash(o.key, b.index)) * S.T.stoneStrength;
+      const strength = (o.role === 'merlon' ? 520 : 650) * (0.91 + 0.18 * hash(o.key, b.index)) * S.T.stoneStrength;
       o.wear += (power * stress) / strength;
       if (o.wear >= 1) detach(o, power * (o === hit ? 0.82 : 0.12));
     }
-    // Courses are ordered bottom up. A stone can span a missing joint,
-    // but cracked mortar needs more support than an intact bed.
-    for (const o of bonded) {
-      if (o.loose || !o.bearing.length) continue;
-      const share = o.bearing.reduce((n, [key, f]) => n + (this.blocks[key].loose ? 0 : f), 0);
-      if (share < (o.role === 'deck' ? 0.6 : 0.36 + 0.29 * o.wear)) detach(o, 0);
-    }
+    // What still stands has to carry on without them, see `settle`.
+    const m = (this.mortar ??= this.lay(b));
+    for (const o of bonded) if (o.loose) m.remove(o.key); else if (o.wear) m.shake(o.key, 1 - 0.95 * o.wear);
+    m.wake();
     // Split the remaining shock between nearby broken joints. The outer
     // facing spalls towards free space, while the backing is driven inward.
     const weight = (o: Block) => 1 - dist(o.c, hit.c) / 1.6;
@@ -164,6 +161,30 @@ export class Stonework {
       const at = add(o.c, mul(arm, k));
       o.rb.applyImpulseAtPoint(v(mul(dir, (direction * power * 0.72 * weight(o)) / total)), v(at), true);
     }
+    return { state: this.state(b), released, crushed: ground ? hit.dims : undefined };
+  }
+  private lay(b: Bay) {
+    const t = b.boxes[0], posts = this.blocks.filter((o) => o.role === 'merlon'), { r, h } = roofOf(t.h[0], undefined);
+    const roof = t.roof && b.kind === 'tower' && posts.length ? (ROOF * 9.81 * Math.PI * r * r * h) / 3 / posts.length : 0;
+    return new Mortar(this.blocks, (o) => (o.role === 'merlon' ? roof : 0));
+  }
+  get busy() { return !!this.mortar?.busy; }
+  /** One tick of how the load finds its way down after a blow. What nothing holds any more comes off, in as large pieces as the mortar keeps together. */
+  settle(S: Simulation, b: Bay, slabs: Slabs) {
+    const m = this.mortar!, released = m.step().map((i) => this.blocks[i]);
+    if (!released.length) {
+      if (m.busy) return;
+      let more = false; m.cracked().forEach((c, i) => { const o = this.blocks[i], w = 0.5 * c; if (!o.loose && w > o.wear + 0.08) { o.wear = w; more = true; } });
+      return more ? { state: this.state(b), released } : undefined;
+    }
+    const laid = released.map((o) => {
+      o.loose = true; o.col.setShape(shapeOf(S.R, o, joint).shape);
+      return { key: o.key, shape: shapeOf(S.R, o, joint), b: S.freeStone(o.rb, o.col, 'ashlar-' + b.index + '-' + o.key, b.id, o.dims.map((d) => d - joint) as V3, Math.min(0.75, o.wear), o.role === 'ring') };
+    });
+    slabs.take(laid, m, b.index);
+    return { state: this.state(b), released };
+  }
+  private state(b: Bay): MasonryState {
     const loose: number[] = [],
       cracked: [number, number][] = [];
     let height = b.base;
@@ -179,7 +200,6 @@ export class Stonework {
       if (rim.filter((o) => o.loose).length > rim.length * 0.4) this.roofLost = true;
     }
     const wear = clamp(loose.length / this.blocks.length + Math.max(0, ...cracked.map((c) => c[1])) * 0.35, 0, 1);
-    const state: MasonryState = { index: b.index, height, wear, loose, cracked, roofLost: this.roofLost };
-    return { state, released };
+    return { index: b.index, height, wear, loose, cracked, roofLost: this.roofLost };
   }
 }

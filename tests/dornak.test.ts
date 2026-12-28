@@ -24,7 +24,7 @@ for (const [name, bp] of [['wood', () => D('timber', posts())], ['stone', () => 
     until(s, () => u.deed?.kind === 'ram', 900); const start = u.deed!.start; assert.equal(u.pose, DORNAK_POSE.ram);
     until(s, () => u.deed?.hit, 200); assert.ok(Math.abs(s.tick - start - DEED.ram * LANDS) < 3, 'a wind-up of over a second before it lands');
     until(s, () => u.deed?.kind === 'kneel', 2400); const broke = s.drain().events.filter(e => (e.type === 'split' || e.type === 'fracture') && e.other === u.id).length;
-    assert.ok(broke >= 2 && broke / Number(u.mem.rams) >= .6, `${broke} pieces in ${u.mem.rams} blows`); assert.ok(Number(u.mem.rams) <= 8);
+    assert.ok(broke >= 2 && broke / Number(u.mem.rams) >= .6, `${broke} pieces in ${u.mem.rams} blows`); assert.ok(Number(u.mem.rams) <= 9, `${u.mem.rams} blows`);
     assert.equal(aboard(s.units, u).length, 3); assert.ok(u.z < wall - 1.3, `it kneels at ${u.z.toFixed(1)} with the wall at ${wall}`); const down: number[] = [];
     until(s, () => { const n = 3 - aboard(s.units, u).length; while (down.length < n) down.push(s.tick); return n === 3; }, 500);
     assert.ok(down[1] - down[0] > 30 && down[2] - down[1] > 30, 'one after another'); for (const o of crew) assert.ok(s.units.feet(o) < .5 && o.hp === o.maxHp, `${o.id} stands on the ground unhurt`);

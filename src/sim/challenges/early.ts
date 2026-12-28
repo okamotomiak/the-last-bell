@@ -223,3 +223,5 @@ EARLY.lean.starter = plan(EARLY.lean, [...row('post', 9, -3.1, 0.775, -1), ...ro
 EARLY.high.starter = plan(EARLY.high, row('post', 7, -2.325, 0.775, -1), 'rope', [-1.8, -0.6, 0.6, 1.8].map(x => ['archer', x, -1.8]));
 EARLY.ladders.starter = plan(EARLY.ladders, row('post', 7, -2.325, 0.775, -0.6));
 EARLY.arch.starter = plan(EARLY.arch, [['stone', -0.5, -3], ['stone', 0.5, -3], ['stone', -0.5, -3], ['stone', 0.5, -3], ...[-5.8, -5.45, -5.1, -4.75, -4.4].map((z): Put => ['beam', 0, z])]);
+// each of these has an answer that was tuned to the man, so nobody tires here
+for (const s of Object.values(EARLY)) s.tiring = 0;

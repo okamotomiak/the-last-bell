@@ -8,6 +8,7 @@ import { fateAt, KNOCKS } from '../src/game/view/gore.ts';
 import { Particles } from '../src/game/view/particles.ts';
 import { SWORD } from '../src/game/view/shorn.ts';
 import { Simulation } from '../src/sim/sim.ts';
+import { oldBattle } from './old-battles.ts';
 import { studio } from './gore.lab.ts';
 import { RAPIER } from './lab.ts';
 
@@ -20,7 +21,7 @@ const limbs = (b: Matrix4[]) => [[at(b[TRUNK]), at(b[THIGH[0]]), .1], [at(b[TRUN
 
 /** Five knights against footmen, or against footmen and axemen. */
 function fought(seed: number, mixed: boolean): Recording {
-  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, seed, groups: mixed ? [{ t: 0, count: 6, type: 'footman' }, { t: 3, count: 4, type: 'axeman' }, { t: 6, count: 4, type: 'footman' }] : [{ t: 0, count: 12, type: 'footman' }] }, sim = new Simulation(RAPIER, b, sc, {});
+  const { bp, scenario } = JSON.parse(readFileSync(new URL('./duel-yard.json', import.meta.url), 'utf8')), units = [-3, -1.5, 0, 1.5, 3].map((x, i) => ({ id: `knight-0${i + 1}`, kind: 'knight', x, y: 0, z: -2 - i % 2, yaw: 0 })), b = { ...bp, seed, units }, sc = { ...scenario, seed, groups: mixed ? [{ t: 0, count: 6, type: 'footman' }, { t: 3, count: 4, type: 'axeman' }, { t: 6, count: 4, type: 'footman' }] : [{ t: 0, count: 12, type: 'footman' }] }, old = oldBattle(`${mixed ? 'both' : 'footman'}-${seed}`, 800); if (old) return Object.assign(newRecording(1, b, sc), old); const sim = new Simulation(RAPIER, b, sc, {});
   for (let i = 0; i < 800 && !sim.ended; i++) sim.step(); const r = Object.assign(newRecording(1, b, sc), sim.drain()); sim.free(); return r;
 }
 

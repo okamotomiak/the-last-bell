@@ -7,11 +7,10 @@ export const closeup = { on: false };
 /** Who has one, in public/campaign/detail/. People come from art/actors.mjs --cinematic, animals from scripts/pack-clips.mjs and scripts/pack-beasts.mjs
  * with --detail: the same sculpts as the light models, on the same joints. */
 export const DETAILED: ReadonlySet<string> = new Set(['archer', 'axeman', 'bowman', 'captain', 'crew', 'crossbow', 'footman', 'goodwife', 'guard', 'knight', 'ladder', 'mason', 'orc', 'shield', 'torch', 'troll', 'villager',
-  'griffinKnight', 'mountedArcher', 'pikeman', 'powderGoblin', 'reliefCavalry', 'siegeGiant', 'stealthGrappler', 'warg',
+  'griffinKnight', 'mountedArcher', 'pikeman', 'powderGoblin', 'reliefCavalry', 'siegeGiant', 'stealthGrappler', 'vanguard', 'demolitionist', 'warg',
   'bayHorse', 'dog', 'dornak', 'giantEagle', 'warhorse', 'wyvern', 'zombear']);
 /** Weapons, shields and parts of engines that have one, in public/campaign/detail/kit/. Made by art/field-kit.mjs --detail. */
 export const DETAILED_KIT: ReadonlySet<string> = new Set([
-  'body_ladder',
   'engine_mangonel', 'engine_stand',
   'part_arm', 'part_limb', 'part_rock', 'part_tray',
   'person_axe', 'person_banner', 'person_bannerPole', 'person_boltCase', 'person_bow', 'person_brand', 'person_cape', 'person_club', 'person_hammer', 'person_heater', 'person_longsword', 'person_oilGear', 'person_quarrel', 'person_quiver', 'person_round', 'person_spear', 'person_sword', 'person_tower']);

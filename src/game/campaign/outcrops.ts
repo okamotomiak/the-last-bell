@@ -49,10 +49,11 @@ export function reliefMesh(name: Stone, coarse = false, platform = false) {
         edge.push(index);
         joins.set(key, edge);
         // Preserve the playable surface. Only the apron below the lip follows
-        // the photo scan. The upper ring rounds off over the outermost few cm.
+        // the photo scan, and never past the box, or walls built against it would
+        // vanish into it. The upper ring rounds off over the outermost few cm.
         if (platform) {
           const corner = Math.pow(Math.abs(x * z), 6);
-          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y)) + 0.035 * (1 - y);
+          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y));
           const edge = Math.max(Math.abs(x), Math.abs(z));
           const lip = y === 1 && edge === 1 ? 0.014 + 0.031 * (1 - d) + 0.025 * corner : 0;
           // Keep the penultimate row level even where the side scan recedes.
@@ -147,8 +148,34 @@ export function turfed(material: T.MeshStandardMaterial, turf: T.Texture, cap = 
           mix(vec3(.075,.105,.034),vec3(.165,.175,.060),clamp(worn*1.5,0.,1.))*lush,smoothstep(.52,.80,level+(cover-.4)*.5));`)
       : shader.fragmentShader.replace('#include <opaque_fragment>', `${sample}
         float green=smoothstep(-.03,.03,diffuseColor.g-diffuseColor.r);
-        outgoingLight*=mix(.86+.55*cover,(.66+.55*worn)*lush,green);
+        // the maps of the soil have blades of their own
+        if (soilReady && uSoil>.5) lush=mix(.55,lush,.22);
+        #ifdef BARE_SOIL
+          green*=1.-BARE_SOIL;
+        #endif
+        float laidTurf=mix(.86+.55*cover,(.66+.55*worn)*lush,green);
+        #ifdef BARE_SOIL
+          laidTurf=mix(laidTurf,1.,.85*BARE_SOIL);
+        #endif
+        outgoingLight*=laidTurf;
         #include <opaque_fragment>`));
+  };
+  material.needsUpdate = true;
+}
+
+/** Snow lies on whatever faces up and leaves the steep sides bare. */
+export function snowed(material: T.MeshStandardMaterial) {
+  const previous = material.onBeforeCompile,
+    key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '-snow';
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+        float laid=inverseTransformDirection(normal,viewMatrix).y;
+        diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.80,.86,.95),vec3(.80,.86,.92),smoothstep(.42,.74,laid));`,
+    );
   };
   material.needsUpdate = true;
 }

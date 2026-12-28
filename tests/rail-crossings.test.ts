@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Vector3 } from 'three';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
-import { ANIM } from '../src/sim/tune.ts';
+import { ANIM, tickOf } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
 import { blank, locate, stock, setPart } from '../src/game/designer.ts';
 import { siegeScenario, SIEGE0 } from '../src/game/siege.ts';
@@ -27,7 +27,7 @@ for (const [height,action] of [[.28,'step'],[1.55,'duck'],[.94,'vault'],[2.45,'w
     const sim = new Simulation(RAPIER,setup(height),sc);
     try {
       const crossed = new Set<string>(), airborne = new Set<string>();
-      for(let i=0;i<650 && crossed.size<5;i++) {
+      for(let i=0;i<tickOf(21) && crossed.size<5;i++) {
         sim.step();
         for(const u of sim.units.list) {
           if (u.vault && u.y>1.6) airborne.add(u.id);
@@ -64,7 +64,7 @@ test('Three axe blows open just one bay and the axeman uses it. Earlier replay e
   const sc=siegeScenario({...SIEGE0,engines:[],bell:true,people:{...SIEGE0.people,footman:0,axeman:1}});
   const sim=new Simulation(RAPIER,bp,sc);
   try {
-    for(let i=0;i<800&&!sim.ended;i++)sim.step();
+    for(let i=0;i<tickOf(24)&&!sim.ended;i++)sim.step();
     const hits=sim.drain().events.filter(e=>e.id===p.id && e.type==='chop');
     assert.equal(hits.length,3);
     assert.equal(hits[0].mechanism?.brokenRails,undefined);

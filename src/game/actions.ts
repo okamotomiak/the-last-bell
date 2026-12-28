@@ -2,13 +2,13 @@
 import { canSally, isRaiderKind } from '../sim/roster.ts';
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
-import { isBow, isTrap, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, isTrap, spanOf, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
-import { chosen, group, grouped, removeAll, similar, turnedAll, ungroup } from './groups.ts';
+import { chosen, group, grouped, isPerson, pickedToo, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
-import { FIXED, camOf, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
+import { FIXED, camOf, coarse, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
 import { highlights } from './view/director.ts';
 import { live } from './view/live.ts';
 import { starOf } from './view/operator.ts';
@@ -16,7 +16,9 @@ import { nextStar } from './view/soldier.ts';
 import { call, clearSpeech, cueOfOrder } from './voice.ts';
 import { ARMS, HELP, priceText, short } from '../sim/village.ts';
 import { train } from './squad.ts';
-import { film, linkTo, linked, unpack } from './share.ts';
+import { linkTo } from './share.ts';
+import { shootFilm, type Shoot } from './studio.ts';
+import { findCollapse } from './view/cinema.ts';
 import { foesToWatch, isDown, isFoe, marksOf, nextWave, ordersFor } from './story.ts';
 
 const G = () => useGame.getState(), isUnit = (t: string): t is UnitKind => t in ARMS;
@@ -25,18 +27,14 @@ const change = (by: { yaw?: number; roll?: number; lift?: number }) => {
   if (m.error) g.say(m.error); else g.edit(applyGhost(m, g.scenario()), by.lift ? `lift:${g.sel}` : undefined); return true;
 };
 /** The same step before and after a piece is put down. */
-export const turn = (d = 45) => { const g = G(); if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
+export const turn = (d = 45) => { const g = G(); if (g.tool === 'platform') d = Math.sign(d) * 90; if (!change({ yaw: d })) g.set({ yaw: (g.yaw + d + 360) % 360 }); };
 /** True when there is something in hand or selected that can hang higher or lower. */
-export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool, all = p ? chosen(g) : []; return all.length > 1 ? !g.bp.pieces.some(q => all.includes(q.id) && (q.fixed || q.tree || q.sling || q.cargo || q.mounted)) : p ? !p.fixed && !p.tree && !attached(p.id,g.bp) && !isTrap(p.kind) : k==='post' && g.wall.tree ? false : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
+export const liftable = () => { const g = G(), p = g.phase === 'build' && g.tool === 'select' ? g.bp.pieces.find(x => x.id === g.sel) : null, k = p?.kind ?? g.tool, all = p ? chosen(g) : []; return all.length > 1 ? !g.bp.pieces.some(q => all.includes(q.id) && (q.fixed || q.tree || q.sling || q.cargo || q.mounted)) : p ? !p.fixed && !p.tree && !attached(p.id,g.bp) && !isTrap(p.kind) : k === 'arch' || isBuild(k) || (isPieceTool(k) && !isTrap(k)); };
 export const raise = (d: number) => { const g = G(); if (liftable() && !change({ lift: d })) g.set({ lift: g.lift < 0 ? (d > 0 ? 0 : -1) : g.lift === 0 && d < 0 ? -1 : Math.max(0, +(g.lift + d).toFixed(2)) }); }; // lowering from the bottom goes under, -1 stands for that
 export const tilt = (d = 15) => { const g = G(); if (!change({ roll: d })) g.set({ roll: ((g.roll ?? (g.tool === 'brace' ? 45 : 0)) + d + 360) % 360 }); };
 export const remove = () => { const g = G(); if (!g.sel) return; if (g.phase === 'run' && open4work(g)) { order({ type: 'sell', id: g.sel }); return g.set({ sel: null }); } if (g.sel.startsWith('rubble-')) return g.clear(g.sel); const all = chosen(g); g.edit(all.length > 1 ? removeAll(all, g.scenario()) : removePiece(g.sel, g.scenario())); g.set({ sel: null }); };
-/** Adds pieces to the selection. One that is in already goes out, with its group. */
-export const pickToo = (...ids: string[]) => {
-  const g = G(), loose = ids.filter(i => g.bp.pieces.some(p => p.id === i && !p.fixed)), was = g.sel && g.bp.pieces.some(p => p.id === g.sel) ? chosen(g) : []; if (!loose.length) return;
-  const off = loose.length === 1 && was.includes(loose[0]) ? chosen({ sel: loose[0], squad: [], bp: g.bp }) : [], now = off.length ? was.filter(i => !off.includes(i)) : [...new Set([...was, ...loose])];
-  g.set({ squad: now, sel: off.length ? now[0] ?? null : loose[0] });
-};
+/** Adds pieces or people to the selection. One that is in already goes out, with its group. */
+export const pickToo = (...ids: string[]) => { const g = G(), now = pickedToo(g, ids); if (now) g.set(now); };
 let tapped = { id: '', at: 0 };
 /** A click that adds to the selection. The second one in a row brings in everything similar. */
 export const pickMore = (id: string) => {
@@ -45,14 +43,14 @@ export const pickMore = (id: string) => {
 };
 /** Makes one group of what is selected, or takes that group apart. */
 export const regroup = () => {
-  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.length < 2) return g.say('Select two or more pieces first. Hold Shift and click to add one.');
+  const g = G(), all = g.phase === 'build' && g.tool === 'select' ? chosen(g) : []; if (all.some(i => isPerson(i, g.bp))) return g.say('Only pieces can be grouped here. Selected people already move together.'); if (all.length < 2) return g.say(coarse() ? 'Select two or more pieces first. Hold, then drag a box around them.' : 'Select two or more pieces first. Hold Shift and click to add one.');
   if (grouped(all, g.bp)) { g.edit(ungroup(all)); g.set({ squad: [] }); } else g.edit(group(all));
 };
 // Letting go of the selection lets go of all of it.
 useGame.subscribe((s, p) => { if (!s.sel && p.sel && (s.squad.length || s.adding)) s.set({ squad: [], adding: false }); });
 /** Takes another of this one in hand. */
-export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
-    wall: { ...g.wall, plan:undefined, round:p.round, tree:p.tree, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger && !isRaiderKind(u.kind)) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p?.tree) g.say('Trees can’t be copied. Use a post.'); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
+    wall: { ...g.wall, ...(p.kind === 'roof' && { span: spanOf(p), slate: p.slate, bare: false }), plan:undefined, round:p.round, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger && !isRaiderKind(u.kind)) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null;
 useGame.subscribe(g => {
@@ -73,7 +71,7 @@ export const clearYard = () => { const g = G(); g.edit(b => ({ ...b, pieces: b.p
 
 export const seek = (tick: number, focus?: V3) => { const r = G().rec; if (!r) return; clearSpeech(); player.cursor = Math.max(r.frames[0]?.tick ?? 0, Math.min(tick, headTick(r))); player.jumped++; player.focus = focus ?? null; window.dispatchEvent(new Event('lb-tick')); };
 /** Half a second before something happened, with the camera on it. */
-export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, cam: 'free', reel: null, ...(g.coach === 4 ? { coach: 5 } : {}) }); seek(e.tick - 30, e.pos); };
+export const jump = (e: { tick: number; id: string; pos: V3 }) => { const g = G(); g.set({ sel: e.id === 'bell' ? null : e.id, playing: false, cinema: false, cam: 'free', reel: null }); g.done('jump'); seek(e.tick - 30, e.pos); };
 /** To the next or the previous big event of a replay. */
 export const leap = (d: 1 | -1) => { const r = G().rec, at = player.cursor + 30; if (!r) return; const list = marksOf(r), e = d > 0 ? list.find(x => x.tick > at + 1) : list.findLast(x => x.tick < at - 1); if (e) jump(e); };
 export const look = (pos: V3) => { G().set({ cinema: false, cam: 'free', reel: null }); player.focus = pos; };
@@ -103,24 +101,27 @@ export const hop = (back = false) => {
   const g = G(), r = g.rec, now = camOf(g); if (now !== 'follow' && now !== 'eyes') return shoot('follow'); if (!r) return;
   const id = nextStar(r, g.star, player.cursor, back); if (id) g.set({ star: id, ...(g.sel ? { sel: id } : {}) });
 };
+/** Films something that runs by itself in the yard and hands over the file. */
+async function makeFilm(shot: Shoot, over: () => boolean, done: string) {
+  G().set({ filming: true, filmed: 0 });
+  try { const f = await shootFilm(shot, over); if (f) { download(f, f.name); G().say(done); } else G().say('The film was not saved.'); } catch (e) { console.warn('No film', e); G().say('The film could not be saved.'); } finally { G().set({ filming: false }); }
+}
 /** Shows the best of the battle as a short film, and saves it as a video when asked to. Afterwards everything is as it was. */
 export function playReel(save = false) {
   const g = G(), r = g.rec; if (!r || g.filming) return; const reel = highlights(r); if (!reel.length) return g.say('Too little happened for a film.');
-  const at = player.cursor, { sel, speed, panel } = g; let stop: (() => Promise<File>) | null = null;
+  const at = player.cursor, { sel, speed, panel } = g; let over = false;
   g.set({ cinema: false, cam: 'movie', reel, sel: null, tool: 'select', speed: 1, playing: !save, filming: save }); seek(reel[0].from);
-  const off = useGame.subscribe(s => {
-    if (s.reel) return; off(); clearTimeout(late); live.reelDone = null; if (s.rec === r && s.phase === 'review') { s.set({ playing: false, sel, speed, panel }); seek(at); }
-    if (save) void (stop ? stop().then(f => { download(f, f.name); G().say('Highlights saved to your downloads.'); }) : Promise.resolve()).catch(() => G().say('The film could not be saved.')).finally(() => G().set({ filming: false }));
-  });
-  live.reelDone = () => G().set({ cam: 'free', reel: null });
-  // the picture grows to the whole window first, and only then is it filmed
-  const late = setTimeout(() => { if (!save) return; const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); try { stop = film(canvas!, 'highlights'); G().set({ playing: true }); } catch { G().set({ cam: 'free', reel: null }); G().say('This browser cannot save video.'); } }, 600);
+  const back = () => { const s = G(); if (s.rec === r && s.phase === 'review') { s.set({ playing: false, cam: 'free', sel, speed, panel }); seek(at); } };
+  const off = useGame.subscribe(s => { if (s.reel === reel) return; off(); live.reelDone = null; if (!save) back(); });
+  live.reelDone = () => { over = true; G().set({ cam: 'free', reel: null }); }; if (!save) return;
+  const long = reel.reduce((n, c) => n + c.to - c.from, 0), done = () => { let n = 0; for (const c of reel) n += Math.max(0, Math.min(player.cursor, c.to) - c.from); return n / long; };
+  void makeFilm({ name: 'highlights', width: 1920, height: 804, peeks: reel.map(c => c.from), begin: () => { seek(reel[0].from); G().set({ playing: true }); }, running: () => G().reel === reel && camOf(G()) === 'movie', progress: done, great: reel.find(c => c.hero)?.hero ?? null }, () => over, 'Highlights saved to your downloads.').finally(back);
 }
 export const SPEEDS = [0.25, 1, 2, 4];
 /** Runs fast to just before the next raiders come, or stops doing that. */
 export const rush = () => { const g = G(), t = g.rec && nextWave(g.rec, player.cursor, g.ledger); if (g.rush !== null || !t) return g.set({ rush: null }); g.set({ rush: t, playing: true }); };
 export const faster = (d: 1 | -1) => { const g = G(), i = SPEEDS.indexOf(g.speed); g.set({ speed: SPEEDS[Math.max(0, Math.min(SPEEDS.length - 1, (i < 0 ? 1 : i) + d))] }); };
-export const toggle = () => { const g = G(), r = g.rec; if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
+export const toggle = () => { const g = G(), r = g.rec; if (g.filming) return; if (g.playing && g.phase === 'run') g.done('pause'); if (!g.playing && r?.ended && player.cursor >= headTick(r) - 1) seek(0); g.set({ playing: !g.playing }); };
 export const step = (d: number) => { G().set({ playing: false }); seek(Math.round(player.cursor / SAMPLE) * SAMPLE + d * SAMPLE); };
 export const again = () => { G().build(); G().start(); };
 
@@ -170,17 +171,10 @@ export async function copyLink() {
   try { const url = await linkTo(JSON.stringify(design())); if (navigator.clipboard) { await navigator.clipboard.writeText(url); G().say('Link copied. Whoever opens it gets a copy of this castle.'); } else await navigator.share({ url }); }
   catch (e) { if ((e as Error).name !== 'AbortError') G().say('The link could not be copied. Export saves the castle as a file.'); }
 }
-/** Opens the castle in the address, if there is one. */
-export async function openLink() {
-  const code = linked(); if (!code) return; history.replaceState(null, '', location.pathname + location.search);
-  let text: string; try { text = await unpack(code); } catch { return G().say('That link does not hold a castle. It may have been cut short.'); }
-  await G().importJson(text, true);
-}
 /** Plays the film of the biggest collapse and saves it as a video when it ends. */
 export function saveFilm() {
-  const canvas = document.querySelector<HTMLCanvasElement>('.stage canvas'); if (!canvas || G().filming) return; let stop: () => Promise<File>;
-  try { stop = film(canvas); } catch { return G().say('This browser cannot save video.'); }
-  G().set({ filming: true, cinema: true });
-  const off = useGame.subscribe(s => { if (s.cinema) return; off(); void stop().then(f => { download(f, f.name); G().say('Film saved to your downloads.'); }, () => G().say('The film could not be saved.')).finally(() => G().set({ filming: false })); });
+  const g = G(), r = g.rec; if (!r || g.filming) return; const c = findCollapse(r); let over = false, begun = false; g.set({ sel: null });
+  live.reelDone = () => { over = true; };
+  void makeFilm({ name: 'collapse', width: 1920, height: 1080, peeks: [c.fromTick], begin: () => { begun = true; G().set({ cinema: true }); seek(c.fromTick); G().set({ playing: true }); }, running: () => !over && (!begun || G().cinema) && G().rec === r && G().phase === 'review' && G().filming, progress: () => Math.max(0, (player.cursor - c.fromTick) / (c.toTick - c.fromTick)), great: null }, () => over, 'Film saved to your downloads.').finally(() => { live.reelDone = null; G().set({ cinema: false, playing: false }); });
 }
 export async function importFile(f: File | undefined) { if (!f) return; if (f.size > 4e6) return G().say('That file is too large to be a design.'); await G().importJson(await f.text()); }

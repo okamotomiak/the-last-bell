@@ -12,13 +12,15 @@ npx serve out
 
 `npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no server, no account and no tracking: castles and scores are kept in the browser.
 
+For a live playtest, serve `out/` and use `npm run build:preview` for updates. This keeps old worker files available to open tabs and publishes the new start page last. Use `npm run build` for a clean export once playtesting is over.
+
 It plays with a mouse and keyboard, or by touch on tablets and phones held sideways. The waves, the physics and the scores are the same everywhere. Only the drawing gets simpler on a slow device.
 
 | Mode | What it is |
 |---|---|
 | Campaign | Act I follows the column from Kingsbell to the Greywater through four defenses and an optional stop at Hearth Abbey |
 | Challenges | Twelve yards, each with one new idea, then two great castles that are already built |
-| Survival | One castle on one of nine maps, ten waves, then endless. Easy, Normal and Hard |
+| Survival | One castle on one of nine maps, fifteen waves, then endless. Easy, Normal and Hard |
 | The Long Siege | Run a village while waves never stop. Villagers make the wood, stone and food, a workshop unlocks ideas, and it saves itself |
 | Sandbox | Everything unlocked, and you set the siege |
 | Simulator | Change gravity, materials and the crowd, then compare two runs |
@@ -33,7 +35,7 @@ Keep the bell safe until the last cart passes. The carts follow the siege clock 
 
 The game saves story pages, victories and each yard design in this browser. A defense restarts from the saved build. **Read opening** and **Read ending** revisit previous scenes. Challenge stars stay separate.
 
-The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine. Search it, look up a raider in What beats what, or open it in the middle of a siege, which waits.
+The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine. Search it, look up a raider in What beats what, or open it in the middle of a siege, which waits. Its Trap designer pages explain every mechanism with an example trap to open or build step by step.
 
 Every keyboard shortcut is listed in the game under How to play.
 

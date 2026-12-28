@@ -11,13 +11,22 @@ import { partHeight, tossed, type Fate } from './gore.ts';
 
 const { smoothstep: s } = T.MathUtils;
 /** The joints that go with each part, of a bear, an eagle (they end in _L and _R), a wyvern and a harpy. The arms of a flyer are its wings. */
-const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[ABC])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
+const side = (s: string) => [new RegExp(`^(fore|paw|toes|arm|f\\d[a-d]|thumb|wing[A-D])${s}$|^(humerus|forearm|tertial|hand|sec\\d|prim\\d(_tip)?)_${s}$`), new RegExp(`^(shin|hock|pad|foot|toe\\d)${s}$|^(shin|foot|toes|hallux)_${s}$`)], [LA, LL] = side('L'), [RA, RL] = side('R');
 const GOES: Record<string, RegExp> = { armL: LA, armR: RA, legL: LL, legR: RL, head: /^(head|jaw|ear[LR])$/ };
+/** A dwarf's joints hang from these, whatever they are called: his beard goes with his head, and what is in his hand with that. */
+const ROOTS: Record<string, string> = { armL: 'foreL', armR: 'foreR', legL: 'shinL', legR: 'shinR', head: 'head' };
+/** Whether a joint goes with a part. */
+function belongs({ joints, parents }: Body['userData'], part: string, j: number) {
+  if (!joints.includes('beard1')) return GOES[part].test(joints[j]); for (let i = j; i >= 0; i = parents[i]) if (joints[i] === ROOTS[part]) return true; return false;
+}
 const RIM = new T.Color('#2a0a08'), FLESH = new T.Color('#6d1613'), RAW = new T.Color('#8f2a22'), BONE = new T.Color('#d9cba6');
 export const raw = { live: new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: T.DoubleSide, flatShading: true }), foul: new T.MeshStandardMaterial({ vertexColors: true, color: '#5d5148', roughness: .5, side: T.DoubleSide, flatShading: true }), /** with the gore turned off: closed, nothing raw to see */ plain: new T.MeshStandardMaterial({ color: '#2b211b', roughness: 1, side: T.DoubleSide, flatShading: true }) };
 
 interface End { /** the middle of the raw end in the model at rest, and the joint it belongs to */ at: T.Vector3; joint: number }
 export interface Cut { body: T.BufferGeometry; cap: T.BufferGeometry; userData: Body['userData']; /** one for each missing part, in the order of PARTS */ ends: (End | undefined)[] }
+/** Cut through over the belt: everything that hangs from the spine is the upper half. */
+const WAIST = 6, /** a hand over the belt, which has a lid of its own, and no farther out than his trunk: the hoses to his axes part unseen */ OVER = .8, WIDE = .23;
+export interface Half { body: T.BufferGeometry; cap: T.BufferGeometry; end: End }
 interface Piece { geometry: T.BufferGeometry; cap: T.BufferGeometry; end: End }
 
 const V = () => new T.Vector3(), a = V(), b = V(), n = V();
@@ -25,7 +34,7 @@ const V = () => new T.Vector3(), a = V(), b = V(), n = V();
 const owners = new WeakMap<T.BufferGeometry, { corner: Uint8Array; weld: Int32Array }>();
 function owned(base: Body) {
   let o = owners.get(base.geometry); if (o) return o;
-  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map(j => PARTS.findIndex(p => GOES[p].test(j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
+  const { position, skinIndex, skinWeight } = base.geometry.attributes, of = base.userData.joints.map((_, j) => PARTS.findIndex(p => belongs(base.userData, p, j)) + 1), corner = new Uint8Array(position.count), weld = new Int32Array(position.count), seen = new Map<string, number>();
   for (let i = 0; i < position.count; i++) {
     const sum = [0, 0, 0, 0, 0, 0]; for (let k = 0; k < 4; k++) sum[of[skinIndex.getComponent(i, k)]] += skinWeight.getComponent(i, k);
     corner[i] = sum.findIndex((v, j) => j > 0 && v > .5) + 1 ? sum.findIndex((v, j) => j > 0 && v > .5) : 0;
@@ -43,11 +52,11 @@ function some(g: T.BufferGeometry, keep: (part: number) => boolean, corner: Uint
   out.setIndex(index); out.boundingSphere = new T.Sphere(new T.Vector3(0, .5, 0), 3); return out;
 }
 /** The raw end where `part` was cut off, for the side that stays or, turned round, for the side that goes. */
-function capped(base: Body, part: number, loose: boolean, to: { p: number[]; c: number[]; i: number[]; w: number[] }): End {
-  const g = base.geometry, { corner, weld } = owned(base), { position, skinIndex, skinWeight } = g.attributes, mine = new Set<string>(), edges: [number, number][] = [], key = (x: number, y: number) => { const p = weld[x], q = weld[y]; return p < q ? `${p},${q}` : `${q},${p}`; };
+function capped(base: Body, part: number, loose: boolean, to: { p: number[]; c: number[]; i: number[]; w: number[] }, corner = owned(base).corner): End {
+  const g = base.geometry, { weld } = owned(base), { position, skinIndex, skinWeight } = g.attributes, mine = new Set<string>(), edges: [number, number][] = [], key = (x: number, y: number) => { const p = weld[x], q = weld[y]; return p < q ? `${p},${q}` : `${q},${p}`; };
   const each = (own: boolean, f: (x: number, y: number) => void) => { for (let t = 0; t < triangles(g); t++) if ((goes(g, corner, t) === part) === own) for (let k = 0; k < 3; k++) f(g.index!.getX(t * 3 + k), g.index!.getX(t * 3 + (k + 1) % 3)); };
-  each(true, (x, y) => mine.add(key(x, y))); const done = new Set<string>(); each(false, (x, y) => { const k = key(x, y); if (mine.has(k) && !done.has(k)) { done.add(k); edges.push([x, y]); } });
-  const { joints, rest } = base.userData, id = joints.findIndex(j => GOES[PARTS[part - 1]].test(j)), from = base.userData.parents[id], tip = part === 5 ? base.userData.muzzle : -1;
+  each(true, (x, y) => mine.add(key(x, y))); const done = new Set<string>(); each(false, (x, y) => { const k = key(x, y); if (mine.has(k) && !done.has(k)) { done.add(k); if (part !== WAIST || Math.abs(position.getX(x)) < WIDE && Math.abs(position.getX(y)) < WIDE) edges.push([x, y]); } });
+  const { joints, rest } = base.userData, id = part === WAIST ? joints.indexOf('spine') : joints.findIndex((_, j) => belongs(base.userData, PARTS[part - 1], j)), from = base.userData.parents[id], tip = part === 5 ? base.userData.muzzle : -1;
   const at = V(), used = new Set(edges.flat()); for (const i of used) at.add(a.fromBufferAttribute(position as T.BufferAttribute, i)); at.divideScalar(used.size || 1);
   // Out of the wound, along the bone.
   n.fromArray(rest, id * 3); if (tip >= 0) n.fromBufferAttribute(position as T.BufferAttribute, tip); n.sub(b.fromArray(rest, from * 3)).normalize(); if (loose) n.negate();
@@ -62,7 +71,7 @@ function capped(base: Body, part: number, loose: boolean, to: { p: number[]; c: 
     push(p1, flesh, x); push(q1, flesh, y); push(middle, FLESH, -1);
   }
   // The bone, snapped off short: five uneven sides to a point.
-  const thick = part === 5 ? .06 : .042, side = V().set(1, 0, 0).addScaledVector(n, -n.x).normalize(), up = V().crossVectors(n, side);
+  const thick = part >= 5 ? .06 : .042, side = V().set(1, 0, 0).addScaledVector(n, -n.x).normalize(), up = V().crossVectors(n, side);
   const stub = (k: number, high: number, out: T.Vector3) => out.copy(at).addScaledVector(side, Math.cos(k * 1.2566) * thick).addScaledVector(up, Math.sin(k * 1.2566) * thick).addScaledVector(n, high ? .05 + .05 * hash(k % 5, part) : -.03), top = V().copy(at).addScaledVector(n, .045);
   for (let k = 0; k < 5; k++) { stub(k, 0, p); stub(k + 1, 0, q); stub(k, 1, p1); stub(k + 1, 1, q1); for (const v of [p, q, q1, p, q1, p1]) push(v, BONE, -1); push(p1, BONE, -1); push(q1, BONE, -1); push(top, RAW, -1); }
   return { at, joint: heavy[0]?.[0] ?? from };
@@ -88,7 +97,14 @@ export class Cuts {
     let c = this.pieces.get(part); if (c) return c;
     const to = sheet(), end = capped(this.base, part + 1, true, to); this.pieces.set(part, c = { geometry: some(this.base.geometry, p => p === part + 1, owned(this.base).corner), cap: solid(to), end }); return c;
   }
-  dispose() { for (const c of [...this.bodies.values()]) { c.body.dispose(); c.cap.dispose(); } for (const c of this.pieces.values()) { c.geometry.dispose(); c.cap.dispose(); } }
+  private both?: { legs: Half; top: Half };
+  /** The two halves of a dwarf. Each is drawn on bones of its own. */
+  halves() {
+    if (this.both) return this.both; const { geometry: g, userData: { joints, parents } } = this.base, { position, skinIndex, skinWeight } = g.attributes, up = joints.map((_, j) => { for (let i = j; i >= 0; i = parents[i]) if (joints[i] === 'spine') return true; return false; }), corner = new Uint8Array(skinIndex.count);
+    for (let i = 0; i < corner.length; i++) { let sum = 0, trunk = 0; for (let k = 0; k < 4; k++) { const j = skinIndex.getComponent(i, k), w = skinWeight.getComponent(i, k); if (up[j]) sum += w; if (/^(pelvis|spine|chest)$/.test(joints[j])) trunk += w; } if (sum > .5 && !(trunk > .5 /* not his beard, nor a keg */ && position.getY(i) < OVER && Math.abs(position.getX(i)) < WIDE)) corner[i] = WAIST; }
+    const half = (top: boolean): Half => { const to = sheet(), end = capped(this.base, WAIST, top, to, corner); return { body: some(g, p => p === WAIST === top, corner), cap: solid(to), end }; }; return this.both = { legs: half(false), top: half(true) };
+  }
+  dispose() { for (const h of this.both ? [this.both.legs, this.both.top] : []) { h.body.dispose(); h.cap.dispose(); } for (const c of [...this.bodies.values()]) { c.body.dispose(); c.cap.dispose(); } for (const c of this.pieces.values()) { c.geometry.dispose(); c.cap.dispose(); } }
 }
 /** Lays a raw end over the model it belongs to, on the same bones. */
 export function capMesh(mesh: AnimalModel) { const m = new T.SkinnedMesh(new T.BufferGeometry(), raw.live); m.bindMode = T.DetachedBindMode; m.bind(mesh.skeleton, new T.Matrix4()); m.castShadow = m.receiveShadow = true; m.boundingSphere = new T.Sphere(new T.Vector3(0, .5, 0), 3); mesh.add(m); return m; }
