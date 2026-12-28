@@ -88,13 +88,14 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
   const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
   const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
   const { yard, build, entry } = room;
-  // Keep existing firing positions. Mobile engines start out on the road to them.
+  // In short yards the front of the camp is already well inside bow range.
+  // Start artillery behind the camp, leaving the leading row to rams and towers.
   const rows = castle ? [27, 30, 34] : big ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet], step = castle ? 12 : big ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
     return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row],
-      ...(!castle && row !== 2 && { from: room.haulFrom }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
+      ...(!castle && row !== 2 && { from: row === 1 ? room.entry.z1 + 4 : room.haulFrom }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;

@@ -152,8 +152,8 @@ function endless(seed: number, wave: number): Wave {
   return { people, engines, weather: { sky, wind, rain }, warning };
 }
 
-// An open field lies between the castle and the raiders' camp. They haul their engines
-// across it to the edge of the building ground, except for trebuchets, which fire from behind the camp.
+// Artillery sets up along the road once the bell is in range.
+// Trebuchets are already in position behind the camp.
 const buildFront = 17;
 const camp = raiderCamp(buildFront, 11);
 /** The walk from the camp to the bell takes this many times as long as when the camp stood by the building ground, so a siege lasts that much longer. */

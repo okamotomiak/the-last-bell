@@ -71,7 +71,12 @@ export class Realm {
     for (const p of this.places.values()) this.resize(p.b);
     for (const b of S.bodies) if (ruinOf(b.wreckPart) || b.shifted && [...this.places.values()].some(p => p.b.wear >= 0.55 && this.within(p.b, S.pos(b)) && S.pos(b)[1] < S.pos(p.b)[1] - p.b.dims[1] * (stageOf(p.b.wear) === 1 ? -0.14 : 0.18))) b.col.setCollisionGroups(INSIDE);
     for (const r of this.s.raid) { const u = S.units.recruit(r.type, r.x, r.z, undefined, r.crew); u.hp = Math.max(1, Math.min(u.maxHp, r.hp)); if (r.cap) { u.cap = r.cap; u.pose = ANIM.capture; } }
-    for (const m of this.s.machines) { const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison, m.hot === true || undefined); e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0); } this.s.raid = []; this.s.machines = [];
+    for (const m of this.s.machines) {
+      const e = S.engines.bring(m.type, m.x, m.z, false, m.crew, m.garrison, m.hot === true || undefined);
+      if (m.haul !== undefined && Number.isFinite(m.haul) && m.haul > S.s.build.z1 && m.haul < m.z) e.haul = m.haul;
+      e.hp = Math.min(e.maxHp, Math.max(0.5, m.hp)); e.b.hp = e.hp / e.maxHp; S.engines.missing(e, m.lost ?? 0);
+    }
+    this.s.raid = []; this.s.machines = [];
     if (this.s.scouting) { S.study = this.s.scouting; delete this.s.scouting; }
     for (const u of S.units.home) if (u.type !== 'villager' && this.knows('armour')) { const hp = u.hp; this.pad(u); u.hp = hp; } // what was saved already counts the coat
   }
@@ -732,8 +737,7 @@ export class Realm {
       if (x === undefined) return;
       occupied.push(x);
       room -= bodiesWith(type);
-      // Rolling engines start with the troops. Leave artillery room to
-      // reach the old defenses even when the new field is empty.
+      // Furthest forward the crew can haul. Artillery stops at bell range.
       const z = type === 'trebuchet' ? S.s.entry.z1 + 8 // beyond every bow on the wall
         : rolls(type) ? S.s.build.z1 + 10 : S.s.build.z1 + 5.2;
       const own = S.bodies.filter(b => !b.gone && isPiece(b) && !b.parent && b.side !== 'raid'), hot = type === 'trebuchet' && throwsFire(s.wave + back++, own.length ? own.filter(isWooden).length / own.length : 0, S.weather.rain);
@@ -947,6 +951,6 @@ export class Realm {
     s.blocked = Object.fromEntries([...this.jams].map(([gate, j]) => [gate, { open: S.gateOpen(gate), clearing: j.clearing }])); s.downed = this.s.downed; s.raid = S.units.list.filter(u => u.side === 'raid' && !u.engine && saved(u) && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && S.nav.cell(u.x, u.z) >= 0).map(u => ({ type: u.type as RaiderType, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: u.hp, cap: u.cap || undefined, ...(u.type === 'dornak' && { crew: aboard(S.units, u).length }) }));
     if (this.queue.length) s.waiting = structuredClone(this.queue);
     if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
-    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), hp: e.hp, lost: e.b.lost, ...(e.spec?.hot && { hot: true as const }), ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
+    s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), ...(e.haul !== undefined && { haul: e.haul }), hp: e.hp, lost: e.b.lost, ...(e.spec?.hot && { hot: true as const }), ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

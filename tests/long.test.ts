@@ -172,7 +172,7 @@ test('Long Siege brings the raid and its machines in beyond the expanded trap fi
       assert.equal(s.realm!.s.wave, wave);
       assert.ok(s.units.raiders.some(u => !u.engine && u.z >= LONG.entry.z0));
       for (const e of s.engines.list) {
-        // The crew hauls it 15 m down the road before taking up position.
+        // The limit of the approach must stay clear of the trap field.
         const z = e.haul!;
         assert.ok(s.pos(e.b)[2] > z);
         seen.add(e.type);
