@@ -124,7 +124,7 @@ export class War {
     return (this.size[comp] ?? 0) * CELL * CELL / EACH - (this.held.get(comp) ?? 0);
   }
   /** The connected ground somebody is on. */
-  at(u: Person) { return this.ground(u.x, u.z, u.y - u.hh - u.r); }
+  at(u: Person) { const n = this.sim.nav, c = n.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2); return c < 0 ? 0 : this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
   reach(u: Person) { const n = this.sim.nav, c = this.us.cell(u), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
   /** How many archers can see this cell. */
   seen(c: number) { let b = this.sight[this.tile[c]], k = 0; while (b) { b &= b - 1; k++; } return k; }

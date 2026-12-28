@@ -508,7 +508,7 @@ function knives(us: Units, u: Person, ground = false): boolean {
     if (f) { busy(u); us.root(u); u.face = us.at(f); u.pose = m.sly ? DOES.crawl : 0; us.note(u, 'shoot', 'Drawing the next knife'); return true; } // every knife before she leaves the wall
   }
   if (ground) return false;
-  if (home) { if (m.sly) { const d = Math.hypot(u.x - u.home[0], u.z - u.home[2]); if (d < .6 && !us.foe(u, 7)) { us.root(u); u.pose = DOES.crawl; us.note(u, 'guard', 'Lying low'); return true; } } return false; }
+  if (home) { if (m.sly) { const d = Math.hypot(u.x - u.home[0], u.z - u.home[2]); if (d < .6 && !us.foe(u, 7)) { if (m.march) { m.march = 0; us.go(u, null); } us.root(u); u.pose = DOES.crawl; us.note(u, 'guard', 'Lying low'); return true; } } return false; }
   busy(u); us.root(u); u.pose = m.sly ? DOES.crawl : 0;
   if (!S.nav.tall && Math.abs(S.nav.height[Math.max(0, S.nav.cell(u.x, u.z))] - us.feet(u)) > .6) { S.nav.tall = true; S.refresh(); return true; } // on a deck: from now on the map tells it from the ground below
   if (us.war.at(u) === us.war.home || us.war.reach(u)) { m.step = null; m.retry = t + 9e5; m.sly = 0; return false; } // stairs, or down already: on to the bell
