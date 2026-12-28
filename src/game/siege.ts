@@ -162,6 +162,14 @@ export function readSiege(raw: unknown): Siege {
 /** The same place with nobody coming and nothing lying about: no army, engines, falling stones, rocks or moat. Weather, size, waves and ending stay as set. */
 export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.fromEntries(TROOPS.map(t => [t, 0])), engines: [], stones: null, shape: 'open', rocks: [], moat: false });
 
+/** The sky and rain that belong to a place: the two old castles bring their own from their sieges, every other place starts on a dry day. */
+const skyOf = (at: Location = 'yard') => (at === 'narrows' || at === 'lantern' ? FORTS[at].weather! : SIEGE0.weather);
+/** The same siege somewhere else. The light and rain change with the place, unless the player has set their own. The wind stays, because it moves arrows. */
+export function moveTo(x: Siege, location: Location): Siege {
+  const was = skyOf(x.location), now = skyOf(location), w = x.weather;
+  return readSiege({ ...x, location, weather: w.sky === was.sky && w.rain === was.rain ? { ...w, sky: now.sky, rain: now.rain } : w });
+}
+
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
   const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };

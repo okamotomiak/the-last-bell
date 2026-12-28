@@ -10,6 +10,7 @@ import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { heights, road } from '../src/game/campaign/land.js';
 import { stonework, vergeBeds } from '../src/game/campaign/verges.js';
 import { plantBeds, type Planting } from '../src/game/campaign/foliage.ts';
+import { groundHeight } from '../src/game/view/world.ts';
 
 test('Campaign beds stay outside the road, construction strip, moat, entry and engine positions', () => {
   for (const id of routes) {
@@ -122,9 +123,13 @@ test('every other yard is planted too, clear of the building ground, moats, bell
   assert.ok(yards.length > 10);
   for (const s of yards) {
     const full = yardEdges(s, true), light = yardEdges(s, false), grass = yardGrass(s, true, () => 0);
-    if (s.land === 'sea') { assert.equal(full.length + grass.length, 0); continue; }
+    if (s.land === 'sea') { // no hedges by the water, and turf only on the headland of Lantern Hill
+      assert.equal(full.length, 0);
+      if (s.id !== 'lantern') { assert.equal(grass.length, 0); continue; }
+      assert.ok(grass.every((b) => groundHeight(s, b.x, b.z) > -0.05), 'dry land');
+    }
     if (s.convoy) continue;
-    assert.ok(light.length > 0 && light.length < full.length, s.id);
+    if (s.land !== 'sea') assert.ok(light.length > 0 && light.length < full.length, s.id);
     assert.ok(grass.length > 0 && grass.length < 6000, s.id + ' ' + grass.length);
     for (const { x, z, pad, y } of [...full.map((b) => ({ ...b, pad: b.w / 2 })), ...grass.map((b) => ({ ...b, pad: 0.35 }))]) {
       assert.ok(!inRect(s.build, x, z, pad), s.id);
