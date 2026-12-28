@@ -171,6 +171,8 @@ export interface Scenario {
   feint?: { t: number; side: 'left' | 'right' };
   /** Raiders run for an open bell when this many archers can see them. */
   rush?: number;
+  /** The hills that the 'hill' boxes in `terrain` follow. */
+  hills?: import('./hills.ts').Hill[];
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;

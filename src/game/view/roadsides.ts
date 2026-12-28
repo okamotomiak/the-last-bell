@@ -1,5 +1,6 @@
 // Plant only the margins of the campaign yards. The wagons, bell, tactical
 // grid and attack lanes need uninterrupted ground even on the lowest camera.
+import { rise } from '../../sim/hills.ts';
 import { Matrix4, Vector3, Mesh, Raycaster, type BufferGeometry } from 'three';
 import { chapter, roadZ } from '../../sim/campaign.ts';
 import { inRect, type Box, type Scenario } from '../../sim/model.ts';
@@ -217,7 +218,7 @@ export function yardGrass(s: Scenario, high: boolean, path: (z: number) => numbe
         Math.hypot(x - s.bell[0], z - s.bell[2]) < s.ring + 0.76
       )
         continue;
-      if (s.terrain.some((t) => Math.abs(x - t.c[0]) < t.h[0] + 0.32 && Math.abs(z - t.c[2]) < t.h[2] + 0.32)) continue;
+      if (s.terrain.some((t) => t.as !== 'hill' && Math.abs(x - t.c[0]) < t.h[0] + 0.32 && Math.abs(z - t.c[2]) < t.h[2] + 0.32)) continue;
       if (s.moats?.some((m) => inRect(m, x, z, 0.38))) continue;
       if (s.engines?.some((e) => Math.hypot(x - e.x, z - e.z) < 2.43)) continue;
       if (n === 3 && Math.abs(x) > 6.35 && z < 8.1) continue;
@@ -229,7 +230,7 @@ export function yardGrass(s: Scenario, high: boolean, path: (z: number) => numbe
       const kind = s.snow ? 'dry' : bank ? 'bank' : dry ? 'dry' : patch < 0.25 ? 'lawn' : 'meadow';
       const height = (0.53 + rand() * 0.51) * (bank ? 1.69 : 0.59 + 0.57 * patch);
       const tint = blade ?? (bank ? 0x658835 : dry ? 0xa19046 : patch > 0.61 ? 0x69823a : 0x899644);
-      out.push({ x, y: 0, z, dx: 0, dz: 0, height, kind, tint });
+      out.push({ x, y: rise(s, x, z), z, dx: 0, dz: 0, height, kind, tint });
     }
   // Short turf on the grassy tops of the ledges. The campaign's carry towers and stone instead.
   if (!n) for (const { c, h, as } of s.terrain) if (!as && h[1] >= 1.1)

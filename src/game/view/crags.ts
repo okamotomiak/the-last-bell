@@ -96,19 +96,3 @@ export function shoreline(y: { x0: number; x1: number; z0: number; z1: number })
   run(y.x0, y.x1, y.z0, -1, false);
   return rocks;
 }
-
-/** The steps of a hill drawn as one grassy slope with a road winding up it. It lies just under the true steps, so boots never float. */
-export function hillside(steps: Box[], tones: Tones = GORGE) {
-  const lo = steps[0], hi = steps[steps.length - 1], n = steps.length, grown = n / (n - 1), top = hi.c[1] + hi.h[1], z0 = hi.c[2] - hi.h[2], front = hi.c[2] + hi.h[2];
-  const wx = (lo.h[0] - hi.h[0]) * grown, wz = (lo.c[2] + lo.h[2] - front) * grown;
-  const height = (x: number, z: number) => Math.max(0.01, top * (1 - Math.max((Math.abs(x - hi.c[0]) - hi.h[0]) / wx, (z - front) / wz, 0)) - 0.08);
-  const g = new THREE.PlaneGeometry(2 * (hi.h[0] + wx), front + wz - z0, 112, 96).rotateX(-Math.PI / 2).translate(hi.c[0], 0, (z0 + front + wz) / 2);
-  const p = g.getAttribute('position'), col: number[] = [], surf: number[] = [], grass = new THREE.Color(tones.grass), soil = new THREE.Color(tones.soil), c = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), z = p.getZ(i), road = z > front - 1 ? Math.abs(x - 4 * Math.sin((z - front) / 3.2)) : 9;
-    p.setY(i, height(x, z)); c.copy(grass).multiplyScalar(0.85 + 0.3 * noise(x, z, 7)).lerp(soil, 1 - smooth(1, 2.2, road));
-    col.push(c.r, c.g, c.b); surf.push(S.ground, 1, 0, 0);
-  }
-  g.setAttribute('aCol', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('aS', new THREE.Float32BufferAttribute(surf, 4)); g.setAttribute('aOff', new THREE.Float32BufferAttribute(new Float32Array(p.count * 3), 3)); g.computeVertexNormals();
-  const flat = g.toNonIndexed(); g.dispose(); return flat;
-}

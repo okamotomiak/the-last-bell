@@ -10,7 +10,7 @@ import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
-import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, rolls, type Fighter } from '../sim/model.ts';
+import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks, type Room } from './ground.ts';
 import { shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -104,12 +104,10 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
     return {
       ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }),
+      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }), ...(castle.hills && { hills: castle.hills }),
       bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
-      // ponytail: rams and siege towers only roll on level ground, so a hill keeps them away until they learn slopes
-      ...(castle.terrain.some(t => t.as === 'hill') && { engines: engines.filter(e => !rolls(e.type)) }),
     };
   }
   return {

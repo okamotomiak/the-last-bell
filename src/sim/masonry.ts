@@ -16,6 +16,8 @@ export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree
 /** The roof over a tower that is `a` from its middle to its face: how far it reaches, and how tall it is. */
 export const roofOf = (a: number, land: Scenario['land']) => ({ r: a + 0.24, h: a * (land === 'ice' ? 3.3 : 2.35) + 1 });
 
+/** A wall that runs back from the raiders, along z. */
+export const deep = (b: Box) => b.h[2] > 3 * b.h[0];
 export function bays(s: Scenario): Bay[] {
   const all = [...s.terrain, ...(s.scenery ?? [])].filter(t => t.as), result: Bay[] = [];
   for (let i = 0; i < all.length; i++) {
@@ -23,14 +25,15 @@ export function bays(s: Scenario): Bay[] {
     if (!kind || permanent(b)) continue;
     const group = [b], next = all[i + 1];
     // The facing stones and the walk behind them share a foundation.
-    if (kind === 'wall' && next?.as === 'parapet' && next.c[0] === b.c[0] && next.h[0] === b.h[0]) group.push(all[++i]);
+    if (kind === 'wall' && next?.as === 'parapet' && (next.c[0] === b.c[0] && next.h[0] === b.h[0] || deep(b) && next.c[2] === b.c[2] && next.h[2] === b.h[2])) group.push(all[++i]);
     if (kind === 'step') while (group.length < 4 && all[i + 1]?.as === 'step' && top(all[i + 1]) > top(all[i])) group.push(all[++i]);
-    const n = kind === 'keep' ? 4 : kind === 'abbey' ? 3 : kind === 'wall' || kind === 'parapet' ? Math.ceil(b.h[0] * 2 / 3) : 1;
+    const n = kind === 'keep' ? 4 : kind === 'abbey' ? 3 : kind === 'wall' || kind === 'parapet' ? Math.ceil(b.h[deep(b) ? 2 : 0] * 2 / 3) : 1;
     for (let j = 0; j < n; j++) {
       const boxes = group.map((t): Box => {
         const [x, y, z] = t.c, [a, h, d] = t.h;
         // Leave clearance for the gate, the ram and the largest beasts under the arch.
         if (kind === 'arch') return { ...t, c: [x, (ARCH + top(t)) / 2, z], h: [a, (top(t) - ARCH) / 2, d] };
+        if (n > 1 && deep(b)) return { ...t, c: [x, y, z - d + (2 * j + 1) * d / n], h: [a, h, d / n] };
         return n === 1 ? t : { ...t, c: [x - a + (2 * j + 1) * a / n, y, z], h: [a / n, h, d] };
       });
       const index = result.length;

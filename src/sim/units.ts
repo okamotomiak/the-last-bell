@@ -647,7 +647,7 @@ export class Units {
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.mem.out) wz = 1; // riding off, over the edge of the yard
     else if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
-    else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); } }
+    else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); if (S.s.hills) { const up = S.floor(p.x + wx * 0.4, p.z + wz * 0.4) - feet; hop = up > 0.06 && up < 0.45; } /* a step of the slope */ } }
     else if (n.aloft(here) && feet > n.height[here] - 0.3) { const e = S.body(n.names[n.top[here]]), c = e ? S.pos(e) : B, d = Math.hypot(p.x - c[0], p.z - c[2]) || 1; wx = (p.x - c[0]) / d; wz = (p.z - c[2]) / d || 1; } // thrown up there: straight off again
     else if (u.mem.aims !== undefined && S.tick - Number(u.mem.aims) < 2) { const dx = Number(u.mem.ax) - p.x, dz = Number(u.mem.az) - p.z, d = Math.hypot(dx, dz) || 1; wx = dx / d; wz = dz / d; } // a knight's horse with somebody straight before it
     else if (u.path.length && here >= 0) {

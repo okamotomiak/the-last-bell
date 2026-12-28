@@ -36,7 +36,7 @@ export class Fortress {
     this.S = S;
     this.slabs = new Slabs(S);
     this.ground = ground;
-    this.fixed = S.s.terrain.filter(permanent).map(solid);
+    this.fixed = S.s.terrain.filter((b) => permanent(b) && b.as !== 'hill').map(solid);
     this.sections = bays(S.s).map((b) => ({ ...b, height: b.crown, wear: 0, solids: [], colliders: [] }));
     for (const b of this.sections) {
       b.stones = Stonework.build(S, b);

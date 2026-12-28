@@ -25,7 +25,8 @@ import { CastleView } from './castle.ts';
 import { Landscape, hasLandscape, landscapeAir, landscapeHeight } from './landscapes/index.ts';
 import { STONE } from '../../sim/ashlar.ts';
 import { GLACIER, iceHeight } from './glacier.ts';
-import { GORGE, SHORE, cragFront, crags, hillside, shoreline } from './crags.ts';
+import { rise } from '../../sim/hills.ts';
+import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
 import { beyond, crossings, WINDS, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
@@ -65,7 +66,13 @@ void main() { vec3 B = vec3(34.0, 18.0, 34.0), vel = vec3(uWind.x * 5.0, -17.0, 
 export const landHeight = (s: Scenario, x: number, z: number) =>
   landscapeHeight(s)?.(x, z) ?? Math.max(groundHeight(s, x, z), roofAt(s, x, z));
 /** Height of the land outside the flat yard. Open towards the raiders' end. */
-export function groundHeight(s: Scenario, x: number, z: number) {
+export const groundHeight = (s: Scenario, x: number, z: number) => s.hills ? Math.max(rise(s, x, z), rolling(s, x, z)) : landAt(s, x, z);
+/** Open country round a yard with hills of its own: no banks, only long low swells that grow with the distance. */
+function rolling({ yard: y }: Scenario, x: number, z: number) {
+  const out = Math.hypot(Math.max(y.x0 - x, x - y.x1, 0), Math.max(y.z0 - z, z - y.z1, 0));
+  return sm(0, 12, out) * vn(x * 0.08, z * 0.08, 7) * 1.4 + sm(10, 80, out) * (2 + 13 * vn(x * 0.03, z * 0.03, 8));
+}
+function landAt(s: Scenario, x: number, z: number) {
   if (s.land === 'ice') return iceHeight(s, x, z);
   if (s.land === 'sea') { const y = s.yard, edge = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60, out = edge > 0 ? edge + sm(0, 1.2, edge) * 3.4 * (vn(x * 0.21, z * 0.21, 12) - 0.5) : edge; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
   const tall = s.land === 'gorge' ? 3.2 : 1, place = placeOf(s), cliffs = place?.side ?? 1, behind = place?.back ?? 1;
@@ -80,7 +87,7 @@ export function groundHeight(s: Scenario, x: number, z: number) {
   const river = place.river && (x < y.x0 || x > y.x1) ? sm(0.4, 7, Math.max(place.river[0] - z, z - place.river[1], 0) - (place.ford ? WINDS : 0)) : 1;
   return river * (h + (h > 0.4 ? (r - 0.5) * Math.min(1.9, h * 0.55) : 0) * Math.min(1, cliffs + behind) + swell);
 }
-const pathX = (s: Scenario, z: number) => s.land === 'ice' ? 0 : s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
+const pathX = (s: Scenario, z: number) => s.land === 'ice' ? 0 : s.hills ? s.bell[0] + 4.5 * Math.sin((z - 3) * 0.3) * sm(3, 9, z) * sm(34, 24, z) : s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
 
 /** The canals of the ice city run between cut quays. All other water lies between natural banks. */
 const quays = (s: Scenario) => s.land === 'ice' && s.id !== 'long';
@@ -90,7 +97,7 @@ function land(s: Scenario) {
   const sea = s.land === 'sea', snow = !!s.snow, grass = C(snow ? '#dfe6ec' : sea ? '#aa966c' : '#657b4b'), dry = C(snow ? '#c9d3dc' : sea ? '#b69b73' : '#858451'), dirt = C(snow ? '#b7bcc0' : '#a08962'), path = C(snow ? '#a39c93' : '#b39a72'), rock = C(snow ? '#737a83' : sea ? SHORE.rock : '#7f7d76'), warm = C(snow ? '#8b9098' : sea ? SHORE.warm : '#96897a'), mud = C(snow ? '#8d9196' : '#5d4c38'), c = new THREE.Color(), b = s.build, place = placeOf(s), gravel = C('#5c5a50');
   for (const [k, v] of Object.entries(place?.tones ?? {})) ({ grass, dry, dirt, path, rock, warm, mud })[k as 'grass'].set(v!);
   const jit = (x: number, z: number): V3 => { const inY = (place?.river && z > place.river[0] - (place.ford ? 0.9 + WINDS : 0.9) && z < place.river[1] + (place.ford ? 0.9 + WINDS : 0.9)) || x > y.x0 - 0.4 && x < y.x1 + 0.4 && z > y.z0 - 0.4 && z < y.z1 + 1; const jx = inY ? 0 : (hash(Math.round(x * 10), Math.round(z * 10)) - 0.5) * 0.55, jz = inY ? 0 : (hash(Math.round(z * 10), Math.round(x * 10) + 5) - 0.5) * 0.5; return [x + jx, groundHeight(s, x + jx, z + jz), z + jz]; };
-  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - (s.land === 'ice' ? sm(1.3, 3.1, d) : sm(0.7, 2.2, d))); for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
+  const tone = (p: V3) => { const [x, , z] = p, n = vn(x * 0.4, z * 0.4, 4), m = vn(x * 0.13, z * 0.13, 6), d = Math.abs(x - pathX(s, z)) + (n - 0.5) * 1.4, worn = s.hills ? (inRect({ x0: -11, x1: 11, z0: -28, z1: -1 }, x, z) ? 0.7 : 0) : inRect(b, x, z, 0.6) ? 0.75 : inRect(y, x, z, -1) ? 0.3 : 0; c.copy(grass).lerp(dry, sm(0.35, 0.75, m)); c.lerp(dirt, clamp(worn + (n - 0.5) * 0.9, 0, 1) * 0.9); if (z > s.bell[2] - 1) c.lerp(path, 1 - (s.land === 'ice' ? sm(1.3, 3.1, d) : sm(0.7, 2.2, d))); for (const r of place?.wade ?? []) c.lerp(gravel, sm(-0.5, 0.4, -Math.max(r.x0 - x, x - r.x1, r.z0 - z, z - r.z1)) * 0.85); return c; };
   const a3 = new THREE.Vector3(), b3 = new THREE.Vector3(), n3 = new THREE.Vector3();
   const steep = (p: V3, q: V3, r: V3) => { a3.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); b3.set(r[0] - p[0], r[1] - p[1], r[2] - p[2]); return n3.crossVectors(a3, b3).normalize().y; };
   const ledges = s.terrain.filter(t => t.h[1] >= 1.1 && !t.as && t.c[1] - t.h[1] < .1);
@@ -443,8 +450,6 @@ export class World {
       if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(rock, turf); });
     }
     if(low) this.shelves.push(add(Batch.still(low)));
-    const steps = s.terrain.filter(t => t.as === 'hill');
-    if (steps.length > 1) { const turf = fx.clone(); turf.onBeforeCompile = fx.onBeforeCompile; turf.customProgramCacheKey = fx.customProgramCacheKey; this.junk.push(turf); add(Batch.still(hillside(steps), { cast: high, mat: turf })); if (typeof Image !== 'undefined') void turfMap().then(map => { if (map) turfed(turf, map); }); }
     const r=plain ? null : rocks(ledges);
     if(r) this.fallback.push(add(Batch.still(r)));
     if (!plain && !this.column?.millTowers) for(const {c,h} of ledges) this.place(s.land==='sea'?'coast':'crag', ...c, 0, h[0]*2,h[1]*2,h[2]*2);
@@ -544,7 +549,7 @@ export class World {
   }
   /** A tiny copy of the sky that metal can mirror. */
   bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
-  private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
+  private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => t.as !== 'hill' && Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = s.snow ? 0 : high ? 3400 : 900;
     for (let i = 0; M.length < n && i < n * 5; i++) { const x = y.x0 - 7 + hash(i, 1) * (y.x1 - y.x0 + 14), z = y.z0 - 5 + hash(i, 2) * (y.z1 - y.z0 + 20), inside = inRect(y, x, z), h = groundHeight(s, x, z), tuft = vn(x * 0.5, z * 0.5, 9); if (!this.clear(x, z, 0.15) || Math.abs(x - pathX(s, z)) < 1.1 + hash(i, 5) || tuft < (inRect(s.build, x, z, 0.4) ? 0.68 : inside ? 0.46 : 0.3)) continue; const hh = groundHeight(s, x + 0.4, z), hz = groundHeight(s, x, z + 0.4); if (Math.abs(hh - h) + Math.abs(hz - h) > 0.4) continue; const sc = 0.6 + hash(i, 3) * 0.8; M.push(new THREE.Matrix4().compose(v.set(x, h - 0.01, z), q.setFromEuler(e.set(0, hash(i, 4) * 6.28, 0)), k.set(sc, sc * (inside ? 0.75 : 1.15), sc))); }
