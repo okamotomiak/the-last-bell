@@ -226,10 +226,11 @@ function stranded(us: Units, u: Person): V3 | null {
 function viaWall(us: Units, u: Person, to: V3): boolean {
   const feet = us.feet(u), dx = to[0] - u.x, dz = to[2] - u.z, d = Math.hypot(dx, dz), X = dx / d, Z = dz / d;
   for (const s of [0, .7, -.7, 1.4, -1.4, 2.1, -2.1, 2.8, -2.8]) {
-    const at = (k: number): [number, number] => [u.x + X * k + Z * s, u.z + Z * k - X * s], top = (k: number) => under(us, at(k)[0], feet + 8, at(k)[1], 16)?.y ?? -9; let gap = feet < .6;
+    const at = (k: number): [number, number] => [u.x + X * k + Z * s, u.z + Z * k - X * s], top = (k: number) => under(us, at(k)[0], feet + 8, at(k)[1], 16)?.y ?? -9; let gap = feet < .6; if (!gap && Math.abs(top(.1) - feet) > .3) continue; // off to the side of his own wall
     for (let k = .5; k < Math.min(d, CABLE.reach); k += .1) {
       const y = top(k); gap ||= y < feet - .6; if (!gap || y < Math.max(feet - .6, .9) || y > 7) continue; // on the wall he stands on already, or open ground
       let w = 0; while (w < 1.2 && Math.abs(top(k + w + .1) - y) < .2) w += .1; const [x, z] = at(k + w / 2); if (Math.abs(y - to[1]) < .5 && Math.hypot(x - to[0], z - to[2]) < 3) break; // that is where he was sent, not a wall in the way
+      const on = under(us, x, y + .3, z, .6); if (!on?.b && !(on && us.sim.fortress?.grappleStone(on.handle))) { k += w; continue; } // the bell house and the hills are no walls
       const low = Math.min(feet + .8, y - .4), [p, q] = [at(Math.max(0, k - .2)), at(k + w + .2)]; if (us.sim.shots.sees([p[0], low, p[1]], [q[0], low, q[1]])) { k += w; continue; } // a roof on posts: he goes under it
       if (y - feet > .6 && !canPull(us, u, Math.hypot(k, y - feet))) { us.note(u, 'return', 'Building steam for the climb'); return true; }
       if (hop(us, u, [x, y, z])) return true; break;
