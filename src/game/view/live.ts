@@ -17,6 +17,8 @@ export const live = {
   /** the trigger under the cursor, and where it is being dragged to */
   trigger: null as Handle | null,
   slide: null as Moved | null,
+  /** where the mouse points on the yard, from -1 to 1 both ways */
+  mouse: null as { x: number; y: number } | null,
   /** where a formation would stand while a line is dragged out for it */
   drill: null as Drill | null,
   /** where the barrel would go, under the mouse */

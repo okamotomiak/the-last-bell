@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Group, InstancedMesh, Matrix4, MeshLambertMaterial, Raycaster, Texture, Vector3 } from 'three';
-import { woodland } from '../src/game/campaign/woodland.ts';
+import { shades, woodland } from '../src/game/campaign/woodland.ts';
 
 const trees = Array.from({ length: 200 }, (_, i) =>
   new Matrix4().makeRotationY(i * 0.41).setPosition((i % 20) * 4 - 40, i % 6, Math.floor(i / 20) * 5 - 25),
@@ -101,4 +101,21 @@ test('unloading frees each forest resource once and keeps the shared texture ali
   assert.equal(freedTexture(), 0);
   for (const times of releases) assert.equal(times(), 1);
   texture.dispose();
+});
+
+test('a tree goes see-through only where it hides something, one tree at a time', () => {
+  const tree = { x: 0, y: 0, z: 0, wide: 1.3, tall: 0.8 }, eye = { x: 0, y: 12, z: -14 };
+  assert.ok(shades(tree, eye, { x: 1, y: 0, z: 1 }), 'right under it');
+  assert.ok(shades(tree, eye, { x: 0, y: 0, z: 5 }), 'behind it');
+  assert.ok(!shades(tree, eye, { x: 0, y: 0, z: 22 }), 'far enough behind to see over it');
+  assert.ok(!shades(tree, eye, { x: 0, y: 0, z: -6 }), 'in front of it');
+  assert.ok(!shades(tree, eye, { x: 9, y: 0, z: 0 }), 'beside it');
+  const parent = new Group(), at = [new Matrix4(), new Matrix4().setPosition(9, 0, 0), new Matrix4().setPosition(40, 0, 0)];
+  const wood = woodland(parent, at, new Texture(), true, undefined, 'broadleaf', true);
+  const gone = () => (parent.children as InstancedMesh[]).flatMap((m) => [...m.geometry.attributes.gone.array]);
+  wood.part([{ x: 0, y: 0, z: 0 }], eye, 0.1);
+  assert.deepEqual(gone().map((v) => v > 0), [true, false, false]);
+  wood.part([], eye, 1);
+  assert.deepEqual(gone(), [0, 0, 0]);
+  wood.dispose();
 });

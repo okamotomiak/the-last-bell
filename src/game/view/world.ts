@@ -696,7 +696,7 @@ export class World {
         const scale = new THREE.Vector3(0.86, 0.69, 0.86);
         const locations = trees.map((m, i) => i % 4 === 0 ? m : m.clone().scale(scale));
         this.forest = woodland(this.common, locations, map, high, undefined, wood?.only);
-        if (standIn) { this.orchard = woodland(this.common, orchard, map, high, undefined, 'broadleaf'); standIn.mesh.visible = false; }
+        if (standIn) { this.orchard = woodland(this.common, orchard, map, high, undefined, 'broadleaf', true); standIn.mesh.visible = false; }
         if (wood) dressTrees(this.common, wood);
         close.mesh.visible = false;
         if (distant) distant.mesh.visible = false;
@@ -808,6 +808,8 @@ export class World {
     // four lamps follow whatever burns brightest: live fires first, then torches
     for (let i = 0; i < 4; i++) { const p = this.points[i], live = n > 0 && i < Math.min(3, n), f = live ? fires[Math.floor((i * n) / Math.min(3, n))] : this.torches[i - Math.min(3, n)]; const g = glows?.[3 - i]; if (g && 3 - i < Math.min(2, nGlows)) { p.color.set('#53ffca'); p.position.set(g.x, g.y, g.z); p.intensity = 1.9 * g.k; continue; } p.color.set('#ff9a4a'); if (!f) { p.intensity = 0; continue; } p.position.set(f.x, f.y + 0.5, f.z); p.intensity = (live ? (4.8 + K.lamp * 3) * (.24 + .76 * (f.stage ?? 1)) : K.lamp * 5.5) * f.k * (0.86 + 0.14 * Math.sin(t * 11 + i * 2) * Math.sin(t * 7.3 + i)); }
   }
+  /** The trees in the yard let you see what is in hand, or under the cursor. */
+  part(spots: readonly { x: number; y: number; z: number }[], eye: THREE.Vector3, step: number) { this.orchard?.part(spots, eye, step); }
   /** Redraws the grass without the tufts under anything that stands on the ground. */
   groom(pieces: Piece[]) {
     this.occupied = pieces;

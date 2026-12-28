@@ -11,7 +11,7 @@ import { humanName } from '../names.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, dugOf, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, dugOf, inRect, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
@@ -163,6 +163,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.country?.battle(r?.events ?? NONE, r ? player.cursor : 0);
     if (!world.country) world.water?.update(ft, fx);
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm(), painter.glows, painter.nGlows); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
+    world.part(sought(camera, s), camera.position as THREE.Vector3, calm() ? 1 : dt * 4);
     const L = tags.current; marks.begin(); L?.begin(); if (!live.film && !live.clean && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if(waitingParts.length && open4work(g)){
       const bills=g.sid==='long'?g.ledger?.pending:g.sv?.pending;
       for(const bill of bills??[]){
@@ -178,6 +179,14 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   return (<><primitive object={world.group} /><primitive object={painter.group} /><primitive object={fx.mesh} /><primitive object={fx.arrows.mesh} /><primitive object={ranges.group} /><primitive object={marks.group} /></>);
 }
 type Tag = (x: number, y: number, z: number, text: string, tone?: Tone, above?: boolean) => void;
+/** What the trees must not hide: the pieces in hand, and the ground under the mouse. Films and the title screen leave the trees whole. */
+const seeker = new THREE.Raycaster(), NDC = new THREE.Vector2();
+function sought(cam: THREE.Camera, s: Scenario) {
+  const g = useGame.getState(); if (live.film !== null || live.clean || g.screen !== 'play' || camOf(g) === 'movie' || g.cinema) return [];
+  const spots: { x: number; y: number; z: number }[] = live.ghosts.flatMap(h => h.piece ?? h.unit ?? []);
+  if (live.mouse) { seeker.setFromCamera(NDC.set(live.mouse.x, live.mouse.y), cam); const { origin: o, direction: d } = seeker.ray, t = d.y < -1e-4 ? -o.y / d.y : 0; const x = o.x + d.x * t, z = o.z + d.z * t; if (t && inRect(s.yard, x, z)) spots.push({ x, y: 0, z }); }
+  return spots;
+}
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
 const ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** A loose log that rolls along the ground rumbles. Looked at ten times a second. */
