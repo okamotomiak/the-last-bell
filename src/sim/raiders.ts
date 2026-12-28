@@ -515,15 +515,68 @@ function screen(us: Units, W: War, u: Person): boolean {
 const draw = (o: Person) => (isBow(o.type) ? 6 : o.type === 'villager' ? -6 : 0);
 /** The one a bowman shoots at. He looks round afresh twice a second. */
 export function sight(us: Units, u: Person): Person | undefined {
-  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => (!isPlated(o.type) || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.visible(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.visible(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
+  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.visible(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.visible(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
   const first = u.side==='home' ? told(us, u) : null, target = first ? us.find(first) : undefined;
-  if (target && can(target)) return target;
-  if ((S.tick + u.i) % 30 < 6 || !f || (u.side==='home' && !can(f))) { f = us.list.filter(o => o.side !== u.side && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }
+  const fallback = (o: Person) => u.type !== 'crossbow' && isPlated(o.type);
+  if (target && !fallback(target) && can(target)) return target;
+  if ((S.tick + u.i) % 30 < 6 || !f || (u.side==='home' && !can(f))) { f = us.list.filter(o => o.side !== u.side && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Number(fallback(a)) - Number(fallback(b)) || Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }
   return f;
 }
+// Search nearby walking surfaces only once in a while. A view is useful only
+// if the bowman can actually reach that level, including by stairs or ladder.
+function takeHeight(us: Units, W: War, u: Person) {
+  const S = us.sim, n = S.nav, t = S.tick, feet = us.feet(u);
+  if (u.mem.job === 'climbToShoot' && u.goal) {
+    const g = u.goal, c = n.node(g.x, g.z, g.y!);
+    if (c >= 0 && !n.blocked[u.size][c] && Math.abs(n.height[c] - g.y!) < .45 &&
+        t < Number(u.mem.climbUntil) && (u.ok || u.plannedAt < 0)) {
+      if (!us.arrived(u, .3) || Math.abs(feet - g.y!) > .5) return true;
+    }
+    us.go(u, null);
+    u.mem.job = '';
+    u.mem.scanHeight = t + 120;
+  }
+  if (t < Number(u.mem.scanHeight ?? 0)) return false;
+  u.mem.scanHeight = t + 120 + u.i % 30;
+  const foes = us.list.filter(o => o.side !== u.side && able(o) && !o.mem.hidden &&
+    !unseen(o, u) && Math.hypot(o.x-u.x,o.z-u.z) < SIGHT + 12);
+  if (!foes.length) return false;
+  const options: {x:number; y:number; z:number; score:number}[] = [];
+  for (let dz = -12; dz <= 12; dz++) for (let dx = -12; dx <= 12; dx++) {
+    const base = n.cell(u.x+dx, u.z+dz);
+    if (base < 0) continue;
+    for (let c = base; c < n.levels*n.n; c += n.n) {
+      const y = n.height[c];
+      if (!(y > feet + 1.1) || n.blocked[u.size][c] || n.aloft(c) || !W.open[u.size][c]) continue;
+      const x = n.x(c), z = n.z(c);
+      if (W.risk(x,z) > 1 || us.list.some(o => o !== u && able(o) &&
+          ((Math.abs(us.feet(o)-y) < 1 && Math.hypot(o.x-x,o.z-z) < (o.side === u.side ? .9 : 3)) ||
+           (o.side === u.side && o.goal?.y !== undefined && Math.abs(o.goal.y-y) < .5 && Math.hypot(o.goal.x-x,o.goal.z-z) < 1)))) continue;
+      options.push({x,y,z,score: Math.min(y-feet,6)*2 - Math.hypot(dx,dz)*.45});
+    }
+  }
+  let paths = 0;
+  for (const {x,y,z} of options.sort((a,b) => b.score-a.score).slice(0,24)) {
+    const eye: V3 = [x,y+u.hh+u.r+.62,z];
+    if (!foes.some(o => Math.hypot(o.x-x,o.z-z) < SIGHT && S.shots.visible(eye,[o.x,o.y+.25,o.z],[o.id]))) continue;
+    const route = n.path(u.x,u.z,x,z,.3,u.size,u.seed,{ y0:feet,y1:y,shun:true });
+    if (!route.ok || route.cells.length > 26/CELL) {
+      if (++paths >= 4) break;
+      continue;
+    }
+    us.go(u,{x,y,z,r:.3,why:'Climbing to a firing position'});
+    u.mem.climbUntil = t + 900;
+    W.job(u,'climbToShoot','seek','Taking high ground for a clear shot');
+    return true;
+  }
+  return false;
+}
+
 /** Bowmen find a place that sees an archer but few archers see, then shoot. */
 function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
-  const S = us.sim, t = S.tick, n = S.nav; if (open && W.wall[n.cell(u.x, u.z)] < 1.3) { if (u.mem.job === 'shoot') u.mem.job = ''; return false; } // never stop in a doorway
+  const S = us.sim, t = S.tick, n = S.nav;
+  if (open && !u.mem.ride && (u.type === 'bowman' || u.type === 'orcbow' || u.type === 'crossbow') && takeHeight(us,W,u)) return true;
+  if (open && us.feet(u) < 1.1 && W.wall[n.cell(u.x, u.z)] < 1.3) { if (u.mem.job === 'shoot') u.mem.job = ''; return false; } // never stop in a doorway
   const f = sight(us, u);
   if (f && u.mem.job === 'shoot') { u.mem.calm = t; return true; }
   if (f && (open || ((us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)))) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${us.name(f)}`); return true; }

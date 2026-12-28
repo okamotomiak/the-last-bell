@@ -37,10 +37,10 @@ test('guards wreck the engine they are shown, without a sally of everybody', () 
     const e = s.engines.bring('catapult', 0, 12, false), hp = e.hp; s.command({ type: 'attack', ids: ['guard-1', 'guard-2'], id: e.id }); run(s, 20, () => e.hp < hp); assert.ok(e.hp < hp, man(s, 'guard-1').reason); assert.ok(far(man(s, 'guard-3'), 3, 2) < 2.5);
   } finally { s.free(); }
 });
-test('an archer cannot aim at a captain and a mason does not attack, and they say so', () => {
+test('an archer can target a captain directly while a mason still declines', () => {
   const s = field([unit('archer-1', 0, 0), unit('mason-1', 2, 0), unit('crossbow-1', 4, 0)]); try {
-    const c = dummy(s, 'captain', 0, 16); s.drains(); s.command({ type: 'attack', ids: ['archer-1'], id: c.id }); assert.match(said(s)[0], /Only a crossbow/); s.command({ type: 'attack', ids: ['mason-1'], id: c.id }); assert.match(said(s)[0], /Masons/);
-    s.command({ type: 'attack', ids: ['archer-1', 'crossbow-1'], id: c.id }); assert.match(said(s)[0], /Crossbow.* to attack/); assert.ok(!man(s, 'archer-1').mem.attack);
+    const c = dummy(s, 'captain', 0, 16); s.drains(); s.command({ type: 'attack', ids: ['archer-1'], id: c.id }); assert.equal(man(s,'archer-1').mem.attack,c.id); said(s); s.command({ type: 'attack', ids: ['mason-1'], id: c.id }); assert.match(said(s)[0], /Masons/);
+    s.command({ type: 'attack', ids: ['archer-1', 'crossbow-1'], id: c.id }); assert.equal(man(s,'crossbow-1').mem.attack,c.id); assert.equal(man(s,'archer-1').mem.attack,c.id);
   } finally { s.free(); }
 });
 test('a griffin knight flies at the one he is shown', () => {
