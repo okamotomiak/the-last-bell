@@ -51,13 +51,18 @@ const deck = (r: Rig, z: number, span: number, w: number, d: number, stones: num
   const h = 4.8, p = r.add('plank', 0, h - 1.35, z, { cut: [w, thick, d] }), ropes = [-1, 1].map(s => r.rope(r.post(s * span, z, h), p, [0, h / 2 - 0.144, 0], [s * (w / 2 - 0.1), 0, 0]));
   for (let i = 0; i < stones; i++) r.add('stone', (i - (stones - 1) / 2) * 0.95, p.y + thick / 2 + 0.25, z); return ropes;
 };
+/** A cask at `cask`, and a pan of coals hung at x, z over the ground it spills on. One trigger works both: the oil is quicker, the coals land in it. A burning bolt is no good here, for whoever trips the wire stands in its way. */
+const fire = (r: Rig, cask: number, x: number, z: number, h = 3.4): (Fastening | Piece)[] => {
+  const oil = r.gear('pitch', 0, cask), posts = [-1.75, 1.75].map(side => r.post(side, z, h, 0.3)), beam = r.add('beam', 0, h + 0.15, z, { sawn: true, cut: [3.9, 0.3, 0.3] }); for (const p of posts) r.tie(p, beam);
+  const coals = r.gear('brazier', x, z, 0, {}, 2.6); return [oil, r.rope(beam, coals, [x, -0.15, 0], [0, +(sizeOf(coals)[1] / 2).toFixed(6), 0])];
+};
 /** One machine for each trial that wins it. */
 export const ANSWERS: Record<string, () => Rig> = {
   ledge: () => guards(new Rig().swing(-1.3, 0.7, [-1.4, 1.7, 1.7, 1.7], 90, { ...arc(1.4, 2.7), log: [4, 0.45, 0.45], span: 2.35 })),
   column: () => { const r = new Rig(), f = r.ramp(-1.8 - 1.9 * Math.cos(35 * Math.PI / 180) - 0.5, 1.2, 90, { r: 0.36, w: 5.1, roll: 35, len: 3.8, deckW: 5.1 }); r.trigger(-0.95, 1.2, [f]); r.trigger(0.95, 1.5, [f]); return guards(r); },
   shields: () => guards(new Rig().drop(0, 2.5, [-1.9, 2.4, 1.9, 2.4], 'grate', { h: 4.8, stones: 3, deck: [3.15, 0.14, 1.8], span: 1.9 })),
   ramway: () => { const r = new Rig(); for (let i = 0; i < 6; i++) r.post(+(-2 + i * 0.8).toFixed(2), -2.4, 2.4); r.trigger(0, 2.4, deck(r, 2.6, 2.1, 3.6, 1, 3, 0.3), 0, 'plate', { threshold: 700 }); return guards(r); },
-  oilroad: () => { const r = new Rig(), casks = [-0.6, 0.6].map(x => r.gear('pitch', x, -0.3)), bow = r.gear('bow', 0, -2.9, 0, { fireBolt: true, lowAim: true }); r.trigger(0, 2.1, casks); r.trigger(0, -1.3, [bow]); return guards(r); },
-  gauntlet: () => { const r = new Rig().swing(-1.3, 4.2, [-1.9, 6.9, 1.9, 6.9], 90, { ...arc(0.9, 2.5), log: [2.6, 0.45, 0.45], span: 1.65 }), casks = [-0.6, 0.6].map(x => r.gear('pitch', x, 0.1)), bow = r.gear('bow', 0, -4.1, 0, { fireBolt: true, lowAim: true }), ropes = deck(r, -1.9, 1.75, 3, 1.6, 2);
-    r.trigger(0, 2.1, casks, 0, 'plate', { threshold: 230 }); r.trigger(0, -1.2, [bow], 0, 'plate', { threshold: 70 }); r.trigger(0, -2.6, ropes, 0, 'plate', { threshold: 230 }); return guards(r); },
+  oilroad: () => { const r = new Rig(); r.trigger(0, 2.6, fire(r, -0.3, 1, 0.6)); return guards(r); },
+  gauntlet: () => { const r = new Rig().swing(-1.3, 4.2, [-1.9, 6.9, 1.9, 6.9], 90, { ...arc(0.9, 2.5), log: [2.6, 0.45, 0.45], span: 1.65 }), burn = fire(r, -0.3, 0, 0.9), ropes = deck(r, -1.9, 1.75, 3, 1.6, 2);
+    r.trigger(0, 2.1, burn); r.trigger(0, -2.6, ropes, 0, 'plate', { threshold: 230 }); return guards(r); },
 };

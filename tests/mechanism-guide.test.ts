@@ -135,9 +135,10 @@ test('smoke pot, brazier and powder barrel: the stone breaks the pot, the coals 
   }
 });
 test('water: the lever saves the fence, and without it the whole fence burns', () => {
-  const caught = (pull?: number) => trial(EXAMPLES.water.plan, 'squad', 0, { pull, ticks: 1080 }).filter((e) => e.type === 'ignite' && /^post/.test(e.id)).length;
+  // they come a little to one side: how far the fire gets depends on who stands where when the bolt comes
+  const caught = (pull?: number) => trial(EXAMPLES.water.plan, 'squad', -0.4, { pull, ticks: 1080 }).filter((e) => e.type === 'ignite' && /^post/.test(e.id)).length;
   assert.equal(caught(), 6);
-  const events = trial(EXAMPLES.water.plan, 'squad', 0, { pull: 570, ticks: 1080 });
+  const events = trial(EXAMPLES.water.plan, 'squad', -0.4, { pull: 570, ticks: 1080 });
   assert.ok(events.some((e) => e.type === 'doused' && /^post/.test(e.id)));
   assert.ok(events.filter((e) => e.type === 'ignite' && /^post/.test(e.id)).length < 6);
 });
