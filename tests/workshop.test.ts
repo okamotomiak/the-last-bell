@@ -3,6 +3,8 @@ import { test, type TestContext } from 'node:test';
 import { RAPIER } from './lab.ts';
 import {
   bench,
+  benchArch,
+  workLimit,
   blank,
   designPlan,
   groupAt,
@@ -17,7 +19,7 @@ import {
   type Stock,
 } from '../src/game/designer.ts';
 import { connect, drawWire, setLine } from '../src/game/ropeEditor.ts';
-import { previewTrap } from '../src/game/trapPlans.ts';
+import { previewTrap, validTrapPlan } from '../src/game/trapPlans.ts';
 import { DesignTest, applyTest } from '../src/game/designerTest.ts';
 import { drawingSpace, viewpoint } from '../src/game/ui/designerSpace.ts';
 import { wirePoints, type Blueprint, type V3 } from '../src/sim/model.ts';
@@ -40,6 +42,33 @@ function run(t: TestContext, bp: Blueprint, scout?: V3) {
   t.after(() => d.free());
   return d;
 }
+test('a designer arch saves, turns in the yard and holds after settling', t => {
+  const bp = check(benchArch(blank(), 2, 1, 0).bp);
+  assert.equal(bp.pieces.length, 7);
+  assert.ok(bp.pieces.every(p => p.kind === 'wedge'));
+  assert.ok(bp.fastenings.length >= 6 && bp.fastenings.every(f => f.kind === 'mortar'));
+  assert.ok(validTrapPlan(designPlan(bp, 'Arch')));
+  const turned = copy(bp);
+  assert.ok(turned.pieces.every(p => p.yaw === 90));
+  const d = run(t, turned);
+  d.advance(SETTLE + 120);
+  assert.ok(d.sim.pos(d.sim.body(turned.pieces[3].id)!)[1] > 1.4);
+});
+
+test('a designer arch needs level feet and space for every stone', () => {
+  const bp = blank();
+  const stone = stock(bp, 'stone');
+  const left = check(setPart(bp, { ...stone, x: -1.5, y: half(stone)[1] }));
+  assert.match(String(benchArch(left, 0, 0, 0).bp), /same height/);
+  const both = check(setPart(left, { ...left.pieces[0], id: 'stone-2', x: 1.5 }));
+  const raised = check(benchArch(both, 0, 0, 0).bp);
+  assert.equal(raised.pieces.length, 9);
+  assert.ok(raised.pieces[5].y > 1.5 + 2 * half(stone)[1]);
+  const full = { ...bp, pieces: Array.from({ length: workLimit - 6 }, (_, i) => ({ ...stone, id: 'stone-' + (i + 1), z: 6 })) };
+  assert.match(String(benchArch(full, 0, 0, 0).bp), /bench holds/);
+  assert.equal(full.pieces.length, workLimit - 6);
+});
+
 function deck() {
   let bp = blank();
   function part(k: Stock, x: number, y: number) {

@@ -447,7 +447,7 @@ function stoneWall(kind: 'stone' | 'block', w: Wall, from: Spot, to: Spot, free:
   return out;
 }
 /** A whole arch or nothing. Both feet have to stand at one height. */
-function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
+export function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
   const r = ARCH.inner + ARCH.thick / 2, a = rad(at.yaw), foot = (s: number) => surfaceAt(at.x + s * r * Math.cos(a), at.z - s * r * Math.sin(a), bp.pieces, sc.terrain), l = foot(-1), h = foot(1), list = archPieces(at.x, Math.max(l, h) + lift, at.z, at.yaw, +nextId('wedge', bp.pieces).split('-')[1]);
   const error = Math.abs(l - h) > 0.05 ? 'Both feet of the arch need the same height' : (list.map(p => placementError(p, bp.pieces, sc, bp.rubble)).find(Boolean) ?? null); return list.map(piece => ({ piece, error }));
 }

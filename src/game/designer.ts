@@ -1,5 +1,6 @@
 // The bench is a blank level. Every part, knot and joint is an ordinary game
 // object. No assembly type or procedure is stored in the plan.
+import { arch, place } from './editing.ts';
 import { hingeSeat } from '../sim/hinge.ts';
 import { plan } from '../sim/layout.ts';
 import {
@@ -33,7 +34,7 @@ import { drawWire, setLine, wireShift, type Knot } from './ropeEditor.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
 import { ring, trestles, fittingTools, fittings, withGear, type Fitting } from '../sim/fittings.ts';
-export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'sand'] as const;
+export const timberParts = ['post', 'beam', 'sawn', 'brace', 'plank', 'merlon', 'stone', 'block', 'wedge', 'sand'] as const;
 export const mechanismParts = ['gate', 'logroll', ...fittingTools] as const;
 export const parts = [...timberParts, ...mechanismParts] as const;
 export type Stock = (typeof parts)[number];
@@ -68,6 +69,14 @@ export function scoutError(bp: Blueprint, p: V3) {
   return why ? 'Raider start is blocked. Pick clear ground with Raider start.' : null;
 }
 export const blank = (): Blueprint => plan(bench, [], null);
+// Show and place the same mortared arch as in the yard, in one undo step.
+export function benchArch(bp: Blueprint, x: number, z: number, yaw: number, lift = 0) {
+  const draft = arch({ x, z, yaw, roll: 0 }, bp, room, lift);
+  const stones = draft.map(g => g.piece!);
+  const error = bp.pieces.length + stones.length > workLimit
+    ? 'The bench holds ' + workLimit + ' pieces.' : draft[0].error;
+  return { stones, bp: error ?? place(draft, room)(bp) };
+}
 export const round = (n: number) => +n.toFixed(6);
 export const centre = (p: Piece): V3 => [p.x, p.y, p.z];
 export const half = (p: Piece) => aabbHalf(obb(p));

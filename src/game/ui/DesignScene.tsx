@@ -80,7 +80,7 @@ type Props = {
   background?: Scenario;
   space: Space;
   bp: Blueprint;
-  ghost?: Piece;
+  ghosts?: Piece[];
   invalid?: boolean;
   selected?: string;
   routes: Routes;
@@ -231,7 +231,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   let width = 0,
     height = 0;
   return {
-    draw({ space, bp, ghost, invalid, selected, film, routes, moving, heat, trial }: Props, ties: ReturnType<typeof makeTies>) {
+    draw({ space, bp, ghosts = [], invalid, selected, film, routes, moving, heat, trial }: Props, ties: ReturnType<typeof makeTies>) {
       redraw = () => {
         const { camera, w, h } = space;
         if (width !== w || height !== h) {
@@ -241,8 +241,8 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         }
         const tick = film?.tick ?? 0;
         const rec = film?.rec?.frames.length ? film.rec : null;
-        drawTrees(bp, rec, tick, moving ? ghost?.id : undefined);
-        const still = rec ? [] : background ? stillThings(bp, background) : bp.pieces.filter((p) => !moving || p.id !== ghost?.id).map((p) => pieceThing(p));
+        drawTrees(bp, rec, tick, moving ? ghosts[0]?.id : undefined);
+        const still = rec ? [] : background ? stillThings(bp, background) : bp.pieces.filter((p) => !moving || p.id !== ghosts[0]?.id).map((p) => pieceThing(p));
         // Joins sit on their parts, so the painter needs each part's pose.
         painter.reduced = fx.reduced = useGame.getState().reducedFX || calm();
         painter.setStill(still);
@@ -252,7 +252,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
           tick,
           rec,
           still,
-          ghosts: ghost ? [pieceThing(ghost, invalid ? 2 : 1)] : [],
+          ghosts: ghosts.map(p => pieceThing(p, invalid ? 2 : 1)),
           blueprint: bp,
           ties,
           sel: null,
