@@ -268,7 +268,7 @@ export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
 /** Full plate: arrows and thrown knives glance off it. Bolts, blades, blows and fire do not. */
-export const isPlated = (k: string | undefined) => k === 'captain' || k === 'knight';
+export const isPlated = (k: string | undefined) => k === 'captain' || k === 'knight' || k === 'reliefCavalry';
 export const isBlade = (k: string | undefined) => k === 'guard' || k === 'knight' || k === 'vanguard' || k === 'demolitionist';
 export const isKind = (k: string | undefined): k is Kind => !!k && Object.hasOwn(SPEC, k);
 export const isTrap = (k: Kind) => SPEC[k].mat === 'trap';

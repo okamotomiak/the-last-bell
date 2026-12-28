@@ -576,12 +576,12 @@ test('captain plate deflects regular and fire arrows, but bolts and melee still 
   } finally { s.free(); }
 });
 
-test('a knight wears the same plate as a captain, and it stops thrown knives as well', () => {
+test('a knight, relief knights too, wears the same plate as a captain, and it stops thrown knives as well', () => {
   const s = new Simulation(RAPIER, D('timber', []), yard([]));
   try {
-    const knight = s.units.recruit('knight',0,8), captain = s.units.recruit('captain',2,8), footman = s.units.recruit('footman',4,8);
-    for (const u of [knight,captain,footman]) for (const how of ['Hit by an arrow','Hit by a throwing knife']) s.units.arrow(u.b,[0,0,1],'stealthGrappler-1',how);
-    for (const u of [knight,captain]) { assert.equal(u.hp,u.maxHp); assert.equal(u.wounds.length,0); }
+    const knight = s.units.recruit('knight',0,8), captain = s.units.recruit('captain',2,8), relief = s.units.recruit('reliefCavalry',-3,8), footman = s.units.recruit('footman',4,8);
+    for (const u of [knight,captain,relief,footman]) for (const how of ['Hit by an arrow','Hit by a throwing knife']) s.units.arrow(u.b,[0,0,1],'stealthGrappler-1',how);
+    for (const u of [knight,captain,relief]) { assert.equal(u.hp,u.maxHp); assert.equal(u.wounds.length,0); }
     assert.equal(footman.hp,footman.maxHp-2);
     assert.deepEqual(footman.wounds.map(w=>w.how),['arrow','cut'],'the wound a knife leaves is still a cut');
     // a blade in the hand, a bolt and fire still get through
@@ -599,6 +599,16 @@ test('a golem and a Dornak shrug off a thrown knife just as they do an arrow', (
       const arrow = lost('Hit by an arrow','arrow'), knife = lost('Hit by a throwing knife','cut'), sword = lost('Struck','cut');
       assert.ok(Math.abs(arrow-knife)<1e-9,`${kind}: arrow ${arrow}, knife ${knife}`); assert.notEqual(sword,arrow);
     }
+  } finally { s.free(); }
+});
+
+test('bowmen shoot the horse from under a relief knight, not the knight', () => {
+  const s = new Simulation(RAPIER, D('timber', []), yard([]));
+  try {
+    const k = s.units.summon('reliefCavalry',0,0,2,180), u = s.units.recruit('bowman',0,14), seen = new Set<string>();
+    assert.equal(k.side,'home');
+    for (let i=0;i<300;i++) { s.step(); const m = u.mem.mark && s.units.find(u.mem.mark as string); if (m) seen.add(m.type); }
+    assert.ok(seen.has('warhorse'),[...seen].join()); assert.ok(!seen.has('reliefCavalry'));
   } finally { s.free(); }
 });
 
