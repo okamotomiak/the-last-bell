@@ -85,7 +85,7 @@ export class Nav {
   /** 1 where the top is stone or rubble that people get over by hand. */ low: Uint8Array;
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
-  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
+  /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
   /** Dry ground with room for a prone capsule but not a standing one. */
   readonly gaps = [new Set<number>(), new Set<number>()];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
@@ -100,7 +100,10 @@ export class Nav {
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);
-    this.bank = RADII.map((r, k) => Uint8Array.from({ length: n }, (_, c) => +(k > 1 && Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
+    // The three rock boundaries have colliders just outside the grid. A
+    // cell must fit the whole body, even for infantry. Leave the entry open.
+    this.bank = RADII.map(r => Uint8Array.from({ length: n }, (_, c) =>
+      +(Math.min(this.x(c) - yard.x0, yard.x1 - this.x(c), this.z(c) - yard.z0) < r - .02)));
     this.land = f(); for (const { c: [x, y, z], h: [a, b, d] } of hills) for (let c = 0; c < n; c++) if (Math.abs(this.x(c) - x) < a && Math.abs(this.z(c) - z) < d) this.land[c] = Math.max(this.land[c], y + b);
     this.wet(moats, depth);
   }
