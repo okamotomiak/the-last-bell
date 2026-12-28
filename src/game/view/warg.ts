@@ -125,7 +125,8 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   if (bite && k > 0) {
     // Point the muzzle at the limb and stretch the neck to it.
     neck.set(0, .17, .4).applyMatrix4(body); goal.copy(bite.at).sub(neck).normalize();
-    look.lookAt(goal, zero, up.setFromMatrixColumn(feet, 1)); joint(look, look, 0, 0, 0, 0, (rig ? .34 : .5) * shake, (rig ? .5 : .7) * shake); q1.setFromRotationMatrix(look);
+    look.lookAt(goal, zero, up.setFromMatrixColumn(feet, 1)); const low = bite.thick ? 0 : clamp(2.5 * stoop, 0, 1); // at a shin it does not peck down but lays its head aside and takes it across the jaws
+    joint(look, look, 0, 0, 0, -.3 * low, (rig ? .34 : .5) * shake, (rig ? .5 : .7) * shake - .6 * low); q1.setFromRotationMatrix(look);
     // the teeth go exactly where the limb is, as far as the neck lets them
     head.decompose(from, q0, stretch); goal.copy(bite.at).sub(tooth3.copy(mouth).applyQuaternion(q1)).sub(neck);
     const far = goal.length(); head.compose(from.lerp(neck.addScaledVector(goal.divideScalar(far || 1), clamp(far, .06, .42 + .05 * grip)), k), q0.slerp(q1, k), one);
@@ -176,5 +177,5 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   ask.nod = (leap ? .5 * Math.sin(p * Math.PI) : 0) - .07 * lunge - pitch * .45 * +!leap + .58 * fold - .22 * rest - .3 * carry; ask.look = -direction * .14 * rest + .62 * shake * carry; ask.tilt = .3 * shake * carry; ask.gape = gape * .5; ask.grasp = Math.max(k, carry); ask.neck = .56 - NECK * grip;
   ask.reach = bite ? k : 0; ask.thick = !!bite?.thick; if (bite) { ask.at.copy(goal.copy(bite.at).applyMatrix4(inverse)); ask.hold.setFromRotationMatrix(inverse).multiply(q1); }
   rig.act(ask); for (let i = 0; i < rig.at.length; i++) actor!.set(i, rig.joint(i, feet, limb), i);
-  maw.compose(rig.bite, rig.head, one).premultiply(feet);
+  maw.compose(rig.bite, rig.head, one).premultiply(feet); if (carry) joint(maw, maw, 0, 0, -.07 * carry); // what it carries lies back in the corners of its mouth
 }

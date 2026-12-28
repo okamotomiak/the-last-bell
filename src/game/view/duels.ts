@@ -10,7 +10,7 @@ export interface Duel { /** below 1 while a pikeman still comes out of the wall 
   swing?: Exchange;
   incoming?: Exchange;
   bite?: DogPose;
-  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** the same for the one it goes through */ cloven?: number;
+  /** height of a cut that takes something off, so the blade comes in level and goes on through */ cleave?: number; /** a spear blow that takes an arm off: it comes down from overhead, a thrust would not do that */ chop?: boolean; /** the same for the one it goes through */ cloven?: number;
   /** the blow this wind-up ends in, once the recording has got that far */ lands?: Exchange;
   /** the same for the blow that is coming at them */ comes?: Exchange;
   /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number; /** that blow, and how high it cut something off, if it did and that is only just over */ last?: Exchange; cut?: number;
@@ -81,7 +81,7 @@ export class Duels {
   }
 
   /** only: the one person to work out, when an earlier moment is walked through again for them alone. */
-  prepare(r: Recording, ix: Index, tick: number, fi: number, only = -1) {
+  prepare(r: Recording, ix: Index, tick: number, fi: number, only = -1, lead = LEAD) {
     this.active.clear();
     this.latest.clear();
     this.next.clear();
@@ -94,7 +94,7 @@ export class Duels {
     for (let i = since(events, tick - 105); i < events.length; i++) {
       const e = events[i];
       if (e.bear) continue;
-      if (e.tick > tick + LEAD) break;
+      if (e.tick > tick + lead) break;
       if (e.tick > tick) { if (e.result === 'windup' && e.tick < tick + 3) this.soon.add(e.from); if (e.result !== 'chop' && !this.next.has(e.from) && this.latest.get(e.from)?.result === 'windup') this.next.set(e.from, e); continue; }
       if (e.result === 'windup') this.began.set(e.from, e);
       if (e.result !== 'chop' && !(r.bodies[e.from]?.animal === 'dog' && clings(events, i, tick))) this.latest.set(e.from, e);

@@ -1,0 +1,85 @@
+/* The review after a siege: advice, charts and the map of the yard. Drawn as ink on the same paper.
+   Madder is always the raiders and lapis is always the player's people, checked against the parchment for colour blindness and contrast. */
+.review { --raid: #a5351f; --home: #1b5c8c; --plain: #6b4f2e; --hair: #a98f6455; --well: #b89c6a40; --slate: #2a3136; }
+.review .body { gap: 10px; }
+.review .body h3 { margin-top: 4px; }
+.review > header h2 { line-height: 1.1; } .review .earned .icon { margin-right: 6px; }
+
+/* Advice. Each line is a note on the paper, and the whole of it can be pressed. */
+.lessons { display: grid; gap: 7px; }
+.lesson { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; min-height: 60px; padding: 8px 9px 8px 17px; text-align: left; color: var(--ink); background: #f4e8cb8c; border: 1px solid #8b6d4380; border-left: 4px solid var(--brass); box-shadow: 0 1px 2px #5a3f1e33; }
+button.lesson:hover { background: #fbf2dccc; border-color: var(--brass); }
+button.lesson:active { background: #d9c394cc; }
+.lesson > :is(img, .icon) { flex: none; width: 38px; height: 38px; object-fit: contain; }
+.lesson > .icon { filter: drop-shadow(0 1px 1px #0006); }
+.lesson > span:not(.icon) { flex: 1; min-width: 0; }
+.vellum .lesson b { display: block; font-size: 1.02rem; line-height: 1.18; }
+.vellum .lesson small { margin-top: 2px; font-size: .88rem; line-height: 1.26; color: #54401f; }
+.lesson em { flex: none; display: grid; justify-items: center; gap: 1px; min-width: 56px; padding: 6px 9px 5px; font-style: normal; font-size: .76rem; font-weight: 700; line-height: 1.1; color: var(--color-chalk); border-image: var(--art-plaque); }
+.no { display: grid !important; place-items: center; flex: none; width: 20px; height: 20px; border-radius: 50%; background: var(--slate); color: #f6e6c2 !important; font-size: .82rem !important; line-height: 1; box-shadow: 0 0 0 1.5px #c79a55; }
+.lesson > .no { position: absolute; left: 3px; top: 3px; }
+.chain .step .no { margin-top: 0; }
+
+/* Three amounts, one plain colour. */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 12px; padding: 2px 0; }
+.stats dt { font-size: .82rem; line-height: 1.15; color: var(--ink-soft) !important; }
+.stats dd { line-height: 1.2; } .stats dd b { font-size: 1.35rem; } .stats dd span { font-size: .88rem; color: var(--ink-soft) !important; }
+.review .stats .meter { height: 6px; min-width: 0; background: var(--well); border-radius: 0 3px 3px 0; } .review .stats .meter i { background: var(--plain); border-radius: 0 3px 3px 0; }
+
+/* Shared by all figures. */
+.fig svg { display: block; }
+.fig svg text { font-size: 11px; fill: var(--ink-soft); font-variant-numeric: lining-nums tabular-nums; }
+.fig figcaption { font-size: .86rem; color: var(--ink-soft); }
+.badge circle { fill: var(--slate); stroke: #c79a55; stroke-width: 1.5; } .fig svg .badge text { fill: #f6e6c2; font-weight: 700; }
+
+/* Both sides over time. */
+.fig:has(.trend) figcaption { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin-bottom: 4px; } .fig figcaption output { margin-left: auto; }
+.key { color: var(--ink); } .key::before { content: ''; display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: 4px; border-radius: 2px; background: var(--raid); } .key.home::before { background: var(--home); }
+.trend { width: 100%; height: auto; touch-action: pan-y; cursor: ew-resize; overflow: visible; }
+.trend:focus-visible { outline: 1.5px solid var(--brass); outline-offset: 1px; }
+.trend .grid { stroke: var(--hair); } .trend .grid[data-base='true'] { stroke: #6b4f2e; }
+.trend .lead { fill: none; stroke: #6b4f2e66; }
+.trend .trace { fill: none; stroke-width: 2; stroke-linejoin: round; } .trend .trace.raid { stroke: var(--raid); } .trend .trace.home { stroke: var(--home); }
+.trend .wash { stroke: none; opacity: .1; } .trend .wash.raid { fill: var(--raid); } .trend .wash.home { fill: var(--home); }
+.trend .cursor { stroke: var(--ink); } .trend .dot { stroke: #ead9b6; stroke-width: 2; } .trend .dot.raid { fill: var(--raid); } .trend .dot.home { fill: var(--home); }
+.fig svg .strong { font-size: 13px; font-weight: 700; fill: var(--ink); }
+
+/* Ranked bars. */
+.bars { display: grid; gap: 2px; }
+.row-open { display: grid; grid-template-columns: 30px minmax(0, 8.2rem) minmax(0, 1fr) 1.7rem; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 2px 0; text-align: left; line-height: 1.12; }
+button.row-open { cursor: pointer; } button.row-open:hover { background: #56391014; } button.row-open .who { text-decoration: underline 1px #6b4f2e88; text-underline-offset: 3px; } button.row-open small { display: inline-block; text-decoration: none; }
+.row-open .who { font-size: .95rem; } .row-open small { font-size: .8rem; } .row-open b { text-align: right; font-size: 1.05rem; }
+.bed { height: 14px; border-left: 1px solid #6b4f2e; } .bed i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--plain); } .bed i.raid { background: var(--raid); } .bed i.home { background: var(--home); }
+.bars [data-none='true'] img { filter: grayscale(.7); opacity: .7; }
+
+/* Columns: the one that matters is dark, the rest step back. */
+.progress { gap: 10px !important; }
+.columns ol { display: grid; gap: 2px; align-items: end; margin-top: 3px; } .columns li { display: grid; justify-items: center; gap: 2px; min-width: 0; }
+.columns b { min-height: 1.1em; font-size: .92rem; line-height: 1.1; } .columns small { font-size: .78rem; line-height: 1.1; } .columns li[data-now='true'] small { font-weight: 700; color: var(--ink) !important; }
+.columns .well { display: flex; align-items: end; justify-content: center; width: 100%; height: 58px; border-bottom: 1px solid #6b4f2e; } .columns .well i { width: min(24px, 82%); min-height: 1px; border-radius: 4px 4px 0 0; background: var(--plain); opacity: .42; }
+.columns[data-side='home'] i { background: var(--home); } .columns[data-side='raid'] i { background: var(--raid); } .columns li[data-now='true'] i { opacity: 1; }
+
+/* The yard from above. */
+.map-fig { display: grid; grid-template-columns: minmax(0, 226px) minmax(104px, 1fr); align-items: start; gap: 12px; }
+.map-fig > svg { width: 100%; height: auto; background: #f0e2bf66; outline: 1px solid #6b4f2e; outline-offset: 2px; border: 1px solid #6b4f2e88; cursor: pointer; }
+.map-key { display: grid; gap: 6px; font-size: .84rem; line-height: 1.15; } .map-key li { display: flex; align-items: center; gap: 6px; } .map-key svg { flex: none; } .map-key b { font-size: .95rem; } .map-key .dim { margin-top: 4px; font-size: .82rem; }
+#hatch line { stroke: #6b4f2e; stroke-width: 1; opacity: .45; } .map-fig .rock { fill: url(#hatch); } .map-fig .water { fill: #6f868b; opacity: .42; }
+.map-fig .way { fill: none; stroke: var(--raid); stroke-width: 1; opacity: .3; } .map-key .way { stroke-width: 1.5; opacity: .55; }
+.map-fig .taker { fill: none; stroke: var(--raid); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .map-fig .taker.under { stroke: #f0e2bf; stroke-width: 6; opacity: .8; } .map-fig .arrow { fill: var(--raid); stroke: #f0e2bf; stroke-width: 1; }
+.map-fig .piece { fill: #6d4a26; stroke: #f0e2bf; stroke-width: .5; } .map-fig .piece.stone { fill: #7d776b; } .map-fig .piece.trap { fill: #b98a3a; }
+.map-fig .piece[data-gone='true'] { fill: #f0e2bf; stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 2.5 1.8; }
+.map-fig .engine { stroke: #f0e2bf; stroke-width: 1.5; fill: var(--raid); } .map-fig .engine.home { fill: var(--home); } .map-fig .engine[data-gone='true'] { fill: #f0e2bf; stroke: var(--raid); }
+.map-fig .fell.raid { fill: none; stroke: var(--raid); stroke-width: 2; stroke-linecap: round; } .map-fig .fell.home { fill: var(--home); stroke: #f0e2bf; stroke-width: 1.5; } .map-fig .fell[data-sel='true'] { stroke-width: 3.5; }
+.map-fig .bell circle { fill: #e6be67; stroke: var(--ink); stroke-width: 1.2; } .map-fig .bell path { fill: var(--ink); }
+
+.films > div { display: flex; flex-wrap: wrap; gap: 6px 10px; } .films .btn.ico { min-width: 44px; } .films span:has(> .btn) { display: flex; gap: 4px; } .review .films .btn { padding-inline: 14px; }
+.review .body > .btn, .review section > .btn, .review > footer .btn { padding-inline: 16px; }
+
+/* A phone held upright: a little less yard and one row of buttons leave room for the advice. */
+@media (max-width: 699px) and (orientation: portrait) {
+  .shell[data-phase='review'][data-panel='true'] { grid-template-rows: auto minmax(0, 31dvh) auto minmax(0, 1fr); }
+  .review > footer { flex-wrap: nowrap; gap: 6px; } .review > footer :is(.go, .btn) { flex: 1 1 auto; min-width: 0; padding-inline: 11px; font-size: .95rem; line-height: 1.05; white-space: normal; }
+}
+/* At the large text size the three labels take two lines each. */
+@media (max-width: 699px) and (orientation: portrait) { html[data-big='true'] .review > footer :is(.go, .btn) { flex: 1 1 0; padding-inline: 13px; font-size: .88rem; } }
+@media (max-height: 560px) { .map-fig { grid-template-columns: minmax(0, 1fr) minmax(98px, .7fr); } }

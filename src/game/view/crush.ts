@@ -8,7 +8,7 @@ const P = new Float32Array(POSE), Q = new Quaternion(), M = new Matrix4(), O = n
 /** Ticks after which a weight has come to rest. */
 const REST = 300;
 /** Nothing over them: more than a man is tall. And how far it comes down on them in a tick at the most, so that what swings in from the side presses and does not snap. */
-const CLEAR = 2, SINK = .14;
+const CLEAR = 2, SINK = .14, /** a rock drops on them as fast as it falls */ DROPS = .32;
 /** How high the underside of a body is over a point on the ground. Infinite where it does not reach. Leaves its pose in P. */
 export function underside(b: BodyMeta, x: number, z: number) {
   const dx = x - P[0], dz = z - P[2], r = b.dims[0];
@@ -47,7 +47,7 @@ export function weightOver(r: Recording, slot: number, by: string, from: number,
         for (let k = -1; k <= 1; k++) low = Math.min(low, underside(b, x + k * .5 * ux, z + k * .5 * uz));
       }
     }
-    w.low[i] = Math.min(was, Math.max(low - floor, was - SINK));
+    w.low[i] = Math.min(was, Math.max(low - floor, was - (killer.kind === 'boulder' ? DROPS : SINK)));
   }
   return w.low[Math.max(0, Math.min(n, w.low.length - 1))] ?? CLEAR;
 }

@@ -20,10 +20,12 @@ export async function studio(r: Recording) {
   const { put, draw, loosePart } = people; people.gore = true;
   people.draw = function (...a: unknown[]) { const was = who; who = String(a[25]); draw.apply(this, a); who = was; };
   people.loosePart = function (...a: unknown[]) { const was = who; who += '~'; const x = loosePart.apply(this, a); who = was; return x; };
-  const note = (what: string, m: Matrix4) => { if (people.rehearsing) return; let k = `${who} ${what}`; while (seen.has(k)) k += "'"; seen.set(k, m.clone()); };
+  const note = (what: string, m: Matrix4) => { if (people.rehearsing || people.hidden) return; let k = `${who} ${what}`; while (seen.has(k)) k += "'"; seen.set(k, m.clone()); };
   people.put = function (s: string, m: Matrix4, ...x: unknown[]) { note(s, m); return put.call(this, s, m, ...x); };
   { const { stain } = people.b, was = stain.put; stain.put = function (m: Matrix4) { note('stain', m); return was.call(this, m); }; } // laid on without people.put
   for (const a of Object.values(people.actors) as any[]) if (a.bone) { const { bone } = a; a.bone = function (i: number, m: Matrix4, ...x: unknown[]) { note('#' + i, m); return bone.call(this, i, m, ...x); }; }
+  // A man drawn whole from joints (headsman.ts) has his chest set, not posed.
+  for (const n of ['knight', 'axeman']) { const a = people.actors[n], { set } = a; a.set = function (i: number, m: Matrix4, ...x: unknown[]) { if (i === 0 && people.brawl) note('#0', m); return set.call(this, i, m, ...x); }; }
   // Its new body, seen as the plain one: the middle of the trunk, a head whose teeth are where its teeth are, and the jaw.
   { const a = people.actors.warg, { set } = a; if (a.beast) a.set = function (i: number, m: Matrix4, ...x: unknown[]) {
     const at = (n: string) => new Vector3().fromArray(data.rest, id(n) * 3), snout = at('muzzle').sub(at('head')), straight = new Matrix4().makeRotationY(Math.atan2(snout.x, snout.z));
