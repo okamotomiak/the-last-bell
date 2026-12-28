@@ -2085,7 +2085,7 @@ export class PeopleArt {
     return gait;
   }
   /** Apart from draw() as well: what an arrow or a blade has made of him is let down onto the ground, and jumps off it once more. */
-  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.035 /* thin as they are */ : .015 : undefined); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
+  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.025 /* thin as they are */ : .015 : undefined); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
   /** His hand opens. */
   private opens(L: (typeof look)[string], K: number) { const lets = this.shot?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); }
   /** On his back a round shield leans on his arm with the outer rim in the grass: level, it would hang in the air beside him. */
