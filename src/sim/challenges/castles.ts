@@ -23,7 +23,7 @@ export const CASTLES: Record<string, Scenario> = {
   narrows: {
     id: 'narrows', version: 1, name: 'The Old Narrows', lesson: 'A great wall with one poor patch', seed: 211,
     brief: 'One wall shuts the whole gorge. Long ago a piece of it fell, and somebody filled the hole with timber. Heavy stones can bring down a tower or open a fresh breach. Keep soldiers in reserve. The castle is built, so all you can add is traps and soldiers.',
-    goal: { type: 'trapped', n: 60 }, budget: 450, thrift: 323, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
+    goal: { type: 'trapped', n: 50 }, budget: 450, thrift: 323, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 36, fixed: true, land: 'gorge',
     duration: 170, objective: true,
     terrain: [
       solid(undefined, -24, -19, -6, 2.4, 9), solid(undefined, 19, 24, -6, 2.4, 8),
