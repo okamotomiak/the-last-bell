@@ -125,7 +125,7 @@ for (const k of ['dog','bear'] as const) {
     assert.ok(u.b.gone && u.hp>0 && d.sim.units.escaped.has(id));
     assert.ok(!r.events.some(e=>e.id===id && e.type==='down'));
     assert.ok(!d.sim.survey('live').pieces.some(p=>p.id===id));
-    assert.ok(d.sim.survey('save').pieces.some(p=>p.id===id));
+    assert.ok(!d.sim.survey('save').pieces.some(p=>p.id===id));
   });
 
   test(k+' ignores a person behind a shut gate and does not turn back for a late arrival', t=>{

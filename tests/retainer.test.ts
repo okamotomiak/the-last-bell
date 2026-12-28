@@ -4,7 +4,7 @@ import { RAPIER } from './lab.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { plan } from '../src/sim/layout.ts';
 import { type Piece, type Blueprint, suspensionError } from '../src/sim/model.ts';
-import { SETTLE, type SimEvent } from '../src/sim/tune.ts';
+import { SETTLE, tickOf, type SimEvent } from '../src/sim/tune.ts';
 import { dist } from '../src/sim/math.ts';
 import { hungPiece, retainerFor } from '../src/sim/suspension.ts';
 import { SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
@@ -92,7 +92,7 @@ test('changing only the rear fastening changes release from a trip to a repeatab
     const sim = new Simulation(RAPIER, yard(tie), sc);
     const events: SimEvent[] = [];
     try {
-      for (let i = 0; i < 430; i++) {
+      for (let i = 0; i < tickOf(18); i++) {
         sim.step();
         events.push(...sim.drain().events);
       }

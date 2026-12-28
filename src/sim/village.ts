@@ -1,7 +1,7 @@
 import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
-import { animal, buildKind, hardwareCost,contents } from './fittings.ts';
+import { animal, buildKind, hardwareCost, contents, type Fitting } from './fittings.ts';
 import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, horde, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
@@ -45,9 +45,9 @@ export const PRICE: Record<Kind | UnitKind, Price> = {
 };
 export const TIE: Record<FastenKind, Price> = { rope: {}, iron: { stone: 1 }, mortar: { stone: 1 } };
 
-export interface Idea { id: string; name: string; branch: 'Walls' | 'Traps' | 'Engines' | 'Soldiers' | 'Village'; needs: string[]; price: Price; /** seconds with a full workshop */ secs: number; gives?: (Kind | UnitKind)[]; line: string }
+export interface Idea { id: string; name: string; branch: 'Walls' | 'Traps' | 'Engines' | 'Soldiers' | 'Village'; needs: string[]; price: Price; /** seconds with a full workshop */ secs: number; gives?: (Kind | UnitKind | Fitting)[]; line: string }
 export const IDEAS: Idea[] = [
-  { id: 'gates', name: 'Gates', branch: 'Walls', needs: [], price: wood(25), secs: 20, gives: ['gate'], line: 'A way out for your people that you can shut.' },
+  { id: 'gates', name: 'Gates', branch: 'Walls', needs: [], price: wood(25), secs: 20, gives: ['gate', 'slide', 'dog'], line: 'Build gates and sliding rail gates. Keep war dogs in pens and release them on a signal.' },
   { id: 'masonry', name: 'Stonecutting', branch: 'Walls', needs: [], price: { wood: 20, stone: 25 }, secs: 30, gives: ['stone'], line: 'Squared stone for walls that axes and fire cannot touch.' },
   { id: 'iron', name: 'Iron bands', branch: 'Walls', needs: ['gates'], price: { stone: 40 }, secs: 35, line: 'Ties wood with iron. It takes more than twice the load of rope.' },
   { id: 'mortar', name: 'Mortar', branch: 'Walls', needs: ['masonry'], price: { stone: 45 }, secs: 35, line: 'Beds stones onto each other so a knock does not shift them.' },
@@ -57,21 +57,22 @@ export const IDEAS: Idea[] = [
   { id: 'spikes', name: 'Spikes and snares', branch: 'Traps', needs: [], price: { wood: 15, stone: 15 }, secs: 20, gives: ['caltrops', 'snare'], line: 'Cheap ways to slow a rush or hold one raider fast.' },
   { id: 'pits', name: 'Covered pits', branch: 'Traps', needs: ['spikes'], price: wood(45), secs: 30, gives: ['pit'], line: 'Swallow whoever steps on them.' },
   { id: 'moats', name: 'Moats', branch: 'Traps', needs: ['pits'], price: { wood: 40, food: 30 }, secs: 35, gives: ['moat'], line: 'Deep water in front of the wall. Raiders must bridge it or fill it.' },
-  { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil'], line: 'Oil for the ground, and fire arrows to light it.' },
-  { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll'], line: 'Roll logs, or hang a swinging load between trees or posts.' },
+  { id: 'oil', name: 'Oil and fire', branch: 'Traps', needs: ['pits'], price: { wood: 30, food: 50 }, secs: 40, gives: ['oil', 'pitch', 'brazier', 'smokePot'], line: 'Lay oil or spill it from a cask. Light it with braziers or fire arrows. Smoke pots hide your people.' },
+  { id: 'logs', name: 'Log rolls', branch: 'Traps', needs: ['pits'], price: wood(90), secs: 45, gives: ['logroll', 'cart'], line: 'Roll logs, hang a swinging load or send a wheel cart down a track.' },
+  { id: 'pens', name: 'Bear pens', branch: 'Traps', needs: ['gates', 'logs'], price: { wood: 70, food: 90 }, secs: 55, gives: ['bear'], line: 'Pen bears behind a gate. Once free they attack either side.' },
   { id: 'rocks', name: 'Rock piles', branch: 'Engines', needs: [], price: { stone: 30 }, secs: 20, gives: ['rocks'], line: 'Guards tip rocks on whoever stands below.' },
   { id: 'ballista', name: 'Ballista', branch: 'Engines', needs: ['rocks'], price: { wood: 80, stone: 40 }, secs: 50, gives: ['ballista'], line: 'Flat bolts for engines and crowds.' },
   { id: 'mangonel', name: 'Mangonel', branch: 'Engines', needs: ['ballista'], price: { wood: 120, stone: 90 }, secs: 60, gives: ['mangonel'], line: 'Throws stones back at their engines.' },
   { id: 'volley', name: 'Volley cart', branch: 'Engines', needs: ['ballista'], price: { wood: 140, stone: 60 }, secs: 60, gives: ['volley'], line: 'Ten crossbows on wheels. One volley stops a charge.' },
   { id: 'masons', name: 'Masons', branch: 'Soldiers', needs: [], price: { food: 35 }, secs: 25, gives: ['mason'], line: 'They retie joints, shore up walls and put out fires by themselves.' },
   { id: 'fletching', name: 'Better arrows', branch: 'Soldiers', needs: [], price: { wood: 50, food: 25 }, secs: 35, line: 'Archers shoot a quarter faster.' },
-  { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow'], line: 'Bolts that go through shields.' },
+  { id: 'crossbows', name: 'Crossbows', branch: 'Soldiers', needs: ['fletching'], price: { wood: 80, stone: 40, food: 40 }, secs: 50, gives: ['crossbow', 'bow'], line: 'Train crossbowmen and rig fixed crossbows to fire on a signal.' },
   { id: 'armour', name: 'Padded coats', branch: 'Soldiers', needs: [], price: { wood: 30, food: 60 }, secs: 45, line: 'Everyone who fights for you takes one more wound.' },
   { id: 'knights', name: 'Knights', branch: 'Soldiers', needs: ['armour'], price: { stone: 90, food: 140 }, secs: 70, gives: ['knight'], line: 'One knight holds a gap that needs three guards.' },
   { id: 'pikes', name: 'Pike drill', branch: 'Soldiers', needs: [], price: { wood: 60, food: 30 }, secs: 35, gives: ['pikeman'], line: 'Two ranks of pikes hold a straight lane against anything that charges.' },
   { id: 'eyrie', name: 'High eyrie', branch: 'Soldiers', needs: ['knights'], price: { wood: 60, stone: 60, food: 160 }, secs: 70, gives: ['griffinKnight'], line: 'Griffin knights who land on raiders and spear them where they lie, and two eagles that come when called.' },
   { id: 'steam', name: 'Steam cable gear', branch: 'Soldiers', needs: ['knights'], price: { wood: 40, stone: 120, food: 130 }, secs: 70, gives: ['vanguard'], line: 'Dwarves who swing at trolls, giants and golems on steam cables and cut their limbs off.' },
-  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist'], line: 'Dwarves whose steam cables pull them up to an engine or a giant, where they set down a barrel of powder, and away again.' },
+  { id: 'powder', name: 'Black powder', branch: 'Soldiers', needs: ['steam'], price: { wood: 60, stone: 100, food: 140 }, secs: 70, gives: ['demolitionist', 'powderKeg'], line: 'Set powder barrels in traps or train demolitionists to carry them to engines and giants.' },
   { id: 'saws', name: 'Frame saws', branch: 'Village', needs: [], price: wood(50), secs: 30, line: 'Woodcutters bring in a third more wood.' },
   { id: 'picks', name: 'Steel picks', branch: 'Village', needs: ['saws'], price: { wood: 30, stone: 40 }, secs: 35, line: 'Stone yards bring in a third more stone.' },
   { id: 'crops', name: 'Crop rotation', branch: 'Village', needs: [], price: { wood: 20, food: 40 }, secs: 30, line: 'Farms bring in a third more food.' },
@@ -92,7 +93,7 @@ export type BuildingSupplies = { known: readonly string[]; stock: Stock };
 type Parts = { pieces: Piece[]; fastenings: Fastening[] };
 export function buildLock({pieces, fastenings}: Parts, known: readonly string[]) {
   for (const p of pieces) {
-    const lock = (p.gear?.kind==='pitch'?lockOf('oil',known):p.gear?.kind==='bow'?lockOf('crossbow',known):null) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : p.slate ? lockOf('stone', known) : null);
+    const lock = (p.gear && lockOf(p.gear.kind, known)) ?? lockOf(buildKind(p), known) ?? (p.sling || p.tree ? lockOf('logroll', known) : p.spikes ? lockOf('caltrops', known) : p.slate ? lockOf('stone', known) : null);
     if (lock) return lock;
   }
   for (const f of fastenings) {
@@ -238,7 +239,7 @@ export interface Village {
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
   /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; haul?: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }

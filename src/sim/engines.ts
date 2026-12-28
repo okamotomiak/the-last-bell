@@ -43,7 +43,7 @@ export interface Engine {
   /** Recoil still to be passed on, spread over a few ticks. */
   kick: { n: number; j: V3 } | null;
   course: Course | null;
-  /** still on the road, until it reaches this z */
+  /** Forward limit of the approach. Artillery can set up sooner. */
   haul?: number;
   /** Rock pile: rocks tipped, and when last. */
   used: number; tipped: number; tilt: number;
@@ -76,7 +76,16 @@ export class Engines {
     const S = this.sim, e = this.raise({ id: `${type}-${100 + ++this.brought}`, type, x, z: haul ? Math.max(z, Math.min(z + 15, S.s.yard.z1 + 28)) : z /* the ground ends at 32 */, yaw: 180, t: timeOf(S.tick), aim: habit(type), crew, garrison, hot });
     if (haul) e.haul = z; return e;
   }
-  private roll(e: Engine) { const S = this.sim, rb = e.b.rb, p = rb.translation(), q = rb.linvel(), z = p.z - 1.5 / HZ; if (z <= e.haul!) { e.haul = undefined; return; } rb.setTranslation({ x: p.x, y: S.s.hills ? Math.max(p.y, rise(S.s, p.x, z) + e.b.dims[1] / 2) : p.y, z }, true); rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true); rb.setAngvel({ x: 0, y: 0, z: 0 }, true); e.work = Math.min(e.work, 0.3); e.b.home = S.pos(e.b); }
+  private roll(e: Engine) {
+    const rb = e.b.rb, p = rb.translation(), z = p.z - 1.5 / HZ;
+    if (z <= e.haul! || this.throwing.reachesBell(e)) { e.haul = undefined; return; }
+    const q = rb.linvel();
+    rb.setTranslation({ x: p.x, y: this.sim.s.hills ? Math.max(p.y, rise(this.sim.s, p.x, z) + e.b.dims[1] / 2) : p.y, z }, true);
+    rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true);
+    rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    e.work = Math.min(e.work, 0.3);
+    e.b.home = this.sim.pos(e.b);
+  }
   private raise(s: EngineSpec): Engine {
     const S = this.sim, E = ENGINE[s.type], d = E.dims, B = S.s.bell, yaw = s.yaw === undefined ? Math.atan2(B[0] - s.x, B[2] - s.z) : (s.yaw * Math.PI) / 180;
     // a home ballista may already carry the same name

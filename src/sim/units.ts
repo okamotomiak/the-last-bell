@@ -344,6 +344,7 @@ export class Units {
   release(p: Piece) {
     const k = p.gear?.kind;
     if (!animal(k)) return;
+    this.escaped.delete(p.id);
     const bear = k === 'bear', hp = bear ? 9 : 3;
     const u = this.person(p.id, 'home', 'warg', p.x, p.y - p.cut![1]/2, p.z, hp, hp, bear, p.yaw*Math.PI/180, undefined, p);
     u.nerve = Infinity;
@@ -529,6 +530,9 @@ export class Units {
 
   // ---- routes ----
   note(u: Person, state: AgentState, reason: string, route = false) {
+    // A reachable chase, a fight (including pack duels), or a way out spends
+    // this animal. Keep that fact even if it later waits for another target.
+    if (u.b.animal && (state === 'seek' || state === 'fight' || state === 'retreat')) u.mem.loosed = 1;
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
     this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts,

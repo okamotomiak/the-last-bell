@@ -1,6 +1,16 @@
 // Small helpers for writing blueprints and yards by hand. Used by the challenges and the tests.
 import { archPieces, autoFasten, fastenKinds, nextId, restY, surfaceAt, type Blueprint, type Box, type FastenKind, type V3, type Kind, type Piece, type Scenario, type Unit, type FieldKind } from './model.ts';
 
+/** Survival and player-built sieges leave the same open approach in front of the build line. */
+export function raiderCamp(front: number, halfWidth: number) {
+  const back = front + 23;
+  return {
+    entry: { x0: -halfWidth, x1: halfWidth, z0: back - 3.5, z1: back },
+    haulFrom: back - 7, // Engines lead the march.
+    trebuchet: back + 8, // Trebuchets fire from behind the camp.
+  };
+}
+
 /** kind, x, z, yaw, roll, cut size, and for a roof its size and covering. Height comes from what is underneath, so list lower pieces first. 'arch' places all seven stones with its feet at that height. */
 export type Put = [Kind | 'arch', number, number, number?, number?, V3?, Pick<Piece, 'span' | 'slate' | 'pegged'>?];
 export type PutUnit = [FieldKind, number, number, number?];
