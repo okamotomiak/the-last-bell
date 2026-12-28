@@ -15,7 +15,7 @@ import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
-import { LASTS, NEAR, REST } from '../../sim/wind.ts';
+import { DRIVE, LASTS, NEAR, REST } from '../../sim/wind.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -697,9 +697,9 @@ unit('crossbow', [['Reach', '24 m, farther from up high'], ['Reloads in', sec(RE
   good: ['Shield bearers and captains', 'Crews hiding behind a ram', 'Bowmen straight ahead of him'], bad: ['A fast rush of many footmen', 'Arrows from the side', 'Rain, which shortens every bow', 'Being caught up close'], also: ['archer', 'shield', 'captain'],
   know: { text: 'In 1139 a council of the Church in Rome forbade the “murderous art” of crossbowmen and archers against other Christians. Armies went on hiring them all the same.', source: 'Papal Encyclicals Online, Second Lateran Council, canon 29', url: 'https://www.papalencyclicals.net/councils/ecum10.htm' },
 });
-unit('knight', [], {
+unit('knight', [['Plate armour', 'Stops arrows, fire arrows and thrown knives']], {
   what: 'Plate armour, a long sword and years of practice.',
-  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
+  how: ['A knight takes far more hits than a guard and strikes harder. One can hold a gap that would need three guards.', 'Arrows and thrown knives glance off the plate, so enemy bowmen look for someone else to shoot at. Crossbow and ballista bolts, axes, stones and fire still get through.', 'When an enemy parries the sword at close range, the knight can follow with a kick that knocks them down.', 'Like a guard they can sally out, push ladders off the wall and work an engine.'],
   steps: ['In Survival, hold wave 5. In The Long Siege, research Padded coats and then Knights.', 'Stand them in the gap you could not close.', 'Keep a healer within reach, since a new knight is very dear.'],
   good: ['The last gap before the bell', 'Meeting axemen at the foot of the wall'], bad: ['Boulders, which do not care about armour', 'Being surrounded far from help'], also: ['guard', 'healer', 'captain'],
   know: { text: 'William Marshal made his name in tournaments, where a beaten knight had to buy himself free. As an old man he reckoned he had beaten about 500 knights. He went on to govern England for a boy king.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Sir_William_Marshal/' },
@@ -845,7 +845,7 @@ raider('bowman', [], {
   bad: ['Your own archers, from higher up', 'Posts or stone in front of your people', 'Guards, whose shields stop his arrows'], also: ['archer', 'guard', 'shield'],
   know: { text: 'Richard the Lionheart was killed by one shot. In 1199 he was walking outside the small castle of Châlus without his mail when a crossbow bolt hit his shoulder. The wound went bad and he died days later.', source: 'History Hit', url: 'https://www.historyhit.com/how-did-richard-the-lionheart-die/' },
 });
-raider('captain', [['Plate armour', 'Stops arrows and fire arrows'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
+raider('captain', [['Plate armour', 'Stops arrows, fire arrows and thrown knives'], ['Steadies', 'other raiders within ' + CAPTAIN_RADIUS + ' m']], {
   what: 'The leader. He keeps the others brave and decides where they break in.',
   how: ['Raiders close to him are only half as easily frightened, and they calm down faster. Once steady, they feel Inspired and attack a little faster and more accurately.', 'When he falls, everyone around him takes a fright at once. That is often enough to send them running.'],
   steps: ['He stays behind the front line.', 'He picks the spot where the wall should be opened.', 'The others gather there and go in as soon as it opens.'],
@@ -947,9 +947,9 @@ raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
 // ---- help from outside, and mounts ----
 const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...more], t);
 const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
-helper('reliefCavalry', calling('horn'), {
+helper('reliefCavalry', [...calling('horn'), ['Plate armour', 'Stops arrows, fire arrows and thrown knives']], {
   what: 'Blow the horn, and six knights gallop in from behind the raiders.',
-  how: ['They look for raiders on their own and charge again and again, at least seven seconds from one blow to the next. After each charge they ride on through, get clear and turn round.', 'Two lances in five break on the man they hit. A knight whose lance has broken keeps charging with the sword, which hurts a little less.', 'If raiders close in all round a knight, he fights where he is until there is a gap to ride out through. When a raider reaches your bell, the nearest three knights go for him first.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'They always come from behind the raiders, never inside your walls. If the way in there is blocked, or no raider can be reached on horseback, nobody comes and the horn is not used up.'],
+  how: ['They look for raiders on their own and charge again and again, at least seven seconds from one blow to the next. After each charge they ride on through, get clear and turn round.', 'Two lances in five break on the man they hit. A knight whose lance has broken keeps charging with the sword, which hurts a little less.', 'If raiders close in all round a knight, he fights where he is until there is a gap to ride out through. When a raider reaches your bell, the nearest three knights go for him first.', 'In the saddle only charging tires them. The more tired they are, the longer they wait between charges. They get their breath back when no raider is near. A knight who has lost the horse tires like any other knight.', 'They start far outside the field, so they arrive at full speed. The lance throws its man and knocks down those beside him.', 'Arrows and thrown knives glance off their plate, but not off the horse. Bowmen shoot at the horse instead.', 'They always come from behind the raiders, never inside your walls. If the way in there is blocked, or no raider can be reached on horseback, nobody comes and the horn is not used up.'],
   steps: ['Buy a relief horn before a wave in Survival. In The Long Siege, research Knights.', 'Keep the open end of the field clear. The more open ground they have, the more they can charge.', 'Wait until the raiders are bunched up in front of your wall, then press Blow the horn.'],
   good: ['A crowd in the open', 'Engines with their crews'], bad: ['Pits and walls in their path', 'Pikes, and a narrow lane'], also: ['knight', 'warhorse', 'captain'],
   know: { text: 'Vienna was saved by riders in 1683. About 18,000 horsemen came down the hills at once, the largest cavalry charge in history.', source: 'Wikipedia, Battle of Vienna', url: 'https://en.wikipedia.org/wiki/Battle_of_Vienna' },
@@ -1086,7 +1086,7 @@ add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAP
   bad: ['You do not have to kill everyone. In most yards driving them off wins as well', 'One frightening moment does more than a slow trickle'], also: ['captain', 'logroll', 'oil'],
   know: { text: 'At Hastings in 1066 a rumour went round that Duke William was dead, and his men began to run. He pushed back his helmet to show his face, and they turned and fought on.', source: 'English Heritage', url: 'https://www.english-heritage.org.uk/learn/1066-and-the-norman-conquest/what-happened-battle-hastings/' },
 });
-add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Full rest', `${REST} s away from raiders`]], {
+add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Relief knight', `${Math.round(DRIVE * 100)}% for each charge, on foot like a knight`], ['Full rest', `${REST} s away from raiders`]], {
   what: 'Raiders lose heart, but your own people never run. What wears them down is raiders close by. A thin line gives way under steady pressure, and a deep one lasts.',
   how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.'],
   steps: ['Select somebody. The ring at their feet empties as they tire. It goes from green to yellow to red.', 'A group shows the same as a small bar on its button.', '[Click|Tap] one person to read their stamina.'],

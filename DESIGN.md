@@ -69,7 +69,7 @@ Home engines need one unit within 2.5 m to work (guards and masons will crew the
 
 ### Tiring (`wind.ts`, the owner asked for this)
 
-Raiders have morale to break. The castle's people have nowhere to run, so they have none: hurts and scares never slow them, only fire close by does. Pressure wears them out instead. Only `side: 'home'` tires, and only the types in `LASTS` (seconds from full to empty with one raider close: pikeman 30, guard 20, knight 15). Shooters, villagers, animals and the horn's riders do not.
+Raiders have morale to break. The castle's people have nowhere to run, so they have none: hurts and scares never slow them, only fire close by does. Pressure wears them out instead. Only `side: 'home'` tires, and only the types in `LASTS` (seconds from full to empty with one raider close: pikeman 30, guard 20, knight 15). A relief knight in the saddle tires only by charging, 10% for each one driven home, and rests like the others with no raider near. Tired ones wait longer between charges but hit as hard. On foot they tire like a knight. Shooters, villagers and animals do not tire.
 
 - Raiders within 3.4 m drain it, two or three at once faster, whether anyone strikes or not. A wall, a shut gate or 2 m of height between them does not count. A charge caught on a pike takes 4% more.
 - Away from raiders it takes 33 s from empty to full, standing or walking. Nobody rests with one within 7 m in sight, except in the back ranks of a formation, at a quarter of the speed; there only a raider within 2.2 m tires them.
