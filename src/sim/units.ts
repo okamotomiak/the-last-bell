@@ -566,7 +566,12 @@ export class Units {
     const crush = toBell && u.side === 'raid' ? this.war.widening.crush(u) : null;
     const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
-    if (had && !blockedBy && res.ok && !first && old.length) {
+    // A shove can leave the old route intact but across a wall. Its
+    // remaining cost assumes the next step is still within reach.
+    const step = old[u.pi];
+    const cutOff = had && res.ok && step !== undefined &&
+      Math.hypot(n.x(step) - p.x, n.z(step) - p.z) > .6 && !n.clear(res.cells[0], step, u.size);
+    if (had && !blockedBy && res.ok && !first && old.length && !cutOff) {
       let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + map[old[i] % n.n] + (crush?.cells.has(old[i] % n.n) ? crush.each : 0); }
       if (res.cost > left * 0.7 || left < 8) { u.via = was; return; } // keep the current route unless the new one is clearly better
     }
@@ -575,7 +580,7 @@ export class Units {
     if (first) { this.note(u, res.ok ? 'seek' : 'wait', res.ok ? 'Found a route to the bell' : 'No way through yet, moving up to wait', true); return; }
     if (res.ok) {
       let via: string | null = null; for (const c of res.cells) if (n.lastBlockTick[c] >= prev - 12 && n.lastBlockTick[c] >= 0 && !n.blocked[u.size][c]) { const w = n.names[n.lastBlocker[c]]; if (w && /^(post|beam|brace|plank|stone|block|wedge|gate|bridge|stairs|steps)/.test(w)) { via = w; break; } }
-      const why = blockedBy ? `${label(blockedBy)} closed the old route` : u.via ? `Following ${label(u.via)} over the top` : via ? `An opening appeared near ${label(via)}` : had ? 'Found a shorter route' : 'A route opened'; this.note(u, 'seek', why, true);
+      const why = blockedBy ? `${label(blockedBy)} closed the old route` : u.via ? `Following ${label(u.via)} over the top` : via ? `An opening appeared near ${label(via)}` : cutOff ? 'Going around to rejoin the route' : had ? 'Found a shorter route' : 'A route opened'; this.note(u, 'seek', why, true);
       if (S.tick - u.told > 90) { u.told = S.tick; S.emit('reroute', u.id, `${label(u.id)} changed route`, arr(p), { other: blockedBy ?? via ?? undefined, inferred: why }); }
     } else if (had) {
       const why = blockedBy ? `${label(blockedBy)} blocked the way, no other route` : 'No route to the bell'; this.note(u, 'wait', why, true);
