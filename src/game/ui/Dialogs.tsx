@@ -1,4 +1,5 @@
 'use client';
+import { Players } from './Players.tsx';
 import { storage } from '../storage.ts';
 import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
@@ -43,7 +44,7 @@ function Settings({ close }: { close: () => void }) {
       {!storageOk && <p className="warn">Your castles are not being saved. Use Export to keep one.</p>}
       {storage.folder && <p className="dim">Your saves are files on this computer, in {storage.folder}</p>}
       <hr />
-      {sure ? <div role="alert"><p>This removes every castle, draft, star and score on this device. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
+      {sure ? <div role="alert"><p>This removes every castle, trap plan, star and score of the player you are now. Other players keep theirs. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
     </Dialog>
   );
 }
@@ -82,4 +83,4 @@ function Help({ close }: { close: () => void }) {
     </Dialog>
   );
 }
-export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'plans' ? <PlanShelf close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><LearnTraps /><Shortcuts /></Dialog> : null; }
+export function Dialogs() { const { dialog, set } = usePick('dialog', 'set'), close = () => set({ dialog: null }); return dialog === 'settings' ? <Settings close={close} /> : dialog === 'players' ? <Players close={close} /> : dialog === 'drafts' ? <Drafts close={close} /> : dialog === 'help' ? <Help close={close} /> : dialog === 'plans' ? <PlanShelf close={close} /> : dialog === 'keys' ? <Dialog title="Keyboard shortcuts" close={close}><LearnTraps /><Shortcuts /></Dialog> : null; }

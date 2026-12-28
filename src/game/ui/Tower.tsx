@@ -9,6 +9,7 @@ import { openDesigner } from '../designMode.ts';
 import { defenses } from '../campaign/journey.ts';
 import { openGuide } from '../guide/open.tsx';
 import { play } from '../sound.ts';
+import { me, playAs, players, storage } from '../storage.ts';
 import { modeOf, useGame } from '../store.ts';
 import { raiseTower, type Room, type TowerView } from '../view/bellTower.ts';
 import { calm } from '../view/live.ts';
@@ -20,6 +21,8 @@ let from: Room | null = null;
 export function Tower() {
   const { sid, played, open, set, journey } = usePick('sid', 'played', 'open', 'set', 'journey'), wins = defenses(journey), all = story.length, mode = modeOf(sid);
   const canvas = useRef<HTMLCanvasElement>(null), view = useRef<TowerView | null>(null), signs = useRef(new Map<Room, HTMLButtonElement>()), [stands, setStands] = useState(false), [leaving, setLeaving] = useState(false), [note, setNote] = useState(''), dragged = useRef(false);
+  const dialog = useGame(s => s.dialog), [who, setWho] = useState('');
+  useEffect(() => { void players().then(l => { const p = l.find(p => p.id === me); if (p) setWho(p.name); else if (storage.usable) void playAs(''); }); }, [dialog]); // read again after a new name
   useEffect(() => {
     try {
       view.current = raiseTower(canvas.current!, { wins, high: useGame.getState().quality === 'high', calm, from, toll: loud => play('bell', loud, 0, 0.8), say: setNote, place: (r, x, y, w, h, squash, slope) => { const s = signs.current.get(r)?.style; if (s) { s.transform = `translate(${(x - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px) skewY(${Math.atan(slope).toFixed(4)}rad) scaleX(${squash.toFixed(4)})`; s.width = `${w.toFixed(1)}px`; s.height = `${h.toFixed(1)}px`; } } });
@@ -68,7 +71,7 @@ export function Tower() {
         {rooms.map(([r, name, text, go]) => <button type="button" key={r} className="sign" data-room={r} autoFocus={r === 'campaign'} ref={el => { if (el) signs.current.set(r, el); else signs.current.delete(r); }}
           onPointerEnter={() => view.current?.hover(r)} onPointerLeave={() => view.current?.hover(null)} onFocus={() => view.current?.hover(r)} onBlur={() => view.current?.hover(null)} onClick={() => enter(r, go)}><b>{name}</b><small>{text}</small></button>)}
       </nav>
-      <div className="tower-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="book" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+      <div className="tower-links"><B n="people" className="who" label={`Player: ${who}. Change player`} text={who || 'Player'} go={() => set({ dialog: 'players' })} /><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="book" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
   );
 }

@@ -30,6 +30,7 @@
 @container (max-width: 125px) { .sign small { display: none; } }
 .tower-links { position: absolute; z-index: 3; left: calc(clamp(10px, 4.4vw, 88px) + var(--l)); bottom: calc(14px + var(--b)); display: flex; flex-wrap: wrap; gap: 6px; transition: opacity .35s; }
 .tower-links .btn.ico { min-height: 44px; padding-inline: 16px; }
+.tower-links .who span { max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tower[data-leaving='true'] :is(.masthead, .floors, .tower-links) { opacity: 0; }
 @media (max-width: 559px), (max-aspect-ratio: 95/100) {
   .tower .masthead { top: calc(12px + var(--t)); left: 0; right: 0; width: auto; translate: none; flex-direction: row; justify-content: center; align-items: center; gap: 12px; }
@@ -41,6 +42,8 @@
   .tower .masthead .works span { display: none; }
   .tower-links { left: 0; right: 0; bottom: calc(6px + var(--b)); justify-content: center; flex-wrap: nowrap; }
   .tower-links .icon { display: none; }
+  .tower-links .btn.ico { padding-inline: 9px; }
+  .tower-links .who span { max-width: 4em; }
 }
 @media (max-height: 599px) and (min-aspect-ratio: 95/100) {
   .tower .masthead { top: calc(14px + var(--t)); translate: none; gap: 6px; }

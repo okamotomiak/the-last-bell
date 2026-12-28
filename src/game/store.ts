@@ -49,7 +49,7 @@ export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
 const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge'] as const;
 
-interface State {
+export interface State {
   screen: Screen;
   journey: Journey;
   arrival: boolean;
@@ -162,7 +162,7 @@ interface State {
   stand: string;
   /** the side panel is open */
   panel: boolean;
-  dialog: 'settings' | 'drafts' | 'help' | 'keys' | 'plans' | null;
+  dialog: 'settings' | 'players' | 'drafts' | 'help' | 'keys' | 'plans' | null;
   /** show the steps that teach something new at each campaign stop */
   lessons: boolean;
   /** steps that were done or skipped, see campaign/lessons.ts */

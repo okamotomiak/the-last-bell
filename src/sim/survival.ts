@@ -498,8 +498,11 @@ export function repair(s: SurvivalState, id?: string | null): SurvivalState {
 }
 export const repairAll = (s: SurvivalState) => repair(s);
 
-/** What is missing of someone. Healing costs the same as sending them home and hiring a fresh one. */
-const care = (u: Unit) => Math.ceil(UNIT_SPEC[u.kind].cost * (1 - (u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp));
+/** Charge half the hiring price for the missing share of health, rounded up per defender. */
+function care(u: Unit) {
+  const { cost, hp } = UNIT_SPEC[u.kind];
+  return Math.ceil(cost * (hp - (u.hp ?? hp)) / (2 * hp));
+}
 const wounded = (s: SurvivalState, id?: string | null) => s.blueprint.units.filter(u => (!id || u.id === id) && care(u) > 0);
 export const healCost = (s: SurvivalState, id?: string | null) => wounded(s, id).reduce((n, u) => n + care(u), 0);
 /** Heals one defender, or as many as the purse allows, the cheapest first. */

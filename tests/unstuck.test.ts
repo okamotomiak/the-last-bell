@@ -28,7 +28,47 @@ test('a troll and a golem keep their feet off the edge of the water, a man may w
 test('nobody plans a way between a wall and the rock when he is too wide for it', () => {
   // a wall from the left bank to a gap so wide at the right one
   const over = (gap: number, k: number) => plan([box('post-1', [-gap / 2, 1.5, 0], [5 - gap / 2, 1.5, .1])]).path(0, -4, 0, 4, .5, k, 1).ok;
+  assert.deepEqual([.45, .65].map(g => over(g, 0)), [false, true]);
+  assert.deepEqual([.58, .8].map(g => over(g, 1)), [false, true]);
   assert.deepEqual([.7, 1.1, 1.8].map(g => over(g, 3)), [false, false, true]); assert.deepEqual([.5, 1.1].map(g => over(g, 2)), [false, true]); assert.ok(over(.8, 0));
+});
+
+test('an axeman breaches the palisade instead of running into the cliff, and walks through a wider opening', () => {
+  for (const gap of [.58, .83]) {
+    const wall = Array.from({ length: 8 }, (_, i): ['post', number, number] => ['post', 5 - gap - .2 - i * .74, 0]);
+    const s = stage(D('timber', wall), {
+      yard: { x0: -5, x1: 5, z0: -9, z1: 9 },
+      build: { x0: -4.9, x1: 4.9, z0: -6, z1: 3 },
+      terrain: [{ c: [-3.3, 2, 0], h: [2, 2, .4] }],
+    });
+    try {
+      const u = s.units.recruit('axeman', 3.4, 5);
+      assert.equal(u.size, 1);
+      assert.equal(s.units.war.reach(u), gap > 2 * u.r);
+      until(s, () => u.z < -2, 950);
+      assert.equal(s.drain().events.some(e => e.type === 'chop'), gap < 2 * u.r);
+    } finally { s.free(); }
+  }
+});
+
+test('a shove behind a row of posts makes a raider go back around the end', () => {
+  const wall = Array.from({ length: 6 }, (_, i): ['post', number, number] => ['post', .9 + i * .74, .8]);
+  for (let i = 0; i < 4; i++) wall.push(['post', .9, 1.54 + i * .74]);
+  const s = stage(D('timber', wall), {
+    yard: { x0: -5, x1: 5, z0: -9, z1: 9 },
+    build: { x0: -4.9, x1: 4.9, z0: -6, z1: 3 },
+    terrain: [],
+  });
+  try {
+    const u = s.units.recruit('axeman', .1, 6);
+    until(s, () => u.z < 4.7, 150);
+    u.b.rb.applyImpulse({ x: u.mass * 6.7, y: 0, z: 0 }, true);
+    until(s, () => u.x > 1.5 && u.z < 3.9, 150);
+    until(s, () => u.x < .9, 420);
+    assert.ok(u.z > 3.76, 'he must turn back past the end post');
+    until(s, () => u.z < -2, 360);
+    assert.ok(!s.drain().events.some(e => e.type === 'chop'));
+  } finally { s.free(); }
 });
 
 test('the seam between two stones is no way through', () => {
