@@ -31,7 +31,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
     try {
       const exists = (await loadTrapPlans()).some((p) => p.name.toLowerCase() === name.trim().toLowerCase());
       if (exists && !confirm) return setConfirm(true);
-      if (!(await saveTrapPlan({ ...shape, name: name.trim() }))) return say('Could not save the trap in this browser.');
+      if (!(await saveTrapPlan({ ...shape, name: name.trim() }))) return say('Could not save the trap.');
       setName(null);
       setConfirm(false);
       onSaved?.(name.trim());
@@ -63,7 +63,7 @@ export function SaveTrap({ bp, id, onSaved }: { bp: Blueprint; id: string; onSav
         }}
         disabled={busy}
       />
-      <small>{confirm ? 'A plan with this name already exists.' : 'Saves the pieces, ties and release in this browser.'}</small>
+      <small>{confirm ? 'A plan with this name already exists.' : 'Saves the pieces, ties and release.'}</small>
       <div className="tools">
         <button className="go" disabled={busy || !name.trim()}>
           {confirm ? 'Replace plan' : 'Save'}
