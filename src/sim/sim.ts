@@ -2,6 +2,7 @@ import { attack, stay } from './chase.ts';
 import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { ruinMass, ruinOf } from './ruins.ts';
+import { slope, STEPS } from './hills.ts';
 import { hulk } from './roster.ts';
 import { observe, credit, type Observations } from './scouting.ts';
 import type { Machine } from './commander.ts';
@@ -120,6 +121,7 @@ const FLESH = 600;
 const KNOT = 0.12;
 export class Simulation {
   readonly courtHandles = new Set<number>();
+  /** The steps of the hills, and the slope over them that wheels roll on. */ readonly hillHandles = new Set<number>();
   tick = 0; bodies: Body[] = []; links: Link[] = []; nav: Nav; fortress?: Fortress; result: Result | null = null; ended = false;
   R: typeof RAPIER; w: RAPIER.World; T: Tune; s: Scenario; bp: Blueprint; weather: Weather; bell!: Body; watch?: Body; private watchHook?: Link | null; bellLost: string | null = null;
   machines:Mechanisms;
@@ -150,11 +152,13 @@ export class Simulation {
     // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
     const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
     for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
-    this.nav = new Nav(y, moats, MOAT.depth);
+    this.nav = new Nav(y, moats, MOAT.depth, s.terrain.filter(t => t.as === 'hill'));
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const crag = (c: V3, h: V3, as?: string) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true, step: as === 'step' });
     const banks = left < y.x0 ? [crag([y.x0 - 0.5, 3, cz], [0.5, 4, hz]), crag([y.x1 + 0.5, 3, cz], [0.5, 4, hz])] : []; // nobody plans a way through a gap thinner than they are
-    this.nav.setFixed(s.terrain.filter(t => !s.fixed || permanent(t)).map(t => { const col = fixed(t.c, t.h, this.ground); if (t.as === 'court') this.courtHandles.add(col.handle); return crag(t.c, t.h, t.as); }).concat(banks));
+    for (const t of s.terrain) if (t.as === 'hill') { const col = fixed(t.c, t.h, this.ground); col.setCollisionGroups(STEPS); this.hillHandles.add(col.handle); }
+    if (s.hills) { const col = this.w.createCollider(slope(R, s).setFriction(fr), this.ground); this.hillHandles.add(col.handle); }
+    this.nav.setFixed(s.terrain.filter(t => t.as !== 'hill' && (!s.fixed || permanent(t))).map(t => { const col = fixed(t.c, t.h, this.ground); if (t.as === 'court') this.courtHandles.add(col.handle); return crag(t.c, t.h, t.as); }).concat(banks));
 
     if (s.fixed) this.fortress = new Fortress(this, this.ground);
     for (const p of bp.pieces) if (!p.inactive && !animal(p.gear?.kind) && ['log', 'board', 'stone', 'wedge', 'gate', 'bridge', 'stairs', 'engine', 'building'].includes(SPEC[p.kind].shape)) this.place(p);

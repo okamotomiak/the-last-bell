@@ -1,3 +1,4 @@
+import { rise, WHEELS } from './hills.ts';
 import { spendShot } from './ammunition.ts';
 // Siege engines on both sides: their bodies, hands, harm and wreckage.
 // Aiming and throwing live in engine-throw.ts, rams and towers in engine-roll.ts.
@@ -79,7 +80,7 @@ export class Engines {
     const rb = e.b.rb, p = rb.translation(), z = p.z - 1.5 / HZ;
     if (z <= e.haul! || this.throwing.reachesBell(e)) { e.haul = undefined; return; }
     const q = rb.linvel();
-    rb.setTranslation({ x: p.x, y: p.y, z }, true);
+    rb.setTranslation({ x: p.x, y: this.sim.s.hills ? Math.max(p.y, rise(this.sim.s, p.x, z) + e.b.dims[1] / 2) : p.y, z }, true);
     rb.setLinvel({ x: 0, y: Math.min(0, q.y), z: 0 }, true);
     rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
     e.work = Math.min(e.work, 0.3);
@@ -92,6 +93,7 @@ export class Engines {
     const y = groundUnder(boxObb({ c: [s.x, 0, s.z], h: [d[0] / 2, 1, d[2] / 2] }), S.s.terrain) + d[1] / 2;
     const wheels = rolls(s.type), b = S.make(id, null, 'engine', d, [s.x, y, s.z], yawQ(yaw), false, { mass: E.mass, type: s.type, side: 'raid', friction: wheels ? 0.02 : undefined, ...(s.hot && { hot: true as const }) }), e = this.enlist(b, s.type, 'raid', s);
     if (wheels) b.col.setFrictionCombineRule(S.R.CoefficientCombineRule.Min);
+    if (wheels && S.s.hills) b.col.setCollisionGroups(WHEELS);
     if (S.study) S.study.entered[s.type] = (S.study.entered[s.type] ?? 0) + 1;
     if (s.type === 'ram') { // a roof wide enough to shelter the hands beside it
       const R = S.R, c = S.w.createCollider(R.ColliderDesc.cuboid(1.45, 0.05, d[2] / 2).setTranslation(0, d[1] / 2 + 0.17, 0).setDensity(0).setFriction(0.5).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(250), b.rb);

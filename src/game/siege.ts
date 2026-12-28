@@ -26,7 +26,7 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost'] as const;
+export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost', 'hilltop'] as const;
 export type Location = typeof LOCATIONS[number];
 export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
@@ -109,7 +109,7 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
       pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
     return {
       ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }),
+      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }), ...(castle.hills && { hills: castle.hills }),
       bell: castle.bell, ring: castle.ring, markY: castle.markY,
       yard: castle.yard, build: castle.build, entry: castle.entry,
       ...battle,
