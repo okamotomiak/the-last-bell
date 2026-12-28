@@ -9,14 +9,14 @@ import type { Wound } from '../../sim/wounds.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { sole } from './contact.ts';
 import { floorUnder } from './creatureLimbs.ts';
-import { masonry } from './gore.ts';
+import { masonry, type Fate } from './gore.ts';
 import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** knees: he folds over it and sinks. back: it knocks him over backwards. spin: it turns him round by the shoulder. trip: the leg goes from under him. limp: through the head, and there is nobody left to stagger. */
 export type Fall = 'knees' | 'back' | 'spin' | 'trip' | 'limp';
-export interface Shot { fall: Fall; /** he comes to lie on his back, with his head where his feet would have been */ over: boolean; /** seconds he is still on his feet */ holds: number; /** metres it drives him back, before he goes down */ shoves: number; /** the way it travelled, as he sees it: 0 from behind */ yaw: number; /** 1 for his left, -1 for his right: the side it takes him on */ side: number; dead: boolean; seed: number; /** which way it drives him, in the world, and how far from where the battle has him he comes to lie, in metres */ way: number; lies: number }
+export interface Shot { fall: Fall; /** he comes to lie on his back, with his head where his feet would have been */ over: boolean; /** seconds he is still on his feet */ holds: number; /** metres it drives him back, before he goes down */ shoves: number; /** the way it travelled, as he sees it: 0 from behind */ yaw: number; /** 1 for his left, -1 for his right: the side it takes him on */ side: number; dead: boolean; seed: number; /** which way it drives him, in the world, and how far from where the battle has him he comes to lie, in metres */ way: number; lies: number; /** when and from where what he held leaves his hand */ lets?: Fate }
 
 /** Seconds by which the drawn fall has caught up with the battle's. */
 const CATCHES = 1.2;
@@ -27,8 +27,8 @@ export function shotBy(w: Pick<Wound, 'part' | 'how' | 'yaw'>, type: string, see
   if (w.how !== 'arrow' && w.how !== 'bolt' || w.part === 'shield' || hulk(type) || OWN.has(type)) return;
   const r = (i: number) => hash(Math.round(seed * 9973), 60 + i), bolt = w.how === 'bolt', front = Math.cos(w.yaw) < -.5, dead = type === 'zombie', part = w.part, back = (odds: number) => front && clear && r(0) < odds;
   const side = part.endsWith('L') ? 1 : part.endsWith('R') ? -1 : r(1) < .5 ? 1 : -1, own = .85 + .3 * r(2);
-  const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.65), .1, .1] : part.startsWith('leg') ? ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.4), .34, .16]
-    : back(bolt ? .9 : .5) ? ['back', true, .26, .3] : ['knees', false, dead ? .3 : .38, front ? .2 : .1];
+  const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.65), .1, .1] : part.startsWith('leg') ? ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.4), .13, .16]
+    : back(bolt ? .9 : .5) ? ['back', true, .13, .24] : ['knees', false, dead ? .2 : .24, front ? .2 : .1];
   return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, lies: over ? .7 : 0 };
 }
 const known = new WeakMap<Recording, Map<string, { down: number; shot?: Shot }>>(), P = new Float32Array(POSE);
@@ -39,14 +39,18 @@ export function shotOf(r: Recording, id: string): Shot | undefined {
   // only on their feet and on level ground: from a wall, a ladder or a saddle the battle knows better
   const floor = sole(P, b.dims), code = Math.floor(P[8] + 1e-3), fx = 2 * (P[3] * P[5] + P[6] * P[4]), fz = 1 - 2 * (P[3] * P[3] + P[4] * P[4]); if (1 - 2 * (P[3] ** 2 + P[5] ** 2) < .9 || floor > .6 || code === ANIM.climb || code === ANIM.vault || code === ANIM.leap) return;
   const x = P[0], y = P[1], z = P[2], level = [-1.1, -.55, .55, 1.1].every(d => Math.abs(floorUnder(r, down, x + fx * d, z + fz * d, floor + .5) - floor) < .16);
-  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) k.shot.way = Math.atan2(fx, fz) + w.yaw; return k.shot;
+  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) { k.shot.way = Math.atan2(fx, fz) + w.yaw; k.shot.lets = { tick: Math.round(down + k.shot.holds * HZ - 2 + 6 * hash(slot, 78)), yaw: k.shot.over ? w.yaw : 0, at: [x, floor, z, Math.atan2(fx, fz)], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, walls: r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > floor + .6 && Math.hypot(c[0] - x, c[2] - z) < Math.hypot(h[0], h[2]) + 3), flat: 0, broken: {}, cues: [] }; }
+  return k.shot;
 }
 /** Seconds into the battle's fall that are drawn t seconds after the blow. */
 export const falling = (s: Shot, t: number) => Math.max(0, t - s.holds * (1 - seg(t, s.holds + .1, s.holds + CATCHES)));
 /** Over backwards nothing breaks the fall, not even the knees: that much sooner he goes. */
 export const sooner = (s: Shot, into: number) => s.over ? into + .34 * seg(into, 0, .3) : into;
-/** How much later he is drawn to come down than the battle has it, in ticks. */
-export const later = (s: Shot) => Math.round(s.holds * HZ * (s.over ? .3 : .55));
+/** Seconds from the blow until he is seen to hit the ground: when topples() in deaths.ts has him all the way over. */
+export function downAt(s: Shot) { const whole = .7 + .16 * hash(Math.round(s.seed * 9973), 23); for (let i = 1; i < 2 * HZ; i++) if (sooner(s, falling(s, i / HZ)) >= whole) return i / HZ; return 2; }
+/** How far the whole of him jumps off the ground again as he hits it, in metres. */
+const HOP = .05, HOPS = Math.sqrt(8 * HOP / 9.8);
+export const bounces = (s: Shot, t: number) => { const on = t - downAt(s); return s.fall === 'knees' || on <= 0 || on >= HOPS ? 0 : 4.9 * on * (HOPS - on); };
 /** How far it has driven him by then, in metres. He makes up for it as he falls. */
 export const drives = (s: Shot, t: number) => s.shoves * (.55 * (1 - Math.exp(-Math.max(0, t) * 16)) + .45 * seg(t, .12, .32)) * (1 - seg(t, s.holds + .1, s.holds + CATCHES)) + s.lies * seg(t, s.holds - .08, s.holds + .5);
 const UP = new Vector3(), AXIS = new Vector3(), OVER = new Quaternion();
@@ -55,7 +59,7 @@ export function mirrored(q: Quaternion) { UP.set(0, 1, 0).applyQuaternion(q); co
 
 /** What it does to him while he is on his feet, over whatever the fall has made of him already. `t` is in seconds since it struck. */
 export function struck(s: Shot, t: number, upright: number) {
-  const k = upright * seg(t, -.01, .04) * (1 - seg(t, s.holds + .02, s.holds + (s.over ? .3 : .22))); if (k <= 0) return;
+  const k = upright * seg(t, -.01, .04) * (1 - (s.over ? seg(t, s.holds + .1, s.holds + .42) : seg(t, s.holds + .02, s.holds + .22))); if (k <= 0) return;
   const set = (i: number, v: number, by = 1) => { J[i] = mix(J[i], v, k * by); }, c = Math.cos(s.yaw), q = s.side, r = (i: number) => hash(Math.round(s.seed * 9973), 80 + i), H = s.holds;
   // the blow itself: there on the second tick, and then he gives with it
   const hit = seg(t, -.01, .045) * (1 - seg(t, .13, .36)), late = seg(t, .03, .1) * (1 - seg(t, .2, .42)), soft = s.dead ? .75 : 1;
@@ -69,8 +73,8 @@ export function struck(s: Shot, t: number, upright: number) {
     set(TP, .3 * go); set(TR, -q * .28 * go); set(TY, q * .35 * go); set(HP, -.3 * go); set(X, -1.1 * go); set(Z, q * .5 * go); set(E, -.5); set(X2, -1.5 * go); set(Z2, -q * .75 * go); set(E2, -.35); return;
   }
   // chest and belly go with it, the head and the arms stay behind and whip after them
-  const spin = s.fall === 'spin' ? 1 : 0, clutch = (s.dead ? 0 : 1) * seg(t, .16, .16 + .5 * Math.max(.2, H - .1)), fold = s.fall === 'knees' ? seg(t, .2, H) : 0, wild = s.fall === 'back' ? seg(t, .06, .2) : 0;
-  set(TP, soft * c * (spin ? .22 : .5) * hit + .5 * fold - .28 * wild); set(HP, -c * .5 * hit * soft + c * .35 * late + .4 * fold - .2 * wild);
+  const spin = s.fall === 'spin' ? 1 : 0, clutch = (s.dead ? 0 : 1) * seg(t, .16, .16 + .5 * Math.max(.2, H - .1)), fold = s.fall === 'knees' ? seg(t, .12, H + .1) : 0, wild = s.fall === 'back' ? seg(t, .06, .2) : 0;
+  set(TP, soft * c * (spin ? .22 : .3) * hit + .5 * fold - .2 * wild); set(HP, -c * .5 * hit * soft + c * .35 * late + .4 * fold - .2 * wild);
   set(TY, -c * q * ((spin ? 1.05 : .32) * hit + (spin ? .6 : .1) * late)); set(TR, -q * (spin ? .3 : .12) * hit + .06 * Math.sin(t * 17 + s.seed * 9) * (1 - hit)); set(HW, c * q * .5 * hit);
   // two short steps the way it drives him: which foot goes first is his own affair
   const gone = drives(s, Math.min(t, H - .08)) / .84, way = Math.sign(c) || 1, first = r(0) < .5; let dip = .05 * hit + .12 * fold;

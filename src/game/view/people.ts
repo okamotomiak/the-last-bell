@@ -2432,8 +2432,10 @@ export class PeopleArt {
         const turn = seg(feet.elements[9], -.56, .56) * PI, face = -Math.cos(turn);
         T.set(0, 0, 1).applyQuaternion(boardQ);
         V1.setFromMatrixColumn(feet, 2).setY(0).normalize().multiplyScalar(Math.sin(turn)).setY(face);
+        // On his back it leans on his arm with the outer rim in the grass: level, it would hang in the air beside him.
+        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .42 * leans).normalize(); }
         boardTurn.setFromUnitVectors(T, V1).multiply(boardQ);
-        O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (depth + .08)), landed);
+        O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (tower ? depth + .08 : .08)), landed);
         SH.compose(O, boardQ.slerp(boardTurn, landed), SV);
       }
       if (floor !== undefined && holding) {
@@ -2503,7 +2505,7 @@ export class PeopleArt {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { thigh(M1, P, s, pelvis, this.splay + (m ? spare(m, r, tick) : 0)); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, SHIN, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }
       else if (grip) joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip - 0.75 * ease((tick - m.from) / 8), 0, s * 0.05);
-      else if ((landed || this.low?.over) && floor !== undefined) { if (squash && fate!.slow === ROCK) fallen(M1, s, knee, squash); landBoot(M1, knee, floor, K, down ? landed * seg(prog, .31, 1.13) : 0, mix(Math.max(seg(landed, 0, .1), seg(this.low?.over ?? 0, .14, .34)), 1, squash), struck > 1 || this.low ? P[r ? RA : LA] : 0); if (m && !m.dog) knee = digs(M1, knee, fate!, tick, floor, feet, K); }
+      else if ((landed || this.low?.over) && floor !== undefined) { if (squash && fate!.slow === ROCK) fallen(M1, s, knee, squash); landBoot(M1, knee, floor, K, down ? landed * (this.shot ? 1 : seg(prog, .31, 1.13)) : 0, mix(Math.max(seg(landed, 0, .1), seg(this.low?.over ?? 0, .14, .34)), 1, squash), struck > 1 || this.low ? P[r ? RA : LA] : 0); if (m && !m.dog) knee = digs(M1, knee, fate!, tick, floor, feet, K); }
       knee = easeLimb(w.stance.limbs[r ? 0 : 1], M1, R0, solved && !grip ? bendOf(M1, LEG[r ? 0 : 1].shin) : knee, tick, squash > .5 && down ? LIMP : undone, into ? 3 : struck);
       if (halved && actor) { HALF[r ? 0 : 2].copy(M1); actor.bone(r ? 4 : 8, joint(M3, PV, s * 0.1, -0.02, 0).scale(SV.set(1, 0.02, 1))); }
       else if (actor) actor.bone(r ? 4 : 8, M1);
@@ -2634,6 +2636,7 @@ export class PeopleArt {
     if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K, w.slung);
+    if (down && !fate && this.shot?.lets && tick >= this.shot.lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, this.shot.lets, K, 71, 0, long(L), 0);
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
     const inGrip = led && P[GR] > (duel || down || type === 'guard' ? .001 : .4) && !free;
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {

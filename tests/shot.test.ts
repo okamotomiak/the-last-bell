@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { dying, grounded } from '../src/game/view/deaths.ts';
 import { J } from '../src/game/view/people.ts';
-import { drives, falling, later, mirrored, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
+import { tossed } from '../src/game/view/gore.ts';
+import { bounces, drives, downAt, falling, mirrored, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -39,4 +40,8 @@ test('over backwards is the same fall turned round, and leaves whoever stands as
   const q = new Quaternion(), v = new Vector3(); mirrored(q); assert.ok(q.angleTo(new Quaternion()) < 1e-6);
   for (const a of [.3, .9, 1.5]) { q.setFromAxisAngle(new Vector3(1, 0, 0), a); mirrored(q); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.z + Math.sin(a)) < 1e-6 && Math.abs(v.y - Math.cos(a)) < 1e-6); v.set(0, 0, 1).applyQuaternion(q); assert.ok(v.y > 0, 'face up'); }
 });
-test('he is heard to fall when he is seen to', () => { const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, arrow = shot({}, {}, 0, slot), cut = shot({ how: 'cut' }, {}, 0, slot); assert.equal(grounded(arrow, 'a')! - grounded(cut, 'a')!, later(shotOf(arrow, 'a')!)); });
+test('he is heard to fall when he is seen to', () => {
+  const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, r = shot({}, {}, 0, slot); assert.equal(grounded(r, 'a'), 60 + Math.round(downAt(shotOf(r, 'a')!) * 60));
+  for (const s of [...by('body'), ...by('head'), ...by('legL')]) { assert.ok(downAt(s!) > .4 && downAt(s!) < 1.4, `${downAt(s!)}`); assert.equal(bounces(s!, downAt(s!) - .02), 0); assert.equal(bounces(s!, downAt(s!) + .4), 0); }
+});
+test('what he held leaves his hand, lands and stays', () => { const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, s = shotOf(shot({}, {}, 0, slot), 'a')!; assert.ok(s.lets!.tick >= 60 && s.lets!.tick < 90); const a = tossed(s.lets!, 160, .85, 1, 71, .85), b = tossed(s.lets!, 300, .85, 1, 71, .85); assert.deepEqual([a.x, a.y, a.z], [b.x, b.y, b.z]); assert.ok(Math.hypot(a.x, a.z) < 2.5 && a.y < .2); });

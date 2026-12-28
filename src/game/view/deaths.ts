@@ -21,7 +21,7 @@ import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, 
 import { giantAct } from './reinforcePoses.ts';
 import { REELS } from './giantFall.ts';
 import { drops } from './zombiePoses.ts';
-import { falling, later, shotOf, sooner, struck, type Shot } from './shot.ts';
+import { downAt, falling, shotOf, sooner, struck, type Shot } from './shot.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -33,7 +33,7 @@ const ROW = new Float32Array(SLOTS.length);
 
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
 export function dying(e: ArrayLike<number>, t: number, type: string, seed: number, w: Last, weight = 1, /** the head is off, or the neck broken, or gone under a weight that drops them there and then */ skull?: 'gone' | 'neck' | 'under' | 'reels', /** something lies on them or has them in its jaws */ held?: unknown, /** what an arrow did to them first */ shot?: Shot, /** how much of the way the back stays upright while the body tips */ stays = 1) {
-  if (shot) { const up = weight * seg(Math.abs(e[5]), .03, .71); dying(e, sooner(shot, falling(shot, t)) * (shot.over ? 1.25 : 1), type, seed, shot.over ? { ...w!, part: 'body' } : w, weight * seg(t, shot.holds - .06, shot.holds + .12), skull, shot.over || held, undefined, shot.over ? .3 : 1); if (shot.over) { /* thrown over, he does not sink down on his heels first */ const give = 1 - .7 * seg(Math.abs(e[5]), .03, .5); for (const i of [HY, RH, RK, LH, LK]) J[i] *= give; } struck(shot, t, up); if (shot.over && shot.fall !== 'limp') J[TP] -= .34 * up * seg(t, .1, .3); /* once he is going over he does not straighten up again */ return; }
+  if (shot) { const up = weight * seg(Math.abs(e[5]), .03, .71); dying(e, sooner(shot, falling(shot, t)) * (shot.over ? 1.25 : 1), type, seed, shot.over ? { ...w!, part: 'body' } : w, weight * seg(t, shot.holds - .06, shot.holds + .12), skull, shot.over || held, undefined, shot.over ? .3 : 1); if (shot.over) { /* thrown over, he does not sink down on his heels first */ const give = 1 - .7 * seg(Math.abs(e[5]), .03, .5); for (const i of [HY, RH, RK, LH, LK]) J[i] *= give; } struck(shot, t, up); if (shot.over && shot.fall !== 'limp') J[TP] -= .22 * up * seg(t, .06, .2); /* once he is going over he does not straighten up again */ return; }
   const upright = weight * seg(Math.abs(e[5]), .03, .71); if (upright <= 0) return;
   // a knock to the head that has not broken the neck through yet: he stays up on it until the second crack, and only then drops
   if (skull === 'reels') { dying(e, Math.max(0, t - HELD), type, seed, w, weight, 'neck', held); stagger(t, upright * seg(t, 0, .02) * (1 - seg(t, HELD + .02, HELD + .14)), Math.sign(Math.sin(w?.yaw ?? 1)) || 1);
@@ -322,7 +322,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   for (; k.read < r.frames.length && r.frames[k.read].tick < down + 5 * HZ; k.read++) {
     const a = r.frames[k.read - 1], b = r.frames[k.read]; if (slot >= a.n || slot >= b.n) continue;
     const up = 1 - 2 * ((b.xf[o + 3] / QQ) ** 2 + (b.xf[o + 5] / QQ) ** 2), v = (b.xf[o + 1] - a.xf[o + 1]) / QP * HZ / Math.max(1, b.tick - a.tick);
-    if (Math.abs(up) < .57 && v > -.8 && b.xf[o + 1] < start.xf[o + 1] - .2 * QP) return k.at = b.tick + (shot ? later(shot) : 0) /* he was on his feet for a moment yet */;
+    if (Math.abs(up) < .57 && v > -.8 && b.xf[o + 1] < start.xf[o + 1] - .2 * QP) return k.at = shot ? down + Math.round(downAt(shot) * HZ) /* where he is seen to, not where the battle has it */ : b.tick;
   }
 }
 /** The same, as it is drawn: without its head a bear does not hang on for a moment, see LATE in zombearMotion.ts. */
