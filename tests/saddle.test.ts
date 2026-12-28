@@ -5,6 +5,7 @@ import { stage, TOWER } from './reinforce.lab.ts';
 import { D, stones } from './people.lab.ts';
 import { CHARGE, RELIEF } from '../src/sim/saddle.ts';
 import type { Blueprint, UnitKind } from '../src/sim/model.ts';
+import { DRIVE, LASTS } from '../src/sim/wind.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
 
 test('a horse archer circles in the open and shoots while the horse keeps its line', () => {
@@ -33,13 +34,21 @@ test('one horn brings six knights, who charge again and again; more blowing brin
     for (const l of all) { for (let i = 1; i < l.length; i++) assert.ok(l[i].tick - l[i - 1].tick > 5 * HZ, `${l[i].tick - l[i - 1].tick} ticks apart`); const broke = l.findIndex(e => e.lance === 'broke'); assert.ok(l.every((e, i) => e.lance === (broke < 0 || i < broke ? 'whole' : i === broke ? 'broke' : 'gone')), l.map(e => e.lance).join()); }
   } finally { g.free(); }
 });
-test('relief knights tire of charging, wait longer between charges once they have, and rest when nobody is near', () => {
+test('in the saddle only charging tires a relief knight, and on foot they tire like a knight', () => {
   const g = stage(null, [['guard', 0, -5]], { calls: { horn: 1 } }); try {
-    g.us.home[0].hp = 900; for (let i = 0; i < 10; i++) { const f = g.us.recruit('footman', (i % 5) - 2, 5 + (i > 4 ? 1.2 : 0)); f.hp = f.maxHp = 900; f.nerve = Infinity; f.pace = .1; } g.s.command(HORN);
-    g.step(30 * HZ); const team = g.of('reliefCavalry').filter(u => u.mem.ride); assert.ok(team.length && team.every(u => u.stamina < .8), team.map(u => u.stamina.toFixed(2)).join());
-    const u = team[0], wait = (v: number) => { u.stamina = v; return g.us.combat(u).time; }; assert.ok(wait(.1) > wait(1));
+    g.us.home[0].hp = 900; for (let i = 0; i < 10; i++) { const f = g.us.recruit('footman', (i % 5) - 2, 5 + (i > 4 ? 1.2 : 0)); f.hp = f.maxHp = 900; f.nerve = Infinity; f.pace = .1; } g.s.command(HORN); g.step(2);
+    const team = g.of('reliefCavalry'), was = new Map(team.map(u => [u.id, 1])); for (const u of team) { u.nerve = Infinity; u.hp = u.maxHp = 900; const m = g.us.find(u.mem.ride as string)!; m.hp = m.maxHp = 900; }
+    let from = g.log.length, charges = 0; g.step(40 * HZ, () => { const hit = new Set(g.log.slice(from).filter(e => e.type === 'slam').map(e => e.id)); from = g.log.length;
+      for (const u of team) { const drop = was.get(u.id)! - u.stamina; if (drop > 1e-9) { assert.ok(u.mem.ride && hit.has(u.id) && drop < DRIVE + 1e-9, `${u.id} lost ${drop} without a charge`); charges++; } was.set(u.id, u.stamina); } return false; });
+    assert.ok(charges > 6, `${charges} charges`); assert.ok(team.some(u => u.stamina < 1 - 2 * DRIVE));
+    const u = team[0]; u.stamina = 1; const fresh = g.us.combat(u).time; u.stamina = .1; assert.ok(g.us.combat(u).time > fresh);
   } finally { g.free(); }
-  const k = stage(null, [['guard', 0, -5]]); try { const u = k.us.summon('reliefCavalry', 0, 0, 0, 0); u.stamina = .2; k.step(5 * HZ); assert.ok(u.mem.ride && u.stamina > .3, `${u.stamina}`); } finally { k.free(); }
+  const k = stage(null, [['guard', 0, -5]]); try { const u = k.us.summon('reliefCavalry', 0, 0, 0, 0); u.stamina = .2; k.step(5 * HZ); assert.ok(u.mem.ride && u.stamina > .3, `rest in the saddle gives ${u.stamina}`); } finally { k.free(); }
+  assert.equal(LASTS.reliefCavalry, LASTS.knight);
+  const f = stage(null, [['guard', 0, -5]]); try {
+    const u = f.us.summon('reliefCavalry', 0, 0, 0, 0); u.hp = u.maxHp = 900; f.step(5); f.us.hurt(f.us.find(u.mem.ride as string)!, 99, 'x', 'Test', 'arrow'); f.step(4 * HZ); assert.ok(!u.mem.ride); u.stamina = 1;
+    const o = f.us.recruit('footman', u.x, u.z + 1.5); o.hp = o.maxHp = 900; o.nerve = Infinity; f.step(5 * HZ); assert.ok(u.stamina < .9, `on foot beside a raider: ${u.stamina}`);
+  } finally { f.free(); }
 });
 test('two lances in five break on the man they hit', () => {
   let broke = 0, n = 0; for (let k = 0; k < 14; k++) { const g = stage(null, [['guard', 0, -7]], { calls: { horn: 1 } }); g.s.bp.seed = 40 + k; try { for (let i = 0; i < 12; i++) g.us.recruit('footman', (i % 6) * 1.2 - 3, 3 + Math.floor(i / 6)); g.s.command(HORN); g.step(6 * HZ); for (const e of g.log) if (e.type === 'slam' && (e.lance === 'broke' || e.lance === 'whole')) { n++; broke += +(e.lance === 'broke'); } } finally { g.free(); } }

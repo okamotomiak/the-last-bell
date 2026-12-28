@@ -6,7 +6,7 @@ import { HZ } from './tune.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** Seconds a fresh soldier lasts with one raider in reach. */
-export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, knight: 15, /** in the saddle, where the horse does the running */ reliefCavalry: 40, mason: 15,
+export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
   footman: 20, axeman: 15, shield: 20, captain: 25, orc: 20, stealthGrappler: 20 };
 /** Raiders this close tire them, and those a step farther off a little less. Nobody rests with one inside `rest`. */
 export const NEAR = { reach: 2.2, close: 3.4, rest: 7, high: 2 };
@@ -18,8 +18,8 @@ export const REST = 33;
 const LONG_SHARE = .5;
 /** What a charge caught on the point takes out of the arms. */
 const JAR = .04, RUN = 2.6;
-/** What driving a charge home at the gallop takes out of the rider. */
-export const DRIVE = .07;
+/** What driving a charge home takes out of a relief knight. In the saddle nothing else does. */
+export const DRIVE = .1;
 const FRESH = { time: 1, spread: 1, hit: 1, open: 0 };
 /** Time, spread and hit multiply like those of morale. `open` is the extra chance a blow gets past a sword arm. */
 export const TIRED = { winded: { time: 1.1, spread: 1.15, hit: .95, open: .04 }, spent: { time: 1.4, spread: 1.4, hit: .7, open: .1 } } as const;
@@ -59,7 +59,7 @@ export function tire(us: Units, u: Person, pace: number) {
   else {
     if (u.mem.press === undefined || us.sim.tick % 6 === u.i % 6) u.mem.press = press(us, u);
     const n = Number(u.mem.press);
-    by = n > 0 ? -T * (.35 + .65 * n) / LASTS[u.type]! : pace > RUN ? -.022 : n < 0 ? -n / REST : 0;
+    by = n > 0 && u.mem.ride ? 0 : n > 0 ? -T * (.35 + .65 * n) / LASTS[u.type]! : pace > RUN ? -.022 : n < 0 ? -n / REST : 0;
   }
   u.stamina = clamp(u.stamina + by / HZ, 0, 1);
   if (!tires(u)) return;
