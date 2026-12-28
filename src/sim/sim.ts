@@ -129,7 +129,7 @@ export class Simulation {
   private spiked = false;
   units: Units; engines: Engines; traps: Traps; rigging: Rigging; moats: Moats; fire: Fire; shots: Shots; /** only in the Long Siege */ realm: Realm | null = null;
   /** Standing orders, changed only through command(). */
-  orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false };
+  orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
   private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
@@ -311,6 +311,7 @@ export class Simulation {
     else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
     else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
+    else if (cmd.type === 'holdFire') { o.holdFire = cmd.on; say(cmd.on ? 'Order: hold fire' : 'Order: resume shooting'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }
     else if (cmd.type !== 'gate') { this.realm?.command(cmd); this.forceFrame = true; }
     else this.driveGate(cmd);

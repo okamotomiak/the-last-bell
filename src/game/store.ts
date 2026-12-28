@@ -46,7 +46,7 @@ export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege 
 export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number; ammoSpent?: number }
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
-const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
+const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
 const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge'] as const;
 
 interface State {
@@ -253,7 +253,7 @@ const send = (m: ToWorker) => worker?.postMessage(m);
 export function order(cmd: Command) {
   const s = useGame.getState(), o = { ...s.orders }; if (s.phase !== 'run' || s.rec?.result) return false;
   send({ t: 'command', run: runId, cmd }); told++;
-  if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire') o.fire = cmd.on;
+  if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire' || cmd.type === 'holdFire') o[cmd.type] = cmd.on;
   else if (cmd.type === 'gate') { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
   s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) }); return true;
 }

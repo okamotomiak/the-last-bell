@@ -164,7 +164,7 @@ export type Command =
   | /** own soldiers go for one raider or engine, wherever soldiers can be sent */ { type: 'attack'; ids: string[]; id: string; /** once they have done what they are at, see line.ts */ then?: true }
   | /** own soldiers stop where they are. With `hold` they never leave the spot, whoever comes near */ { type: 'stay'; ids: string[]; hold?: true }
   | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null; /** instead of `id`: on this spot, whoever is there or not */ at?: import('./model.ts').V3; then?: true }
-  | { type: 'fire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
+  | { type: 'fire'; on: boolean } | { type: 'holdFire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
   | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

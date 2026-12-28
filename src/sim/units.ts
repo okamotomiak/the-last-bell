@@ -954,6 +954,7 @@ export class Units {
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    if (u.side === 'home' && this.sim.orders.holdFire) return false;
     if (this.sim.shots.shrouded(this.eye(u), to)) return false;
     if (f) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;

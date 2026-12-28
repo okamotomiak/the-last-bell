@@ -89,7 +89,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
   keg: placing, group: regroup, band: regroupSoldiers, charge, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
-for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);
+for (let n = 1; n <= 8; n++) DO[`order${n}`] = () => order(n);
 for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer', 'guard', 'mason'] as Tool[]) DO[t] = () => take(t);
 /** Keys that go on while they are held down. Everything else happens once. */
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);
