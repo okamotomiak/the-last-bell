@@ -1,13 +1,12 @@
 'use client';
 // The buttons of the camera: who has it, who it follows, and the bars of the movie picture.
 import { useEffect, useRef, useState } from 'react';
-import { followOn, hop, playReel, shoot, toggle } from '../actions.ts';
+import { followOn, hop, shoot, toggle } from '../actions.ts';
 import { humanName } from '../names.ts';
 import { indexOf } from '../recording.ts';
 import { label } from '../../sim/model.ts';
 import { camOf, useGame } from '../store.ts';
 import { B, usePick } from './bits.tsx';
-import { Icon } from './icons.tsx';
 
 export const useCam = () => useGame(camOf);
 /** Two buttons beside the playback speeds. */
@@ -37,5 +36,3 @@ export function CameraBar() {
     </div>
   </>;
 }
-/** The best of the battle, as a short film. */
-export const Highlights = ({ save }: { save?: boolean }) => { const filming = useGame(g => g.filming); return <button type="button" className="btn" disabled={filming} onClick={() => playReel(save)}><Icon n={save ? 'lower' : 'film'} size={18} /> {save ? (filming ? 'Filming the highlights' : 'Save the highlights as a video') : 'Watch the highlights'}</button>; };
