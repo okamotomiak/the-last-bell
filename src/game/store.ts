@@ -477,7 +477,7 @@ export const useGame = create<State>((set, get) => {
       catch { return s.say('Could not load the saved defenses here. Your current yard is unchanged.'); }
       remember({ siege, bp, sel: null, squad: [], pending: false, tool: 'select', side: false });
       keep(`siege:${s.sid}`, siege);
-      s.say(locationName(location) + ' · ' + (raw ? 'Defenses restored' : 'Starter defenses'));
+      s.say(locationName(location) + ' · ' + (raw ? 'Defenses restored' : bp.pieces.length || bp.units.length ? 'Starter defenses' : 'Ready to build'));
     },
     setSiege: p => {
       const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = !siege.location && (p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined) ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
@@ -535,7 +535,7 @@ export const useGame = create<State>((set, get) => {
       const s = get(), m = modeOf(s.sid); if (s.phase !== 'build' || s.ground || (m !== 'sandbox' && m !== 'simulator')) return;
       const siege = bareSiege(s.siege), { version, scenario, scenarioVersion, seed } = s.bp;
       remember({ siege, bp: { version, scenario, scenarioVersion, seed, pieces: [], fastenings: [], units: [], rubble: [] }, sel: null, squad: [], pending: false, tool: 'select' }); keep(`siege:${s.sid}`, siege);
-      s.say(`The map is empty.${siege.location ? ` The walls that belong to ${locationName(siege.location)} stay.` : ''} Undo brings everything back.`);
+      s.say(`The map is empty.${siege.location ? ` The terrain of ${locationName(siege.location)} stays.` : ''} Undo brings everything back.`);
     },
     importJson: async (text, shared) => {
       const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);

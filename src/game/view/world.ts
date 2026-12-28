@@ -91,7 +91,7 @@ function landAt(s: Scenario, x: number, z: number) {
 const pathX = (s: Scenario, z: number) => s.land === 'ice' ? 0 : s.hills ? s.bell[0] + 4.5 * Math.sin((z - 3) * 0.3) * sm(3, 9, z) * sm(34, 24, z) : s.bell[0] + Math.sin((z - s.bell[2]) * 0.22) * 0.9 * sm(0, 6, z - s.bell[2]);
 
 /** The canals of the ice city run between cut quays. All other water lies between natural banks. */
-const quays = (s: Scenario) => s.land === 'ice' && s.id !== 'long';
+const quays = (s: Scenario) => s.land === 'ice' && s.id !== 'long' && !s.longMap;
 function land(s: Scenario) {
   const y = s.yard, moats = quays(s) ? s.moats ?? [] : [], lines = (a: number, b: number, extra: number[]) => { const o = new Set<number>(extra); for (let v = a; v <= b + 0.01; v += 1) o.add(v); for (let v = a, d = 1; v > a - 130; v -= d, d *= 1.13) o.add(v); for (let v = b, d = 1; v < b + 130; v += d, d *= 1.13) o.add(v); const l = [...o].sort((p, q) => p - q); return l.filter((v, i) => extra.includes(v) || !((i && v - l[i - 1] < 0.25 && extra.includes(l[i - 1])) || (l[i + 1] - v < 0.25 && extra.includes(l[i + 1])))); };
   const cliff = [0.5, 0.95, 1.4, 1.85, 2.3, 2.8, 3.4], X = lines(y.x0 - 2, y.x1 + 2, [...moats.flatMap(m => [m.x0, m.x1]), ...cliff.flatMap(d => [y.x0 - d - 0.2, y.x1 + d + 0.2])]), Z = lines(y.z0 - 2, y.z1 + 6, [...moats.flatMap(m => [m.z0, m.z1]), ...cliff.map(d => y.z0 - d)]), k = new Kit(), pos: number[] = [], col: number[] = [], surf: number[] = [];
@@ -429,7 +429,9 @@ export class World {
   private palette = new THREE.Color();
   constructor(s: Scenario, high: boolean, quality: WaterQuality = high ? 'high' : 'low') {
     this.fullFoliage = high; this.quality = quality;
-    if (s.convoy) {
+    // Only the renderer uses the original chapter for its landscapes and buildings.
+    if (s.campaignSite) s = { ...s, id: s.campaignSite };
+    if (s.convoy || s.campaignSite) {
       this.column = new Column(s);
       this.group.add(this.column.group);
       this.junk.push(this.column);
