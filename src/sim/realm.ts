@@ -4,7 +4,7 @@ import { ENGINE_LIMIT, joining } from './armies.ts';
 // It also keeps a long run light, by carting rubble away and by starting a fresh recording now and then.
 import { rearm } from './demolition.ts';
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
-import { canLift, cordIssue,pruneCords } from './fittings.ts';
+import { animal, canLift, cordIssue,pruneCords } from './fittings.ts';
 import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, mul, qinv, qmul, rot, sub, v } from './math.ts';
 import { rebuildBatches, throwsFire } from './survival.ts';
@@ -744,7 +744,15 @@ export class Realm {
       S.engines.bring(type, x, z, true, undefined, undefined, hot || undefined);
     });
     if(!s.raidPattern){
-      const start=captureTraps(S.survey());
+      // A pen may already have opened between raids. Keep its animal in
+      // the design even though the save survey no longer counts it as stock.
+      const yard = S.survey();
+      const present = new Set(yard.pieces.map(p => p.id));
+      for (const p of S.bp.pieces) {
+        if (!p.assembly || !animal(p.gear?.kind) || present.has(p.id)) continue;
+        if (S.body(p.id)?.animal || S.units.escaped.has(p.id)) yard.pieces.push(p);
+      }
+      const start=captureTraps(yard);
       if(start.pieces.length){
         start.pieces=pruneCords(start.pieces,start.fastenings).map(p=>{
           const {motion,...part}=p;

@@ -1517,14 +1517,12 @@ export class Simulation {
     } else for (const id of spent)armed.delete(id);
     const pieces: Piece[] = [], rubble: Rubble[] = [], ok = new Set<string>(), orig = new Map(this.bp.pieces.map(p => [p.id, p])); let n = 0;
     for (const b of this.bodies) {
-      // An escaped animal survived the wave, but is absent from the live yard.
-      if (b.gone && b.animal && mode !== 'live' && this.units.escaped.has(b.id)) {
-        const animal = orig.get(b.id);
-        if (animal) { pieces.push(animal); ok.add(b.id); }
-      }
       if (b.gone || b.frame) continue; const o = orig.get(b.id), p = this.pos(b), q = this.rotation(b), up = rot(q, [0, 1, 0]), tilt = up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2];
       const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
       if (b.animal && o) {
+        // Live animals keep fighting, but a loose one cannot be saved back
+        // into its pen. The reserved design bills its full replacement once.
+        if (mode === 'save' && this.units.of(b)?.mem.loosed) continue;
         if (b.hp > 0 || mode === 'pattern') {
           pieces.push(o); ok.add(b.id);
         }
