@@ -10,7 +10,7 @@ npm run build
 npx serve out
 ```
 
-`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no account and no tracking. With `npm run dev`, castles and scores are files on your computer, in `The Last Bell Saves` in your home folder, whichever browser or port you play in. Set `BELL_SAVES` to use another folder. The first change of a day keeps the earlier save under `backups` for a week. The built game has no server, so there the browser keeps them.
+`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no account and no tracking. With `npm run dev`, castles and scores are files on your computer, in `The Last Bell Saves` in your home folder, whichever browser or port you play in. Set `BELL_SAVES` to use another folder. Each player on the title screen has saves of their own, everyone after the first in a folder under `players`. The first change of a day keeps the earlier save under `backups` for a week. The built game has no server, so there the browser keeps them.
 
 For a live playtest, serve `out/` and use `npm run build:preview` for updates. This keeps old worker files available to open tabs and publishes the new start page last. Use `npm run build` for a clean export once playtesting is over.
 
