@@ -154,6 +154,9 @@ export function readSiege(raw: unknown): Siege {
   };
 }
 
+/** The same place with nobody coming and nothing lying about: no army, engines, falling stones, rocks or moat. Weather, size, waves and ending stay as set. */
+export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.fromEntries(TROOPS.map(t => [t, 0])), engines: [], stones: null, shape: 'open', rocks: [], moat: false });
+
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
   const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };

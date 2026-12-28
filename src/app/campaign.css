@@ -634,7 +634,7 @@
     bottom: auto;
     top: 9px;
   }
-  .atlas-key > span:last-child:not(:first-child) {
+  .atlas-key > span:has(i) {
     display: none;
   }
 }
@@ -886,3 +886,7 @@
   right: 14%;
   padding: 6px 1em;
 }
+
+.road-go .go:disabled { opacity: 1; color: #fff0c6; text-shadow: 0 1px 3px #000; filter: grayscale(.82); }
+.road-go .btn.road-link { min-height: var(--tap); padding: 8px 12px; }
+.atlas-key b { color: #ffd47e; font-size: 1.25em; }

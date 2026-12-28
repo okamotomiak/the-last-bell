@@ -72,7 +72,7 @@ function Picture({ id, name }: { id: string; name: string }) {
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
         {mode === 'play' && <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} /><B n="turn" label="From the start" go={() => start(id, 'play')} /></>}
-        <B n="home" label="Reset the view" k="yard" go={reset} />
+        <B n="fit" label="Reset the view" k="yard" go={reset} />
       </div>
       {mode === 'play' && <Progress />}
       {mode === 'model' && <p className="g-hint">{coarse() ? 'Drag to turn it. Use two fingers to come closer or move it.' : 'Drag to turn it, scroll to come closer, right-drag to move it.'}</p>}
@@ -114,7 +114,7 @@ function Chart({ go, tag, setTag }: { go: Go; tag: Tag | null; setTag: (t: Tag |
       <h2 id="g-name" ref={head} tabIndex={-1}>What beats what</h2>
       <p className="g-key"><span><i data-mark="stops" aria-hidden /> Works well</span><span><i data-mark="wasted" aria-hidden /> Wasted, or in danger</span><span>Empty: neither. Press a square to read why.</span></p>
       <Tags tag={tag} set={setTag} />
-      <div className="g-table scroll"><table><thead><tr><th scope="col"><span className="sr-only">Raider</span></th>{tops.map(e => <th scope="col" key={e.id}><button type="button" onClick={() => go(e.id)}><Face e={e} size={40} /><span>{e.name}</span></button></th>)}</tr></thead>
+      <div className="g-table scroll" tabIndex={0} role="region" aria-label="Matchups, scroll horizontally for more units"><table><thead><tr><th scope="col"><span>Raider</span> <span className="g-across" aria-hidden>↔</span></th>{tops.map(e => <th scope="col" key={e.id}><button type="button" onClick={() => go(e.id)}><Face e={e} size={40} /><span>{e.name}</span></button></th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.id}><th scope="row"><button type="button" onClick={() => go(r.id, 'stop')}><Face e={r} size={34} /><span>{r.name}</span></button></th>{tops.map(a => { const m = mark(r.id, a.id); return <td key={a.id}>{m && <button type="button" data-mark={m} aria-label={`${a.name} against ${r.name}: ${m === 'stops' ? 'works well' : 'wasted, or in danger'}`} title={`${a.name} against ${r.name}`} onClick={() => go(r.id, m === 'stops' ? 'stop' : 'good')} />}</td>; })}</tr>)}</tbody></table></div>
     </article>
   );
@@ -177,7 +177,7 @@ export default function FieldGuide() {
   const set = e && setOf(e.id);
   return (
     <div className="guide">
-      <header className="g-top"><B n="close" label="Close the field guide" k="Esc" go={closeGuide} />{past.length > 0 && <B n="back" label={`Back to ${nameOf(past.at(-1)!)}`} text="Back" k="Backspace" go={back} className="g-back" />}
+      <header className="g-top"><B n="close" label="Close the field guide" k="Esc" go={closeGuide} />{past.length > 0 && <B n="history" label={`Back to ${nameOf(past.at(-1)!)}`} text="Back" k="Backspace" go={back} className="g-back" />}
         <h1><button type="button" onClick={() => go('')} aria-label="Field guide, front page">Field guide</button></h1>
         <nav className="g-trail" aria-label="Where you are">{e ? <><button type="button" onClick={() => shelf(e.group)}>{GROUPS[e.group as Group].name}</button>{set && <span>{set}</span>}<b aria-current="page">{e.name}</b></> : topic ? <><button type="button" onClick={() => shelf('commander')}>{COMMANDER}</button><b aria-current="page">{topic.name}</b></> : id === CHART && <b aria-current="page">What beats what</b>}</nav>
         <div className="g-turn"><B n="menu" label="All pages" text="Find a page" on={list} go={() => setList(!list)} className="g-all" />{turns && <><B n="back" label={`Previous page: ${by(-1).name}`} text={by(-1).name} k="Left arrow" go={() => go(by(-1).id)} className="g-step" /><B n="next" label={`Next page: ${by(1).name}`} text={by(1).name} k="Right arrow" go={() => go(by(1).id)} className="g-step g-next" /></>}</div>

@@ -143,7 +143,8 @@
 .stress-scale .btn[aria-pressed=true] { color:#ffd67d; border-image:var(--art-tile-on); }
 .stress-scale>.stress-ramp { height:11px; background:linear-gradient(90deg,#1646e8,#00cbee,#39cf4e,#f6e52d,#fa7021,#ed281b); border:1px solid #171a17; }
 .stress-key b, .rig-open, .stress-tip { color:#ffc777; }
-.stress-key .stress-close { position:absolute; top:3px; right:7px; padding:1px 6px; color:#ffc777; font-size:1.25em; }
+.stress-key .stress-close { position:absolute; top:3px; right:5px; width:44px; min-height:44px; justify-content:center; }
+.stress-key > b:first-of-type { display:flex; align-items:center; min-height:40px; padding-right:44px; }
 .stress-key span { display:flex; align-items:center; gap:5px; font-size:.92em; }
 .stress-key i { background:#4ada82; width:.62em; height:.62em; transform:rotate(45deg); margin-inline:3px; }
 .stress-key i:nth-child(2) { background:#ffbb1b; }

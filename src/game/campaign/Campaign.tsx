@@ -159,7 +159,7 @@ export default function Campaign() {
       {!storytelling && (
         <header className="road-top">
           <button className="btn" onClick={() => (map ? home() : goMap())} disabled={entering}>
-            <Icon n="back" /> {map ? 'Title' : 'Map'}
+            <Icon n={map ? "back" : "map"} /> {map ? 'Title' : 'Map'}
           </button>
           <div>
             <span className="story-kicker">Act {roman[chapter]}</span>
@@ -259,7 +259,7 @@ export default function Campaign() {
               aria-label="Reset camera"
               onClick={() => recenter((r) => r + 1)}
             >
-              <Icon n="undo" size={18} />
+              <Icon n="fit" size={18} />
             </button>
           </div>
         )}
@@ -268,6 +268,7 @@ export default function Campaign() {
             <Icon n="bell" size={20} />
             The column
           </span>
+          <span><b aria-hidden>✦</b> Optional</span>
           {j.wins > 0 && j.wins <= ACT && (
             <span>
               <i />
@@ -349,7 +350,7 @@ export default function Campaign() {
               </button>
             ) : (
               stop !== nextStop(j) && (
-                <button className="road-link" onClick={() => goMap(nextStop(j))}>
+                <button className="btn road-link" onClick={() => goMap(nextStop(j))}>
                   Go to {title(nextStop(j))}
                 </button>
               )
@@ -410,7 +411,7 @@ export default function Campaign() {
         <>
           <header className="film-bar">
             <button onClick={() => goMap()} disabled={entering}>
-              <Icon n="back" size={17} /> Map
+              <Icon n="map" size={17} /> Map
             </button>
             <span className="film-place">{heading}</span>
             {!storageOk && <span className="bad">Not saving</span>}
@@ -440,9 +441,8 @@ export default function Campaign() {
             </div>
           )}
           <footer className="film-controls">
-            <button disabled={entering} onClick={prev} aria-label={index ? 'Back' : 'Return to map'}>
-              <Icon n="back" size={18} />
-              {index ? 'Back' : 'Map'}
+            <button disabled={entering || !index} onClick={prev} aria-label="Previous scene">
+              <Icon n="back" size={18} /> Previous
             </button>
             <button onClick={() => pause(!paused)} disabled={entering}>
               <Icon n={paused ? 'play' : 'pause'} size={17} />

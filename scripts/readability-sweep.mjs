@@ -52,7 +52,7 @@ const SHOTS = [
   ['ending', async p => { await p.evaluate(`(() => { const s = ${g()}; s.set({ sel: null }); s.start(); s.set({ speed: 4 }); })()`);
     await p.waitForFunction(`!!document.querySelector('.ending')`, null, { timeout: 90000 }).catch(() => {}); }],
   ['review', async p => p.evaluate(`${g()}.review()`)],
-  ...['Events', 'Raiders', 'Runs'].map(t => [`review-${t.toLowerCase()}`, async p => p.getByRole('button', { name: t, exact: true }).first().click().catch(() => {})]),
+  ...['Events', 'Raider plans', 'Runs'].map(t => [`review-${t.toLowerCase().replaceAll(' ', '-')}`, async p => p.getByRole('button', { name: t, exact: true }).first().click().catch(() => {})]),
   ['survival-ending', async p => { await p.evaluate(`(() => { const s = ${g()}; s.build(); s.begin('easy'); })()`);
     await p.waitForFunction(`(() => { const s = ${g()}; return s.sid === 'survival' && s.screen === 'play' && s.phase === 'build'; })()`, null, { timeout: 30000 });
     await p.evaluate(`(() => { const s = ${g()}; s.set({ tool: 'select', sel: null }); s.start(); s.set({ speed: 4 }); })()`);

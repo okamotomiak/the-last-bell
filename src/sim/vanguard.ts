@@ -158,6 +158,8 @@ function parapet(us: Units, u: Person, to: V3): boolean {
   }
   return false;
 }
+/** Ways off an edge he already stands on: straight ahead first, then to either side, for right below may be rubble. */
+const ASIDE = [0, 1, -1, 2, -2, 3, -3].map(k => k * Math.PI / 8);
 /** Up to somewhere the stairs do not go, over to it, or back down. False when no cable gets him there. The hooks go into the edge up there, or into the edge he leaves. */
 export function hop(us: Units, u: Person, to: V3): boolean {
   const S = us.sim, a = us.at(u), m = u.mem, firm = footing(us, u, to[0], to[2], to[1] + 1.2, .2, .7), h = firm ?? (us.feet(u) > to[1] + 1 ? to[1] : null) /* on the way down he walks the last of it */, d = Math.hypot(to[0] - a[0], to[2] - a[2]); if (h === null || Math.abs(h - to[1]) > .5 || d < .5) return false;
@@ -194,7 +196,7 @@ export function hop(us: Units, u: Person, to: V3): boolean {
     if (hook) [m.gx, m.gy, m.gz] = c;
     else if (rise < -.6) { // over the edge he stands on
       let k = 0; while (k < d && Math.abs(S.floor(...at(k + .1), feet + .3) - feet) < .35) k += .1; const [ex, ez] = at(k); const walks = k > BRINK, e: V3 = walks ? [ex - X * BRINK * .75, a[1], ez - Z * BRINK * .75] : a; if (walks && !roomy(us, u)([a, e])) return mantles(us, u, to) || parapet(us, u, to); // he may have to walk to it first
-      for (const out of [1.3, 1.8, 2.4, 3]) { const [x, z] = at(k + out), y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(e, c, hold, { fast: 7, brake: true, free: over(us, u) })) continue; if (walks) { m.bx = e[0]; m.bz = e[2]; m.most = 2 + k; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the edge'); return true; } hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break; }
+      look: for (const turn of walks ? [0] : ASIDE) for (const out of [1.3, 1.8, 2.4, 3]) { const C = Math.cos(turn), N = Math.sin(turn), x = ex + (X * C - Z * N) * out, z = ez + (X * N + Z * C) * out, y = footing(us, u, x, z, feet + .3, .2, .5); if (y === null || y > feet - .6) continue; const c: V3 = [x, y + middle(u), z], hold: V3 = [ex, feet + .02, ez]; if (!plan(e, c, hold, { fast: 7, brake: true, free: over(us, u) })) continue; if (walks) { m.bx = e[0]; m.bz = e[2]; m.most = 2 + k; [m.wx, m.wy, m.wz] = to; begin(us, u, 'brink'); m.job = 'own'; us.go(u, null); us.note(u, 'return', 'Going to the edge'); return true; } hook = hold; [m.gx, m.gy, m.gz] = c; m.up = -1; break look; }
     }
   }
   if (!hook) return rise < -.6 && (mantles(us, u, to) || parapet(us, u, to));
