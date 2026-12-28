@@ -16,6 +16,8 @@ test('goals count each thing once, only our own losses, and only until the end',
   assert.ok(got({ type: 'down', n: 2 }, down)); assert.ok(!got({ type: 'down', n: 3 }, down)); assert.ok(!got({ type: 'lost', n: 0 }, down)); assert.ok(got({ type: 'lost', n: 1 }, down));
   const trap = [ev('trap', 'pit-1', 'footman-1'), ev('trap', 'pit-2', 'footman-1'), ev('trap', 'oil-1', 'guard-1')];
   assert.ok(got({ type: 'trapped', n: 1 }, trap)); assert.ok(!got({ type: 'trapped', n: 2 }, trap));
+  const burns = [ev('hurt', 'footman-1', 'oil-1'), ev('hurt', 'footman-2', 'oil-1'), ev('hurt', 'footman-2', 'oil-2'), ev('down', 'footman-3', 'slick-plank-1'), ev('hurt', 'guard-1', 'oil-1'), ev('hurt', 'footman-4', 'archer-1')];
+  assert.ok(got({ type: 'trapped', n: 3 }, [...trap, ...burns]), 'burning in oil is being caught'); assert.ok(!got({ type: 'trapped', n: 4 }, [...trap, ...burns]), 'an arrow is not');
   assert.ok(got({ type: 'within', s: 20 }, [])); assert.ok(!got({ type: 'within', s: 19 }, []));
   assert.ok(!got({ type: 'without', kind: 'guard', many: 'guards' }, [])); assert.ok(got({ type: 'without', kind: 'beam', many: 'beams' }, []));
   assert.ok(got(undefined, [], true)); assert.ok(!got(undefined, [], false));

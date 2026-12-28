@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { D, row } from './designs.ts';
 import { SCENARIOS } from './yards.ts';
-import { CALM, SPEC, type Unit, type Weather } from '../src/sim/model.ts';
+import { CALM, SPEC, type Kind, type Unit, type Weather } from '../src/sim/model.ts';
 import { HZ, QS, STRIDE, Simulation } from '../src/sim/sim.ts';
+import { SLIP } from '../src/sim/traps.ts';
+import type { Person } from '../src/sim/units.ts';
 
 function yard(t: TestContext, puts: Parameters<typeof D>[1], weather: Weather = CALM, units: Unit[] = [], fireRate = 1) {
   const bp = { ...D('sandbox', puts), seed: 5, units };
@@ -116,16 +118,29 @@ test('the rotated trip line releases three rolling logs that physically knock a 
 });
 
 test('unlit oil becomes known only after a slip, and a fire arrow lights it', t => {
-  const s = yard(t, [['oil', 0, 0]]), oil = s.body('oil-1')!;
-  const u = s.units.recruit('footman', 0, 3);
-  advance(s, 90);
-  assert.equal(u.state, 'fallen'); assert.equal(oil.aux, 0); assert.equal(s.traps.known().length, 1);
+  const s = yard(t, [['oil', 0, 0]]), oil = s.body('oil-1')!, slipped = () => s.units.list.some(u => u.side === 'raid' && u.state === 'fallen');
+  for (let i = 0; i < 20 && !slipped(); i++) { assert.equal(s.traps.known().length, 0, 'nobody has slipped yet'); s.units.recruit('footman', 0, 3); for (let k = 0; k < 90 && !slipped(); k++) s.step(); }
+  assert.ok(slipped()); assert.equal(oil.aux, 0); assert.equal(s.traps.known().length, 1);
   assert.ok(s.drain().events.some(e => e.type === 'fall' && e.other === oil.id));
   s.shots.loose('archer-1', 'home', [-0.8, 2, 0.7], [0, -10, 0], true);
   advance(s, 20);
   assert.ok(oil.fire > 0 && !s.traps.survives(oil.id));
   const frame = s.drain().frames.at(-1)!;
   assert.equal(frame.xf[oil.slot * STRIDE + 8], 2 * QS);
+});
+
+test('about one raider in three slips on unlit oil, and nobody is tried twice on one way across', t => {
+  const xs = [-9, -6, -3, 0, 3, 6, 9], s = yard(t, xs.map(x => ['oil', x, 0] as [Kind, number, number]));
+  const across = (u: Person, x: number, ticks: number) => { for (let i = 0; i < ticks && u.state !== 'fallen'; i++) { u.b.rb.setTranslation({ ...u.b.rb.translation(), x, z: 0 }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: -2 }, true); s.step(); } return u.state === 'fallen'; };
+  let tries = 0, slips = 0, slow = 0;
+  while (tries < 300) {
+    const u = s.units.recruit('footman', 0, 3);
+    for (const x of xs) { tries++; if (across(u, x, 1)) { slips++; break; } }
+    if (u.state !== 'fallen' && slow < 12) { slow++; assert.ok(!across(u, xs[6], 5 * HZ), 'wading on for five seconds is still one way across'); }
+    s.units.hurt(u, 99, 'test', 'Taken off the yard');
+  }
+  assert.ok(Math.abs(slips / tries - SLIP) < 0.08, `${slips} of ${tries} slipped`); assert.ok(slow >= 3, `${slow} waded on`);
+  assert.ok(s.bodies.filter(b => b.type === 'oil').every(b => !b.aux), 'slipping never uses oil up');
 });
 
 test('oil burns for fourteen seconds, scares raiders, lights overlapping wood and hurts both sides every 1.2 seconds', t => {
