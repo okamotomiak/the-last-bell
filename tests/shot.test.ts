@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { dying, grounded } from '../src/game/view/deaths.ts';
 import { J } from '../src/game/view/people.ts';
 import { tossed } from '../src/game/view/gore.ts';
-import { bounces, drives, downAt, falling, mirrored, plain, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
+import { bounces, drives, downAt, falling, laid, plain, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -19,7 +19,7 @@ function shot(o: Partial<Wound> = {}, body: Partial<BodyMeta> = {}, high = 0, sl
 
 test('where it strikes decides how they go, and not all of them alike', () => {
   const falls = (part: Wound['part']) => new Set(by(part).map(s => s!.fall)); assert.deepEqual([...falls('head')], ['limp']); assert.deepEqual([...falls('legL')], ['trip']); assert.deepEqual([...falls('armR')], ['spin']); assert.deepEqual([...falls('body')].sort(), ['back', 'knees']);
-  const over = by('body').filter(s => s!.over).length; assert.ok(over > 60 && over < 140, `${over} of 200 go over backwards`);
+  const over = by('body').filter(s => s!.over).length; assert.ok(over > 60 && over < 180, `${over} of 200 go over backwards`);
 });
 test('nobody is knocked over backwards from behind, against a wall or with a leg shot from under him', () => {
   for (const all of [by('body', { yaw: 0 }), by('head', { yaw: 0 }), by('body', {}, 'footman', false), by('legR')]) assert.ok(all.every(s => s && !s.over));
@@ -36,9 +36,13 @@ test('the shock is there within three ticks, and no joint jumps while it lasts',
     for (let i = 0; i <= 60; i++) { J.fill(0); dying(up, i / 60, 'footman', s!.seed, { part, how: 'arrow', yaw: Math.PI }, 1, undefined, undefined, s); if (i === 3) assert.ok(J.some(v => Math.abs(v) > .12), `${fall} feels nothing`); if (was && i > 4) J.forEach((v, n) => assert.ok(Math.abs(v - was![n]) < .5, `${fall}: joint ${n} jumps ${(v - was![n]).toFixed(2)} at tick ${i}`)); assert.ok(J.every(Number.isFinite)); was = Float32Array.from(J); } }
 });
 test('once he is on the ground nothing of it is left', () => { for (const s of by('body').slice(0, 20)) { J.fill(0); struck(s!, 1.2, 1); assert.ok(J.every(v => v === 0)); } });
-test('over backwards is the same fall turned round, and leaves whoever stands as he was', () => {
-  const q = new Quaternion(), v = new Vector3(); mirrored(q); assert.ok(q.angleTo(new Quaternion()) < 1e-6);
-  for (const a of [.3, .9, 1.5]) { q.setFromAxisAngle(new Vector3(1, 0, 0), a); mirrored(q); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.z + Math.sin(a)) < 1e-6 && Math.abs(v.y - Math.cos(a)) < 1e-6); v.set(0, 0, 1).applyQuaternion(q); assert.ok(v.y > 0, 'face up'); }
+test('he goes over as far as the battle tips him, but straight on his back or his face, and stands as he was until then', () => {
+  const q = new Quaternion(), v = new Vector3(), s = { ...by('body').find(s => s!.over)!, faces: .7, heads: .7 + Math.PI }; laid(q, s); assert.ok(v.set(0, 0, 1).applyQuaternion(q).distanceTo(new Vector3(Math.sin(.7), 0, Math.cos(.7))) < 1e-6);
+  for (const a of [.3, .9, 1.5]) for (const side of [0, 1, 2.5]) { q.setFromAxisAngle(new Vector3(Math.cos(side), 0, Math.sin(side)), a); laid(q, s); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.y - Math.cos(a)) < 1e-6 && v.x * Math.sin(.7) + v.z * Math.cos(.7) < -.9 * Math.sin(a)); assert.ok(v.set(0, 0, 1).applyQuaternion(q).y > 0, 'face up'); }
+  laid(q.set(.1, .2, .3, .9).normalize(), { ...s, heads: undefined }); assert.ok(Math.abs(q.x / q.w - 1 / 9) < 1e-6, 'beside a wall the battle knows better');
+});
+test('whoever is cut down goes over away from the one who did it, whichever side the edge came from', () => {
+  let n = 0; for (let slot = 1; slot < 9; slot++) for (const yaw of [1.6, -1.6, 0]) { const r = shot({ how: 'cut', by: 'o0', yaw }, {}, 0, slot); (r.bodies[0] as { type?: string }).type = 'guard'; for (const f of r.frames) { f.xf[0] = 0; f.xf[2] = QP; } const s = shotOf(r, 'a')!; assert.ok(Math.cos(s.yaw) < -.99); n++; assert.ok(s.over && Math.cos(s.heads!) < -.99); } assert.equal(n, 24);
 });
 test('he is heard to fall when he is seen to', () => {
   const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, r = shot({}, {}, 0, slot); assert.equal(grounded(r, 'a'), 60 + Math.round(downAt(shotOf(r, 'a')!) * 60));

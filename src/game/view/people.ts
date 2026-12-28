@@ -2084,6 +2084,12 @@ export class PeopleArt {
     }
     return gait;
   }
+  /** Apart from draw() as well: what an arrow or a blade has made of him is let down onto the ground, and jumps off it once more. */
+  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.035 /* thin as they are */ : .015 : undefined); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
+  /** His hand opens. */
+  private opens(L: (typeof look)[string], K: number) { const lets = this.shot?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); }
+  /** On his back a round shield leans on his arm with the outer rim in the grass: level, it would hang in the air beside him. */
+  private leans(feet: THREE.Matrix4, face: number) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .1 * face).normalize(); }
   /** What an arrow did to whoever is drawn, before they go down from it. */ shot?: import('./shot.ts').Shot;
   /** How he sinks down with his last breath. Apart from draw(), which has to stay small. */
   private dies(fate: Fate | undefined, root: THREE.Matrix4, type: RaiderType | UnitKind, prog: number, seed: number, tick: number, apart: boolean, floor: number | undefined, squash: number, skull: 'gone' | 'neck' | undefined) {
@@ -2260,9 +2266,8 @@ export class PeopleArt {
         ) - .01;
     if (loose ? hangs < 1 : this.slack) pelvis += (HIP + P[HY] - pelvis) * (loose ? Math.max(hangs, this.slack) : this.slack);
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / limps)));
-    if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * settle(R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick, this.shot ? this.shot.dead ? -.035 /* thin as they are */ : .015 : .07);
+    if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * this.lays(prog, R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick);
     if (down && fate?.at && fate.at[1] > .6 && !fate.flung && !m) R0.elements[13] -= rises(R0, P, pelvis, fate.at[1], K);
-    if (down && this.shot) R0.elements[13] += bounces(this.shot, prog);
     // The other parts are dyed brighter than the scanned bodies they stand in for.
     const j = 0.88 + seed * 0.24;
     joint(PV, R0, 0, pelvis, 0, P[TP], P[TY], P[TR]);
@@ -2434,8 +2439,7 @@ export class PeopleArt {
         const turn = seg(feet.elements[9], -.56, .56) * PI, face = -Math.cos(turn);
         T.set(0, 0, 1).applyQuaternion(boardQ);
         V1.setFromMatrixColumn(feet, 2).setY(0).normalize().multiplyScalar(Math.sin(turn)).setY(face);
-        // On his back it leans on his arm with the outer rim in the grass: level, it would hang in the air beside him.
-        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .1 * leans).normalize(); }
+        if (!tower && face > 0) this.leans(feet, face);
         boardTurn.setFromUnitVectors(T, V1).multiply(boardQ);
         O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (tower ? depth + .08 : .045)), landed);
         SH.compose(O, boardQ.slerp(boardTurn, landed), SV);
@@ -2638,7 +2642,7 @@ export class PeopleArt {
     if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K, w.slung);
-    if (down && !fate && this.shot?.lets && tick >= this.shot.lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, this.shot.lets, K, 71, 0, long(L), 0);
+    if (down && !fate) this.opens(L, K);
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
     const inGrip = led && P[GR] > (duel || down || type === 'guard' ? .001 : .4) && !free;
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {

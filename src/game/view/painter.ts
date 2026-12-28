@@ -74,7 +74,7 @@ import { loadSkins, type Skins } from './roofSkins.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
-import { drives, falling, mirrored, plain, shotOf, sooner } from './shot.ts';
+import { drives, falling, laid, plain, shotOf, sooner } from './shot.ts';
 import { HELD, dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
@@ -373,7 +373,7 @@ export class Painter {
     const a = this.fallStart, into = falling(shot, t), tick = onset + into * HZ, p = this.shotAt, step = drives(shot, t), k = THREE.MathUtils.smoothstep(t, shot.holds - .05, shot.holds + (shot.over ? .5 : .7)), end = onset + 110, rest = this.shotRest;
     this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); const x = a[0] + this.stood.x, z = a[2] + this.stood.z;
     if (into < t && pose(r, b.slot, tick, frameAt(r, tick), p)) turn.set(p[3], p[4], p[5], p[6]);
-    topples(r, b.slot, onset, turn, sooner(shot, into), seed, a[1]); if (shot.over) { mirrored(turn); if (r.frames[r.frames.length - 1].tick >= end && pose(r, b.slot, end, frameAt(r, end), rest)) middle.set(middle.x + (rest[0] - middle.x) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8)), middle.y, middle.z + (rest[2] - middle.z) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8))); /* where he will lie, or he would slide there after he is down */ this.stood.set(0, -tall / 2, 0).applyQuaternion(turn).add(middle); at.x = this.stood.x; at.z = this.stood.z; }
+    topples(r, b.slot, onset, turn, sooner(shot, into), seed, a[1]); laid(turn, shot); if (shot.over) { if (r.frames[r.frames.length - 1].tick >= end && pose(r, b.slot, end, frameAt(r, end), rest)) middle.set(middle.x + (rest[0] - middle.x) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8)), middle.y, middle.z + (rest[2] - middle.z) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8))); /* where he will lie, or he would slide there after he is down */ this.stood.set(0, -tall / 2, 0).applyQuaternion(turn).add(middle); at.x = this.stood.x; at.z = this.stood.z; }
     at.x += (x - at.x) * (1 - k) + Math.sin(shot.way) * step; at.z += (z - at.z) * (1 - k) + Math.cos(shot.way) * step; const up = this.upright(turn); at.y = floor + b.dims[0] * (1 - up); return up;
   }
   private shotAt = new Float32Array(POSE); private shotRest = new Float32Array(POSE);

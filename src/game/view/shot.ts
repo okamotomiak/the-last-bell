@@ -16,24 +16,25 @@ const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b 
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 /** knees: he folds over it and sinks. back: it knocks him over backwards. spin: it turns him round by the shoulder. trip: the leg goes from under him. limp: through the head, and there is nobody left to stagger. */
 export type Fall = 'knees' | 'back' | 'spin' | 'trip' | 'limp';
-export interface Shot { fall: Fall; /** he comes to lie on his back, with his head where his feet would have been */ over: boolean; /** seconds he is still on his feet */ holds: number; /** metres it drives him back, before he goes down */ shoves: number; /** the way it travelled, as he sees it: 0 from behind */ yaw: number; /** 1 for his left, -1 for his right: the side it takes him on */ side: number; dead: boolean; seed: number; /** which way it drives him, in the world, and how far from where the battle has him he comes to lie, in metres */ way: number; lies: number; /** when and from where what he held leaves his hand */ lets?: Fate }
+export interface Shot { fall: Fall; /** he comes to lie on his back, with his head where his feet would have been */ over: boolean; /** seconds he is still on his feet */ holds: number; /** metres it drives him back, before he goes down */ shoves: number; /** the way it travelled, as he sees it: 0 from behind */ yaw: number; /** 1 for his left, -1 for his right: the side it takes him on */ side: number; dead: boolean; seed: number; /** which way it drives him, in the world, and how far from where the battle has him he comes to lie, in metres */ way: number; lies: number; /** the way he stood, and the way his head goes as he falls, when nothing is near that he could come to lie against */ faces: number; heads?: number; /** when and from where what he held leaves his hand */ lets?: Fate }
 
 /** Seconds by which the drawn fall has caught up with the battle's. */
 const CATCHES = 1.2;
 /** Nobody whose body is not a man's, and nobody with a fall of their own. */
 const OWN = new Set(['warg', 'dog', 'bear', 'zombear', 'golem', 'dornak', 'bowman', 'horseArcher', 'griffinKnight', 'reliefCavalry', 'necromancer', 'sapper', 'batSwarm', 'dwarf', 'vanguard']);
-/** What an arrow does to somebody who stands on open ground. `clear`: there is room behind them. */
 /** Run through or cut down by a man's weapon he falls the same way. What tears him apart, flattens him or sends him flying has a fall of its own. */
 export const plain = (f: Fate) => !(f.flat || f.flung || f.half || f.maul || f.burst || f.swung || f.driven || f.hung || f.falls || f.fell || f.seat || f.neck !== undefined || f.off === 'head');
+/** What an arrow does to somebody who stands on open ground. `clear`: there is room behind them. */
 export function shotBy(w: Pick<Wound, 'part' | 'how' | 'yaw'>, type: string, seed: number, clear: boolean): Shot | undefined {
   if (w.how !== 'arrow' && w.how !== 'bolt' && w.how !== 'cut' || w.part === 'shield' || hulk(type) || OWN.has(type)) return;
-  const r = (i: number) => hash(Math.round(seed * 9973), 60 + i), bolt = w.how !== 'arrow' /* as hard as that */, front = Math.cos(w.yaw) < -.5, dead = type === 'zombie', part = w.part, back = (odds: number) => front && clear && r(0) < odds;
+  const r = (i: number) => hash(Math.round(seed * 9973), 60 + i), bolt = w.how !== 'arrow' /* as hard as that */, front = Math.cos(w.yaw) < -.5, dead = type === 'zombie', part = w.part, blade = w.how === 'cut', back = (odds: number) => front && clear && (blade /* or he falls into the arms of whoever did it */ || r(0) < odds);
   const side = part.endsWith('L') ? 1 : part.endsWith('R') ? -1 : r(1) < .5 ? 1 : -1, own = .85 + .3 * r(2);
-  const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.65), .1, .1] : part.startsWith('leg') ? ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.4), .13, .16]
-    : back(bolt ? .9 : .5) ? ['back', true, .13, .24] : ['knees', false, dead ? .2 : .24, front ? .2 : .1];
-  return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, lies: over ? .7 : 0 };
+  const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.8), .1, .1] : part.startsWith('leg') ? blade && back(1) ? ['spin', true, .1, .1] : ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.65), .13, .16]
+    : back(bolt ? .9 : .75) ? ['back', true, .13, .3] : ['knees', false, dead ? .2 : .24, front ? .2 : .1];
+  return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, faces: 0, lies: over ? .7 : 0 };
 }
 const cutDown = (r: Recording, id: string, down: number, by = '') => { const o = r.bodies[indexOf(r).slot.get(by) ?? -1], f = fateAt(r, id, down); return o?.kind === 'unit' && !o.animal && !hulk(o.type) && !OWN.has(o.type ?? '') && (!f || plain(f)); };
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const known = new WeakMap<Recording, Map<string, { down: number; shot?: Shot }>>(), P = new Float32Array(POSE);
 export function shotOf(r: Recording, id: string): Shot | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
@@ -42,7 +43,9 @@ export function shotOf(r: Recording, id: string): Shot | undefined {
   // only on their feet and on level ground: from a wall, a ladder or a saddle the battle knows better
   const floor = sole(P, b.dims), code = Math.floor(P[8] + 1e-3), fx = 2 * (P[3] * P[5] + P[6] * P[4]), fz = 1 - 2 * (P[3] * P[3] + P[4] * P[4]); if (1 - 2 * (P[3] ** 2 + P[5] ** 2) < .9 || floor > .6 || code === ANIM.climb || code === ANIM.vault || code === ANIM.leap) return;
   const x = P[0], y = P[1], z = P[2], level = [-1.1, -.55, .55, 1.1].every(d => Math.abs(floorUnder(r, down, x + fx * d, z + fz * d, floor + .5) - floor) < .16);
-  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) { k.shot.way = Math.atan2(fx, fz) + w.yaw; const falls = k.shot.over ? .8 : .25, to = k.shot.over ? k.shot.way : Math.atan2(fx, fz); /* his fist opens at the blow or as his knees give, and it comes down beside him when he does */ k.shot.lets = { tick: Math.round(down + (k.shot.over ? 5 : k.shot.holds * HZ) + 5 * hash(slot, 78)), yaw: k.shot.over ? w.yaw : 0, at: [x + Math.sin(to) * falls, floor, z + Math.cos(to) * falls, Math.atan2(fx, fz)], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, walls: r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > floor + .6 && Math.hypot(c[0] - x, c[2] - z) < Math.hypot(h[0], h[2]) + 3), flat: 0, slips: true, broken: {}, cues: [] }; }
+  const clear = !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */, face = Math.atan2(fx, fz); let yaw = w.yaw;
+  if (w.how === 'cut') { const by = ix.slot.get(w.by)!; if (pose(r, by, down, frameAt(r, down), P)) yaw = turned(Math.atan2(x - P[0], z - P[2]) - face); } // the edge may come from the side, but it is the man in front of him who drives him back
+  if (level) k.shot = shotBy({ ...w, yaw }, b.type, hash(slot, 77), clear); if (k.shot) { k.shot.way = face + yaw; k.shot.faces = face; if (clear) k.shot.heads = k.shot.over ? face + Math.PI + clamp(turned(yaw - Math.PI), -.5, .5) : face + .5 * (hash(slot, 79) - .5); const falls = k.shot.over ? .15 : .25, to = k.shot.over ? k.shot.heads! : Math.atan2(fx, fz); /* his fist opens at the blow or as his knees give, and it comes down beside him when he does */ k.shot.lets = { tick: Math.round(down + (k.shot.over ? 5 : k.shot.holds * HZ) + 5 * hash(slot, 78)), yaw: k.shot.over ? w.yaw : 0, at: [x + Math.sin(to) * falls, floor, z + Math.cos(to) * falls, Math.atan2(fx, fz)], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, walls: r.scenario.terrain?.filter(({ c, h }) => c[1] + h[1] > floor + .6 && Math.hypot(c[0] - x, c[2] - z) < Math.hypot(h[0], h[2]) + 3), flat: 0, slips: true, broken: {}, cues: [] }; }
   return k.shot;
 }
 /** Seconds into the battle's fall that are drawn t seconds after the blow. */
@@ -57,8 +60,8 @@ export const bounces = (s: Shot, t: number) => { const on = t - downAt(s); retur
 /** How far it has driven him by then, in metres. He makes up for it as he falls. */
 export const drives = (s: Shot, t: number) => s.shoves * (.55 * (1 - Math.exp(-Math.max(0, t) * 16)) + .45 * seg(t, .12, .32)) * (1 - seg(t, s.holds + .1, s.holds + CATCHES)) + s.lies * seg(t, s.holds - .08, s.holds + .5);
 const UP = new Vector3(), AXIS = new Vector3(), OVER = new Quaternion();
-/** The same fall the other way: over backwards instead of forwards. While he is upright that changes nothing. */
-export function mirrored(q: Quaternion) { UP.set(0, 1, 0).applyQuaternion(q); const lean = Math.acos(clamp(UP.y, -1, 1)); if (lean < 1e-4) return; q.premultiply(OVER.setFromAxisAngle(AXIS.set(UP.z, 0, -UP.x).normalize(), -2 * lean)); }
+/** As far over as the battle has tipped him, but flat on his back or his face and away from what struck him: the battle's round body goes over any way it likes, often onto his side. */
+export function laid(q: Quaternion, s: Shot) { if (s.heads === undefined) return; UP.set(0, 1, 0).applyQuaternion(q); q.setFromAxisAngle(AXIS.set(Math.cos(s.heads), 0, -Math.sin(s.heads)), Math.acos(clamp(UP.y, -1, 1))).multiply(OVER.setFromAxisAngle(UP.set(0, 1, 0), s.faces)); }
 
 /** What it does to him while he is on his feet, over whatever the fall has made of him already. `t` is in seconds since it struck. */
 export function struck(s: Shot, t: number, upright: number) {
