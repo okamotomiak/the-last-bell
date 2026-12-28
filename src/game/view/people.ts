@@ -2435,7 +2435,7 @@ export class PeopleArt {
         T.set(0, 0, 1).applyQuaternion(boardQ);
         V1.setFromMatrixColumn(feet, 2).setY(0).normalize().multiplyScalar(Math.sin(turn)).setY(face);
         // On his back it leans on his arm with the outer rim in the grass: level, it would hang in the air beside him.
-        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .27 * leans).normalize(); }
+        const leans = tower ? 0 : Math.max(0, face); if (leans) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .1 * leans).normalize(); }
         boardTurn.setFromUnitVectors(T, V1).multiply(boardQ);
         O.y = mix(O.y, floor + K * (.075 + Math.max(0, face) * (tower ? depth + .08 : .045)), landed);
         SH.compose(O, boardQ.slerp(boardTurn, landed), SV);
