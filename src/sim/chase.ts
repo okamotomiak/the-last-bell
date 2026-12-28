@@ -3,7 +3,7 @@
 // there and aim it. When the target is down, gone or running away, they go back to their post. See "Commands" in DESIGN.md.
 import { flyer } from './air.ts';
 import type { Engine } from './engines.ts';
-import { isBow, isPlated, label, type V3 } from './model.ts';
+import { isBow, label, type V3 } from './model.ts';
 import { loaded } from './demolition.ts';
 import { mountOf } from './saddle.ts';
 import { reroute } from './travel.ts';
@@ -36,7 +36,6 @@ const NEVER: Readonly<Record<string, string>> = { mason: 'Masons do not attack',
 /** Why this one cannot be told to attack that, or nothing when they can. */
 function unfit(us: Units, u: Person, m: Mark): string | null {
   if (u.engine) return null; if (NEVER[u.type]) return NEVER[u.type]; if (loaded(u)) return 'He has the barrel in his arms'; if (flyer(u)) return 'They pick their own targets';
-  if (m.person && isPlated(m.person.type) && isBow(u.type) && u.type !== 'crossbow') return `Only a crossbow can aim at ${m.person.type === 'captain' ? 'the captain' : 'a knight'}`;
   if (u.type === 'griffinKnight' && mountOf(us, u)) return m.engine ? 'Griffin knights go for people, not engines' : null;
   return isBow(u.type) || wayTo(us, u, m) ? null : us.high(u) ? 'No way down. Build stairs' : 'No way to them';
 }

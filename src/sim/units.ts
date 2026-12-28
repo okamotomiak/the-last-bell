@@ -996,7 +996,11 @@ export class Units {
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false, /** how hard it struck, where it was something heavy, in newton seconds */ force = 0) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return;
     const met: Harm = kind === 'cut' && THROWN.test(how) ? 'arrow' : kind; // armour meets a thrown knife as it meets an arrow, though the wound it leaves is a cut
-    if (isPlated(u.type) && met === 'arrow') return; // Bolts and ground fire are separate damage types.
+    if (isPlated(u.type) && met === 'arrow') {
+      // Shields have already intercepted blocked shots. Only arrows can find a gap in plate.
+      if (kind !== 'arrow' || this.sim.rand(this.sim.tick + u.i * 7919, this.find(by)?.seed ?? 0) >= .08) return;
+      how += ' through a gap in the plate';
+    }
     if (u.type === 'golem') amount = soak(amount, met);
     else if (u.type === 'dornak') amount = hide(amount, met);
     if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED));
