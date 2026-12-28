@@ -48,7 +48,7 @@ export interface PathOptions {
   /** Extra cost of a cell of deep water that somebody means to fill up, or Infinity. Only counts together with `through`. */
   wade?: (c: number) => number;
   /** Height of the feet at the start and at the goal, where a place has several levels. */
-  y0?: number; y1?: number;
+  y0?: number; y1?: number; /** whoever goes has stood on one spot for a while */ parked?: boolean;
   /** Keeps off the ground raiders refuse to cross. */
   shun?: boolean;
   /** Danger map to weigh instead of the raiders' one. */
@@ -114,14 +114,24 @@ export class Nav {
   }
   /** The level of a place that someone with their feet at y is on. */
   node(x: number, z: number, y: number) {
-    const c = this.cell(x, z); if (c < 0) return c; let best = this.tall ? this.near(c, y) : c;
-    // on the bank, over a cell whose middle is in the water; or right up against a wall or a round tower, in a cell that counts as its top
-    const lip = best < this.n && y > DEEP && this.height[best] < DEEP, foot = this.height[best] > y + 1.2; if (!lip && !foot && (!this.tall || y - this.height[best] < 1.2)) return best;
+    const c = this.cell(x, z); if (!this.tall || c < 0) return c; let best = this.near(c, y); if (y - this.height[best] < 1.2) return best;
     // feet on the last few centimetres of a floor, over a cell whose middle is past the edge of it
     const i = c % this.w; let off = 1.25 * CELL;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const m = c + dj * this.w + di; if (i + di < 0 || i + di >= this.w || m < 0 || m >= this.n) continue;
-      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if ((q >= this.n || lip || foot) && Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
+      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if (q >= this.n && Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
+    }
+    return best;
+  }
+  /** Somebody with their feet at y cannot be on the ground of this cell, though they are over it. */
+  off(c: number, y: number) { return c >= 0 && c < this.n && (y > DEEP && this.height[c] < DEEP || this.height[c] > y + 1.2); }
+  /** Where somebody stands who has their feet at y. Like `node`, but the cell they are over need not be the ground they are on: the middle of it may be in the water beside the bank, or it may count as the top of the wall or round tower they are right up against. That is only looked into for whoever has been `parked` there a while: others are past it with their next step. */
+  stand(x: number, z: number, y: number, parked = false) {
+    const c = this.node(x, z, y); if (!parked || !this.off(c, y)) return c;
+    const i = c % this.w; let off = 1.25 * CELL, best = c;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const m = c + dj * this.w + di; if (i + di < 0 || i + di >= this.w || m < 0 || m >= this.n) continue;
+      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if (Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
     }
     return best;
   }
@@ -286,7 +296,7 @@ export class Nav {
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
     const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own, wade } = opt, no = opt.shun && size < 3 ? this.shun : null;
-    let s = y0 === undefined ? this.cell(sx, sz) : this.node(sx, sz, y0);
+    let s = y0 === undefined ? this.cell(sx, sz) : this.stand(sx, sz, y0, opt.parked);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
     if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
     const blocker = size === 3 ? this.wide : this.lastBlocker;

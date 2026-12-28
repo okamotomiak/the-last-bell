@@ -49,5 +49,5 @@ for (const [says, id] of [
 });
 test('whoever stands right up against a round tower is on the ground and not on its roof', () => {
   const c = cases('forts', [1]).find(c => c.id === 'forts/narrows/sapper/1/raid')!; let feet = NaN;
-  play({ ...c, secs: 1 }, s => { feet = s.nav.height[s.nav.node(2.7, -1.1, 0)]; }); assert.ok(feet < .5, `the map puts them ${feet} m up`);
+  play({ ...c, secs: 1 }, s => { feet = s.nav.height[s.nav.stand(2.7, -1.1, 0, true)]; }); assert.ok(feet < .5, `the map puts them ${feet} m up`);
 });

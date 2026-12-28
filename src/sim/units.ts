@@ -137,7 +137,7 @@ export class Units {
   /** Up there with no stairs, so no route leads anywhere. */
   perched(u: Person) { return this.high(u) && !(this.sim.nav.tall && this.war.at(u) === this.war.home); }
   /** The cell they stand on, on the right level. */
-  cell(u: Person) { return this.sim.nav.node(u.x, u.z, u.y - u.hh - u.r); }
+  cell(u: Person) { return this.sim.nav.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2); }
 
   // ---- arriving ----
   private person(id: string, side: 'raid' | 'home', type: Person['type'], x: number, y: number, z: number, hp: number, maxHp: number, big: boolean, yaw: number, nameId?: string, wild?: Piece): Person {
@@ -551,7 +551,7 @@ export class Units {
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
     const crush = toBell && u.side === 'raid' ? this.war.widening.crush(u) : null;
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
       let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i] % n.n] + (crush?.cells.has(old[i] % n.n) ? crush.each : 0); }
@@ -737,7 +737,9 @@ export class Units {
       u.yaw += tall(u) && onBack(u) ? clamp(turn, -.006, .006) : turn;
     }
     rb.setRotation(qo(u.type === 'dornak' && u.mem.tilt ? qmul(yawQ(u.yaw), axisQ([1, 0, 0], Number(u.mem.tilt))) : yawQ(u.yaw + (!u.sweep && u.type !== 'dornak' && S.realm && hs > 0.3 ? u.lean * Number(u.mem.squeeze ?? 0) * 0.48 : 0))), true); tire(this, u, hs);
-    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1 && !this.clamber(u, feet)) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
+    // three seconds on one spot right beside a wall or the water, which the map takes for the top of the one or the bottom of the other
+    if (S.tick % 60 === u.i % 60 && (u.mem.parked || n.off(here, feet))) u.mem.parked = n.off(here, feet) && Math.hypot(p.x - u.px, p.z - u.pz) < .15 ? +(u.mem.parked ?? 0) + 1 : 0;
+    if (S.tick % 60 === u.i % 60) { if ((wx || wz) && (u.ok || here < 0) && Math.hypot(p.x - u.px, p.z - u.pz) < (u.limp < .5 ? .04 : 0.15)) { u.stuck = 35; u.lean = -u.lean; u.next = Math.min(u.next, S.tick + 5); if ((u.mem.jam = ((u.mem.jam as number) ?? 0) + 1) > 1 && (+u.mem.jam! <= 4 || !this.clamber(u, feet))) this.wriggle(u); } else if (!u.hold) u.mem.jam = 0; u.px = p.x; u.pz = p.z; }
     // three seconds without getting anywhere: squeeze past whoever stands there, shoulder first
     if (!vast(u) && S.tick % 180 === u.i % 60) { if ((wx || wz) && !u.seat && !u.hold && Math.hypot(p.x - ((u.mem.jx as number) ?? 99), p.z - (u.mem.jz as number)) < (u.limp < .5 ? .2 : 0.7)) { u.mem.thin = S.tick + (S.realm ? 42 : 180); u.b.col.setCollisionGroups(THIN); } u.mem.jx = p.x; u.mem.jz = p.z; }
     else if (u.mem.thin && !thin && u.state !== 'retreat' && !this.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - p.x, o.z - p.z) < 0.55)) { u.mem.thin = 0; u.b.col.setCollisionGroups(SOLID); }
