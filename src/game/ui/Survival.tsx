@@ -21,16 +21,17 @@ export function Between() {
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0, { room, more } = lodging(sv), here = sv.blueprint.units.length;
-  const nextTool = survivalUnlocks.find(([,n])=>sv.wave<=n);
-  const gained = survivalUnlocks.find(([,n])=>sv.wave===n+1);
+  const namesAfter = (wave: number) => survivalUnlocks.filter(([,n]) => n === wave).map(([kind]) => unlockName(kind)).join(', ');
+  const upcoming = namesAfter(sv.wave);
+  const gained = survivalUnlocks.filter(([,n]) => sv.wave === n + 1);
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
   return (
     <>
       <h2>{sv.wave === 1 ? 'Before the first wave' : `Before wave ${sv.wave}`}</h2>
       {sv.practice && <p className="warm">Practice. This siege does not count for your best.</p>}
-      {gained && <p className="warm"><BuildIcon n={gained[0]} size={22}/> Now available · {unlockName(gained[0])}</p>}
+      {gained.map(([kind]) => <p key={kind} className="warm"><BuildIcon n={kind} size={22}/> Now available · {unlockName(kind)}</p>)}
       <details className="wave-path">
-        <summary>{nextTool?'After wave '+nextTool[1]+' · '+unlockName(nextTool[0]):'All equipment unlocked'}</summary>
+        <summary>{upcoming?'After wave '+sv.wave+' · '+upcoming:'All equipment unlocked'}</summary>
         <p>Hold a wave to unlock new options. Pay the usual price when you build.</p>
         {survivalUnlocks.map(([kind,n])=><div key={kind}>
           <BuildIcon n={kind} size={22}/><span>{unlockName(kind)}</span>

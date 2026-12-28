@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { WALL, ghosts, place } from '../src/game/editing.ts';
 import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
+import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { plan } from '../src/sim/layout.ts';
 import type { Deadfall } from '../src/sim/model.ts';
 import { Simulation } from '../src/sim/sim.ts';
 
 const yard = siegeScenario({ ...SIEGE0, people: { ...SIEGE0.people, footman: 11 }, bell: true, engines: [], duration: 23 });
+
+// Keep this close-range trap demonstration timed to the same first volley of arrows.
+yard.entry = SCENARIOS.sandbox.entry;
 
 // Recreate the sandbox demonstration through the same brush a player uses.
 function setup(deadfall: Deadfall) {

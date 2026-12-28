@@ -12,6 +12,8 @@ npx serve out
 
 `npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no server, no account and no tracking: castles and scores are kept in the browser.
 
+For a live playtest, serve `out/` and use `npm run build:preview` for updates. This keeps old worker files available to open tabs and publishes the new start page last. Use `npm run build` for a clean export once playtesting is over.
+
 It plays with a mouse and keyboard, or by touch on tablets and phones held sideways. The waves, the physics and the scores are the same everywhere. Only the drawing gets simpler on a slow device.
 
 | Mode | What it is |

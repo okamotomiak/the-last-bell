@@ -6,7 +6,7 @@ import { D, row } from './designs.ts';
 import { SCENARIOS } from './yards.ts';
 import { KINDS, type Blueprint, type EngineSpec, type Kind, type Piece, type Scenario, type V3 } from '../src/sim/model.ts';
 import { Simulation, type SimEvent } from '../src/sim/sim.ts';
-import { TIP } from '../src/sim/engine-throw.ts';
+import { kitOf, TIP } from '../src/sim/engine-throw.ts';
 import { bowReach } from '../src/sim/ranges.ts';
 import { cast } from '../src/sim/trebuchet.ts';
 import { newSurvival, survivalScenario, deployment } from '../src/sim/survival.ts';
@@ -77,7 +77,50 @@ test('a trebuchet hauled in to the Long Siege stays on the ground, and a save ke
   const { village, blueprint } = newVillage('hard', 17, 'classic'), s = new Simulation(RAPIER, blueprint, longScenario(village)); try {
     const far = () => readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines.length;
     const e = s.engines.bring('trebuchet', 11, s.s.entry.z1 + 8, true, undefined, undefined, true); assert.equal(far(), 1, 'a save keeps it while it is still far down the road'); for (let i = 0; i < 15 * HZ; i++) { s.step(); assert.ok(s.pos(e.b)[1] > 0, `sank at ${s.pos(e.b)}`); }
-    assert.ok(Math.abs(s.pos(e.b)[2] - s.s.entry.z1 - 8) < 1); const kept = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines; assert.equal(kept.length, 1); assert.equal(kept[0].hot, true);
+    assert.equal(e.haul, undefined);
+    const [x, , z] = s.pos(e.b);
+    const distance = Math.hypot(x - s.s.bell[0], z - s.s.bell[2]);
+    assert.ok(Math.abs(distance - kitOf('trebuchet', 'raid')!.max) < 0.5, `stopped at ${distance} m`);
+    const kept = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint }))).village.machines; assert.equal(kept.length, 1); assert.equal(kept[0].hot, true);
     const again = new Simulation(RAPIER, blueprint, longScenario({ ...village, machines: kept })); try { again.step(); assert.equal(again.engines.list.find(o => o.type === 'trebuchet')?.spec?.hot, true); } finally { again.free(); }
   } finally { s.free(); }
+});
+
+for (const type of ['ballista', 'catapult', 'volley'] as const) {
+  test(`Survival's ${type} fires from the edge of its range to the bell`, t => {
+    const state = newSurvival('normal', 5);
+    const engines = deployment([type], state);
+    const sc = { ...survivalScenario(state), engines, groups: [], repel: false };
+    // Volley engines only target people. The others have the bell frame to aim for.
+    const sim = new Simulation(RAPIER, { ...state.blueprint, units: type === 'volley' ? [guard(0, -4)] : [] }, sc);
+    t.after(() => sim.free());
+    const e = sim.engines.find(engines[0].id)!;
+    for (let i = 0; i < 20 * HZ && !e.shots; i++) sim.step();
+    assert.ok(e.shots > 0);
+    const [x, , z] = sim.pos(e.b);
+    const distance = Math.hypot(x - sc.bell[0], z - sc.bell[2]);
+    const max = kitOf(type, 'raid')!.max;
+    assert.ok(distance > max - 0.5 && distance <= max, `fired at ${distance} m`);
+  });
+}
+
+test('a Long Siege save mid-approach keeps a flanking crew moving until it can fire', t => {
+  const { village, blueprint } = newVillage('normal', 5);
+  const sim = new Simulation(RAPIER, blueprint, longScenario(village));
+  t.after(() => sim.free());
+  const e = sim.engines.bring('ballista', 11, sim.s.build.z1 + 5.2, true);
+  for (let i = 0; i < HZ; i++) sim.step();
+  assert.ok(e.haul !== undefined);
+  const save = readLong(JSON.parse(JSON.stringify({ village: sim.realm!.save(), blueprint })));
+  const again = new Simulation(RAPIER, save.blueprint, longScenario(save.village));
+  t.after(() => again.free());
+  const cart = again.engines.list.find(o => o.type === 'ballista')!;
+  assert.equal(cart.haul, e.haul);
+  for (let i = 0; i < 20 * HZ && !cart.shots; i++) again.step();
+  assert.ok(cart.shots > 0);
+  const [x, , z] = again.pos(cart.b);
+  const distance = Math.hypot(x - again.s.bell[0], z - again.s.bell[2]);
+  const max = kitOf('ballista', 'raid')!.max;
+  assert.ok(distance > max - 0.5 && distance <= max, `fired at ${distance} m`);
+  assert.equal(again.realm!.save().machines[0].haul, undefined);
 });
