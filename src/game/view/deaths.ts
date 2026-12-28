@@ -33,10 +33,10 @@ const ROW = new Float32Array(SLOTS.length);
 
 /** The legs of whoever goes over backwards. His hips only ever sink, faster and faster. One foot stays where it is, the other steps back under him to catch him and gives way. */
 function backs(s: Shot, t: number, e: ArrayLike<number>, weight: number) {
-  const back = Math.asin(clamp(e[9] / Math.hypot(e[8], e[9], e[10]), -1, 1)), k = weight * seg(t, .07, .2) * (1 - seg(back, .95, 1.35));
-  const hips = .8 - .68 * clamp((t - .06) / (downAt(s) - .07), 0, 1) ** 1.5, long = mix(hips / Math.cos(clamp(back, -.5, 1)), STAND, seg(back, .3, .95)) /* the seat comes down behind his heels, not on them */, gone = long * Math.sin(back), first = hash(Math.round(s.seed * 9973), 80) < .5, step = .36 * seg(t, .12, .28);
+  const back = Math.asin(clamp(e[9] / Math.hypot(e[8], e[9], e[10]), -1, 1)), k = weight * seg(t, .03, .12) * (1 - seg(back, 1.35, 1.57));
+  const hips = .8 - .68 * clamp((t - .06) / (downAt(s) - .07), 0, 1) ** 1.4, long = mix(hips / Math.cos(clamp(back, -.5, 1)), STAND, seg(back, .3, .95)) /* the seat comes down behind his heels, not on them */, gone = long * Math.sin(back), first = hash(Math.round(s.seed * 9973), 80) < .5, strides = seg(t, .04, .25), step = .52 * strides, air = .1 * Math.sin(Math.PI * strides);
   J[HY] = mix(J[HY], long - STAND, k); const on = seg(t, .2, .35) * weight; J[TP] = mix(J[TP], Math.min(J[TP], .12 + .15 * back), on); /* his back goes along, it does not stay upright and then whip down */
-  for (const right of [true, false]) { const at = gone + (right === first ? -.06 - step : .14), h = Math.max(.06, hips - .08), reach = clamp(Math.hypot(at, h), .2, .825), bend = Math.acos(clamp((reach * reach - .41 * .41 - .42 * .42) / (2 * .41 * .42), -1, 1));
+  for (const right of [true, false]) { const at = gone + (right === first ? -.06 - step : .14), h = Math.max(.06, hips - .08 - (right === first ? air : 0)), reach = clamp(Math.hypot(at, h), .2, .825), bend = Math.acos(clamp((reach * reach - .41 * .41 - .42 * .42) / (2 * .41 * .42), -1, 1));
     J[right ? RH : LH] = mix(J[right ? RH : LH], clamp(back - Math.atan2(at, h) - Math.asin(clamp(.42 * Math.sin(bend) / reach, -1, 1)), -2, .6), k); J[right ? RK : LK] = mix(J[right ? RK : LK], bend, k); }
 }
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
@@ -248,7 +248,7 @@ export function maimed(f: Fate, tick: number, e: ArrayLike<number>, /** thrown o
 
 /** How far to raise the hips so that whichever comes first, a knee, a boot, the chest or the head, meets the floor and does not go through it. `root` carries the scale of the body, and is itself lifted while a warg has hold of it. */
 export function settle(root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, /** seconds since the blow */ t: number, /** where the battle has his soles */ soles: number, /** in the jaws of a warg */ held?: Fate, tick = 0, /** how far off the ground he may be left lying */ slack = .07, /** he sinks straight down, not along a back that is already leaning: that would pull his seat to his feet */ straight = false) {
-  const begun = seg(t, 0, .15) * (1 - seg(soles - floor, .2, .6)), stands = Math.abs(root.elements[5]) / K, weight = begun * seg(stands, .03, .71);
+  const begun = seg(t, 0, .15) * (straight ? 1 /* the soles of the battle's body go up as it tips, he does not */ : 1 - seg(soles - floor, .2, .6)), stands = Math.abs(root.elements[5]) / K, weight = begun * seg(stands, .03, .71);
   joint(HIPS, root, 0, pelvis, 0, P[TP], P[TY], P[TR]); let legs = 9, trunk = 9; const m = held?.maul, loose = m ? seg(tick, held!.off ? held!.tick : m.from + WRING, (held!.off ? held!.tick : m.from + WRING) + 18) : 1;
   const low = (m: THREE.Matrix4, x: number, y: number, z: number, thick: number) => { const e = m.elements; return e[1] * x + e[5] * y + e[9] * z + e[13] - thick * K; };
   for (const s of [-1, 1]) {

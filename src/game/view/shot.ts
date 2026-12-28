@@ -63,7 +63,7 @@ export const falling = (s: Shot, t: number) => Math.max(0, t - s.holds * (s.over
 /** Over backwards nothing breaks the fall, not even the knees: that much sooner he goes. */
 export const sooner = (s: Shot, into: number) => s.over ? into + .2 * Math.min(1, into / .25) /* started by the blow, and from there no faster than he weighs */ : into + .17 * seg(into, .15, .65) /* the dead do not rest on their hands and knees */;
 /** Seconds from the blow until he is seen to hit the ground: when topples() in deaths.ts has him all the way over. */
-export function downAt(s: Shot) { const whole = .7 + .16 * hash(Math.round(s.seed * 9973), 23); for (let i = 1; i < 2 * HZ; i++) if (sooner(s, falling(s, i / HZ)) >= whole) return i / HZ; return 2; }
+export function downAt(s: Shot) { const whole = (s.over ? .74 : .7) + .16 * hash(Math.round(s.seed * 9973), 23); for (let i = 1; i < 2 * HZ; i++) if (sooner(s, falling(s, i / HZ)) >= whole) return i / HZ; return 2; }
 /** How far the whole of him jumps off the ground again as he hits it, in metres. */
 const HOP = .07, HOPS = Math.sqrt(8 * HOP / 9.8);
 export const bounces = (s: Shot, t: number) => { const on = t - downAt(s); return s.fall === 'knees' || on <= 0 || on >= HOPS ? 0 : 4.9 * on * (HOPS - on); };
@@ -71,7 +71,7 @@ export const bounces = (s: Shot, t: number) => { const on = t - downAt(s); retur
 export const drives = (s: Shot, t: number) => s.shoves * (.55 * (1 - Math.exp(-Math.max(0, t) * 16)) + .45 * seg(t, .12, .32)) * (s.over ? 1 : 1 - seg(t, s.holds + .1, s.holds + CATCHES));
 const UP = new Vector3(), AXIS = new Vector3(), OVER = new Quaternion();
 /** How far over he is seen to be. The battle flings some over in a few ticks: he goes no faster than he would fall. */
-function leans(s: Shot, t: number, tilt: number) { const by = Math.PI / 2 * clamp((sooner(s, falling(s, t)) - .24) / (s.over ? .46 + .16 * hash(Math.round(s.seed * 9973), 23) : .66), 0, 1) ** 2; if (!s.over) return Math.max(by, tilt); return Math.max(by, Math.min(tilt, t > downAt(s) ? tilt : by + s.tips + .05)); }
+function leans(s: Shot, t: number, tilt: number) { const by = Math.PI / 2 * clamp((sooner(s, falling(s, t)) - .24) / (s.over ? .5 + .16 * hash(Math.round(s.seed * 9973), 23) : .66), 0, 1) ** (s.over ? 1.7 : 2); if (!s.over) return Math.max(by, tilt); return Math.max(by, Math.min(tilt, t > downAt(s) ? tilt : by + s.tips + .05)); }
 /** As far over as the battle has tipped him, but flat on his back or his face and away from what struck him: the battle's round body goes over any way it likes, often onto his side. */
 export function laid(q: Quaternion, s: Shot, t = 0) { if (s.heads === undefined) return; UP.set(0, 1, 0).applyQuaternion(q); q.setFromAxisAngle(AXIS.set(Math.cos(s.heads), 0, -Math.sin(s.heads)), leans(s, t, Math.acos(clamp(UP.y, -1, 1)) /* and all the way down, even where the battle has him leaning on the living and the dead around him */)).multiply(OVER.setFromAxisAngle(UP.set(0, 1, 0), s.faces + s.turns * seg(t, 0, .8 * downAt(s)))); }
 
@@ -111,6 +111,6 @@ export function sprawls(s: Shot, t: number, down: number) {
   if (down <= 0) return; const r = (i: number) => hash(Math.round(s.seed * 9973), 100 + i), right = r(0) < .5, n = right ? -1 : 1, on = t - downAt(s), flop = down * seg(on, -.08, .1), [h, k, h2, k2] = right ? [RH, RK, LH, LK] : [LH, LK, RH, RK], c = s.over ? 1 : -1;
   J[k] += down * (s.over ? .55 + .55 * r(1) : .5 + .5 * r(1)); J[h] -= down * (s.over ? .3 + .3 * r(1) : 0); J[k2] += down * .15 * r(2); J[h2] -= down * c * .06 * r(2);
   J[TY] += n * down * (.16 + .16 * r(3)); J[TR] += n * down * .1; J[HW] += n * down * .3 * r(4); if (s.over) J[HP] -= .32 * down * (1 - Math.sin(Math.PI * clamp(on / .2, 0, 1)) * .9); // the head knocks on the ground last
-  if (s.over) for (const [i, n] of [[RE, 6], [LE, 7]]) J[i] = mix(J[i], -.2 - .4 * r(n), .85 * down * seg(on, -.06, .16)); // nothing holds a forearm up any more
+  if (s.over) for (const [i, n] of [[RE, 6], [LE, 7]]) { const k = .85 * down * seg(on, -.06, .16), s = i === RE ? -1 : 1; J[i] = mix(J[i], -.2 - .4 * r(n), k); const [x, z] = s < 0 ? [RX, RZ] : [LX, LZ]; J[x] = mix(J[x], -.05 - .2 * r(n + 2), k * .7); J[z] = mix(J[z], s * (.35 + .6 * r(n + 4)), k * .7); } // nothing holds a forearm up any more
   const [z, e] = right ? [LZ, LE] : [RZ, RE]; J[z] += (right ? 1 : -1) * .35 * r(5) * flop; J[e] -= .4 * (1 - flop) * down;
 }

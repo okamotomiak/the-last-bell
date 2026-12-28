@@ -674,12 +674,12 @@ export function flail(t: number, by: number, seed: number, /** how far up someth
   if (far) { by *= far; const S = Math.sin(1.4 * w), C = Math.cos(1.4 * w); k(TP, .04 + .3 * S); k(RH, -.2 - .85 * S); k(LH, -.1 + .8 * S); k(RK, .7 + .6 * C); k(LK, .6 - .5 * C); k(RX, -1.2 - 1.1 * C); k(LX, -1.3 + 1.1 * S); }
 }
 /** The shock of a terrible blow on top of the collapse: arms thrown wide, legs kicking, for as long as they are held or in the air. */
-function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /** gone at once: nothing left to throw the arms with */ out = false, /** how far the front of it faces up, -1 to 1 */ up = 0) {
+function reel(f: Fate, tick: number, t: number, seed: number, squash: number, /** gone at once: nothing left to throw the arms with */ out = false, /** how far the front of it faces up, -1 to 1 */ up = 0, /** thrown over: his knees have given way in that fall already */ thrown = false) {
   const air = (f.landed !== undefined && tick < f.landed) || (f.flung && f.landed === undefined && t < 1), held = f.maul?.dog && tick < f.tick;
   const drops = air && !f.flung, edge = drops ? .3 + .7 * seg(t, .3, .7) : 1; // over an edge the arms only trail along at first: thrown up they would make a leap of it
   const a = drops ? seg(t, .25, .75) : Math.max(Math.exp(-t * 3.4), air || held ? 1 : f.landed === undefined ? 0 : Math.exp((f.landed - tick) / 9)) * seg(t, 0, .07) * (out ? .12 : 1), w = t * 19 + seed * 9;
   // the knees go first, and a last twitch comes when it is all over
-  const buckle = f.maul || air || out ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
+  const buckle = f.maul || air || out || thrown ? 0 : Math.sin(PI * seg(t, 0, .42)), twitch = f.half ? 0 : Math.exp(-(((t - 1.05 - seed * .35) / .13) ** 2)) * Math.sin(t * 46);
   J[HY] -= .13 * buckle; { const has = f.flat ? 0 : 1 / 1.5, r = buckle * clamp(1 - J[RK] * has, 0, 1), l = buckle * clamp(1 - J[LK] * has, 0, 1); /* knees that are folded already fold no further */ J[RH] -= .62 * r; J[LH] -= .5 * l; J[RK] += 1.15 * r; J[LK] += .95 * l + .22 * twitch; } J[LH] -= .1 * twitch; J[RE] -= .3 * twitch;
   // thrown through the air they curl up and tumble. Whoever drops off a wall goes limp over the edge first
   const fly = air ? 1 : f.landed === undefined ? 0 : a, tuck = fly * (f.flung ? (out ? .3 : f.off ? .2 /* struck that hard he trails after his own hips */ : 1) * seg(t, .06, .4) : .6 * seg(t, .35, .8));
@@ -2134,7 +2134,7 @@ export class PeopleArt {
     if (down && this.mauled !== undefined) flies(this.mauled, seed);
     else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) this.dies(fate, root, type, prog, seed, tick, apart, floor, squash, skull);
     if (this.slump) sprawl(this.slump, seed * 997);
-    if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale);
+    if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale, this.shot?.over);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield, this.shot?.over);
     if (down && this.low) this.low.apply(J);
     this.splay = down ? this.keg ? flung(fate?.flung || m || squash ? 0 : 1) : thrownDown(prog, seed) : this.astride ? .44 : legsOut(type, code, prog);
