@@ -79,3 +79,27 @@ test('all starter plans and lessons have artwork, including the different gate a
     assert.ok(existsSync(new URL('../public' + buildPicture(id), import.meta.url)), id);
   }
 });
+
+test('the roster, guide and battle inspector agree on small portraits', async () => {
+  const { FIGHTERS } = await import('../src/sim/roster.ts');
+  const { subjectPicture, guidePicture, unitPortrait, buildPicture } = await import('../src/game/portraits.ts');
+  const { IDEAS } = await import('../src/sim/village.ts');
+  const { existsSync } = await import('node:fs');
+  for (const kind of FIGHTERS) {
+    const page = kind === 'ladder' ? 'ladderman' : kind;
+    assert.equal(guidePicture(page), unitPortrait(kind), page);
+    assert.equal(subjectPicture(kind), unitPortrait(kind), kind);
+  }
+  for (const kind of Object.keys(SPEC)) {
+    assert.equal(subjectPicture(kind), buildPicture(kind), kind);
+    assert.ok(existsSync('public' + subjectPicture(kind)), kind);
+  }
+  for (const idea of IDEAS) for (const kind of idea.gives ?? []) {
+    assert.ok(existsSync('public' + buildPicture(kind)), idea.name);
+  }
+  assert.notEqual(guidePicture('ladder'), guidePicture('ladderman'));
+  assert.equal(guidePicture('catapult'), subjectPicture('catapult'));
+  for (const [one, two] of [['pit', 'moat'], ['ballista', 'volley'], ['vanguard', 'axeman']]) {
+    assert.notEqual(guidePicture(one), guidePicture(two));
+  }
+});

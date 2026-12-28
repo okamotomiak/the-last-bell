@@ -15,7 +15,7 @@ import { load } from '../storage.ts';
 import { coarse, useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
-import { Icon, Stars } from './icons.tsx';
+import { DifficultyIcon, Icon, Stars } from './icons.tsx';
 import { LongMenu } from './Long.tsx';
 import { Tower } from './Tower.tsx';
 
@@ -91,7 +91,7 @@ function SurvivalMenu() {
       <MapPicker grounds={GROUNDS} map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : begin(d, army, cruel, map))}><Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{startingCredits(d, map)} credits to start</small><small>{text}</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : begin(d, army, cruel, map))}><DifficultyIcon level={d} /><b>{name}</b><small>{text}</small><small>Starts with {startingCredits(d, map)} credits</small><span className="foot"><span>{bests[scoreKey(d, army, cruel, map)] ? `Best ${bests[scoreKey(d, army, cruel, map)]!.score}, ${bests[scoreKey(d, army, cruel, map)]!.wave} ${bests[scoreKey(d, army, cruel, map)]!.wave === 1 ? 'wave' : 'waves'} held` : 'No score yet'}</span></span></button></li>)}</ul>
       {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one waiting at wave ${old.wave}.` : 'A new siege replaces the castle you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => begin(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
     </Page>
   );

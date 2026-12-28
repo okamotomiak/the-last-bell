@@ -78,7 +78,7 @@ import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
-import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { gripOf, hookOf, riseOf, ropeOver } from './rope.ts';
 import { threw } from './grapplePoses.ts';
 import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
@@ -1477,7 +1477,7 @@ export class Painter {
       const yaw = Math.atan2(s.vel[0], s.vel[2]); pen.reset();
       if (s.what === 'knife') { if (tick > s.end + 240 || tick - s.born > 900 || stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; Q.setFromAxisAngle(U.set(0, 1, 0), yaw).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? .25 : t * 26)); this.people.hurled('dagger', M.compose(V, Q, S.setScalar(1))); continue; }
       const next = ix.tossed.some(i => { const o = ix.shots.get(i)!; return o !== s && o.what === 'hook' && o.by === s.by && o.born > s.born && o.born <= tick; }); if (next || ix.unhooked.get(s.by)?.some(d => d > s.born && d <= tick)) continue;
-      const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
+      const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b) continue;
       // the battle throws it from the middle of her: it is drawn from where it left her, and the rope from her hand
       const flies = !stuck && pose(r, b.slot, tick, frameAt(r, tick), this.cast); if (flies) {
         const c = this.cast, feet = c[1] - b.dims[0] - b.dims[1], by = Math.max(0, 1 - t / .45); threw(Math.floor(c[8] + 1e-3) === ANIM.roof ? c[8] % 1 : 1, HAND, HOOK); HAND.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0], feet, c[2]));
@@ -1486,8 +1486,14 @@ export class Painter {
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
-        const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
-        for (const [out, h, left] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined, held ? holdsAt(riseOf(s, c[1]) / .96) : undefined, this.s.time)) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
+        const g = gripOf(r, s), low = s.from[1] - 1.45, feet: number[] = []; let on = false;
+        for (const id of new Set([s.by, ...ix.borrowed.keys()])) { // everybody whose hands are on this rope
+          const o = r.bodies[ix.slot.get(id) ?? -1], c = this.cast; if (!o || tick >= o.died || tick < o.born || hookOf(ix, id, tick) !== s || !pose(r, o.slot, tick, frameAt(r, tick), c)) continue;
+          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
+        }
+        feet.sort((p, q) => q - p); // from hand to hand down the rope, and only what is under the lowest of them hangs slack
+        const way = feet.length ? feet.flatMap((y, i) => ropeOver(V.y, g.deep, low, y, holdsAt(riseOf(s, y) / .96), this.s.time).slice(i ? 2 : 0, i < feet.length - 1 ? -6 : undefined)) : ropeOver(V.y, g.deep, low);
+        for (const [out, h, left] of way) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
       if (flies) { Z.copy(HAND).lerp(V, .5); Z.y -= Math.min(.25, .12 * HAND.distanceTo(V)); this.people.line(HAND, Z); this.people.line(Z, V); }
     }

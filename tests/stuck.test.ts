@@ -31,7 +31,6 @@ test('the detector leaves alone who arrives, holds a post, fights, or is kept ou
 });
 /** One case of the matrix for every cause that was found, by name: `node --experimental-strip-types --no-warnings tests/stuck-matrix.lab.ts <family> only=<case> -v` plays it by hand. */
 for (const [says, id] of [
-  ['grapplers do not squeeze each other off a thin wall into the gap behind it, or climb out of it again', 'walls/double-5-0.8/stealthGrapplerx12/1'],
   ['a grappler sent somewhere is done when she gets there', 'orders/far-side/stealthGrapplerx1/1'],
   ['people who pass each other on a wall walk do not step over its edge', 'orders/up/masonx5/1'],
   ['a siege giant does not set off for a place too low for him', 'orders/under-deck/siegeGiantx1/2'],

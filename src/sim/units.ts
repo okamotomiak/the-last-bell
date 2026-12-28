@@ -6,7 +6,7 @@ import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isPlated, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -53,6 +53,8 @@ import { checkTeams, grips } from './takedown.ts';
 import { onBack } from './rear.ts';
 export { FOLK };
 /** Someone who has not found room to stand up for this long crawls to a place that has it, at most so far away. */
+/** What a thrown knife is called when it lands (shots.ts), to tell it from a blade in the hand. */
+const THROWN = /throwing knife/;
 const CRAWLS = 5 * HZ, CRAWL = 2;
 /** People whose middle is far above everyone else's: compare feet, not centres. */
 const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
@@ -111,7 +113,7 @@ export const able = (u: Person) => !UP.has(u.state) && !u.b.gone;
 export class Units {
   readonly bears=new BearCombat(); readonly duels=new BearDuels(); readonly packs=new PackFights(); readonly skies=new SkyDuels();
   /** calls already used, and knights still on their way in */ calls = { horn: 0, eagle: 0 }; relief?: { x: number; z: number; abreast: 1 | 3; left: number }; get lastArrival() { return this.lastWave; }
-  horde?: Horde; saps = new Saps(this); testudos = new Testudos(this); ranks = new Formations(this);
+  horde?: Horde; /** ropes hanging from walls, by who threw the hook */ lines = new Map<string, import('./irregulars.ts').Line>(); saps = new Saps(this); testudos = new Testudos(this); ranks = new Formations(this);
   private captains: Person[] = [];
   list: Person[] = []; /** zombie bodies that have come to rest, oldest first */ corpses: Person[] = []; sim: Simulation; ladders: Ladders; war: War; private byBody = new Map<Body, Person>(); private spawned = 0; private born = 0; private named: Record<string, number> = {}; private lastWave: number;
   private largeWave: boolean;
@@ -551,10 +553,10 @@ export class Units {
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
     const crush = toBell && u.side === 'raid' ? this.war.widening.crush(u) : null;
-    const res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     if (had && !blockedBy && res.ok && !first && old.length) {
-      let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + n.danger[old[i] % n.n] + (crush?.cells.has(old[i] % n.n) ? crush.each : 0); }
+      let left = 0; for (let i = u.pi + 1; i < old.length; i++) { const l = this.linkStep(u, i - 1); left += (l ? l.cost + (l.queue ?? 0) * WAIT : n.passable(old[i - 1], old[i], u.size) ? 1.2 : 99) + map[old[i] % n.n] + (crush?.cells.has(old[i] % n.n) ? crush.each : 0); }
       if (res.cost > left * 0.7 || left < 8) { u.via = was; return; } // keep the current route unless the new one is clearly better
     }
     u.path = res.cells; u.pi = 0; u.ok = res.ok;
@@ -843,7 +845,7 @@ export class Units {
       if (u.hp > 0 && u.mass <= HALT.mass && !u.mem.ride && !u.b.animal && cart) { u.mem.stunned = this.sim.tick + HALT.floor; u.mem.set = undefined; this.topple(u, 'Knocked down by a volley', by); u.b.rb.applyImpulse({ x: dir[0] * 1.6 * u.mass, y: .4 * u.mass, z: dir[2] * 1.6 * u.mass }, true); }
       return;
     }
-    this.hurt(u, 1, by, how, /knife/.test(how) ? 'cut' : 'arrow', undefined, dir);
+    this.hurt(u, 1, by, how, THROWN.test(how) ? 'cut' : 'arrow', undefined, dir);
   }
   // ---- fighting ----
   /** Only raiders have nerves to lose. The castle's people have nowhere to run and fight on, and tire instead. */
@@ -1017,9 +1019,14 @@ export class Units {
   }
   hurt(u: Person, amount: number, by: string, how: string, kind: Harm = 'blow', part?: Part, dir?: V3, off = false, /** how hard it struck, where it was something heavy, in newton seconds */ force = 0) {
     if (u.state === 'down' || u.b.gone || amount <= 0) return;
-    if (u.type === 'captain' && kind === 'arrow') return; // Plate deflects arrows. Bolts and ground fire are separate damage types.
-    if (u.type === 'golem') amount = soak(amount, kind);
-    else if (u.type === 'dornak') amount = hide(amount, kind);
+    const met: Harm = kind === 'cut' && THROWN.test(how) ? 'arrow' : kind; // armour meets a thrown knife as it meets an arrow, though the wound it leaves is a cut
+    if (isPlated(u.type) && met === 'arrow') {
+      // Shields have already intercepted blocked shots. Only arrows can find a gap in plate.
+      if (kind !== 'arrow' || this.sim.rand(this.sim.tick + u.i * 7919, this.find(by)?.seed ?? 0) >= .08) return;
+      how += ' through a gap in the plate';
+    }
+    if (u.type === 'golem') amount = soak(amount, met);
+    else if (u.type === 'dornak') amount = hide(amount, met);
     if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED));
     if (u.career && !isBow(u.type) && amount < 99 && (kind === 'cut'||kind === 'arrow'||kind === 'bolt'||kind === 'blow')) {
       const block = bonus(u.career,u.type === 'mason'?2:0)*.07;

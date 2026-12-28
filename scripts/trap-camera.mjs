@@ -39,8 +39,8 @@ try {
       }
     }
     await button('Save').click();
-    await page.getByLabel('Blueprint name').fill('Camera test');
-    await button('Save blueprint').click();
+    await page.getByLabel('Plan name').fill('Camera test');
+    await button('Save plan').click();
     await button('Place in yard').click();
     await page.waitForFunction(() => window.lb?.live.orbit && lb.useGame.getState().wall.plan?.name === 'Camera test');
     await page.waitForFunction(() => lb.project && document.elementFromPoint(676, 530)?.tagName === 'CANVAS');

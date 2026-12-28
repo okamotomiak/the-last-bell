@@ -248,6 +248,8 @@ export const HELP: Record<Call, { name: string; price: Price; needs: string; res
 };
 /** What the screen shows, sent twice a second. */
 export interface Ledger extends Village {
+  /** Recently placed, intact pieces still eligible for a full refund. */
+  fullRefunds?: string[];
   reserves?: number;
   fighting?:boolean;
   cap: number; room: number; people: number; villagers: number; idle: number; hiding: boolean;

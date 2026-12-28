@@ -3,7 +3,8 @@ import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
-import { useGame, coarse } from '../store.ts';
+import { useGame, coarse, modeOf } from '../store.ts';
+import { headcount, locationName } from '../siege.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
 import { choices, defaults, switchTrial, trialCode } from '../trials.ts';
@@ -44,14 +45,19 @@ function Settings({ close }: { close: () => void }) {
     </Dialog>
   );
 }
+/** Named copies of a yard. In the sandbox each one is the whole map: castle, soldiers, ground, army and weather. */
 function Drafts({ close }: { close: () => void }) {
-  const { drafts, keepDraft, openDraft, setDrafts, bp } = usePick('drafts', 'keepDraft', 'openDraft', 'setDrafts', 'bp'), slots = [...drafts, ...Array(Math.max(1, 3 - drafts.length)).fill(null)].slice(0, 12) as (typeof drafts[number] | null)[];
+  const { drafts, keepDraft, openDraft, setDrafts, bp, sid, storageOk } = usePick('drafts', 'keepDraft', 'openDraft', 'setDrafts', 'bp', 'sid', 'storageOk'), map = modeOf(sid) !== 'challenge', word = map ? 'Map' : 'Draft', [sure, setSure] = useState<{ i: number; how: 'over' | 'drop' } | null>(null);
+  const list = drafts.map((d, i) => ({ d, i })).filter(x => x.d).sort((a, b) => b.d.at - a.d.at), empty = !map && !bp.pieces.length && !bp.units.length;
   return (
-    <Dialog title="Drafts" close={close}><p className="dim">Keep a few versions of this yard and switch between them.</p>
-      <ol className="slots">{slots.map((d, i) => <li key={i}>
-        <form onSubmit={e => { e.preventDefault(); keepDraft(i, String(new FormData(e.currentTarget).get('name'))); }}><input name="name" key={d?.name} defaultValue={d?.name ?? ''} placeholder={`Draft ${i + 1}`} maxLength={40} aria-label={`Name of draft ${i + 1}`} /><button className="btn" disabled={!bp.pieces.length && !bp.units.length}>{d ? 'Save over' : 'Save here'}</button></form>
-        {d && <div><small>{d.bp.pieces.length} pieces, {new Date(d.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small><button type="button" className="btn" onClick={() => { openDraft(i); close(); }}>Open</button><B n="erase" label={`Delete ${d.name}`} go={() => setDrafts(drafts.filter((_, j) => j !== i))} /></div>}
-      </li>)}</ol>
+    <Dialog title={map ? 'Saved maps' : 'Drafts'} close={close}><p className="dim">{map ? 'A saved map keeps your castle and soldiers, the ground, the enemy army and the weather.' : 'Keep a few versions of this yard and switch between them.'}</p>
+      {!storageOk && <p className="warn">This browser is not saving. Use Export in the menu to keep a map.</p>}
+      <form className="save-map" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; keepDraft(drafts.length, String(new FormData(f).get('name'))); f.reset(); }}><input name="name" placeholder={`${word} ${drafts.length + 1}`} maxLength={40} aria-label={`Name for this ${word.toLowerCase()}`} /><button className="btn go" disabled={empty}>Save this {word.toLowerCase()}</button></form>
+      {list.length ? <ol className="slots">{list.map(({ d, i }) => <li key={i}>
+        <div className="about"><b>{d.name}</b><small>{map ? `${locationName(d.siege?.location ?? 'yard')} · ` : ''}{d.bp.pieces.length} pieces, {d.bp.units.length} defenders{d.siege ? `, ${headcount(d.siege)} attackers` : ''} · {new Date(d.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></div>
+        {sure?.i === i ? <div role="alert"><small>{sure.how === 'drop' ? `Delete ${d.name}? It cannot be undone.` : `Replace ${d.name} with the ${word.toLowerCase()} you have open?`}</small><button type="button" className="btn danger" onClick={() => { if (sure.how === 'drop') setDrafts(drafts.filter((_, j) => j !== i)); else keepDraft(i, d.name); setSure(null); }}>{sure.how === 'drop' ? 'Delete' : 'Replace'}</button><button type="button" className="btn" autoFocus onClick={() => setSure(null)}>Cancel</button></div>
+          : <div><button type="button" className="btn go" aria-label={`Load ${d.name}`} onClick={() => { openDraft(i); close(); }}>Load</button><button type="button" className="btn" disabled={empty} onClick={() => setSure({ i, how: 'over' })}>Save over</button><B n="erase" className="delete-draft" label={`Delete ${d.name}`} go={() => setSure({ i, how: 'drop' })} /></div>}
+      </li>)}</ol> : <p>Nothing saved yet.</p>}
     </Dialog>
   );
 }
@@ -69,7 +75,7 @@ function Help({ close }: { close: () => void }) {
       {touch ? <ul className="dim list"><li>One finger slides the view. Two fingers slide it, pinch to zoom and twist to turn. Two fingers up or down together tilt it.</li><li>Choose a piece and it waits in the middle of the view. Tap the ground to set it somewhere else, or drag the round grip under it. The dashed grip draws out a row. Then press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap a piece to select it. Hold it and drag to carry it. The arrow buttons move a waiting piece in small steps.</li><li>In a siege, tap a soldier or their card at the bottom, then the ground to send them, or a raider to attack. Tap more cards to add them, or hold the ground and drag a box.</li><li>Hold on anybody to see how they are. The siege slows down while you choose.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li><li>Where you can send soldiers, drag a box or click to select them. Right click sends them, and on a raider they attack. The middle button, or Alt and drag, turns the view.</li></ul>}
       <p>{touch ? 'Tap' : 'Click'} someone during a siege to see their wounds and moodlets. A bad leg slows them down, and a bad arm slows their blows. Scared fighters hesitate and miss more often. A captain can inspire nearby raiders to attack faster and aim better. In Survival your people keep their wounds until you pay to heal them.</p>
       <p>In <b>the Long Siege</b> you run a village while the waves keep coming. Villagers work your farms, woodcutters and stone yards, food and houses bring more people, a barracks turns them into soldiers, and a workshop finds ideas that unlock new pieces, traps and soldiers. Raiders burn and wreck what they reach. Pause to think, and leave whenever you like: it saves itself.</p>
-      {canRead() && <button type="button" className="btn" onClick={() => openGuide()}><Icon n="eye" size={18} /> Field guide: every piece, trap and raider</button>}
+      {canRead() && <button type="button" className="btn" onClick={() => openGuide()}><Icon n="book" size={18} /> Field guide: every piece, trap and raider</button>}
       <details open={!touch}><summary>Keyboard</summary><Shortcuts /></details>
     </Dialog>
   );

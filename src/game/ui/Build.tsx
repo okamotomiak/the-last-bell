@@ -23,10 +23,9 @@ import { chosen, grouped } from '../groups.ts';
 import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
-import { thumb } from '../view/thumbs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
-import { fittingPicture, painted, portrait, unitPortrait } from '../portraits.ts';
+import { fittingPicture, painted, subjectPicture } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS, attackCost, defenseCost } from '../siege.ts';
@@ -111,7 +110,7 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 /** Phone: everything there is to build, folded away until it is asked for. */
-export function Shelf() { const drawer = useHud(h => h.drawer); return <button type="button" className="tile shelf" aria-expanded={drawer} onClick={() => flip('drawer')}>{drawer ? <Icon n="close" size={26} /> : <BuildIcon n="platform" size={34} />}<span>{drawer ? 'Close' : 'Build'}</span></button>; }
+export function Shelf() { const drawer = useHud(h => h.drawer); return <button type="button" className="tile shelf" aria-expanded={drawer} onClick={() => flip('drawer')}>{drawer ? <Icon n="close" size={26} /> : <Icon n="hammer" size={32} />}<span>{drawer ? 'Close' : 'Build'}</span></button>; }
 export function Dock() {
   const tight = usePhone(), drawer = useHud(h => h.drawer);
   const drawing = useDrawing();
@@ -274,7 +273,7 @@ export function Inspector() {
   const connections = fitting && (triggers(fitting.kind)
     ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
     : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
-  const pic = fitting ? fittingPicture(fitting.kind) : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? painted(p.tree ? 'tree' : p.sling ? p.sling.deadfall ?? swingIcon(p.kind) : p.kind) ?? thumb(p.kind) : unitPortrait(kind) ?? painted(kind);
+  const pic = fitting ? fittingPicture(fitting.kind) : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? (p.tree ? painted('tree') : p.sling ? painted(p.sling.deadfall ?? swingIcon(p.kind)) : null) ?? subjectPicture(p.kind) : subjectPicture(kind);
   const linked = p && attached(p.id,bp), all = p ? chosen({ sel, squad, bp }) : [], many = all.length > 1, stuck = linked && !many;
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };
@@ -317,7 +316,7 @@ export function Inspector() {
 }
 export function Coming({ s }: { s: Scenario }) {
   const list = coming(s), sky = weatherWords(s), { troops, crew, total } = raidCount(s);
-  return <><h3>What is coming</h3>{s.secret ? <>{sky && <p className="sky">{sky}</p>}<p className="dim">Nobody can say whom they will bring.</p></> : <>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span>{portrait(c.icon) ? <img className="face" src={portrait(c.icon)!} alt="" width={22} height={22} /> : <Icon n={c.icon} size={20} />}<span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}</>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
+  return <><h3>What is coming</h3>{s.secret ? <>{sky && <p className="sky">{sky}</p>}<p className="dim">Nobody can say whom they will bring.</p></> : <>{crew > 0 && <p><b>{total} raiders</b> · {troops} troops + {crew} crew</p>}{sky && <p className="sky">{sky}</p>}{list.length ? <ol className="coming">{list.map((c, i) => <li key={i}><span className="num">{Number(c.t.toFixed(1))} s</span>{subjectPicture(c.icon) ? <img className="face" src={subjectPicture(c.icon)!} alt="" width={22} height={22} /> : <Icon n={c.icon} size={20} />}<span>{c.text}</span></li>)}</ol> : <p className="dim">Nobody. The yard stays quiet.</p>}</>}<p className="dim">{s.objective ? `Hold the bell for ${s.duration} seconds${s.repel === false ? '' : ', or drive everyone off'}.` : `The run lasts ${s.duration} seconds.`}</p></>;
 }
 /** Use the starting layout as the baseline, so removing starter pieces
  * also shows a credit and a fixed castle still costs nothing. */

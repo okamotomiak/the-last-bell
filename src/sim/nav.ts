@@ -74,6 +74,8 @@ export class Nav {
   crowd: Float32Array;
   /** Added walking cost per cell. Rebuilt by units.ts from fire lanes, archers, fire and known traps. */
   danger: Float32Array;
+  /** The same for grapplers, who also go around whoever holds a stair or a gap. */
+  slyDanger: Float32Array;
   /** The same for defenders: they fear other things. */
   homeDanger: Float32Array;
   /** Index into names of whatever gives a cell its height, -1 for bare ground. And what each name is made of. */
@@ -89,7 +91,7 @@ export class Nav {
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * LEVELS).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * LEVELS).fill(v);
-    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
+    this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.slyDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);

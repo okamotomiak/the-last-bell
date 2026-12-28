@@ -63,7 +63,7 @@ const duties: Record<RaiderType, string> = {
   shield: 'Raises a broad shield against incoming arrows. Place in front of archers.',
   ladder: 'Keeps enemy ladders off the wall and defends the landing.',
   bowman: 'Covers the approach with arrows. Place on high ground.',
-  captain: 'Inspires nearby allies. Plate turns aside arrows, though bolts get through.',
+  captain: 'Inspires nearby allies. Plate turns aside arrows and thrown knives, though bolts get through.',
   torch: 'Sets enemy siege engines on fire at close range.',
   crew: 'Works a nearby engine or fights on foot when none needs help.',
   orc: 'An axe fighter who can take a hit and cut through engine crews.',

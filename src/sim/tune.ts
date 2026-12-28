@@ -83,6 +83,8 @@ export interface SimEvent {
   /** A traveller firing again in the air has no separate aiming pose. */
   castTicks?: number;
   secondHook?: V3;
+  /** Whose hook this rope hangs from: somebody takes hold of it, or it comes away. */
+  line?: string;
   cloud?: import('./smoke.ts').Cloud;
   smokeBomb?: true;
   steam?: import('./steam.ts').SteamUse;
@@ -96,7 +98,7 @@ export interface SimEvent {
   testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
-  hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; end?: number; how?: string; over?: V3; since?: number } };
+  hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** one of yours went down after them, a blow fell there, they dig on, and the last of them is dead */ 'enter' | 'clash' | 'resume' | 'cleared' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; holds?: [number, number][]; end?: number; how?: string; over?: V3; since?: number } };
   /** What a stone looks like without the corner it just lost. */
   shard?: import('./shards.ts').Shard;
   /** A stone that went to pieces too small to count: how big it was. They stay where it was as a low heap, which is only drawn. */

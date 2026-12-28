@@ -74,7 +74,7 @@ import {
 import { grab as grabHandle, handles, press, work as working, type Grip, type Handle, type Op } from './partHandles.ts';
 import type { Coach } from '../trapLessons.ts';
 import type { Snip } from '../designerTest.ts';
-import { BuildIcon } from './icons.tsx';
+import { BuildIcon, Icon } from './icons.tsx';
 
 import { boltAngle, triggers, cordEnd, cordStart } from '../../sim/fittings.ts';
 import { signal, spikeFace } from '../workshopEdits.ts';
@@ -1197,7 +1197,7 @@ export function DesignBoard(props: DesignBoardProps) {
         {heat && <StressScale mode={heat} set={showLoad} />}
         <div className="bench-row">
           <button className="btn" aria-pressed={!!heat} onClick={() => showLoad(heat ? undefined : 'live')}>
-            Stress
+            <Icon n="stress" size={18} /> Stress
           </button>
           {!film && props.ids.length > 0 && tool === 'select' && (
             <button
@@ -1226,8 +1226,8 @@ export function DesignBoard(props: DesignBoardProps) {
         <button className="btn" aria-label="Zoom out" onClick={() => zoom(view.zoom / 1.2)}>
           −
         </button>
-        <button className="btn" aria-label="Fit design" onClick={fitBoard}>
-          Fit
+        <button className="btn" aria-label="Fit design" title="Fit design" onClick={fitBoard}>
+          <Icon n="fit" size={20} />
         </button>
         <button className="btn" aria-label="Zoom in" onClick={() => zoom(view.zoom * 1.2)}>
           +

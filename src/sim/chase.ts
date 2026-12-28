@@ -36,7 +36,6 @@ const NEVER: Readonly<Record<string, string>> = { mason: 'Masons do not attack',
 /** Why this one cannot be told to attack that, or nothing when they can. */
 function unfit(us: Units, u: Person, m: Mark): string | null {
   if (u.engine) return null; if (NEVER[u.type]) return NEVER[u.type]; if (loaded(u)) return 'He has the barrel in his arms'; if (flyer(u)) return 'They pick their own targets';
-  if (m.person?.type === 'captain' && isBow(u.type) && u.type !== 'crossbow') return 'Only a crossbow can aim at the captain';
   if (u.type === 'griffinKnight' && mountOf(us, u)) return m.engine ? 'Griffin knights go for people, not engines' : null;
   return isBow(u.type) || wayTo(us, u, m) ? null : us.high(u) ? 'No way down. Build stairs' : 'No way to them';
 }
@@ -49,7 +48,7 @@ export function attack(us: Units, ids: string[], id: string): string | null {
   const S = us.sim, m = markOf(us, id); if (!m) return null; const who = us.home.filter(u => ids.includes(u.id) && u.state !== 'down' && !u.b.gone); if (!who.length) return null;
   if (!S.nav.tall && who.some(u => us.high(u))) { S.nav.tall = true; S.refresh(); }
   const why = who.map(u => unfit(us, u, aimOf(us, u, m))), go = who.filter((_, i) => !why[i]); if (!go.length) { S.emit('noway', 'bell', why[0]!, [m.x, m.y, m.z]); return null; }
-  for (const u of go) { reroute(u); u.mem.attack = aimOf(us, u, m).id; u.mem.march = u.mem.fight = u.mem.held = 0; u.mem.hopx = null; u.mem.work = u.mem.mark = null; if (u.type === 'griffinKnight') { u.mem.fx = u.mem.hunts = null; u.mem.back = 0; u.mem.retry = 0; } if (u.mem.job !== 'dodge' && u.mem.job !== 'own') u.mem.job = ''; }
+  for (const u of go) { reroute(u); u.mem.into = u.mem.shun = null; u.mem.attack = aimOf(us, u, m).id; u.mem.march = u.mem.fight = u.mem.held = 0; u.mem.hopx = null; u.mem.work = u.mem.mark = null; if (u.type === 'griffinKnight') { u.mem.fx = u.mem.hunts = null; u.mem.back = 0; u.mem.retry = 0; } if (u.mem.job !== 'dodge' && u.mem.job !== 'own') u.mem.job = ''; }
   return `Order: ${go.length === 1 ? label(go[0].id) : `${go.length} soldiers`} to attack ${m.person ? us.name(m.person) : label(id)}`;
 }
 /** Stop: they drop what they were told and take up their post right where they are. With `hold` they fight only whoever comes within reach of it. Returns what to say. */
@@ -57,7 +56,7 @@ export function stay(us: Units, ids: string[], hold: boolean): string | null {
   const S = us.sim, who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone); if (!who.length) return null;
   us.ranks.leave(who);
   for (const u of who) {
-    const m = u.mem; reroute(u); m.attack = null; m.march = m.fight = 0; m.held = hold ? 1 : 0; m.sent = 1; if (loaded(u) && (!m.step || m.step === 'sling')) m.prey = m.postx = null;
+    const m = u.mem; reroute(u); m.attack = null; m.march = m.fight = 0; m.held = hold ? 1 : 0; m.sent = 1; if (us.saps.recall(u)) continue; if (loaded(u) && (!m.step || m.step === 'sling')) m.prey = m.postx = null;
     if (u.type === 'griffinKnight' && mountOf(us, u)) { const g = mountOf(us, u)!; m.order = 1; m.ox = g.x; m.oz = g.z; m.oy = S.floor(g.x, g.z, us.feet(g) + .3); continue; } // out of the air as well
     if (u.engine) continue; // a crew stops being told what to aim at, and goes on working
     if (m.ride === 'air' && m.gx != null) { u.home = [+m.gx, S.floor(+m.gx, +m.gz!, us.feet(u) + .3), +m.gz!]; m.moved = 1; m.hopx = null; } // a dwarf stops where his cables put him down

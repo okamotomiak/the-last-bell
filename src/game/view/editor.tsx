@@ -18,6 +18,7 @@ import { open4work, order, player, useGame } from '../store.ts';
 import { live } from './live.ts';
 import { useStress } from '../ui/Ropes.tsx';
 import { blowUp, canMove, choose, hallOf, march, placeKeg, soldiers, squadOf, strikeAt, toggleOne } from '../squad.ts';
+import { opensAt } from './holes.ts';
 import { POINTER, type Sign } from './cursors.ts';
 import { riderOf } from './unhorsed.ts';
 import { HOLD, Pair, SLOP, gripUnder, gripsAt, stretches, type XY } from './touch.ts';
@@ -158,7 +159,7 @@ export function Pointer({ s }: { s: Scenario }) {
     const signFor = (e: PointerEvent): Sign => {
       const g = G(), r = g.rec; if (g.phase !== 'run' || !r || building() || live.eyes) return ''; if (g.aiming || g.placing) return 'aim'; if (g.charging) return 'charge'; if (!canMove(g)) return '';
       const h = hitBody(rayFrom(e, el, camera), r, player.cursor), b = h && r.bodies.find(b => b?.id === h.id); if (b && b.side !== 'raid' && soldiers(r).some(u => u.id === b.id)) return 'pick'; const n = squadOf(g).length;
-      if (n && enemy(e, r)) return 'attack'; return (n || hallOf(g)) && (!b || !['building', 'bell'].includes(b.kind)) && footOf(e) ? 'go' : '';
+      if (n && enemy(e, r)) return 'attack'; const at = (n || hallOf(g)) && (!b || !['building', 'bell'].includes(b.kind)) ? footOf(e) : null; return !at ? '' : n && opensAt(r, at[0], at[2], player.cursor) ? 'attack' : 'go';
     };
     const point = (now = false) => { const t = performance.now(); if (!over1 || over1.pointerType !== 'mouse' || G().phase !== 'run' || (!now && t - seen < 90)) return; seen = t; const to = signFor(over1); if (to !== sign) { sign = to; el.style.cursor = POINTER[to] || (G().tool !== 'select' ? 'crosshair' : ''); } };
     const unpoint = useGame.subscribe((g, p) => { if (g.phase !== p.phase || g.tool !== p.tool) sign = ''; else if (g.sel !== p.sel || g.squad !== p.squad || g.charging !== p.charging || g.aiming !== p.aiming || g.placing !== p.placing) point(true); });

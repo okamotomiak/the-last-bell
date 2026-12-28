@@ -1,5 +1,6 @@
 // Riders and what they ride: horse archers, relief knights and griffin knights. The mount is a body of its own that walks, flies and gets hurt by itself;
 // the rider is the one who thinks and gives it somewhere to go. Either can be lost without the other. Also the two calls for help, the horn and the eagle.
+import { DRIVE, jar, tire, weary } from './wind.ts';
 import { chased } from './chase.ts';
 import { LEVELS } from './nav.ts';
 import { isBow, label, type V3 } from './model.ts';
@@ -139,7 +140,7 @@ function charge(us: Units, u: Person, m: Person) {
     u.yaw += wrap(m.yaw - u.yaw) * .2; us.note(u, 'sally', 'Charging'); if (d < 9) w.on ??= near.id; const soon = Math.min(1, d / 9), dx = near.x + near.vx * soon - m.x, dz = near.z + near.vz * soon - m.z, by = Math.abs(wrap(Math.atan2(dx, dz) - m.yaw)); send(us, m, m.x + dx * (1 + 1.5 / Math.max(d, .1)), m.z + dz * (1 + 1.5 / Math.max(d, .1)), .3, 'Charging'); m.slow = shy(us, near) ? 1 : GALLOP; if (open(us, m, m.x + dx, m.z + dz)) { m.mem.ax = m.x + dx; m.mem.az = m.z + dz; m.mem.aims = t; }
     if (hs > 2.6) w.fast = 1; const hit = all.filter(o => far(o, m) < 1.75 && level(o) && Math.abs(wrap(Math.atan2(o.x - m.x, o.z - m.z) - m.yaw)) < .8).sort((a, b) => far(a, m) - far(b, m))[0];
     if (hit && hs > 2.4) {
-      leg('through'); w.wheel = t + 50; w.next = t + CHARGE.every; const fast = clamp((hs - 2.4) / 6, 0, 1), beside = all.filter(o => o !== hit && !o.mem.ride && far(o, hit) < 1 + .8 * fast && level(o)).sort((a, b) => far(a, hit) - far(b, hit)).slice(0, 2);
+      leg('through'); jar(us, u, DRIVE); w.wheel = t + 50; w.next = t + Math.round(CHARGE.every * weary(us, u).time); /* out of breath, they take longer over the next one */ const fast = clamp((hs - 2.4) / 6, 0, 1), beside = all.filter(o => o !== hit && !o.mem.ride && far(o, hit) < 1 + .8 * fast && level(o)).sort((a, b) => far(a, hit) - far(b, hit)).slice(0, 2);
       const lance = w.sword ? 'gone' : S.rand(t, u.i + 137) < CHARGE.breaks ? 'broke' : 'whole', what = w.sword ? 'rode them down, sword in hand' : lance === 'broke' ? 'drove a lance home, and it broke' : 'drove a lance home'; w.cut = +(lance === 'gone'); w.sword = +(lance !== 'whole');
       S.emit('slam', u.id, `${label(u.id)} ${what}`, us.at(hit), { power: .3 + .4 * fast, other: hit.id, lance }); rams(us, u, m, hit, lance === 'gone' ? CHARGE.sword : CHARGE.lance, lance === 'gone' ? 'Cut down at the gallop' : 'Run down by a lance'); if (hs > 4) for (const o of beside) bowl(us, u, m, o, 1, 'Bowled over by the charge');
       // and on through them, as far as there is ground to ride on
@@ -264,7 +265,7 @@ function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => tru
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {
   if (isMount(u.type)) { mount(us, u); return true; } const m = mountOf(us, u); if (!m) return false; u.pose = 0; u.poseT = 0; if (m.b.gone || !able(m)) return true;
-  if (u.type === 'mountedArcher') skirmish(us, u, m); else if (u.type === 'reliefCavalry') { charge(us, u, m); reins(us, m); } else griffin(us, u, m); return true;
+  if (u.type === 'mountedArcher') skirmish(us, u, m); else if (u.type === 'reliefCavalry') { charge(us, u, m); reins(us, m); tire(us, u, 0); /* the others tire as they walk, and nobody in a saddle does */ } else griffin(us, u, m); return true;
 }
 
 // ---- calls for help ----

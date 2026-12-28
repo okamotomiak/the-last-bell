@@ -166,8 +166,8 @@
 /* Readability on paper: text styled for dark panels turns to ink on parchment; slate and bronze controls inside keep their own light text.
    scripts/readability-sweep.mjs measures every screen against the real pixels; run it after restyling. */
 :root { --ink-soft: #5c4126; }
-.vellum.vellum :is(p, dt, li, h3, h4, label, small, span, summary, .step, .rig-open, .stress-tip):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .seg, kbd, .chain .step) *, .btn, .go, .tile, .mode, .cmd, .card, .tag, .chain .step, .good, .bad, .warm, .num) { color: var(--ink); }
-.vellum.vellum :is(.dim, small, .sky, .figures):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .chain .step) *) { color: var(--ink-soft); }
+.vellum.vellum :is(p, dt, li, h3, h4, label, small, span, summary, .step, .rig-open, .stress-tip):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .seg, kbd, .slots, .chain .step) *, .btn, .go, .tile, .mode, .cmd, .card, .tag, .chain .step, .good, .bad, .warm, .num) { color: var(--ink); }
+.vellum.vellum :is(.dim, small, .sky, .figures):not(:is(.btn, .go, .tile, .mode, .cmd, .card, .tag, .slots, .chain .step) *) { color: var(--ink-soft); }
 .vellum :is(.rig-open, .stress-key b) { color: #7a3f0c; }
 .vellum :is(textarea, input:not([type=range], [type=checkbox], [type=radio], [type=color])) { background: #f8efd9; color: var(--ink); border: 1px solid var(--parchment-edge); box-shadow: inset 0 1px 3px #0002; }
 .vellum :is(textarea, input)::placeholder { color: #8a7253; }
@@ -408,3 +408,34 @@ html[data-calm='true'] .coach.ticked { animation: none; }
 @media (max-width: 850px), (max-height: 560px) {
   .fixed-tools .tile:has(kbd) .build-icon { margin-left: 12px; }
 }
+
+/* Use the foreground of the surface directly under the text. */
+.slots li > div > small, .slots .about b { color: #f0e6d2; }
+.slots .delete-draft { margin-inline-start: auto; color: #ffc2a6; }
+
+.inspect .tools .sell { margin-top: 8px; flex-wrap: wrap; white-space: normal; }
+.sell > span:nth-child(2) { font-weight: 700; color: #ffce9c; }
+.idea h4 .build-icon { flex: none; border-radius: 3px; }
+.status .time small { margin-left: -3px; font: inherit; }
+.review > header { align-items: flex-start; }
+.review > header p { white-space: normal; text-wrap: balance; overflow-wrap: anywhere; }
+.review > .seg .btn { flex: 1 1 auto; padding-inline: 4px; line-height: 1.05; }
+.review .event-filters > b { display: block; font-size: .85rem; margin-bottom: 3px; }
+.review .event-filters .seg .btn { flex: 1 1 auto; padding-inline: 3px; font-size: .86rem; }
+.review .plan-row .icon { margin-left: auto; flex: none; }
+.review .plan-row:active, .review .plan-row[aria-pressed=true] { background-color: #76431125; box-shadow: inset 3px 0 #88501f; }
+.shell .stage .news.raid-card { display: grid; grid-template-columns: 58px minmax(0,1fr) auto; align-items: start; gap: 8px; max-width: min(410px, 70vw); }
+.news.raid-card > .btn { position: static; margin: 0; }
+.news.raid-card .portrait { width: 58px; height: 58px; }
+.news.raid-card small { display: block; }
+@media (min-width: 960px) {
+  .shell[data-phone=false] .stage:has(.yard) .above:has(.tip),
+  .shell[data-phone=false] .stage:has(.yard):has(.inspect:not(.picked)) .stress-key { left: max(302px, calc(18rem + 2 * var(--gap))); }
+}
+@media (max-width: 959px) {
+  .shell[data-phone=false] .stage:has(.above .tip) .yard { max-height: calc(100% - 2 * var(--gap) - 7rem); }
+}
+.shell:has(.rope-work) .top .history:is([aria-label="Undo"], [aria-label="Redo"]) { display: none; }
+.status .counter { min-height: var(--tap); cursor: help; }
+.status .counter:is(:hover,:focus-visible) { color:#ffd98a; }
+@media (pointer: coarse) { .status .counter { min-height:44px; min-width:44px; } }
