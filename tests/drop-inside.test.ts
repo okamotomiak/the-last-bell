@@ -1,4 +1,4 @@
-// The grappler on top of a wall: her knives first, then down inside by drops of no more than four stones, or back the way she came.
+// The grappler on top of a wall: her knives first, then down inside by drops of no more than four stones or a rope let down from the top.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { D, stones } from './people.lab.ts';
@@ -21,8 +21,8 @@ test('from four stones up she drops inside unhurt and goes for the bell', () => 
     assert.equal(g.u.hp, g.u.maxHp); assert.notEqual(g.u.state, 'fallen'); assert.ok(g.u.z < -2.7 && g.us.feet(g.u) < .2, g.told()); assert.ok(g.us.war.reach(g.u)); assert.ok(g.step(900, () => g.u.z < -4), g.told());
   } finally { g.free(); }
 });
-test('five stones are too deep: she goes back down the rope', () => {
-  const g = raid(stones(5)); try { assert.ok(g.step(3600, () => g.u.mem.step === 'top'), g.told()); assert.ok(g.step(1200, () => g.u.mem.step === 'flip' || g.u.mem.dir === -1), g.told()); g.step(300); assert.equal(g.falls.length, 0); assert.ok(g.u.z > -2.4, g.told()); } finally { g.free(); }
+test('five stones are too deep to jump: she lets a rope down inside and gets in unhurt', () => {
+  const g = raid(stones(5), []); try { assert.ok(g.step(4200, () => g.u.z < -2.7 && g.us.feet(g.u) < .2 && !g.u.mem.step), g.told()); assert.equal(g.falls.length, 0); assert.equal(g.u.hp, g.u.maxHp); assert.ok([...g.us.lines.values()].some(l => l.down), 'a rope hangs inside'); } finally { g.free(); }
 });
 test('a ledge halfway makes two smaller drops of one that is too deep', () => {
   const g = raid([...stones(6), ...stones(3, -3.36)]); try {

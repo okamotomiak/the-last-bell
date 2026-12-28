@@ -433,7 +433,8 @@ function leap(us: Units, u: Person): boolean {
     let gap = false; for (let q = .3; q < r - .2; q += .15) if (top(u.x + X * q, u.z + Z * q) < Math.min(y, feet) - 1) gap = true; if (!gap || [-.15, .15].some(w => Math.abs(top(x + X * w, z + Z * w) - y) > .1)) continue;
     const over = Math.max(y, feet); if (!us.sim.shots.sees([u.x, over + .5, u.z], [x, over + .5, z]) || !us.sim.shots.sees([u.x, over + 1.1, u.z], [x, over + 1.1, z]) || us.list.some(o => o !== u && !o.b.gone && (o.mem.step === 'leap' ? Math.hypot(+o.mem.bx! - x, +o.mem.bz! - z) : Math.abs(us.feet(o) - y) < 1 ? Math.hypot(o.x - x, o.z - z) : 9) < .65)) continue;
     const there: Person = { ...u, x, z, y: y + u.hh + u.r }, hook = us.list.some(o => o.type === 'stealthGrappler' && o.side === u.side && able(o) && !o.mem.hookSpent && far(o, u) < 12) || [...us.lines.values()].some(l => l.down && !l.gone && toBell(us, l.hook[0], l.hook[2]) < here - .5 && Math.hypot(l.hook[0] - x, l.hook[2] - z) < 8); const most = hook ? LET : DROP; if (!wayIn(us, there, c, outer, false, most)) { if (dead) continue; const yard = wayIn(us, there, c, outer, true, most); if (!yard || !worth(us, u, yard.b)) { dead = true; continue; } }
-    [m.ax, m.ay, m.az] = [u.x, u.y, u.z]; [m.bx, m.by, m.bz] = [x, y + u.hh + u.r + .03, z]; m.line = null; m.past = 1; u.seat = null; lift(u); m.job = 'own'; step(us, u, 'leap'); us.sim.emit('climb', u.id, `${label(u.id)} is leaping to the next wall`, us.at(u)); return true;
+    let w = 0; while (w < .8 && Math.abs(top(x + X * (w + .1), z + Z * (w + .1)) - y) < .1) w += .1; // to the middle of it, not its near edge
+    [m.ax, m.ay, m.az] = [u.x, u.y, u.z]; [m.bx, m.by, m.bz] = [x + X * w / 2, y + u.hh + u.r + .03, z + Z * w / 2]; m.line = null; m.past = 1; u.seat = null; lift(u); m.job = 'own'; step(us, u, 'leap'); us.sim.emit('climb', u.id, `${label(u.id)} is leaping to the next wall`, us.at(u)); return true;
   }
   return false;
 }

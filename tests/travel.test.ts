@@ -7,6 +7,7 @@ import { hooks } from '../src/game/view/cables.ts';
 import { battle, drawn } from './wings.lab.ts';
 import { yard } from './people.lab.ts';
 import { TRIP } from '../src/sim/travel.ts';
+import { SIEGE0, siegeScenario } from '../src/game/siege.ts';
 import { FORTS } from '../src/sim/challenges/castles.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
@@ -187,5 +188,12 @@ for (const [side, x, z] of [['outer', -14, 7], ['middle', -8, 7], ['inner', -10,
   const fort = FORTS.frost, from = side === 'middle' ? -9.9 : -17.4, g = stage(structuredClone(fort.starter), [0, 1, 2, 3].map(i => ['vanguard', from + i * .75, -1.9, 4.2]) as never, { ...fort, groups: [], impacts: [], engines: [], march: true } as never); try {
     const all = g.us.home; assert.ok(all.every(u => g.us.feet(u) > 4)); send(g, x, 0, z);
     assert.ok(g.step(30 * HZ, () => all.every(u => !u.mem.step && g.us.feet(u) < .3 && Math.hypot(u.x - x, u.z - z) < 3)), g.told()); for (const u of all) assert.equal(u.hp, u.maxHp);
+  } finally { g.free(); }
+});
+
+for (const [what, gap, from, to] of [['one wall', 0, -7, 9], ['two walls close together', 1.6, -7, 9], ['two walls, back home', 1.6, 8, -7]] as const) test(`dwarves sent over ${what} go up on to it and down the far side`, () => {
+  const zs = [2.4, ...(gap ? [1.9 - gap] : [])], bp = D('timber', zs.flatMap(z => Array.from({ length: 5 }, () => Array.from({ length: 46 }, (_, i) => ['stone', -11.7 + i * .52, z, 90] as Put)).flat()), 'mortar') as Blueprint; bp.pieces.forEach((p, i) => { p.y = bp.pieces[i % 230].y; });
+  const g = stage(bp, [-1, 0, 1].map(x => ['vanguard', x, from]) as never, { ...siegeScenario({ ...SIEGE0, people: { ...SIEGE0.people, footman: 0 }, engines: [], duration: 120 }), march: true } as never); try {
+    send(g, 0, 0, to); assert.ok(g.step(40 * HZ, () => g.us.home.every(u => !u.mem.step && g.us.feet(u) < .3 && Math.hypot(u.x, u.z - to) < 2.5)), g.told());
   } finally { g.free(); }
 });

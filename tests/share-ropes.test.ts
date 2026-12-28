@@ -82,3 +82,11 @@ test('where pikes hold the only stair to the bell, grapplers go up by rope out o
     assert.ok(all.filter(u => u.state === 'down' || u.b.gone).length <= 3, g.told());
   } finally { g.free(); }
 });
+
+/** Two walls of five courses, so many metres of grass between them, and a third one behind if asked. */
+const walls = (gap: number, third: boolean) => { const zs = [2.4, 1.9 - gap, ...(third ? [-2.1 - gap] : [])], bp = D('timber', zs.flatMap(z => Array.from({ length: 5 }, () => Array.from({ length: 46 }, (_, i) => ['stone', -11.7 + i * .52, z, 90] as Put)).flat()), 'mortar') as Blueprint; bp.pieces.forEach((p, i) => { p.y = bp.pieces[i % 230].y; }); return bp; };
+for (const [gap, third] of [[.8, false], [1.6, false], [1.6, true]] as const) test(`two walls ${gap} m apart${third ? ' and a third behind them' : ''} do not keep grapplers out`, () => {
+  const g = stage(walls(gap, third), [], siegeScenario({ ...SIEGE0, people: { ...SIEGE0.people, footman: 0 }, engines: [], duration: 120 })); try {
+    const all = crowd(g, 8, -3, 6), last = third ? -2.6 - gap : 1.4 - gap; g.step(3900, () => all.every(u => u.z < last)); const past = all.filter(u => u.z < last).length; assert.ok(past >= 6, `${past} of 8\n${g.told()}`); assert.ok(all.every(u => u.hp === u.maxHp), g.told());
+  } finally { g.free(); }
+});
