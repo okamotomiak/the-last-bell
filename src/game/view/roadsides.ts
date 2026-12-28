@@ -201,7 +201,7 @@ export function yardGrass(s: Scenario, high: boolean, path: (z: number) => numbe
   const n = chapter(s.id),
     out: Tuft[] = [];
   const blade = placeOf(s)?.blade;
-  if (s.land === 'sea' || s.land === 'ice') return out;
+  if ((s.land === 'sea' && !placeOf(s)?.meadow) || s.land === 'ice') return out;
   // Sow a wide castle yard more thinly, so it costs about the same as a small one.
   const step = (high ? 0.258 : 0.414) * Math.max(1, Math.sqrt(((s.yard.x1 - s.yard.x0) * (s.yard.z1 - s.yard.z0)) / 600));
   let seed = 100;

@@ -16,7 +16,7 @@ import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
 import { addBuilt, ammoSpentAt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
-import { LIMIT, RETIRED, SIEGE0, bareSiege, locationName, type Location, fit, readDesign, readSiege, shapeRocks, siegeScenario, type Siege } from './siege.ts';
+import { LIMIT, RETIRED, SIEGE0, bareSiege, locationName, type Location, fit, readDesign, readSiege, shapeRocks, moveTo, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { linked, unpack } from './share.ts';
 import { spares } from './editing.ts';
@@ -467,7 +467,7 @@ export const useGame = create<State>((set, get) => {
       const s = get();
       if (s.phase !== 'build' || s.ground || (s.sid !== 'sandbox' && s.sid !== 'simulator') ||
           location === (s.siege.location ?? 'yard')) return;
-      const siege = readSiege({ ...s.siege, location });
+      const siege = moveTo(s.siege, location);
       const raw = await load<unknown>(yardKey(s.sid, siege));
       const current = get();
       if (current.sid !== s.sid || current.phase !== 'build' || current.siege !== s.siege ||

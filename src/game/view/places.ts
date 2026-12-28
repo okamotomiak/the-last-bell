@@ -8,6 +8,7 @@ import { inRect, type Box, type Rect, type Scenario, type V3 } from '../../sim/m
 import { hash } from '../../sim/math.ts';
 import { cone, courses, gable, glow, house, merlons, paved, pennant, slit } from './castle.ts';
 import { FROSTHARBOR } from './glacier.ts';
+import { LANTERN, NARROWS } from './oldcastles.ts';
 import { COL, Kit } from './shapes.ts';
 
 export interface Tones { grass: string; dry: string; dirt: string; path: string; rock: string; warm: string; mud: string }
@@ -38,6 +39,10 @@ export interface Place {
   quiet?: boolean;
   /** Which plants grow along the edges, how thickly, and in what colour. Tiles of verges.webp. */
   plants?: { mix: number[]; share?: number; tint?: number };
+  /** Tall grass by the sea, where otherwise only sand would be. */
+  meadow?: boolean;
+  /** High cliffs in beds of darker and paler rock, wet where water runs down and mossy where it stays. */
+  strata?: boolean;
   /** The colour of the tall grass. */
   blade?: number;
   /** Fires that burn out there. */
@@ -287,7 +292,7 @@ const LONG_PLACES: Partial<Record<LongMap, Place>> = {
 };
 /** The Ford of Survival: the usual yard between its rocks, which open where the river comes through. */
 const FORD: Place = { back: 1, side: 0.8, roll: 5, river: [9, 12], ford: true, wild: true, solids: [] };
-export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : s.ground === 'ford' ? FORD : PLACES[chapter(s.id)]);
+export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.land === 'gorge' ? NARROWS : s.land === 'sea' && s.id !== 'long' ? LANTERN : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : s.ground === 'ford' ? FORD : PLACES[chapter(s.id)]);
 /** How far a river with fords strays to either side of its straight bed outside the yard. */
 export const WINDS = 1.8;
 /** The dry stretches of the river bed inside the yard, where people cross. */

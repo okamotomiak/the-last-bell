@@ -27,6 +27,7 @@ import { STONE } from '../../sim/ashlar.ts';
 import { GLACIER, iceHeight } from './glacier.ts';
 import { rise } from '../../sim/hills.ts';
 import { GORGE, SHORE, cragFront, crags, shoreline } from './crags.ts';
+import { airOf, LEDGE, niche, OldCastle } from './oldcastles.ts';
 import { beyond, crossings, WINDS, dressTrees, placeOf, roofAt, surroundings, taken, wheatField } from './places.ts';
 import type { Flame } from './painter.ts';
 
@@ -76,7 +77,7 @@ function landAt(s: Scenario, x: number, z: number) {
   if (s.land === 'ice') return iceHeight(s, x, z);
   if (s.land === 'sea') { const y = s.yard, edge = Math.max(y.x0 - x, x - y.x1, y.z0 - z, (z - y.z1) * (Math.abs(x) < 11 ? 0 : 1)), far = z - y.z1 - 60, out = edge > 0 ? edge + sm(0, 1.2, edge) * 3.4 * (vn(x * 0.21, z * 0.21, 12) - 0.5) : edge; return out > 0 && far < 0 ? -sm(0, 5, out) * 2.6 + (vn(x * 0.3, z * 0.3, 1) - 0.5) * 0.3 * sm(0, 3, out) : sm(0, 40, far) * vn(x * 0.06, z * 0.06, 3) * 12; }
   const tall = s.land === 'gorge' ? 3.2 : 1, place = placeOf(s), cliffs = place?.side ?? 1, behind = place?.back ?? 1;
-  const y = s.yard, bank = s.build.x0 < y.x0, toe = bank ? 0.15 : 0.7, side = Math.max(y.x0 - toe - x, x - y.x1 - toe), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2), rise = bank ? 1.8 : 2.6; let h = 0; // where walls build into it the ledge starts at the yard's edge
+  const y = s.yard, bank = s.build.x0 < y.x0, toe = bank ? 0.15 : 0.7, side = Math.max(y.x0 - toe - x - niche(s, x, z), x - y.x1 - toe), back = y.z0 - 0.5 - z, front = z - y.z1, n = vn(x * 0.16, z * 0.16, 1), r = vn(x * 0.45, z * 0.45, 2), rise = bank ? 1.8 : 2.6; let h = 0; // where walls build into it the ledge starts at the yard's edge
   if (side > 0) { const open = sm(26, -2, front); h = Math.max(h, cliffs * (sm(0, rise, side) * (1.3 + n * 2.4) * (0.3 + 0.7 * open) + sm(4, 34, side) * (2 + n * 7))); }
   if (back > 0) h = Math.max(h, behind * (sm(0, 1.1, back) * (2.6 + n * 1.6) + sm(1.3, 2.6, back) * (1.2 + n * 2.6) + sm(4, 34, back) * (2 + n * 8)));
   if (front > 0) h = Math.max(h, sm(16, 60, front) * n * 3 + (side > -2 ? sm(-2, 5, side) * n * 1.2 : 0) + 0.12 * r * sm(0, 3, front));
@@ -107,8 +108,11 @@ function land(s: Scenario) {
     const soil = (1 - sm(.06, 1.05, gap)) * (.76 + .24 * vn(p[0]*2, p[2]*2, 24));
     return color.lerp(dirt, soil * .62).multiplyScalar(1 - soil * .54);
   }
+  // Beds of rock that dip a little, dark streaks where water runs down, moss low on the wall and on whatever juts out.
+  const moss = C('#4a5a36'), wet = C('#34393a');
+  const strata = ([x, h, z]: V3, f: number) => { const along = x * 0.35 + z, bed = h * 0.62 + 2.2 * vn(x * 0.05, z * 0.05, 31) + 0.06 * along, n = vn(Math.floor(bed) * 7.3, along * 0.09, 32), run = vn(along * 0.42, h * 0.05, 33), low = sm(7, 0.4, h); return c.copy(rock).lerp(warm, n).multiplyScalar(f * (0.84 + 0.5 * vn(bed * 2, along * 0.12, 34) + 0.012 * Math.min(18, h))).lerp(wet, sm(0.6, 0.86, run) * 0.55).lerp(moss, clamp(0.75 * low * vn(along * 0.3, h * 0.6, 35) + 0.55 * sm(0.62, 0.8, vn(along * 0.16, h * 0.22, 36)), 0, 0.8)); };
   // Rock or grass is decided for the whole square to avoid a sawtooth edge.
-  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? (sea ? 2 : 7) : 10, 1, 0, 0); } };
+  const tri = (p: V3, q: V3, r: V3, cliff: boolean) => { const f = 0.925 + 0.15 * hash(Math.round(p[0] * 31 + r[0] * 17), Math.round(p[2] * 23 + r[1] * 41)); for (const v of [p, q, r]) { pos.push(...v); const t = cliff ? place?.strata ? strata(v, f) : c.copy(rock).lerp(warm, 0.5 + 0.5 * Math.sin(v[1] * 2.6 + v[0] * 0.3)).multiplyScalar(f) : toeShadow(v, tone(v)); col.push(t.r, t.g, t.b); surf.push(cliff ? (sea ? 2 : 7) : 10, 1, 0, 0); } };
   for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { if (moats.some(m => inRect(m, (X[i] + X[i + 1]) / 2, (Z[j] + Z[j + 1]) / 2))) continue; const p = jit(X[i], Z[j]), q = jit(X[i], Z[j + 1]), r = jit(X[i + 1], Z[j + 1]), t = jit(X[i + 1], Z[j]); const cut = (steep(p, q, r) + steep(p, r, t)) / 2 < (place && snow ? 0.6 : 0.74); if ((i + j) % 2) { tri(p, q, r, cut); tri(p, r, t, cut); } else { tri(p, q, t, cut); tri(q, r, t, cut); } }
   const D = MOAT.depth;
   for (const { horizontal, start, end, line, side } of banksOf(moats)) {
@@ -236,6 +240,10 @@ export class World {
   private own = false;
   private spare?: import('./retinue.ts').Retinue;
   private seen?: unknown;
+  /** What hangs on the two old castles, and what moves round them. */
+  private old?: OldCastle;
+  private lit: Flame[] = [];
+  get hearths() { return this.old?.hearths ?? []; }
   group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
   private scenery = new Map<string, THREE.Matrix4[]>();
@@ -426,7 +434,7 @@ export class World {
       this.group.add(this.column.group);
       this.junk.push(this.column);
     }
-    this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), place = placeOf(s), K = (this.sky = { ...SKY[w.sky], ...place?.light, ...landscapeAir(s) }), icy = s.land === 'ice', y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
+    this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), place = placeOf(s), K = (this.sky = { ...SKY[w.sky], ...place?.light, ...airOf(s, w.sky), ...landscapeAir(s) }), icy = s.land === 'ice', y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     if (icy) { K.peak = `#${C(K.peak).lerp(C(K.snow), 0.5).getHexString()}`; K.under = `#${C(K.under).lerp(C(K.fill), 0.55).getHexString()}`; }
     soilField.uSoil.value = Number(!icy && !s.snow && s.land !== 'sea'); uniforms.uIce.value = Number(icy); snowbound(icy); iceOf = this;
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
@@ -446,7 +454,7 @@ export class World {
       rock.onBeforeCompile = fx.onBeforeCompile;
       rock.customProgramCacheKey = fx.customProgramCacheKey;
       this.junk.push(rock);
-      add(Batch.still(crags(ledges, s.land === 'sea' ? SHORE : s.land === 'ice' ? GLACIER : GORGE), { cast: high, mat: rock }));
+      add(Batch.still(crags(ledges, s.land === 'sea' ? SHORE : s.land === 'ice' ? GLACIER : place?.strata ? LEDGE : GORGE), { cast: high, mat: rock }));
       if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) turfed(rock, turf); });
     }
     if(low) this.shelves.push(add(Batch.still(low)));
@@ -493,6 +501,7 @@ export class World {
     g.add(this.cloth.mesh);
     const around = surroundings(s);
     if (around) add(Batch.still(around, { cast: high }));
+    if (this.castle && (place?.strata || place?.meadow)) { this.old = new OldCastle(s, high, K, this.fog, this.rise); this.common.add(this.old.group); this.junk.push(this.old); this.lit = this.torches; this.torches = [...this.lit, ...this.old.torches]; }
     const field = wheatField(s, high, uniforms.uTime);
     if (field) { this.common.add(field.mesh); this.junk.push(field); }
     for (const [i, [x, y, z, size]] of (place?.fires ?? []).entries()) this.torches.push({ x, y, z, k: Math.min(1, size), r: size * 0.8, seed: hash(i, 19) });
@@ -784,6 +793,11 @@ export class World {
         this.country.standing((bay) => states.has(bay));
         this.furnish(this.country);
       }
+    }
+    if (this.old) {
+      const states = this.castle?.states;
+      if (states && states !== this.seen) { this.seen = states; this.old.standing(states); this.torches = [...this.lit, ...this.old.torches]; }
+      this.old.update(calm ? 0 : t);
     }
     this.meadow?.tick(calm ? 0 : t, cam);
     this.forest?.tick(calm ? 0 : t); this.orchard?.tick(calm ? 0 : t);
