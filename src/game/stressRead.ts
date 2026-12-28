@@ -1,6 +1,17 @@
 import { QS, STRIDE, type Frame, type LineGauge } from '../sim/tune.ts';
-import { frameAt, type Recording } from './recording.ts';
+import { frameAt, isFailure, type Recording } from './recording.ts';
 import type { Stress } from '../sim/stress.ts';
+
+// A different wall may have broken first. Inspect a selected trap as a
+// whole, including the support at the other end of a failed fastening.
+export function stressFailure(r: Recording, selected: string | null) {
+  const parts = r.blueprint.pieces;
+  const rig = selected && parts.find(p => p.id === selected)?.assembly;
+  const ids = new Set(parts.filter(p => !rig || p.assembly === rig).map(p => p.id));
+  const event = r.events.find(e => isFailure(e) && (e.type === 'split' || e.type === 'fracture' || e.type === 'release') &&
+    (ids.has(e.id) || (e.type === 'release' && e.other && ids.has(e.other))));
+  return { event, rig };
+}
 
 export type StressMode = 'live' | 'peak';
 type Snapshot = { frame: number; last?: Frame; best: number[]; history: Map<string, number> };

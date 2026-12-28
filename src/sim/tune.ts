@@ -107,6 +107,8 @@ export interface SimEvent {
   how?: import('./tears.ts').How;
   /** A deliberate cut or lever order remains visible in the timeline but is not a failure. */
   manualRelease?: true;
+  /** A plate or tripwire opened a reusable catch as designed. */
+  triggeredRelease?: true;
   /** Release cue for a load failure only. Manual cuts and unfastening stay distinct. */
   rupture?: { material: 'rope' | 'chain'; ratio: number };
   /** The whole climb of a zombie bear, told as it takes hold of the wall. */

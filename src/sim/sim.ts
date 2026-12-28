@@ -22,7 +22,7 @@ import { outcome } from './campaign.ts';
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
-import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len } from './math.ts';
+import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len, yawQ } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
 import { trackFor, type Track } from './railCrossing.ts';
@@ -705,15 +705,19 @@ export class Simulation {
     }
     const a = this.body(f.a), b = f.b === 'ground' ? null : this.body(f.b);
     if (!a || b === undefined) return;
-    const stock = !b && this.bp.pieces.find(p => p.id === f.a);
+    const part = this.bp.pieces.find(p => p.id === f.a);
+    const stock = !b && part;
     const at = stock && usesEdgeFoot(stock) ? groundSeat(obb(stock)) : this.meet(b, a);
     if (f.hinge && f.kind === 'iron') {
-      const first = this.bp.pieces.find(p => p.id === f.a)!;
+      const first = part!;
       const second = this.bp.pieces.find(p => p.id === f.b) ?? null;
       const seat = hingeSeat(first, second, at);
       return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
     }
-    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot);
+    // Rapier solves the three spring axes in sequence. Turn those axes with
+    // the workshop piece so placing the rig diagonally cannot increase flex.
+    const frame = part?.assembly && !f.pivot ? yawQ(part.yaw * Math.PI / 180) : undefined;
+    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot, frame);
     // A light shield on boards that posts bear down on: the joint shows several times the turn of the boards, which is no load on the shield.
     if (b && f.kind !== 'mortar' && this.bp.pieces.some(p => p.kind === 'merlon' && p.cut && p.y - p.cut[1] / 2 > 2.6 && (p.id === f.a || p.id === f.b))) l.limit *= 2;
     // Clamped by one edge, a leaning board has half the grip: a light one stands, a loaded ramp wants a prop.
@@ -731,7 +735,7 @@ export class Simulation {
   }
   /** Half the height a body covers as it was first placed. */
   private reach(b: Body) { const q = qa(b.rb.rotation()), h = b.kind === 'log' ? [b.dims[0], b.dims[1] / 2, b.dims[0]] : b.dims.map(x => x / 2); return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].reduce((s, a, i) => s + Math.abs(rot(q, a as V3)[1]) * h[i], 0); }
-  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false, axle?: Q4): Link {
+  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false, frame?: Q4): Link {
     const pose = (o: Body | null): [V3, Q4] => (o ? [this.pos(o), this.rotation(o)] : [[0, 0, 0], [0, 0, 0, 1]]), [ta, qA] = pose(a), [tb, qB] = pose(b);
     const t = kind === 'hook' ? { k: 0, limit: this.T.bellHook } : { k: this.T[kind].k, limit: this.T[kind].limit * (kind === 'frame' ? 1 : this.T.fastenStrength) };
     const l: Link = { id, a, b, pa: cable?.b.local ?? rot(qinv(qA), sub(at, ta)), pb: cable?.a.local ?? rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, over: 0, kind };
@@ -739,12 +743,14 @@ export class Simulation {
     // A pin shares a point but applies no aligning torque. Two pins on
     // different supports define an axle without prescribing what rotates.
     if (pivot) { l.k = 0; l.pivot = true; this.pins ??= new PinLoad() }
-    if (axle) {
+    if (pivot && frame) {
       // The axle bears on two iron cheeks. Both share the pin reaction.
       l.limit *= 2;
       l.hinge = true;
-      l.fa = qmul(l.fa, axle);
-      l.fb = qmul(l.fb, axle);
+    }
+    if (frame) {
+      l.fa = qmul(l.fa, frame);
+      l.fb = qmul(l.fb, frame);
     }
     if (!a && kind === 'rope' && this.hanging.has(b.id)) {
       const p = this.bp.pieces.find(p => p.id === b.id)!;
@@ -970,7 +976,7 @@ export class Simulation {
     const A = l.a ? label(l.a.id) : 'the ground', noun = rupture && why ? why :
       l.hinge ? 'Hinge broke' : l.cable ? (l.cable.material === 'chain' ? 'Chain released' : 'Rope released') :
       l.kind === 'mortar' ? 'Mortar cracked' : 'Fastening released';
-    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(cause === 'manual' && {manualRelease: true}), ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
+    this.emit('release', l.b.id, this.hanging.has(l.b.id) ? pieceLabel(l.b.id,this.bp.pieces.find(p=>p.id===l.b.id)) + ' released' : `${noun}: ${label(l.b.id)} from ${A}`, pos, { ...(cause === 'manual' ? {manualRelease: true} : reusable && {triggeredRelease: true}), ...(rupture && { rupture }), tie: l.id, other: l.a?.id ?? 'ground', contacts: this.touching(l.b), power: load,
       inferred: why ?? (l.over > this.T.sustainedTicks ? 'Held too much bending load for too long' : by && by !== 'ground' ? `Bending load after ${label(by)} made contact` : 'Bending load passed along the structure') });
   }
 
