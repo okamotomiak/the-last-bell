@@ -35,7 +35,7 @@ import { calm, live, usePicked } from './live.ts';
 import { boundsOf } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
-import { Marks, TONE } from './marks.ts';
+import { Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
@@ -275,10 +275,10 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const l of threat) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (!live.ghosts.length && l.text) tag(l.to[0], l.to[1] + 1.9, l.to[2], l.text, 'schedule', true); }
   for (const x of s.secret ? [] : s.engines ?? []) { if (x.shots?.length) continue; const z = x.from ?? x.z, dx = b[0] - x.x, dz = b[2] - z, L = Math.hypot(dx, dz) || 1; if (onWheels(x.type)) for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'bastion' ? 9.2 : x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); const many = !live.hide && picked.size > 1;
-  if (many && u) { let [x, y, z] = [0, 0, 0]; for (const v of g.bp.units) if (picked.has(v.id)) { put.c = [v.x, v.y + 0.9, v.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); x += v.x / picked.size; z += v.z / picked.size; y = Math.max(y, v.y); } tag(x, y + 2.4, z, `${picked.size} people`); }
+  if (many && u) { let [x, y, z] = [0, 0, 0]; for (const v of g.bp.units) if (picked.has(v.id)) { m.brackets(personBox(v), 0.02, 0.03, TONE.ochre); x += v.x / picked.size; z += v.z / picked.size; y = Math.max(y, v.y); } tag(x, y + 2.4, z, `${picked.size} people`); }
   else if (many) { const b = boundsOf(g.bp.pieces.filter(x => picked.has(x.id))); m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
   if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
-  if (u && !live.hide && !many) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); }
+  if (u && !live.hide && !many) { m.brackets(personBox(u), 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); }
   if (g.tool === 'select' && !live.hide) triggerMarks(m, tag, g.bp, s, picked);
   handMarks(m, tag, s, q);
 }
