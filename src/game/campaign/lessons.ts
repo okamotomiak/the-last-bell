@@ -54,7 +54,7 @@ const moves = (l: Look) => l.rec?.commands.filter((c) => c.cmd.type === 'move') 
 const has = (...k: Unit['kind'][]) => (l: Look) => l.rec!.blueprint.units.some((u) => k.includes(u.kind));
 const armed = (l: Look) => l.rec!.blueprint.units.some((u) => isBow(u.kind));
 const lostBefore = (l: Look) => !!l.last?.result && !l.last.result.won;
-/** Only a lost siege is sure to have lines to click in its review. */
+/** Only a lost siege is sure to have a moment to go back to in its review. */
 const lost = (l: Look) => lostBefore(l) || (!!l.rec?.result && !l.rec.result.won);
 
 /** The steps of every stop, in the order they are asked for. Ids are saved: never give one another meaning. */
@@ -67,7 +67,7 @@ export const LESSONS: Record<string, Lesson[]> = {
     { id: 'start', phase: 'build', title: 'Start the siege', text: 'Keep the gate shut and press Start siege. If this wall fails you lose nothing. You see why, change it and try again.', point: START, done: (l) => l.phase === 'run' },
     { id: 'pause', phase: 'run', title: 'Stop the clock', text: 'Press Space or the pause button whenever you need to think, then play on. The buttons beside it slow the siege down or speed it up.', touch: 'Tap the pause button whenever you need to think, then play on. The button beside it slows the siege down or speeds it up.', point: '.transport .main', done: (l) => l.did.includes('pause') },
     { id: 'raider', phase: 'run', title: 'Look at one raider', text: 'Click a raider to see who they are, where they are hurt and what they are up to.', touch: 'Tap a raider to see who they are, where they are hurt and what they are up to.', done: (l) => l.phase === 'run' && !!l.sel && !!l.rec?.bodies.some((b) => b?.id === l.sel && b.side === 'raid') },
-    { id: 'why', phase: 'review', title: 'See what happened', text: 'Every line in the review is a moment of the siege. Click one to go back to it.', touch: 'Every line in the review is a moment of the siege. Tap one to go back to it.', point: '.review .step', when: lost, done: (l) => l.did.includes('jump') },
+    { id: 'why', phase: 'review', title: 'See what happened', text: 'The review says what to change next time. Click Show to go back to the moment it is about.', touch: 'The review says what to change next time. Tap Show to go back to the moment it is about.', point: '.review .lesson', when: lost, done: (l) => l.did.includes('jump') },
     { id: 'fix', phase: 'build', title: 'Change one thing', text: 'Look at where they got through, and close that place. A brace behind a post keeps it from leaning, and another guard buys time. Then start again.', when: lostBefore, done: (l) => lostBefore(l) && (l.bp.pieces.length !== l.last!.blueprint.pieces.length || l.bp.units.length !== l.last!.blueprint.units.length) },
   ],
   [ACT_ONE[1]]: [
