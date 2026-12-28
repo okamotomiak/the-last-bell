@@ -19,3 +19,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 ## The Last Bell systems
 
 For Edrun, campaign missions, the world map, cinematics, cast, voice, vegetation, water, shared battle systems or asset exports, start with [[docs/campaign-systems|the campaign systems guide]]. It maps the source files, asset rebuilds, tests and Act I save compatibility. Check the current branch and working tree before editing.
+
+## The player's saves
+
+`npm run dev` keeps saves as files in `~/The Last Bell Saves`, shared by every checkout and port. When you test, start the server with `BELL_SAVES` set to a scratch folder. A headless or webdriver browser keeps to its own storage, but the app's browser pane does not.

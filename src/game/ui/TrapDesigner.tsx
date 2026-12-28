@@ -611,7 +611,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         return;
       }
       if (!(await saveTrapPlan(plan))) {
-        warn('Could not save. Check that browser storage is enabled.');
+        warn('Could not save. Reload the game and try again.');
         return;
       }
       remember({ bp, plan });

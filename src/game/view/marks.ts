@@ -4,6 +4,8 @@ import type { OBB, V3 } from '../../sim/model.ts';
 
 export const TONE = { chalk: new THREE.Color('#f4ead0'), ochre: new THREE.Color('#ffc15a'), ember: new THREE.Color('#f2573a'), verd: new THREE.Color('#7fe0bd'), dim: new THREE.Color('#8d948f') };
 const A = new THREE.Vector3(), B = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), M = new THREE.Matrix4();
+/** The box round someone placed while building. They always stand, so it is always upright: a replay turns its own box with the body. */
+export const personBox = (u: { x: number; y: number; z: number }): OBB => ({ c: [u.x, u.y + 0.9, u.z], h: [0.34, 0.92, 0.34], ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] });
 export class Marks {
   group = new THREE.Group(); private top: THREE.InstancedMesh; private low: THREE.InstancedMesh; private n = 0; private cap = 1600;
   constructor() {

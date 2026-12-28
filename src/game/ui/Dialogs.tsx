@@ -1,4 +1,5 @@
 'use client';
+import { storage } from '../storage.ts';
 import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
 import { useState } from 'react';
@@ -39,7 +40,8 @@ function Settings({ close }: { close: () => void }) {
       <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['medium', 'Balanced'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
       <button type="button" className="item" onClick={() => { const g = useGame.getState(); g.relearn(); g.pref({ lessons: true }); set({ dialog: null }); g.say('Every campaign stop shows its steps and new enemies again.'); }}><Icon n="scroll" size={18} /><span>Show the campaign lessons again</span></button>
       <details className="fold"><summary>Credits</summary><p className="dim">Forest golem: “Ancient Forest Golem - Guardian of the Woods” by <a href="https://sketchfab.com/3d-models/ancient-forest-golem-guardian-of-the-woods-bad042da35f3454ea7e2f3666e389a9f" target="_blank" rel="noreferrer">LBruene on Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adapted for this game with a new skeleton, animation, glowing runes and moss. The adaptation is shared under the same licence. No endorsement is implied. <a href="/actors/golem-credits.txt" target="_blank" rel="noreferrer">Full credit</a></p><p className="dim">Dornak: supplied by the project owner.</p><p className="dim">Zombie bear: model supplied by the project owner. Skeleton and movement made for this game.</p></details>
-      {!storageOk && <p className="warn">This browser is not saving your castles. Use Export to keep one.</p>}
+      {!storageOk && <p className="warn">Your castles are not being saved. Use Export to keep one.</p>}
+      {storage.folder && <p className="dim">Your saves are files on this computer, in {storage.folder}</p>}
       <hr />
       {sure ? <div role="alert"><p>This removes every castle, draft, star and score on this device. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
     </Dialog>
@@ -51,7 +53,7 @@ function Drafts({ close }: { close: () => void }) {
   const list = drafts.map((d, i) => ({ d, i })).filter(x => x.d).sort((a, b) => b.d.at - a.d.at), empty = !map && !bp.pieces.length && !bp.units.length;
   return (
     <Dialog title={map ? 'Saved maps' : 'Drafts'} close={close}><p className="dim">{map ? 'A saved map keeps your castle and soldiers, the ground, the enemy army and the weather.' : 'Keep a few versions of this yard and switch between them.'}</p>
-      {!storageOk && <p className="warn">This browser is not saving. Use Export in the menu to keep a map.</p>}
+      {!storageOk && <p className="warn">The game is not saving. Use Export in the menu to keep a map.</p>}
       <form className="save-map" onSubmit={e => { e.preventDefault(); const f = e.currentTarget; keepDraft(drafts.length, String(new FormData(f).get('name'))); f.reset(); }}><input name="name" placeholder={`${word} ${drafts.length + 1}`} maxLength={40} aria-label={`Name for this ${word.toLowerCase()}`} /><button className="btn go" disabled={empty}>Save this {word.toLowerCase()}</button></form>
       {list.length ? <ol className="slots">{list.map(({ d, i }) => <li key={i}>
         <div className="about"><b>{d.name}</b><small>{map ? `${locationName(d.siege?.location ?? 'yard')} · ` : ''}{d.bp.pieces.length} pieces, {d.bp.units.length} defenders{d.siege ? `, ${headcount(d.siege)} attackers` : ''} · {new Date(d.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</small></div>

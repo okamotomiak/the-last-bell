@@ -10,7 +10,7 @@ npm run build
 npx serve out
 ```
 
-`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no server, no account and no tracking: castles and scores are kept in the browser.
+`npm run dev` works too, while editing. The build is a plain folder (`out/`) that any static host can serve. There is no account and no tracking. With `npm run dev`, castles and scores are files on your computer, in `The Last Bell Saves` in your home folder, whichever browser or port you play in. Set `BELL_SAVES` to use another folder. The first change of a day keeps the earlier save under `backups` for a week. The built game has no server, so there the browser keeps them.
 
 For a live playtest, serve `out/` and use `npm run build:preview` for updates. This keeps old worker files available to open tabs and publishes the new start page last. Use `npm run build` for a clean export once playtesting is over.
 
@@ -33,7 +33,7 @@ Choose **Campaign** and **Begin the story**. Drag to orbit the land, scroll to z
 
 Keep the bell safe until the last cart passes. The carts follow the siege clock on a protected road, including when you scrub the replay. After Millford Bridge, sheltering the monks at Hearth Abbey adds seven credits to each of the last two budgets. You can finish Act I without visiting the abbey.
 
-The game saves story pages, victories and each yard design in this browser. A defense restarts from the saved build. **Read opening** and **Read ending** revisit previous scenes. Challenge stars stay separate.
+The game saves story pages, victories and each yard design. A defense restarts from the saved build. **Read opening** and **Read ending** revisit previous scenes. Challenge stars stay separate.
 
 The Field guide, on the title screen and in the menu, has a page with a moving scene for every piece, trap, person and engine. Search it, look up a raider in What beats what, or open it in the middle of a siege, which waits. Its Trap designer pages explain every mechanism with an example trap to open or build step by step.
 

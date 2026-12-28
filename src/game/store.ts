@@ -372,7 +372,7 @@ export const useGame = create<State>((set, get) => {
           await get().importJson(await unpack(code), true);
         } catch { get().say('That link does not hold a castle. It may have been cut short.'); }
       }
-      set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('This browser is not saving your castles. Export from the menu to keep one.');
+      set({ storageOk: storage.usable, loaded: true }); if (!storage.usable) get().say('Your castles are not being saved. Export from the menu to keep one.');
     })().finally(() => { starting = undefined; }),
     edit: (f, tag) => {
       const s = get(), bp = f(s.bp); if (bp === s.bp) return; const m = modeOf(s.sid);
