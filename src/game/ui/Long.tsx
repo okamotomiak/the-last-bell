@@ -1,4 +1,5 @@
 'use client';
+import { archAlone } from '../editing.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { namesIn } from '../names.ts';
 import { armyName, joining, scoreKey, type Army } from '../../sim/armies.ts';
@@ -84,7 +85,7 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
+const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? priceOf(archAlone(wall)) : PRICE[t as Kind]);
 function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for it */ call?: boolean }) {
   const wall = useGame(g => g.wall), { postHeight } = wall;
   const on = useGame(g => g.tool === t), a = about(t)!;

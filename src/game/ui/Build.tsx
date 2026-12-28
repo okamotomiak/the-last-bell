@@ -1,4 +1,5 @@
 'use client';
+import { ArchControls } from './ArchControls.tsx';
 import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TrapPicker, PlansButton, SaveTrap, DesignerTile } from './TrapPlans.tsx';
@@ -190,6 +191,7 @@ export function Adjust() {
     if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron') && !(tool === 'platform' && floor.stone), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   const settings = <>
       {tool === 'logroll' && <TrapPicker/>}
+      {tool === 'arch' && <ArchControls size={wall.arch} piers={s.allowed.includes('stone')} change={arch => size({ arch })} />}
       {tool === 'post' && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
           of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}

@@ -460,7 +460,7 @@ export class Simulation {
     else if (kind === 'stone' && opt.round && dims[0] === dims[1] && dims[1] === dims[2]) c = R.ColliderDesc.ball(dims[0] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'stone') c = R.ColliderDesc.cuboid(dims[0] / 2, dims[1] / 2, dims[2] / 2).setDensity(2100).setFriction(stone);
     else if (kind === 'wedge') {
-      const o = ARCH.outerChord / 2, i = o * ARCH.taper, h = dims[1] / 2, z = dims[2] / 2;
+      const o = ARCH.outerChord * (dims[1] / ARCH.thick) / 2, i = o * ARCH.taper, h = dims[1] / 2, z = dims[2] / 2;
       c = R.ColliderDesc.convexHull(new Float32Array([-i, -h, -z, i, -h, -z, -o, h, -z, o, h, -z, -i, -h, z, i, -h, z, -o, h, z, o, h, z]))!.setDensity(2100).setFriction(stone);
     } else if (kind === 'boulder') c = R.ColliderDesc.ball(dims[0]).setMass(opt.mass ?? 200).setFriction(stone);
     else if (kind === 'bolt') c = R.ColliderDesc.capsule(dims[1] / 2, dims[0]).setMass(opt.mass ?? 18).setFriction(0.6);

@@ -203,9 +203,9 @@ add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide
   know: all.find(e => e.id === 'plank')!.know,
 });
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
-  what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
+  what: 'A stone arch on level feet. Raise it on piers or join several arches into a vaulted roof.',
   how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],
-  steps: ['Find level ground, or two piers of the same height.', 'Pick Arch and point at the middle of the opening. All seven stones go in at once, with mortar.', 'Put stone against the feet so they cannot slide apart, then build on top.'],
+  steps: ['Find level ground, or two piers of the same height.', 'Choose the opening width and pier height, then aim at the middle. Each ring uses seven mortared stones.', 'Choose Vaulted roof and set the depth to shelter troops from falling shots. Keep the ends clear for access. A heavy hit can break the stones or bring a pier down.'],
   good: ['A doorway in a stone wall', 'Holding up a high stone walk', 'A gap your guard can fill alone'],
   bad: ['Boulders that strike it side on', 'Feet with nothing beside them', 'It is an open door. Somebody has to hold it'], also: ['wedge', 'block', 'guard'],
   know: { text: 'The Zhaozhou Bridge in China crosses its river in a single 37 metre stone arch. Li Chun finished it in the year 605, and it is still there.', source: 'American Society of Civil Engineers', url: 'https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/zhaozhou-bridge' },

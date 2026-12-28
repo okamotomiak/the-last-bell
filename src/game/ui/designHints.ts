@@ -8,7 +8,7 @@ export const toolHelp: Record<Tool, string> = {
   plank: 'A flat platform for cargo. Choose Hinge at a post for a folding shelf, or at the ground for a drawbridge.',
   merlon: 'An upright barrier. Select it after placing to fit sliding rails or an axle.',
   stone: 'A compact weight. Drop it from a platform or hang it as a counterweight.',
-  arch: 'Aim at the middle of the opening. Both feet must rest at the same height. Use Join to change the mortar.',
+  arch: 'Set width and pier height, or choose Vaulted roof for a covered passage. Place on level supports.',
   wedge: 'Place one tapered arch stone. Adjust its tilt in Settings, then use Join to add mortar.',
   block: 'A heavier stone puts more strain on ropes and supports. Check Stress before releasing it.',
   sand: 'Soft ground for a falling weight. A stone that lands in it stops gently and can be used again.',

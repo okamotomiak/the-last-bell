@@ -104,7 +104,7 @@ function ropeSpot(pt: XY, lines: DrawnLine[], snap: boolean, skip?: string) {
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
   'signal' | 'arch' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
-export type Brush = StockBrush;
+export type Brush = StockBrush & { arch?: import('../../sim/model.ts').ArchSize };
 export type Pending = { knot?: Hold; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
@@ -444,7 +444,7 @@ export function DesignBoard(props: DesignBoardProps) {
   function archAt(pt: XY) {
     const [x, , z] = world(pt, axis === 1 ? 0 : plane);
     const grid = (n: number) => snap ? Math.round(n * 4) / 4 : +n.toFixed(2);
-    return benchArch(bp, grid(x), grid(z), brush.yaw, brush.lift);
+    return benchArch(bp, grid(x), grid(z), brush.yaw, brush.lift, brush.arch);
   }
   function place(pt: XY) {
     if (tool === 'arch') {

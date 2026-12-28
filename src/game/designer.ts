@@ -21,6 +21,7 @@ import {
   sizeOf,
   wireError,
   wirePoints,
+  type ArchSize,
   type Blueprint,
   type ContactSpot,
   type Fastening,
@@ -70,8 +71,8 @@ export function scoutError(bp: Blueprint, p: V3) {
 }
 export const blank = (): Blueprint => plan(bench, [], null);
 // Show and place the same mortared arch as in the yard, in one undo step.
-export function benchArch(bp: Blueprint, x: number, z: number, yaw: number, lift = 0) {
-  const draft = arch({ x, z, yaw, roll: 0 }, bp, room, lift);
+export function benchArch(bp: Blueprint, x: number, z: number, yaw: number, lift = 0, size?: ArchSize) {
+  const draft = arch({ x, z, yaw, roll: 0 }, bp, room, lift, size);
   const stones = draft.map(g => g.piece!);
   const error = bp.pieces.length + stones.length > workLimit
     ? 'The bench holds ' + workLimit + ' pieces.' : draft[0].error;

@@ -6,7 +6,8 @@ import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } fro
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, pasteParts, type PartClipboard, type Change } from '../workshopEdits.ts';
 import type { Grip } from './partHandles.ts';
-import { ARCH, canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
+import { ArchControls } from './ArchControls.tsx';
+import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { mechanismLock, unlockAfter } from '../../sim/unlocks.ts';
 import { forecast, buildLock, lockOf, constructionIssue, priceOf, priceText, tieLock } from '../../sim/village.ts';
@@ -311,8 +312,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const cue = coach?.focus; useEffect(() => { if (palette || adjust) fold(false); }, [cue, palette, adjust]);
   const tabName = stock ? (tool === 'post' ? 'Post height' : 'Settings') : rope ? lineName(rope.id) : part ? 'Adjust' : 'Inspect';
   useEffect(() => {
-    if (rack.current) rack.current.scrollTop = 0;
-  }, [details, selected, tool, testing, progress]);
+    const panel = rack.current;
+    if (!panel) return;
+    // On a tall screen the settings sit below the entire tool palette.
+    const paletteVisible = panel.querySelector<HTMLElement>('.bench-parts')?.offsetHeight;
+    panel.scrollTop = tool === 'arch' && details && paletteVisible ? panel.scrollHeight : 0;
+  }, [details, selected, tool, testing, progress, brush.arch?.depth]);
   function changeView(v: Viewpoint) {
     chooseArea(false);
     if (v !== view.view) {
@@ -364,7 +369,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     message('');
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
-    inspect(t === 'select' && !!next);
+    inspect(t === 'arch' || (t === 'select' && !!next));
     if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
   }
   function placeMark() {
@@ -748,7 +753,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const tips: Partial<Record<Tool, string>> = {
     post: assist && !brush.cuts?.post && (view.view === 'Front' || view.view === 'Side')
       ? (coarse() ? 'Tap' : 'Click') + ' below a raised deck to fit a post, or above to stack it.' : frameHint,
-    arch: 'Aim between two level supports or on flat ground. Turn to change the direction of the opening.',
+    arch: 'Set width and pier height in Settings. Pick Vaulted roof for a covered passage.',
     plank: frameHint, sawn: frameHint, merlon: frameHint,
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
@@ -1379,7 +1384,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           )}
           {tool === 'arch' ? (
             <div className="bench-stack">
-              <b>{ARCH.n} stones · {ARCH.inner * 2} m opening</b>
+              <ArchControls size={brush.arch} change={arch => configure({ ...brush, arch })} />
               <button className="btn" onClick={() => configure({ ...brush, yaw: (brush.yaw + 90) % 360 })}>
                 <BuildIcon n="turn" size={22} /> Turn · {brush.yaw}°
               </button>
