@@ -127,8 +127,9 @@ function ropeHolds(us: Units, u: Person) {
   return !!b && !b.gone && Math.abs(nearest(S, b, [+m.hx!, +m.hy!, +m.hz!])[1] - +m.hy!) < .4;
 }
 
-/** Down in a gap behind the wall her hook is on, with no way out of it: she pulls the rope over to this side and climbs back up. */
+/** Up again, or off the rope: it hangs down the outside as before. */
 const restring = (m: Person['mem']) => { if (m.ohx != null) { [m.hx, m.hz, m.fx, m.fz] = [m.ohx, m.ohz, m.ofx, m.ofz]; m.ohx = null; m.deep = undefined; } };
+/** Down in a gap behind the wall her hook is on, with no way out of it: she pulls the rope over to this side and climbs back up. */
 function regain(us: Units, u: Person): boolean {
   const m = u.mem, S = us.sim; if (!ropeHolds(us, u)) return false; const hx = +m.hx!, hy = +m.hy!, hz = +m.hz!, L = Math.hypot(u.x - hx, u.z - hz); if (L < .2 || L > 3) return false;
   const X = (u.x - hx) / L, Z = (u.z - hz) / L, top = (d: number) => Math.abs((under(us, hx + X * d, hy + .5, hz + Z * d, 1)?.y ?? -9) - hy) < .3; let rim = 0; while (rim < L && top(rim + .1)) rim += .1; // the edge on this side

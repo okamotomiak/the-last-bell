@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, D, type Man } from './reinforce.lab.ts';
 import { watch, tell } from './stuck.lab.ts';
+import { cases, play } from './stuck-matrix.lab.ts';
 import { HZ } from '../src/sim/tune.ts';
 import type { Blueprint, Box, Scenario } from '../src/sim/model.ts';
 
@@ -27,4 +28,20 @@ test('the detector leaves alone who arrives, holds a post, fights, or is kept ou
   const post = observe([['archer', 0, 0], ['guard', 1, 0]], {}, 20); assert.deepEqual(post.found.map(tell), [], post.told);
   const sealed = observe([], { terrain: [{ c: [0, 2, -2], h: [12, 2, .5] }] }, 30, g => { for (const x of [-2, 0, 2]) g.us.recruit('footman', x, 9); }); assert.deepEqual(sealed.found.map(tell), [], sealed.told);
   const fight = observe([['knight', 0, 0]], {}, 20, g => { g.us.recruit('troll', 0, 6); }); assert.deepEqual(fight.found.map(tell), [], fight.told);
+});
+/** One case of the matrix for every cause that was found, by name: `node --experimental-strip-types --no-warnings tests/stuck-matrix.lab.ts <family> only=<case> -v` plays it by hand. */
+for (const [says, id] of [
+  ['grapplers do not squeeze each other off a thin wall into the gap behind it, or climb out of it again', 'walls/double-5-0.8/stealthGrapplerx12/1'],
+  ['a grappler sent somewhere is done when she gets there', 'orders/far-side/stealthGrapplerx1/1'],
+  ['people who pass each other on a wall walk do not step over its edge', 'orders/up/masonx5/1'],
+  ['a siege giant does not set off for a place too low for him', 'orders/under-deck/siegeGiantx1/2'],
+  ['nobody takes up their route again on the far side of a wall', 'crowds/double-door/stealthGrappler+footman/1'],
+  ['whoever is wedged between two low stones climbs over them', 'breaks/fall-early/footman/3'],
+  ['whoever is caught in a slot between fallen stones climbs up on them', 'breaks/fall-double/zombie/3'],
+  ['a ladder over a low wall with tall posts behind it leans on the posts, and stays up', 'walls/low-tall/ladderx1/1'],
+  ['wargs do not jump on to a low wall with tall posts behind it', 'walls/low-tall/wargx12/2'],
+  ['an undead bear goes right up to the post it is sent to', 'orders/up/zombearx1/1'],
+  ['whoever falls on top of a heap of rubble gets down from it', 'walls/single-8/zombearx12/1'],
+]) test(says, () => {
+  const [family, , , seed] = id.split('/'), c = cases(family, [+seed]).find(c => c.id === id); assert.ok(c, id); const r = play(c); assert.deepEqual(r.found.filter(f => f.what !== 'spent').map(tell), [], r.told);
 });
