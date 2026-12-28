@@ -54,7 +54,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
             <><span className="num">{n} / {LIMIT.people} with crew</span><button type="button" className="btn" disabled={!n}
               onClick={() => put({ people: Object.fromEntries(TROOPS.map(t=>[t,0])) as Siege['people'], engines:[] })} title="Remove all attacking troops and siege engines">Clear army</button></>}
         </div>
-        <span className="dim">{defending ? 'Pick a defender, then click in the yard.' : 'Shift-click + to add 5 at once.'}</span>
+        <span className="dim">{defending ? 'Pick a defender, then click in the yard.' : 'Shift-click + or − for 5 at once. Double-click a number to type it.'}</span>
         <div className="companies" role="group" aria-label="Troop group">
           {COMPANIES.map(({name,kinds},i)=>{
             const total = kinds.reduce((sum:number,t)=>sum+count(t),0);
