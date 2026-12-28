@@ -9,7 +9,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { sole } from './contact.ts';
 import { floorUnder } from './creatureLimbs.ts';
-import { fateAt, masonry, type Fate } from './gore.ts';
+import { ARMED, fateAt, masonry, type Fate } from './gore.ts';
 import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -33,7 +33,7 @@ export function shotBy(w: Pick<Wound, 'part' | 'how' | 'yaw'>, type: string, see
     : back(bolt ? .9 : .75) ? ['back', true, .13, .3] : ['knees', false, dead ? .2 : .24, front ? .2 : .1];
   return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, faces: 0, turns: 0, lies: over ? .7 : 0 };
 }
-const cutDown = (r: Recording, id: string, down: number, by = '') => { const o = r.bodies[indexOf(r).slot.get(by) ?? -1], f = fateAt(r, id, down); return o?.kind === 'unit' && !o.animal && !hulk(o.type) && !OWN.has(o.type ?? '') && (!f || plain(f)); };
+const cutDown = (r: Recording, id: string, down: number, by = '') => { const o = r.bodies[indexOf(r).slot.get(by) ?? -1], f = fateAt(r, id, down); return o?.kind === 'unit' && !o.animal && !hulk(o.type) && ARMED.has(o.type ?? '') && (!f || plain(f)); };
 const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const known = new WeakMap<Recording, Map<string, { down: number; shot?: Shot }>>(), P = new Float32Array(POSE);
 export function shotOf(r: Recording, id: string): Shot | undefined {
@@ -61,7 +61,7 @@ export const bounces = (s: Shot, t: number) => { const on = t - downAt(s); retur
 export const drives = (s: Shot, t: number) => s.shoves * (.55 * (1 - Math.exp(-Math.max(0, t) * 16)) + .45 * seg(t, .12, .32)) * (1 - seg(t, s.holds + .1, s.holds + CATCHES)) + s.lies * seg(t, s.holds - .08, s.holds + .5);
 const UP = new Vector3(), AXIS = new Vector3(), OVER = new Quaternion();
 /** As far over as the battle has tipped him, but flat on his back or his face and away from what struck him: the battle's round body goes over any way it likes, often onto his side. */
-export function laid(q: Quaternion, s: Shot, t = 0) { if (s.heads === undefined) return; UP.set(0, 1, 0).applyQuaternion(q); q.setFromAxisAngle(AXIS.set(Math.cos(s.heads), 0, -Math.sin(s.heads)), Math.acos(clamp(UP.y, -1, 1))).multiply(OVER.setFromAxisAngle(UP.set(0, 1, 0), s.faces + s.turns * seg(t, 0, .8 * downAt(s)))); }
+export function laid(q: Quaternion, s: Shot, t = 0) { if (s.heads === undefined) return; UP.set(0, 1, 0).applyQuaternion(q); q.setFromAxisAngle(AXIS.set(Math.cos(s.heads), 0, -Math.sin(s.heads)), Math.max(Math.acos(clamp(UP.y, -1, 1)), Math.PI / 2 * seg(t, .3, downAt(s) + .25) ** 2 /* and all the way down, even where the battle has him leaning on the living and the dead around him */)).multiply(OVER.setFromAxisAngle(UP.set(0, 1, 0), s.faces + s.turns * seg(t, 0, .8 * downAt(s)))); }
 
 /** What it does to him while he is on his feet, over whatever the fall has made of him already. `t` is in seconds since it struck. */
 export function struck(s: Shot, t: number, upright: number) {

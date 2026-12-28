@@ -39,6 +39,7 @@ test('once he is on the ground nothing of it is left', () => { for (const s of b
 test('he goes over as far as the battle tips him, but straight on his back or his face, and stands as he was until then', () => {
   const q = new Quaternion(), v = new Vector3(), s = { ...by('body').find(s => s!.over)!, faces: .7, heads: .7 + Math.PI }; laid(q, s); assert.ok(v.set(0, 0, 1).applyQuaternion(q).distanceTo(new Vector3(Math.sin(.7), 0, Math.cos(.7))) < 1e-6);
   for (const a of [.3, .9, 1.5]) for (const side of [0, 1, 2.5]) { q.setFromAxisAngle(new Vector3(Math.cos(side), 0, Math.sin(side)), a); laid(q, s); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.y - Math.cos(a)) < 1e-6 && v.x * Math.sin(.7) + v.z * Math.cos(.7) < -.9 * Math.sin(a)); assert.ok(v.set(0, 0, 1).applyQuaternion(q).y > 0, 'face up'); }
+  for (const s of by('body')) { laid(q.identity(), { ...s!, faces: 0, heads: 1 }, 2); assert.ok(Math.abs(v.set(0, 1, 0).applyQuaternion(q).y) < 1e-6, 'he does not stay standing against his neighbour'); }
   laid(q.set(.1, .2, .3, .9).normalize(), { ...s, heads: undefined }); assert.ok(Math.abs(q.x / q.w - 1 / 9) < 1e-6, 'beside a wall the battle knows better');
 });
 test('whoever is cut down goes over away from the one who did it, whichever side he stood on', () => {
