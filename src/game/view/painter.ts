@@ -412,7 +412,7 @@ export class Painter {
       if (code === ANIM.down || code === ANIM.hide) { w.fresh = true; continue; }
       this.follow(b, w, t, fi, seed);
       Q.set(at[3], at[4], at[5], at[6]); V.set(0, -tall / 2, 0).applyQuaternion(Q); V.x += at[0]; V.y += at[1]; V.z += at[2];
-      const flop = tangled(b.type, code) ? 0 : THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
+      const flop = code === ANIM.crawl || tangled(b.type, code) ? 0 : THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (until - t < Math.max(90, rooted)) this.before.prepare(r, this.idx!, t, fi, b.slot, this.peeks ? this.known - t : undefined); else this.before.clear();
       const duel = this.onGuard(this.before, b.slot, code, flop, t); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t);
@@ -1363,7 +1363,7 @@ export class Painter {
     let bar = haul ? haulBar(haul) : pushing && b.side !== 'home' && s.rec && this.idx ? this.grips.at(s.rec, this.idx, a, s.tick) : undefined;
     if (recorded === ANIM.pull && s.rec && this.idx) bar = this.pullGrip(b.id, s.rec, this.idx, s.tick);
     if (code !== ANIM.down && this.people.gore && s.rec && this.idx!.down.get(b.id)! <= s.tick && fateAt(s.rec, b.id, s.tick)?.flung) code = ANIM.down; // a club has them on the tick it lands, not two later when the nearer frame says so
-    const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z); let flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1); const left = b.died - s.tick, gets = this.getsUp(s.rec, b, s.tick, code); if (gets || tangled(b.type, code)) flop = 0;
+    const tall = (b.dims[0] + b.dims[1]) * 2, upy = 1 - 2 * (Q.x * Q.x + Q.z * Q.z); let flop = THREE.MathUtils.clamp((0.85 - upy) / 0.35, 0, 1); const left = b.died - s.tick, gets = this.getsUp(s.rec, b, s.tick, code); if (gets || code === ANIM.crawl || tangled(b.type, code)) flop = 0;
     if (!this.people.gore && b.died < Infinity && code === 9 && left < 100 && !(s.rec && risen(s.rec, b, a))) pen.ghost = Math.max(pen.ghost, 1 - left / 100);
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;

@@ -231,7 +231,7 @@ export class Traps {
     this.logs = this.logs.filter(({ body, hit, operator }) => !body.gone && this.roll(body, hit, operator));
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down') continue;
-      const p = S.pos(u.b), feet = p[1] - u.hh - u.r, walking = u.side === 'raid' && able(u);
+      const p = S.pos(u.b), feet = u.crawl ? S.units.sole(u) : p[1] - u.hh - u.r, walking = u.side === 'raid' && able(u);
       for (const t of this.traps.values()) {
         const b = t.b;
         if (b.aux === 1) continue;

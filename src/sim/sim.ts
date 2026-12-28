@@ -45,7 +45,7 @@ import { Shots } from './shots.ts';
 import type { Mood, Wind, Wound } from './wounds.ts';
 import { Realm } from './realm.ts';
 import { forget, march, remember } from './defenders.ts';
-import { bodySpikes, halfSpikes } from './spikes.ts';
+import { bodySpikes, halfSpikes, faces, FACES, SPIKE } from './spikes.ts';
 import { breakStone, knock, shardShape, shatters, SHOT, type Shard } from './shards.ts';
 import { jab } from './spikeHits.ts';
 import { HOLD, type Ledger } from './village.ts';
@@ -1501,7 +1501,8 @@ export class Simulation {
         h[1] = b.col.halfExtents()!.y; p[1] += h[1] - d[1]/2;
       }
       if (b.kind === 'stairs') { n.tall = true; const T = treads(d), last = T[T.length - 1]; last.c[2] += 0.06; last.h[2] += 0.06; /* over the crack between the top step and the wall */ for (const t of T) solids.push({ c: add(p, rot(q, t.c)), h: t.h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: false, fixed: false }); continue; }
-      solids.push({ c: p, h, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: b.kind !== 'bell' && sp > 0.8, fixed: false, roof: isRoof(b), laid: b.kind === 'board' && b.type === 'plank' && !b.shifted && d[1] < 0.2, low: b.fire < 0.05 && !isRoof(b) && (b.kind === 'stone' || b.kind === 'wedge' || b.kind === 'boulder' || (b.shifted && isPiece(b))) });
+      const teeth = b.spikes ? Math.max(0, ...faces(b.spikes).map(i => -rot(q, FACES[i])[1] * SPIKE.long)) : 0;
+      solids.push({ c: p, h, teeth, ax: [rot(q, [1, 0, 0]), rot(q, [0, 1, 0]), rot(q, [0, 0, 1])], id: b.id, moving: b.kind !== 'bell' && sp > 0.8, fixed: false, roof: isRoof(b), laid: b.kind === 'board' && b.type === 'plank' && !b.shifted && d[1] < 0.2, low: b.fire < 0.05 && !isRoof(b) && (b.kind === 'stone' || b.kind === 'wedge' || b.kind === 'boulder' || (b.shifted && isPiece(b))) });
     }
     n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }

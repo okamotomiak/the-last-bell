@@ -66,7 +66,7 @@ export function flingsAway(r: Recording, b: BodyMeta, tick: number): Lost | unde
   return fate && tick >= fate.tick ? { fate, gone: 1 - seg(tick - f.to, 14, 40) } : undefined;
 }
 export function footingOf(r: Recording | null | undefined, b: BodyMeta, tick: number, code: number): Footing | undefined {
-  if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.vault || !moving(r, tick).length) return;
+  if (!r || b.slot < 0 || code === ANIM.down || code === ANIM.climb || code === ANIM.crawl || code === ANIM.vault || !moving(r, tick).length) return;
   const f: Footing = { slip: 0, ahead: 0, side: 0, air: 0, duck: 0, lie: 0, how: manner(b.slot), slope: 0, gap: 0, floor: 0 }, fell = fellAt(r, b.id, tick), gone = fell && fell.to > tick ? fell.from : Infinity; let sum = 0, off = 0;
   // Every tick counts, and the older it is the less: he never changes over from one plank to the next, or from ducking to walking, at once.
   for (let k = TELLS + DOWN + Math.min(FALLS, Math.max(0, tick - gone)); k >= 0; k--) { if (tick < k) continue; const o = read(r, b, tick - k), w = o[1]; f.slip = Math.max(w, f.slip - 1 / TELLS); f.ahead = f.ahead * .85 + o[2] * w; f.side = f.side * .85 + o[3] * w; f.slope = f.slope * .85 + o[5] * w; f.gap = f.gap * .85 + o[6] * w; off = Math.max(b.animal ? 0 : seg(o[5], GIVES[f.how], GIVES[f.how] + .16), off - (o[7] || tick - k > gone && tick - k < gone + FALLS ? 0 : 1 / TELLS)); if (k < DOWN) f.lie += off / DOWN; sum = sum * .85 + w; if (k < 12) f.duck += o[4] / 12; }
