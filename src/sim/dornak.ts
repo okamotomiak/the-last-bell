@@ -193,7 +193,8 @@ function land(us: Units, u: Person, kind: 'ram' | 'toss') {
     const at = nearest(S, b, P), d = b.id === u.mem.piece ? 0 : Math.hypot(at[0] - P[0], Math.max(0, Math.abs(at[1] - P[1]) - 1.1), at[2] - P[2]); if (d > 1.35) continue;
     const near = 1 - d / 1.35 * .7; smash(us, u, b, 34 * near, at, [x * 4.5 * near, .8 * near, z * 4.5 * near]);
   }
-  // whatever gap comes of it is here
+  // whatever gap comes of it is here, and it goes in as far as the blow nearest to the bell
+  const B = us.objective(u), left = (x: number, z: number) => Math.hypot(x - B[0], z - B[2]); if (u.mem.ix === undefined || left(P[0], P[2]) < left(Number(u.mem.ix), Number(u.mem.iz))) { u.mem.ix = P[0]; u.mem.iz = P[2]; }
   u.mem.rams = Number(u.mem.rams ?? 0) + 1; u.mem.hx = P[0]; u.mem.hz = P[2]; u.mem.least = u.mem.gx = undefined; if (Math.hypot(P[0] - Number(u.mem.lx ?? 1e3), P[2] - Number(u.mem.lz)) > 2.5) { u.mem.lx = P[0]; u.mem.lz = P[2]; } S.emit('slam', u.id, 'The Dornak rammed with its brow', P, { power: .55 });
 }
 /** Within reach of its tail, and how far round its forefeet the ground jumps: under them it crushes, further out it only throws people off their feet. */
@@ -289,10 +290,24 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
   const b = foot(S, first, feet, w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
   const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
   // it needs its own length to strike, so it stops well short
-  let i = w.cells.findIndex(c => shut(c) || n.height[c] > Math.max(feet, 0) + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
+  const seen = (o: Body, c: number) => { const q = nearest(S, o, [n.x(c), feet + 1.1, n.z(c)]); return { off: Math.hypot(q[0] - n.x(c), q[2] - n.z(c)), over: q[1] - feet >= 2.6 }; }, off = (c: number) => seen(b, c).off;
+  let i = w.cells.findIndex(c => shut(c) || n.height[c] > Math.max(feet, 0) + .6) - 1; while (i > 0 && off(w.cells[i]) <= REACH - .45) i--;
+  // A floor over its head shuts the ground before it as well, and what holds that up may stand out of reach from there. Then it puts its head in under the edge, but not its riders: it halts a little short of the cell it makes for.
+  if (b !== first && off(w.cells[Math.max(0, i)]) > REACH + .3) {
+    const open = (c: number) => { const o = shut(c) ? S.body(n.names[n.wide[c]]) : null; return (o === null || !!o && seen(o, c).over) && n.height[c] <= Math.max(feet, 0) + .6; };
+    const roofed = (c: number) => S.bodies.some(o => { if (!breakable(o)) return false; const q = seen(o, c); return q.over && q.off < .1; });
+    for (i = Math.max(0, i); i + 1 < w.cells.length && off(w.cells[i]) > REACH - .1 && off(w.cells[i + 1]) < off(w.cells[i]) && open(w.cells[i + 1]) && !roofed(w.cells[i]);) i++;
+  }
   const c = w.cells[Math.max(0, i)]; m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, opt);
   if (Math.hypot(n.x(c) - u.x, n.z(c) - u.z) < 2.2) u.face = nearest(S, b, from); // a step or two to the side, its eyes on the wall
   us.note(u, 'breach', `Making for ${label(b.id)}`); return true;
+}
+/** Stuck fast on rubble, or before something it cannot get at: it breaks whatever is nearest to its brow, as a golem does, a few times at most in one place. */
+function budge(us: Units, u: Person): boolean {
+  const S = us.sim, m = u.mem, feet = us.feet(u), P: V3 = [u.x + Math.sin(u.yaw) * .9, feet + .3, u.z + Math.cos(u.yaw) * .9];
+  let best: Body | undefined, at = P, near = REACH - .9; for (const b of S.bodies) if (breakable(b)) { const q = nearest(S, b, P), d = Math.hypot(q[0] - P[0], q[2] - P[2]); if (q[1] - feet < 2.6 && d < near) { near = d; best = b; at = q; } }
+  if (!best || Number(m.tries ?? 0) >= 4) return false;
+  m.tries = Number(m.tries ?? 0) + 1; m.piece = best.id; m.job = ''; begin(us, u, 'ram', u.yaw + clamp(wrap(Math.atan2(at[0] - u.x, at[2] - u.z) - u.yaw), -.5, .5)); us.note(u, 'breach', `Ramming ${label(best.id)}`); return true;
 }
 /** Kneels where it stands and lets them down. */
 function unload(us: Units, u: Person, why: string) { us.go(u, null); u.path = []; begin(us, u, 'kneel'); u.mem.job = ''; us.note(u, 'wait', why); us.sim.emit('kneel', u.id, `${label(u.id)} knelt to let its riders down`, us.at(u)); }
@@ -313,8 +328,8 @@ function inside(us: Units, u: Person, far: number): boolean {
   if (c >= 0 && W[c] < Number(m.least ?? 3)) { m.least = W[c]; m.gx = u.x; m.gz = u.z; } // the narrowest place it has come through
   if (far < 2.7) return true; // no nearer to the bell than this
   if (!u.ok || !u.path.length || u.plannedAt < 0 || (far >= 8 && m.gx === undefined && !m.rams)) return false;
-  // clear of that place, and of where its last blow landed
-  const by = (x: number, z: number, r: number) => Math.hypot(x - Number(m.gx ?? 1e3), z - Number(m.gz)) < r || Math.hypot(x - Number(m.hx ?? 1e3), z - Number(m.hz)) < r;
+  // clear of that place, of where its last blow landed and of the one furthest in: a floor takes blows from front to back, and the last of them may have gone to the side
+  const by = (x: number, z: number, r: number) => [[m.gx, m.gz], [m.hx, m.hz], [m.ix, m.iz]].some(p => Math.hypot(x - Number(p[0] ?? 1e3), z - Number(p[1])) < r);
   if (by(u.x, u.z, 2.1)) return false;
   for (let i = u.pi; i < u.path.length; i++) { const x = n.x(u.path[i]), z = n.z(u.path[i]); if (Math.hypot(x - B[0], z - B[2]) > 2.7 && (W[u.path[i] % n.n] < 1.5 || by(x, z, 1.5))) return false; }
   return true;
@@ -353,6 +368,7 @@ export function dornakBrain(us: Units, u: Person) {
   if (!aboard(us, u).length) return calm(us, u, ALONE);
   if (gore(us, u)) return;
   const B = us.objective(u), far = Math.hypot(u.x - B[0], u.z - B[2]), firm = !m.wade || (far < 2.7 && us.feet(u) > -.1); // nobody gets down into the water
+  if (t - Number(m.sat ?? t) > 7 * HZ && budge(us, u)) return;
   if (us.war.reach(u)) {
     if (m.job !== 'go') { m.job = 'go'; u.face = null; us.go(u, null); u.state = 'wait'; u.reason = ''; }
     if (firm && inside(us, u, far)) return unload(us, u, 'Kneeling to let them down');
@@ -360,7 +376,7 @@ export function dornakBrain(us: Units, u: Person) {
   } else if (press(us, u, B[0], B[2], 1.6)) m.lost = null;
   else { m.lost ??= t; us.war.muster(u, 'Looking for a way through'); }
   // nothing it can break, or wedged fast: they get down where they are
-  if (Math.hypot(u.x - Number(m.sx ?? 99), u.z - Number(m.sz ?? 99)) > 1 || m.quiet === t) { m.sx = u.x; m.sz = u.z; m.sat = t; }
+  if (Math.hypot(u.x - Number(m.sx ?? 99), u.z - Number(m.sz ?? 99)) > 1 || m.quiet === t) { if (m.quiet !== t) m.tries = 0; m.sx = u.x; m.sz = u.z; m.sat = t; }
   if (firm && ((m.lost && t - Number(m.lost) > 9 * HZ) || t - Number(m.sat) > 18 * HZ)) unload(us, u, 'No way on, letting them down here');
 }
 /** A crowd about its forefeet it stamps on, somebody at its face or the one who just hurt it gets the tusks, and whoever comes up behind it the tail. Each of them only once in a while. */
