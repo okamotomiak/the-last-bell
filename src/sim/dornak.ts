@@ -266,7 +266,9 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
     const yaw = Math.atan2(q[0] - u.x, q[2] - u.z); us.root(u, 7); u.face = q; m.job = 'breach'; m.piece = b.id;
     if (Math.abs(wrap(yaw - u.yaw)) < .16) { begin(us, u, 'ram', yaw); us.note(u, 'breach', `${gentle ? 'Pushing' : 'Ramming'} ${label(b.id)}${gentle ? ' out of its way' : ''}`); }
   };
-  const was = m.job === 'breach' ? S.body(m.piece as string) : undefined, q = was && breakable(was) ? reach(was) : null;
+  // what hangs low over its head it can still strike up at
+  const above = (b: Body) => { const q = nearest(S, b, from); return Math.hypot(q[0] - u.x, q[2] - u.z) < REACH ? q : null; };
+  const was = m.job === 'breach' ? S.body(m.piece as string) : undefined, q = was && breakable(was) ? reach(was) ?? (m.over === was.id ? above(was) : null) : null;
   if (was && q) { go(was, q); return true; }
   // it makes up its mind once: only when it has got there and cannot reach, or has been at it for long, does it look again
   if (was && breakable(was) && t < Number(m.look ?? 0) && !(u.goal && us.arrived(u, .1))) return true; m.look = t + 8 * HZ; u.face = null;
@@ -286,8 +288,14 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
     m.job = 'ford'; m.piece = null; m.look = 0;
     us.go(u, { x: n.x(c), z: n.z(c), r: .3, why: 'Wading through the water' }, opt); us.note(u, 'seek', m.wade ? 'Wading through the water' : 'Making for the water'); return true;
   }
-  const b = foot(S, first, feet, w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
-  const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
+  const way = w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3), b = foot(S, first, feet, way);
+  const here = m.piece === b.id && !!u.goal && us.arrived(u, .1), near = reach(b) ?? (here ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
+  if (here) {
+    // it can get no nearer and what it wanted is out of reach, as under a floor that has half come down: it clears what lies nearest to its way, and with nothing left there it strikes up at what hangs over it
+    let o: Body | undefined, at: V3 | null = null, far = 2; for (const e of S.bodies) if (breakable(e) && (!gentle || e.shifted)) { const q = reach(e); if (q) for (const p of way) { const g = nearest(S, e, p), d = Math.hypot(g[0] - p[0], g[2] - p[2]); if (d < far) { far = d; o = e; at = q; } } }
+    if (!o && (at = above(first))) { o = first; m.over = first.id; }
+    if (o && at) { go(o, at); return true; }
+  }
   // it needs its own length to strike, so it stops well short
   let i = w.cells.findIndex(c => shut(c) || n.height[c] > Math.max(feet, 0) + .6) - 1; while (i > 0) { const c = nearest(S, b, [n.x(w.cells[i]), feet + 1.1, n.z(w.cells[i])]); if (Math.hypot(c[0] - n.x(w.cells[i]), c[2] - n.z(w.cells[i])) > REACH - .45) break; i--; }
   const c = w.cells[Math.max(0, i)]; m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, opt);
@@ -313,9 +321,13 @@ function inside(us: Units, u: Person, far: number): boolean {
   if (c >= 0 && W[c] < Number(m.least ?? 3)) { m.least = W[c]; m.gx = u.x; m.gz = u.z; } // the narrowest place it has come through
   if (far < 2.7) return true; // no nearer to the bell than this
   if (!u.ok || !u.path.length || u.plannedAt < 0 || (far >= 8 && m.gx === undefined && !m.rams)) return false;
+  // what it struck last still lies ahead: it has not come through yet
+  if (Math.hypot(Number(m.hx ?? u.x) - B[0], Number(m.hz ?? u.z) - B[2]) < far) return false;
   // clear of that place, and of where its last blow landed
   const by = (x: number, z: number, r: number) => Math.hypot(x - Number(m.gx ?? 1e3), z - Number(m.gz)) < r || Math.hypot(x - Number(m.hx ?? 1e3), z - Number(m.hz)) < r;
   if (by(u.x, u.z, 2.1)) return false;
+  // a deep floor leaves a long gap: with wreckage close on both sides and open ground a few steps on, it goes on to there
+  if (c >= 0 && W[c] < 2.5) for (let i = u.pi; i < u.path.length && i < u.pi + 4 / CELL; i++) if (W[u.path[i] % n.n] > W[c] + .75) return false;
   for (let i = u.pi; i < u.path.length; i++) { const x = n.x(u.path[i]), z = n.z(u.path[i]); if (Math.hypot(x - B[0], z - B[2]) > 2.7 && (W[u.path[i] % n.n] < 1.5 || by(x, z, 1.5))) return false; }
   return true;
 }
