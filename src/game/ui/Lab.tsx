@@ -31,7 +31,7 @@ const arrivals = (x: Siege) => {
 };
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
-  const { siege: x, setSiege: put, editGround, setLocation } = usePick('siege', 'setSiege', 'editGround', 'setLocation'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
+  const { siege: x, setSiege: put, editGround, setLocation, clearMap, set } = usePick('siege', 'setSiege', 'editGround', 'setLocation', 'clearMap', 'set'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
   const { bp, tool } = usePick('bp','tool');
   const [team,setTeam] = useState(0), [groups,setGroups] = useState([1,0]);
   const defending = team===1, company = groups[team];
@@ -43,6 +43,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
           {LOCATIONS.map(id => <option key={id} value={id}>{locationName(id)}</option>)}
         </select>
       </label>
+      <div className="map-tools"><button type="button" className="btn" onClick={() => set({ dialog: 'drafts' })} title="Save this map, or load one you saved">Save or load</button><button type="button" className="btn" onClick={clearMap} title="Remove the castle, every soldier on both sides, the engines, rocks and moat">Clear map</button></div>
       <div className="sandbox-roster">
         <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
           setTeam(next);
