@@ -4,7 +4,7 @@ import { Matrix4, Quaternion, Vector3 } from 'three';
 import { dying, grounded } from '../src/game/view/deaths.ts';
 import { J } from '../src/game/view/people.ts';
 import { tossed } from '../src/game/view/gore.ts';
-import { bounces, drives, downAt, falling, mirrored, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
+import { bounces, drives, downAt, falling, mirrored, plain, shotBy, shotOf, struck, type Fall } from '../src/game/view/shot.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { QP, QQ, STRIDE, type BodyMeta } from '../src/sim/tune.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -24,8 +24,8 @@ test('where it strikes decides how they go, and not all of them alike', () => {
 test('nobody is knocked over backwards from behind, against a wall or with a leg shot from under him', () => {
   for (const all of [by('body', { yaw: 0 }), by('head', { yaw: 0 }), by('body', {}, 'footman', false), by('legR')]) assert.ok(all.every(s => s && !s.over));
 });
-test('it is only for arrows and bolts, and only for those built like a man', () => {
-  assert.ok(by('body', { how: 'cut' }).every(s => !s)); for (const type of ['troll', 'warg', 'golem', 'siegeGiant', 'sapper', 'bowman']) assert.ok(by('body', {}, type).every(s => !s), type);
+test('it is for arrows, bolts and what a man does with a blade, and only for those built like a man', () => {
+  for (const how of ['blow', 'spike', 'burn'] as Wound['how'][]) assert.ok(by('body', { how }).every(s => !s), how); for (const type of ['troll', 'warg', 'golem', 'siegeGiant', 'sapper', 'bowman']) assert.ok(by('body', {}, type).every(s => !s), type);
   assert.ok(by('body', { how: 'bolt' }).every(s => s)); assert.equal(shotOf(shot({}, {}, 3), 'a'), undefined, 'not from a wall'); assert.ok(shotOf(shot(), 'a'));
 });
 test('he stands for a moment, falls without a stop or a step back in time, and catches up with the battle', () => {
@@ -45,3 +45,8 @@ test('he is heard to fall when he is seen to', () => {
   for (const s of [...by('body'), ...by('head'), ...by('legL')]) { assert.ok(downAt(s!) > .4 && downAt(s!) < 1.4, `${downAt(s!)}`); assert.equal(bounces(s!, downAt(s!) - .02), 0); assert.equal(bounces(s!, downAt(s!) + .4), 0); }
 });
 test('what he held leaves his hand, lands and stays', () => { const slot = [0, 1, 2, 3, 4, 5].find(i => shotOf(shot({}, {}, 0, i), 'a'))!, s = shotOf(shot({}, {}, 0, slot), 'a')!; assert.ok(s.lets!.tick >= 60 && s.lets!.tick < 120); const a = tossed(s.lets!, 160, .85, 1, 71, .85), b = tossed(s.lets!, 300, .85, 1, 71, .85); assert.deepEqual([a.x, a.y, a.z], [b.x, b.y, b.z]); assert.ok(Math.hypot(a.x, a.z) < 2.5 && a.y < .2); });
+test('run through by a man he falls the same way, but not by a beast, and not when it takes his head or cuts him in two', () => {
+  const cut = (type: string, o: Partial<Wound> = {}) => { const r = shot({ how: 'cut', by: 'o0', ...o }, {}, 0, 1); (r.bodies[0] as { type?: string }).type = type; return shotOf(r, 'a'); };
+  assert.ok(cut('guard')); assert.ok(cut('footman', { yaw: 1.5 })); assert.equal(cut('warg'), undefined); assert.equal(cut('troll'), undefined); assert.equal(cut('guard', { by: '' }), undefined, 'nobody did it');
+  const f = { tick: 0, yaw: 0, flat: 0, broken: {}, cues: [] }; assert.ok(plain(f) && plain({ ...f, off: 'armL' })); for (const o of [{ off: 'head' }, { half: true }, { flat: .5 }, { flung: true }, { neck: 4 }, { swung: 1 }] as const) assert.ok(!plain({ ...f, ...o }));
+});
