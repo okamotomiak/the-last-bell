@@ -69,6 +69,8 @@ export function watch(S: Simulation) {
     // an order is judged by its own destination, whatever they say they are doing about it
     // a dwarf whose cables do not reach says so and gives it up
     if (orders.has(u.id) && u.mem.hopx == null && !u.mem.order && Math.hypot(u.home[0] - orders.get(u.id)!.x, u.home[2] - orders.get(u.id)!.z) > 1) orders.delete(u.id);
+    // nobody can reach a place that has come down since
+    if (orders.has(u.id)) { const o = orders.get(u.id)!, q = S.nav.cell(o.x, o.z), n = S.nav; let left = q < 0; for (let c = q; c >= 0 && c < n.n * n.levels; c += n.n) if (Math.abs(n.height[c] - o.y) < .8) left = true; if (!left) orders.delete(u.id); }
     const o = orders.get(u.id); if (o) { const d = Math.hypot(o.x - u.x, o.z - u.z) + Math.abs(o.y - feet); if (d < o.best - LIMITS.moves) { o.best = d; o.bestAt = S.tick; } const there = Math.hypot(o.x - u.x, o.z - u.z) < 1 && Math.abs(o.y - feet) < 1; if (busy) o.bestAt = S.tick; if (there) { orders.delete(u.id); clear(u, 'late'); } else if (S.tick - o.bestAt > 2 * LIMITS.secs * HZ) flag(u, 'late', o.bestAt); } else clear(u, 'late');
   }
   return {

@@ -41,7 +41,13 @@ for (const [says, id] of [
   ['a ladder over a low wall with tall posts behind it leans on the posts, and stays up', 'walls/low-tall/ladderx1/1'],
   ['wargs do not jump on to a low wall with tall posts behind it', 'walls/low-tall/wargx12/2'],
   ['an undead bear goes right up to the post it is sent to', 'orders/up/zombearx1/1'],
+  ['whoever stands on the lip of a trench still knows the ground they are on', 'walls/trench/stealthGrapplerx12/3'],
+  ['a horse archer in a corner of the yard makes up their mind which way to ride round', 'orders/gate/mountedArcherx5/1'],
   ['whoever falls on top of a heap of rubble gets down from it', 'walls/single-8/zombearx12/1'],
 ]) test(says, () => {
   const [family, , , seed] = id.split('/'), c = cases(family, [+seed]).find(c => c.id === id); assert.ok(c, id); const r = play(c); assert.deepEqual(r.found.filter(f => f.what !== 'spent').map(tell), [], r.told);
+});
+test('whoever stands right up against a round tower is on the ground and not on its roof', () => {
+  const c = cases('forts', [1]).find(c => c.id === 'forts/narrows/sapper/1/raid')!; let feet = NaN;
+  play({ ...c, secs: 1 }, s => { feet = s.nav.height[s.nav.node(2.7, -1.1, 0)]; }); assert.ok(feet < .5, `the map puts them ${feet} m up`);
 });

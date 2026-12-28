@@ -114,12 +114,14 @@ export class Nav {
   }
   /** The level of a place that someone with their feet at y is on. */
   node(x: number, z: number, y: number) {
-    const c = this.cell(x, z); if (!this.tall || c < 0) return c; let best = this.near(c, y); if (y - this.height[best] < 1.2) return best;
+    const c = this.cell(x, z); if (c < 0) return c; let best = this.tall ? this.near(c, y) : c;
+    // on the bank, over a cell whose middle is in the water; or right up against a wall or a round tower, in a cell that counts as its top
+    const lip = best < this.n && y > DEEP && this.height[best] < DEEP, foot = this.height[best] > y + 1.2; if (!lip && !foot && (!this.tall || y - this.height[best] < 1.2)) return best;
     // feet on the last few centimetres of a floor, over a cell whose middle is past the edge of it
     const i = c % this.w; let off = 1.25 * CELL;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
       const m = c + dj * this.w + di; if (i + di < 0 || i + di >= this.w || m < 0 || m >= this.n) continue;
-      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if (q >= this.n && Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
+      const q = this.near(m, y), d = Math.max(Math.abs(this.x(m) - x), Math.abs(this.z(m) - z)); if ((q >= this.n || lip || foot) && Math.abs(this.height[q] - y) <= STEP && d < off) { off = d; best = q; }
     }
     return best;
   }
