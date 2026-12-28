@@ -72,3 +72,13 @@ test('with their hooks spent they go round pikes that hold a stair, by the stair
     assert.equal(up.size, 4, g.told()); assert.ok([...up.values()].every(x => Math.abs(x) > 6), [...up.values()].join());
   } finally { g.free(); }
 });
+
+test('where pikes hold the only stair to the bell, grapplers go up by rope out of their reach, those without a hook as well', () => {
+  const fort = FORTS.frost, g = stage(structuredClone(fort.starter), [-1.6, -.55, .55, 1.6].map(x => ['pikeman', x, -29, 4.2]) as never, { ...fort, groups: [], impacts: [], engines: [] });
+  try {
+    const all = Array.from({ length: 8 }, (_, i) => g.us.recruit('stealthGrappler', -1.5 + (i % 4), -9 - (i >> 2))), round = new Set<string>(); for (const [i, u] of all.entries()) { u.mem.past = 1; if (i % 3 === 0) u.mem.hookSpent = 1; }
+    g.step(60 * 45, () => { for (const u of all) if (!u.b.gone && g.us.feet(u) > 4 && Math.abs(u.x) > 4.6) round.add(u.id); return !!g.s.result; });
+    assert.ok(round.size >= 5, `${round.size} went round\n${g.told()}`); assert.ok(all.some((u, i) => i % 3 === 0 && round.has(u.id)), 'one without a hook too');
+    assert.ok(all.filter(u => u.state === 'down' || u.b.gone).length <= 3, g.told());
+  } finally { g.free(); }
+});

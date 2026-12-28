@@ -7,6 +7,7 @@ import { hooks } from '../src/game/view/cables.ts';
 import { battle, drawn } from './wings.lab.ts';
 import { yard } from './people.lab.ts';
 import { TRIP } from '../src/sim/travel.ts';
+import { FORTS } from '../src/sim/challenges/castles.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { G, hookOf, WINCH } from '../src/sim/flight.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
@@ -179,5 +180,12 @@ test('he catches the side of a high keep without skipping along its foot, then r
     assert.ok(drop?.steam && drop.steam.metres < 10, 'only the rappel is charged at the edge');
     assert.ok(!g.log.some(e => e.type === 'noway' || e.type === 'fall'));
     assert.equal(u.hp, u.maxHp);
+  } finally { g.free(); }
+});
+
+for (const [side, x, z] of [['outer', -14, 7], ['middle', -8, 7], ['inner', -10, -8]] as const) test(`dwarves shoulder to shoulder on a castle wall climb over its breast wall and rope down on the ${side} side, unhurt`, () => {
+  const fort = FORTS.frost, from = side === 'middle' ? -9.9 : -17.4, g = stage(structuredClone(fort.starter), [0, 1, 2, 3].map(i => ['vanguard', from + i * .75, -1.9, 4.2]) as never, { ...fort, groups: [], impacts: [], engines: [], march: true } as never); try {
+    const all = g.us.home; assert.ok(all.every(u => g.us.feet(u) > 4)); send(g, x, 0, z);
+    assert.ok(g.step(30 * HZ, () => all.every(u => !u.mem.step && g.us.feet(u) < .3 && Math.hypot(u.x - x, u.z - z) < 3)), g.told()); for (const u of all) assert.equal(u.hp, u.maxHp);
   } finally { g.free(); }
 });
