@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { debrief, knockedDown } from '../src/game/debrief.ts';
 import { isFailure, newRecording, type Recording } from '../src/game/recording.ts';
-import { firsts, marksOf, trapEvents } from '../src/game/story.ts';
+import { firsts, marksOf, starsOf, trapEvents } from '../src/game/story.ts';
 import { realBreak, trapRead } from '../src/game/trapRead.ts';
 import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -42,6 +42,18 @@ test('a deck too heavy for itself came down too soon, and the review says so', (
   assert.equal(runs[0].state, 'early'); assert.equal(cause(runs[0].at!), 'early'); assert(knockedDown(fell).size > 0);
   assert(firsts(fell).broke, 'it is a real break'); assert(l, 'with a lesson of its own'); assert(l.text.length <= 130 && !/undefined|NaN/.test(l.text), l.text);
   assert(!d.lessons.some(x => /second wall/.test(x.head)), 'and no advice about a wall that was never there');
+});
+
+test('the star for losing nothing leaves out what a trap used up, and nothing else', () => {
+  const whole = { ...s, goal: { type: 'whole' as const, n: 0 }, thrift: 999 }, again = (r: Recording) => record(r.blueprint, whole), third = (r: Recording) => starsOf(r).at(-1)!;
+  const good = again(worked); assert.equal(third(good).got, true, third(good).text); assert.equal(good.result!.stars, 3, 'the siege and its review agree');
+  const at = good.events.find(e => trapRead(good).cause(e) === 'meant')!, hit = (tick: number, id: string) => ({ ...good, events: [...good.events, { ...at, tick, id, type: 'split' as const, rope: undefined, tie: undefined }] });
+  assert.equal(third(hit(at.tick - 60, 'plank-1')).got, false, 'a deck that broke before anybody tripped the wire is lost'); assert.equal(third(hit(at.tick + 60, 'post-1')).got, false, 'so is a post of the yard');
+});
+
+test('a wall drawn into the same plan as a trap stays a wall', () => {
+  const { spent } = trapRead(broke), wall = [1, 2, 3, 4, 5, 6].map(n => `post-${n}`); assert.equal(new Set(broke.blueprint.pieces.map(p => p.assembly)).size, 1);
+  assert(wall.every(id => !spent.has(id)), 'its posts still count'); assert(['plank-1', 'post-7', 'post-8'].every(id => spent.has(id)), 'the deck and the two posts it hung from do not');
 });
 
 test('a trap nobody walked into is neither', () => {

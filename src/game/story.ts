@@ -256,7 +256,7 @@ export const firstBreak = (r: Recording) => { const mine = realBreak(r); return 
 export const firsts = (r: Recording) => { const { cause } = trapRead(r), f = firstBreak(r), o = r.events.find(e => cause(e) === 'broke'), m = firstMove(r); return { broke: f && step(f), /** apart from a trap that came down too soon */ other: o ? step(o) : null, moved: m && m !== f ? step(m) : null }; };
 /** What each star asked for and whether this run gave it. */
 export function starsOf(r: Recording): { got: boolean; text: string }[] {
-  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact);
+  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact, s.terrain);
   return [{ got: won, text: taskText(s.must) }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && third.got, text: goalText(s.goal) + (won && third.now ? `, this time ${third.now}` : '') }];
 }
 /** How far the piece that moved most ended up from where it was built. */

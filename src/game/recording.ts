@@ -4,6 +4,7 @@ import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, typ
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
+import { onPurpose } from '../sim/trapWork.ts';
 import { tires } from '../sim/wind.ts';
 import { CRAWL, GOLEM_POSE, PLANT } from '../sim/golem.ts';
 import { SPEC, flooded, naturalWater, type Dug, type Rect, cost, inRect, isBlade, isStone, isWreck, label, rolls, type Blueprint, type Box, type Fastening, type Piece, type Scenario, type V3 } from '../sim/model.ts';
@@ -714,9 +715,7 @@ export function since(list: { tick: number }[], tick: number) {
 }
 export const noteAt = (r: Recording, id: string, tick: number, withRoute = false) => indexOf(r).note(id, tick, withRoute);
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
-// Older recordings only identify a trigger cord in the release explanation.
-export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !e.manualRelease && !e.triggeredRelease &&
-  !(e.type === 'release' && e.inferred === 'Released by a trigger cord');
+export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !onPurpose(e);
 /** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
 const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };
