@@ -213,6 +213,9 @@
 
 /* Sandbox team selection */
 .siege-location { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px; }
+.map-tools { display:flex; gap:6px; margin-bottom:6px; } .map-tools .btn { flex:1; }
+.save-map { display:flex; gap:6px; margin:8px 0 12px; } .save-map input { flex:1; min-width:0; min-height:var(--tap); padding:4px 10px; border-radius:4px; background:#141b1e; color:var(--color-cream); }
+.dialog.vellum .slots b, .dialog.vellum .slots li small { color:#efe3c6 !important; } .slots .about { flex-wrap:wrap; column-gap:10px; } .slots .about b { overflow-wrap:anywhere; } .slots .about small { flex:1 1 100%; opacity:.8; }
 .siege-location select { flex:1; min-height: var(--tap); border-color: #896b43; }
 .top .siege-costs { column-gap: 1rem; }
 .top .siege-costs > span + span { margin-left: .35em; }
