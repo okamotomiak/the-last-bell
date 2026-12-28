@@ -29,7 +29,7 @@ test('it is only for arrows and bolts, and only for those built like a man', () 
   assert.ok(by('body', { how: 'bolt' }).every(s => s)); assert.equal(shotOf(shot({}, {}, 3), 'a'), undefined, 'not from a wall'); assert.ok(shotOf(shot(), 'a'));
 });
 test('he stands for a moment, falls without a stop or a step back in time, and catches up with the battle', () => {
-  for (const s of [...by('body'), ...by('armL'), ...by('legL'), ...by('head')]) { let was = 0; for (let t = 0; t < 2; t += 1 / 60) { const at = falling(s!, t); assert.ok(at >= was - 1e-9 && at - was < .045 && at <= t + 1e-9, `${at} after ${was}`); if (t < s!.holds) assert.ok(at < 1e-9); was = at; } assert.ok(Math.abs(falling(s!, 1.9) - 1.9) < 1e-9); assert.ok(Math.abs(drives(s!, 2.2) - s!.lies) < 1e-9); }
+  for (const s of [...by('body'), ...by('armL'), ...by('legL'), ...by('head')]) { let was = 0; for (let t = 0; t < 2; t += 1 / 60) { const at = falling(s!, t); assert.ok(at >= was - 1e-9 && at - was < .045 && at <= t + 1e-9, `${at} after ${was}`); if (t < s!.holds && !s!.over) assert.ok(at < 1e-9); was = at; } assert.ok(Math.abs(falling(s!, 1.9) - 1.9) < 1e-9); assert.ok(Math.abs(drives(s!, 2.2) - s!.lies) < 1e-9); }
 });
 test('the shock is there within three ticks, and no joint jumps while it lasts', () => {
   for (const fall of ['knees', 'back', 'spin', 'trip', 'limp'] as Fall[]) for (const part of ['body', 'armL', 'armR', 'legL', 'head'] as const) for (const s of by(part).filter(s => s!.fall === fall).slice(0, 12)) { const up = new Matrix4().elements; let was: Float32Array | undefined;
