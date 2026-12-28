@@ -30,7 +30,7 @@ for (const yard of ['duel-yard', 'horde-yard'] as const) test(`${yard}: the dyin
     }
     w.painter.dispose();
   }
-  console.log(kneeling,squats,seated); assert.ok(kneeling > 2 * squats && kneeling + seated > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing, ${seated} sitting down backwards`);
+  assert.ok(kneeling > 2 * squats && kneeling + seated > 30, `${kneeling} ticks on the knees, ${squats} crouched on nothing, ${seated} sitting down backwards`);
   assert.ok(deaths > 0 && stiff < deaths, `${stiff} ticks bolt upright in ${deaths} deaths`);
 });
 test('a leg folded up under the falling is not thrown up in one tick as he comes to lie', async () => {

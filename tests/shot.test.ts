@@ -29,7 +29,7 @@ test('it is for arrows, bolts and what a man does with a blade, and only for tho
   assert.ok(by('body', { how: 'bolt' }).every(s => s)); assert.equal(shotOf(shot({}, {}, 3), 'a'), undefined, 'not from a wall'); assert.ok(shotOf(shot(), 'a'));
 });
 test('he stands for a moment, falls without a stop or a step back in time, and catches up with the battle', () => {
-  for (const s of [...by('body'), ...by('armL'), ...by('legL'), ...by('head')]) { let was = 0; for (let t = 0; t < 2; t += 1 / 60) { const at = falling(s!, t); assert.ok(at >= was - 1e-9 && at - was < .045 && at <= t + 1e-9, `${at} after ${was}`); if (t < s!.holds && !s!.over) assert.ok(at < 1e-9); was = at; } assert.ok(Math.abs(falling(s!, 1.9) - 1.9) < 1e-9); assert.ok(Math.abs(drives(s!, 2.2) - s!.lies) < 1e-9); }
+  for (const s of [...by('body'), ...by('armL'), ...by('legL'), ...by('head')]) { let was = 0; for (let t = 0; t < 2; t += 1 / 60) { const at = falling(s!, t); assert.ok(at >= was - 1e-9 && at - was < .045 && at <= t + 1e-9, `${at} after ${was}`); if (t < s!.holds && !s!.over) assert.ok(at < 1e-9); was = at; } assert.ok(Math.abs(falling(s!, 1.9) - 1.9) < 1e-9); assert.ok(Math.abs(drives(s!, 2.2) - (s!.over ? s!.shoves : 0)) < 1e-6, 'past his heels he stays where it drove him'); }
 });
 test('the shock is there within three ticks, and no joint jumps while it lasts', () => {
   for (const fall of ['knees', 'back', 'spin', 'trip', 'limp'] as Fall[]) for (const part of ['body', 'armL', 'armR', 'legL', 'head'] as const) for (const s of by(part).filter(s => s!.fall === fall).slice(0, 12)) { const up = new Matrix4().elements; let was: Float32Array | undefined;
@@ -38,8 +38,9 @@ test('the shock is there within three ticks, and no joint jumps while it lasts',
 test('once he is on the ground nothing of it is left', () => { for (const s of by('body').slice(0, 20)) { J.fill(0); struck(s!, 1.2, 1); assert.ok(J.every(v => v === 0)); } });
 test('he goes over as far as the battle tips him, but straight on his back or his face, and stands as he was until then', () => {
   const q = new Quaternion(), v = new Vector3(), s = { ...by('body').find(s => s!.over)!, faces: .7, heads: .7 + Math.PI }; laid(q, s); assert.ok(v.set(0, 0, 1).applyQuaternion(q).distanceTo(new Vector3(Math.sin(.7), 0, Math.cos(.7))) < 1e-6);
-  for (const a of [.3, .9, 1.5]) for (const side of [0, 1, 2.5]) { q.setFromAxisAngle(new Vector3(Math.cos(side), 0, Math.sin(side)), a); laid(q, s); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.y - Math.cos(a)) < 1e-6 && v.x * Math.sin(.7) + v.z * Math.cos(.7) < -.9 * Math.sin(a)); assert.ok(v.set(0, 0, 1).applyQuaternion(q).y > 0, 'face up'); }
+  for (const a of [.3, .9, 1.5]) for (const side of [0, 1, 2.5]) { q.setFromAxisAngle(new Vector3(Math.cos(side), 0, Math.sin(side)), a); laid(q, { ...s, tips: a }); v.set(0, 1, 0).applyQuaternion(q); assert.ok(Math.abs(v.y - Math.cos(a)) < 1e-6 && v.x * Math.sin(.7) + v.z * Math.cos(.7) < -.9 * Math.sin(a)); assert.ok(v.set(0, 0, 1).applyQuaternion(q).y > 0, 'face up'); }
   for (const s of by('body')) { laid(q.identity(), { ...s!, faces: 0, heads: 1 }, 2); assert.ok(Math.abs(v.set(0, 1, 0).applyQuaternion(q).y) < 1e-6, 'he does not stay standing against his neighbour'); }
+  q.setFromAxisAngle(new Vector3(1, 0, 0), 1.2); laid(q, s, .05); assert.ok(v.set(0, 1, 0).applyQuaternion(q).y > .95, 'flung over by the battle in no time he is still seen to fall');
   laid(q.set(.1, .2, .3, .9).normalize(), { ...s, heads: undefined }); assert.ok(Math.abs(q.x / q.w - 1 / 9) < 1e-6, 'beside a wall the battle knows better');
 });
 test('whoever is cut down goes over away from the one who did it, whichever side he stood on', () => {

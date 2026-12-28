@@ -916,7 +916,7 @@ function fallenSheath(out: THREE.Matrix4, K: number, since: number, fate?: Fate)
 const LEFT = new THREE.Matrix4(), CALF = new THREE.Vector3();
 /** The empty sheath. Of a man on his knees it swings up at the hip rather than into the ground under him. */
 function sheath(out: THREE.Matrix4, K: number, dead = 0, fate?: Fate, /** the feet of whoever falls head first are far above the ground */ floor = Infinity) {
-  if (!dead && fate?.bleeds) dead = 14 * (1 - seg(PV.elements[5] / K, .1, .9)); /* headsman.ts has him go down: as far as he is over */ if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = Math.min(R0.elements[13], floor) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
+  if (!dead && fate?.bleeds) dead = 14 * (1 - seg(PV.elements[5] / K, .1, .9)); /* headsman.ts has him go down: as far as he is over */ if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = (floor < Infinity ? floor : R0.elements[13]) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
   V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = Math.hypot(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
   T.setFromMatrixPosition(out); out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))); return out.setPosition(T);
 }
@@ -2085,7 +2085,7 @@ export class PeopleArt {
     return gait;
   }
   /** Apart from draw() as well: what an arrow or a blade has made of him is let down onto the ground, and jumps off it once more. */
-  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.025 /* thin as they are */ : .015 : undefined); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
+  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.012 /* thin as they are */ : .015 : undefined, this.shot?.over); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
   /** His hand opens. */
   private opens(L: (typeof look)[string], K: number) { const lets = this.shot?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); }
   /** On his back a round shield leans on his arm with the outer rim in the grass: level, it would hang in the air beside him. */
