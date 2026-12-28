@@ -1,12 +1,13 @@
 import { bodyCost, RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
+import { crawlStep, type Crawl } from './crawling.ts';
 import { BearCombat } from './bearCombat.ts';
 import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isPlated, label, woundOrigin, type Fighter, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isPlated, label, woundOrigin, type Fighter, type Group, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -70,6 +71,7 @@ export interface Person {
   /** Where the brain wants to be. null means stay put, except raiders, who head for the bell. */
   goal: Goal | null; path: number[]; pi: number; ok: boolean; pathCost: number; pathOpt: PathOptions; plannedAt: number;
   /** over a rail, or over a stone, which ends `end` higher than it began */
+  crawl?: Crawl;
   vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number; end?:number};
   /** What a golem has committed to. */
   act?: { kind: Act; start: number; yaw: number; hit: boolean; /** how high above its feet the blow goes, for something over its head */ high?: number };
@@ -131,7 +133,7 @@ export class Units {
   of(b: Body) { return this.byBody.get(b); }
   find(id: string) { return this.list.find(u => u.id === id); }
   at(u: Person): V3 { return this.sim.pos(u.b); }
-  feet(u: Person) { return u.b.rb.translation().y - u.hh - u.r; }
+  feet(u: Person) { return u.crawl ? this.sole(u) : u.b.rb.translation().y - u.hh - u.r; }
   /** The lowest point of someone, standing or lying. */
   sole(u: Person) { const q = u.b.rb.rotation(); return u.b.rb.translation().y - u.r - u.hh * Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)); }
   /** Standing well above the ground level of the walk grid, such as on a deck with a passage under it. */
@@ -241,21 +243,26 @@ export class Units {
   // Track each group independently. A full yard must delay that group's
   // next arrival, and a crew member must never consume an infantry slot.
   private admittedByGroup: number[] = [];
+  formation(g: Group<Fighter>) {
+    const e = this.sim.s.entry, mixed = this.sim.s.id === 'survival' && (g.type === 'dornak' || (g.type !== 'zombie' && this.sim.s.groups.length > 1 && this.largeWave));
+    // Use the full frontage for late mixed armies. A waking golem spans
+    // multiple infantry rows and must not trap the next one behind it.
+    const lanes = mixed ? 12 : 6, cols = g.from ? lanes / 2 : lanes;
+    const w = (e.x1 - e.x0) / lanes, x0 = e.x0 + (g.from === 'right' ? cols * w : 0);
+    const rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9));
+    const at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
+    return { mixed, cols, rows, at };
+  }
+
   private arrive() {
-    const S = this.sim, e = S.s.entry, survival = S.s.id === 'survival';
+    const S = this.sim, survival = S.s.id === 'survival';
     for (const [index,g] of S.s.groups.entries()) {
       const elapsed = S.tick - tickOf(g.t);
       if (elapsed < 0 || elapsed % 24) continue;
       const first = survival ? (this.admittedByGroup[index] ?? 0) : elapsed / 24 * 3;
       if (first >= g.count) continue;
-      const mixed = survival && (g.type === 'dornak' || (g.type !== 'zombie' && S.s.groups.length > 1 && this.largeWave));
+      const { mixed, cols, rows, at } = this.formation(g);
       const count = Math.min(mixed ? 1 : 3, g.count - first, survival ? Math.floor(this.raidRoom() / raidBodies(g.type)) : 3);
-      // Use the full frontage for late mixed armies. A waking golem spans
-      // multiple infantry rows and must not trap the next one behind it.
-      const lanes = mixed ? 12 : 6, cols = g.from ? lanes / 2 : lanes;
-      const w = (e.x1 - e.x0) / lanes, x0 = e.x0 + (g.from === 'right' ? cols * w : 0);
-      const rows = Math.max(1, Math.floor((e.z1 - e.z0) / 0.9));
-      const at = (n: number): [number, number] => [x0 + w * ((n % cols) + 0.5), e.z0 + 0.5 + (Math.floor(n / cols) % rows) * 0.9];
       const type = g.type ?? 'footman';
       for (let k = first; k < first + count; k++) {
         let i = 0, p = at(this.spawned);
@@ -501,7 +508,7 @@ export class Units {
         if (u.mem.falls && this.feet(u) < S.floor(u.x, u.z, u.y - .3) + .25) { const h = Number(u.mem.falls) - this.feet(u); u.mem.falls = null; this.hurt(u, fallHurts(h), 'ground', 'Fell from the back of a Dornak', 'blow', undefined, [0, -1, 0]); this.show(u); continue; }
         if (u.type === 'zombear' && !this.bears.held(u)) letOut(this, u);
         if(!this.bears.held(u))this.tryRise(u); this.show(u); continue; }
-      if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault || u.wadingBack) { this.show(u); continue; }
+      if (u.state === 'recovering' || u.state === 'climb' || u.leap || u.vault || u.crawl || u.wadingBack) { this.show(u); continue; }
       if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
@@ -612,6 +619,7 @@ export class Units {
 
   private drive(u: Person) {
     if (u.mem.hidden || u.mem.ride) return; const S = this.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(); if (u.state === 'fallen' || u.state === 'down') { u.vault=undefined; return; }
+    if (u.crawl) return crawlStep(this, u);
     if(u.vault) return this.vaultRail(u);
     if (u.state === 'recovering') {
       const k = Math.min(1, (S.tick - u.since) / 42), f = u.from!, s = k * k * (3 - 2 * k), q1 = yawQ(u.yaw); let d = 0; for (let i = 0; i < 4; i++) d += f.q[i] * q1[i];
@@ -786,6 +794,17 @@ export class Units {
     if (!pile && !S.nav.links.some(l => l.id === c.link.id)) { u.climb = null; return this.topple(u, `${label(c.link.id)} went down under them`, c.link.id); }
     c.d += (c.link.rate * u.limp) / HZ; let d = c.d, k = 0; while (k < via.length - 2 && d > dist(via[k], via[k + 1])) { d -= dist(via[k], via[k + 1]); k++; }
     const a = via[k], b = via[k + 1], L = Math.max(0.01, dist(a, b)), t = Math.min(1, d / L), q = add(a, [(b[0] - a[0]) * t, (b[1] - a[1]) * t, (b[2] - a[2]) * t]), dir = sub(b, a), on = Math.max(0, 1 - c.d / 0.4); q[0] += (c.x - via[0][0]) * on; q[2] += (c.z - via[0][2]) * on; // the first step is a step, not a jump
+    // Crossing follows a recorded path, bypassing normal walking collisions.
+    // Never teleport a passenger into a post or a gate that closed mid-step.
+    if (c.link.crossing && S.w.intersectionWithShape(
+      { x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, rb.rotation(), u.b.col.shape,
+      undefined, undefined, u.b.col, undefined, col => {
+        const b = S.bodyOf(col);
+        return !col.isSensor() && (!b || (b.kind !== 'unit' && b.kind !== 'ladder' && b.kind !== 'bolt' && b.kind !== 'trap'));
+      })) {
+      u.climb = null;
+      return this.topple(u, 'The moat crossing was blocked', c.link.id);
+    }
     rb.setTranslation({ x: q[0], y: q[1] + u.hh + u.r + 0.02, z: q[2] }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); u.pose = ANIM.climb; u.poseT = (c.d * 0.8) % 1; if (c.link.yaw !== undefined) u.yaw = c.link.yaw; else if (Math.hypot(dir[0], dir[2]) > 0.1) { const to = Math.atan2(dir[0], dir[2]), by = Math.atan2(Math.sin(to - u.yaw), Math.cos(to - u.yaw)); u.yaw = pile ? u.yaw + Math.max(-.1, Math.min(.1, by)) : to; } rb.setRotation(qo(yawQ(u.yaw)), true);
     // The last segment of a pile is a drop, not a ladder on the far
     // side. Release over clear ground and let gravity and fall damage act.
@@ -943,6 +962,7 @@ export class Units {
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
   loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+    if (u.side === 'home' && this.sim.orders.holdFire) return false;
     if (this.sim.shots.shrouded(this.eye(u), to)) return false;
     if (f) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
@@ -1191,7 +1211,7 @@ export class Units {
     if (u.resolve) u.resolve.reaction = undefined;
     if (u.type === 'zombear') rb.setAngularDamping(3); // short and round, it would roll away and never get up
     if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; if (by && S.body(by) && !this.find(by)) { u.mem.badX = u.x; u.mem.badZ = u.z; } /* something loose hangs there: it tries another place first */ rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
-    u.climb = null; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
+    u.climb = null; u.crawl = undefined; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
     if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
     u.cap = 0; u.since = S.tick; this.fright(u, this.calm(u), 'fall'); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
     rb.applyTorqueImpulse({ x: u.mass * (0.35 + lv.z * 0.1), y: 0, z: -u.mass * (0.1 * u.lean + lv.x * 0.1) }, true);
@@ -1230,7 +1250,7 @@ export class Units {
     u.from = { p, q: qa(rb.rotation()), to }; u.since = S.tick; this.note(u, 'recovering', to ? 'Crawling clear, standing up' : 'Clear ground, standing up');
   }
   /** Whether nothing is in the way of someone standing up on ground so high, or nothing but other people. */
-  private roomToRise(u: Person, x: number, ground: number, z: number, crowd = false) {
+  roomToRise(u: Person, x: number, ground: number, z: number, crowd = false) {
     const S = this.sim;
     // Comrades in a formation do not budge, so whoever lies right beside one gets up between them after a while and squeezes out.
     const squeezes = u.side === 'home' && S.tick - u.since > 4 * HZ;

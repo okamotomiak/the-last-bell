@@ -157,10 +157,13 @@ const NEARER = 6;
 const MEETS = 6;
 function archer(us: Units, u: Person, due: boolean) {
   const S = us.sim, t = S.tick, near = facing(us, u, 1.35); if (near) { u.mem.mark = null; job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
-  const meets = !!u.mem.march && !!u.mem.fight; if (meets && due && (t + u.i * 7) % 30 < 6) mark(us, u);
+  // Stop drawing immediately. Keep moving, taking cover and winding spent crossbows.
+  const held = S.orders.holdFire;
+  if (held) u.mem.mark = null;
+  const meets = !held && !!u.mem.march && !!u.mem.fight; if (meets && due && (t + u.i * 7) % 30 < 6) mark(us, u);
   if ((u.mem.march && !(meets && u.mem.mark)) || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) { u.mem.mark = null; return; } if (u.mem.job === 'post' && u.state === 'return') return; }
-  if (due && (t + u.i * 7) % 30 < 6) mark(us, u);
-  const own = chased(us, u);
+  if (!held && due && (t + u.i * 7) % 30 < 6) mark(us, u);
+  const own = held ? null : chased(us, u);
   if (own && u.mem.mark !== own.id && !us.high(u)) { // not in their sights: nearer, until it is
     const way = wayTo(us, u, own);
     if (way && Math.hypot(way[0] - u.x, way[2] - u.z) > NEARER) { u.mem.mark = null; if (due) { us.quit(u); u.face = null; walk(us, u, way[0], way[2], NEARER - .5, 'Getting within bowshot', .6, way[1]); job(us, u, 'near', 'return', `Getting within bowshot of ${own.person ? us.name(own.person) : label(own.id)}`); } return; }
@@ -170,7 +173,7 @@ function archer(us: Units, u: Person, due: boolean) {
     if (shelter(us, u, u.home, o?.id ?? '', o ? [o.x, heart(o) + 0.15, o.z] : null, true) && !kicks && !behind(u)) return job(us, u, 'shoot', 'shoot', 'Getting behind cover');
   }
   if (u.type === 'crossbow' && reload(us, u)) { const o = us.find(u.mem.mark as string); if (o) u.face = [o.x, heart(o) + 0.15, o.z]; if (u.goal) us.go(u, null); return job(us, u, 'shoot', 'shoot', 'Winding the crossbow'); }
-  const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, 'Watching the yard'); } return; }
+  const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, held ? 'Holding fire' : 'Watching the yard'); } return; }
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (S.shots.shrouded(us.eye(u), at)) { u.mem.mark = null; us.quit(u); return; } if (!free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
   us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });

@@ -8,7 +8,8 @@ import {
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
-import { FORTS } from '../sim/challenges/castles.ts';
+import { LOCATIONS, siteOf, type Location } from './sandboxMaps.ts';
+export { LOCATIONS, locationName, type Location } from './sandboxMaps.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
 import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks } from './ground.ts';
@@ -26,9 +27,6 @@ export type Troop = (typeof TROOPS)[number];
 export type Enemy = (typeof ENEMY)[number];
 /** Stones that come from nowhere, as old sandbox saves had them. New sieges use engines. */
 export interface Stones { count: number; mass: number; first: number; gap: number; aim: number; height: number; speed: number }
-export const LOCATIONS = ['yard', 'narrows', 'lantern', 'frost', 'hilltop'] as const;
-export type Location = typeof LOCATIONS[number];
-export const locationName = (id: Location) => id === 'yard' ? 'Your yard' : FORTS[id].name;
 export interface Siege {
   location?: Location;
   people: Record<Troop, number>; waves: number; gap: number;
@@ -83,38 +81,41 @@ const SMALL = siegeField(false), BIG = siegeField(true);
 export const roomOf = (large: boolean) => large ? BIG : SMALL;
 /** taken: piece ids, so an enemy ballista never shares a name with one of ours. */
 export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario {
-  const castle = x.location && x.location !== 'yard' ? FORTS[x.location] : undefined;
-  const custom = x.shape === 'custom', room = roomOf(x.large);
-  const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, room.yard.z0, 2.4, room.yard.x1), ...(x.shape === 'stair' ? stair : [])];
-  const base = SCENARIOS.sandbox, big = x.large, ids = new Set(taken), used = new Set<string>();
-  const { yard, build, entry } = room;
-  // In short yards the front of the camp is already well inside bow range.
-  // Start artillery behind the camp, leaving the leading row to rams and towers.
-  const rows = castle ? [27, 30, 34] : big ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet], step = castle ? 12 : big ? 5.5 : 4.6;
+  const site = siteOf(x.location), field = site?.field, castle = field?.fixed;
+  const base = SCENARIOS.sandbox, room = roomOf(x.large), ids = new Set(taken), used = new Set<string>();
+  const { yard, build, entry } = field ?? room;
+  // Keep the old yards' engine positions. On other maps use their own camp
+  // and leave room between the building line and the first row of engines.
+  const front = Math.max(build.z1 + 3, entry.z0 + .8);
+  const rows = castle ? [27, 30, 34]
+    : !field ? (x.large ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet])
+    : field.longMap || field.ground ? [build.z1 + 3, build.z1 + 4.2, entry.z1 + 8]
+    : [front, front + .8, entry.z1 + 8];
+  const step = castle ? 12 : field ? yard.x1 * .45 : x.large ? 5.5 : 4.6;
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
+    const from = row === 1 ? entry.z1 + 4 : entry.z1 - 7;
     return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row],
-      ...(!castle && row !== 2 && { from: row === 1 ? room.entry.z1 + 4 : room.haulFrom }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
+      ...(!castle && from > rows[row] && { from }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;
   const groups = Array.from({ length: x.waves }, (_, w) => order.map((type, i) => ({ type, t: w * x.gap + i * (order === original ? .6 : Math.min(.6, x.gap / order.length)), count: Math.floor(x.people[type] / x.waves) + (w < x.people[type] % x.waves ? 1 : 0) }))).flat().filter(g => g.count).sort((a, b) => a.t - b.t);
   const s = x.stones, impacts = s ? Array.from({ length: s.count }, (_, i) => ({ t: s.first + i * s.gap, from: [s.aim * 0.5, 3.5, 17] as [number, number, number], target: [s.aim + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 1.5, s.height, 0] as [number, number, number], mass: s.mass, flight: Math.max(0.4, 17 / s.speed) })) : [];
   const battle = { groups, engines, impacts, weather: x.weather, duration: x.duration, objective: x.bell, calls: { horn: 2, eagle: 2 } };
-  if (castle) {
-    // The terrain stays destructible. The timber patch, gates and garrison
-    // are ordinary editable purchases, priced exactly like a player's build.
-    const starter = { ...castle.starter, scenario: base.id, scenarioVersion: base.version,
-      pieces: castle.starter.pieces.map(({ fixed, ...p }) => p) };
-    return {
-      ...base, starter, seed: castle.seed, fixed: true, land: castle.land, view: castle.view,
-      terrain: castle.terrain, scenery: castle.scenery, ...(castle.moats && { moats: castle.moats }), ...(castle.snow && { snow: castle.snow }), ...(castle.hills && { hills: castle.hills }),
-      bell: castle.bell, ring: castle.ring, markY: castle.markY,
-      yard: castle.yard, build: castle.build, entry: castle.entry,
-      ...battle,
+  if (site) {
+    // Retain the editable garrison and defenses, never the Long Siege economy.
+    const plan = site.starter, seed = plan?.seed ?? base.seed;
+    const starter: Blueprint = {
+      version: 2, scenario: base.id, scenarioVersion: base.version, seed,
+      pieces: plan?.pieces.map(({ fixed, ...piece }) => piece) ?? [],
+      fastenings: plan?.fastenings ?? [], units: plan?.units ?? [], rubble: [],
     };
+    return { ...base, ...site.field, seed, starter, ...battle };
   }
+  const custom = x.shape === 'custom';
+  const terrain: Box[] = custom ? readRocks(x.rocks, room) : x.shape === 'open' ? [] : [...shoulders(x.shape === 'stair' ? 2.7 : 3.4, x.shape === 'stair' ? 0.5 : -2, yard.z0, 2.4, yard.x1), ...(x.shape === 'stair' ? stair : [])];
   return {
     ...base, ...battle, yard, build, entry,
     lesson: x.bell ? 'Your yard, your siege' : 'No budget, no bell to lose', bell: custom ? bellOn(base.bell, terrain) : x.shape === 'stair' ? [0, 0.9, -6.6] : base.bell,
@@ -162,8 +163,7 @@ export function readSiege(raw: unknown): Siege {
 /** The same place with nobody coming and nothing lying about: no army, engines, falling stones, rocks or moat. Weather, size, waves and ending stay as set. */
 export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.fromEntries(TROOPS.map(t => [t, 0])), engines: [], stones: null, shape: 'open', rocks: [], moat: false });
 
-/** The sky and rain that belong to a place: the two old castles bring their own from their sieges, every other place starts on a dry day. */
-const skyOf = (at: Location = 'yard') => (at === 'narrows' || at === 'lantern' ? FORTS[at].weather! : SIEGE0.weather);
+const skyOf = (at?: Location) => siteOf(at)?.weather ?? SIEGE0.weather;
 /** The same siege somewhere else. The light and rain change with the place, unless the player has set their own. The wind stays, because it moves arrows. */
 export function moveTo(x: Siege, location: Location): Siege {
   const was = skyOf(x.location), now = skyOf(location), w = x.weather;

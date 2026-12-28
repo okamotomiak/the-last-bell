@@ -292,7 +292,13 @@ const LONG_PLACES: Partial<Record<LongMap, Place>> = {
 };
 /** The Ford of Survival: the usual yard between its rocks, which open where the river comes through. */
 const FORD: Place = { back: 1, side: 0.8, roll: 5, river: [9, 12], ford: true, wild: true, solids: [] };
-export const placeOf = (s: Scenario): Place | undefined => (s.land === 'ice' ? FROSTHARBOR : s.land === 'gorge' ? NARROWS : s.land === 'sea' && s.id !== 'long' ? LANTERN : s.id === 'long' ? LONG_PLACES[s.village?.map ?? 'pass'] : s.ground === 'ford' ? FORD : PLACES[chapter(s.id)]);
+export function placeOf(s: Scenario): Place | undefined {
+  if (s.land === 'ice') return FROSTHARBOR;
+  if (s.land === 'gorge') return NARROWS;
+  if (s.longMap || s.id === 'long') return LONG_PLACES[s.longMap ?? s.village?.map ?? 'pass'];
+  if (s.land === 'sea') return LANTERN;
+  return s.ground === 'ford' ? FORD : PLACES[chapter(s.campaignSite ?? s.id)];
+}
 /** How far a river with fords strays to either side of its straight bed outside the yard. */
 export const WINDS = 1.8;
 /** The dry stretches of the river bed inside the yard, where people cross. */

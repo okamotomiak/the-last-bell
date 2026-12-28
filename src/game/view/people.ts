@@ -1016,6 +1016,24 @@ function stepLeg(right: boolean, phase: number, stance: number, stride: number, 
   J[knee] = mix(J[knee], 2 * half, weight);
 }
 
+// The body already pitches with the capsule. Reach with opposite arm and
+// knee, pulling on the forearm as the other hand stretches ahead.
+function crawlPose(low: number, distance: number) {
+  const stride = Math.sin(distance * 7), pull = Math.cos(distance * 7);
+  const bend = (joint: number, angle: number) => { J[joint] = mix(J[joint], angle, low); };
+  bend(HY, 0); bend(HP, -.68); bend(TP, -.08);
+  bend(TY, .14 * pull); bend(TR, -.09 * stride);
+  for (const side of [-1, 1]) {
+    const right = side === 1, reach = stride * side;
+    bend(right ? RX : LX, -1.64 - .48 * reach);
+    bend(right ? RZ : LZ, side * (.92 - .21 * reach));
+    bend(right ? RE : LE, -1.32 + .48 * reach);
+    bend(right ? RH : LH, -.32 + .22 * reach);
+    bend(right ? RK : LK, .58 - .29 * reach);
+    bend(right ? RA : LA, .38);
+  }
+}
+
 // The capsule already follows the recorded arc. Draw the leading knee
 // first, then fold the trailing leg and reach down to absorb the landing.
 function vaultPose(p: number) {
@@ -2179,7 +2197,7 @@ export class PeopleArt {
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     if (duel) fight(type, code, prog, duel, K, seed, tick, amp, w.leads);
-    if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
+    if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && code !== ANIM.crawl && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
     // A shield and a step that are no longer called for go back from where they are.
     if (!J[BO]) for (let i = BX; i < BO; i++) J[i] = w.pose[i];
@@ -2205,8 +2223,9 @@ export class PeopleArt {
     }
     if (!down && !job && L.skirt && flop < 0.3 && !carries && !(code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.cower)) { const low = code === ANIM.repair; for (const i of [RH, LH]) J[i] = low ? -0.12 : J[i] * 0.6; if (low) { J[RK] = J[LK] = code === ANIM.repair ? 1.88 : 1.5; J[HY] = -0.4; } else { J[RK] *= 0.7; J[LK] *= 0.7; } }
     if (code===ANIM.vault) vaultPose(prog);
+    if (code === ANIM.crawl) crawlPose(prog, w.d);
     if (over) over.apply(J);
-    if (rail && !rail.vault && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
+    if (rail && !rail.vault && code!==ANIM.crawl && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
     else rail = undefined;
     if (brawl) { J[GR] *= 1 - brawl.w; J[GL] *= 1 - brawl.w; } // the club goes where the fist of the clip has it
     // A new prop needs a valid transform immediately. Easing its local
@@ -2235,7 +2254,7 @@ export class PeopleArt {
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     if (type === 'stealthGrappler') unwind(P);
-    const k = code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
+    const k = code===ANIM.crawl || code===ANIM.vault || flips ? 1 : over ? mix(follow, 1, over.into) : rail ? mix(follow,1,rail.weight) : crossing ? mix(follow, 1, seg(crossing.distance, .08, .36))
       : down ? mix(follow, 1, seg(prog, .02, .18)) : this.low ? mix(1, follow, this.low.loose ?? 0) : follow;
     if ((carries || HANDY.has(type)) && P[GR] + P[GL] > 0) alike(P, GP, J);
     const right = P[GR], left = P[GL], struck = under(fate), limps = fate && sudden(fate) ? 3 : LIMP / struck;
@@ -2256,9 +2275,9 @@ export class PeopleArt {
     const actor = this.rehearsing ? this.actors[name] : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look);
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
-    const loose = code === ANIM.vault || flips && (ropes || prog < .5) || (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 || !!ride;
+    const loose = code === ANIM.crawl || code === ANIM.vault || flips && (ropes || prog < .5) || (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 || !!ride;
     // Getting up again the boots take the weight bit by bit, and he does not shoot up in the tick he is upright.
-    const hangs = loose && !down && !ride && !flips && code !== ANIM.vault && (code !== ANIM.climb || crossing) ? seg(flop, .01, 1) : 1;
+    const hangs = loose && !down && !ride && !flips && code !== ANIM.crawl && code !== ANIM.vault && (code !== ANIM.climb || crossing) ? seg(flop, .01, 1) : 1;
     let pelvis = loose && hangs >= 1 ? HIP + P[HY]
       : Math.max(
           actor?.support(-1, P[RH], P[RK], P[RA]) ?? bootReach(P[RH], P[RK]),
@@ -2322,7 +2341,7 @@ export class PeopleArt {
       }
       // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
       const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;
-      if (!loose || spare && !jumped && code !== ANIM.climb && code !== ANIM.vault) {
+      if (!loose || spare && !jumped && code !== ANIM.climb && code !== ANIM.crawl && code !== ANIM.vault) {
         // Solve the legs here, while the body can still be set down on them. Half way between two strides both boots can be
         // under the ground or over it. Stand on whichever carries the weight, else on the lower one, except where a jog takes off.
         for (let s = -1; s < 2; s += 2) {
@@ -2370,7 +2389,7 @@ export class PeopleArt {
     }
     if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
     if (!down) w.stance.hips = pelvis - HIP - P[HY] + (gait?.rise(PV, R0) ?? 0); // as drawn: a stride carries them higher than its pose says
-    const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
+    const free = code === ANIM.crawl || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
     slings(w, L, ride, over, flop, code, stowed || carries !== '', jumped || !tick ? 99 : ticks, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }

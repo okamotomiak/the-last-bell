@@ -59,7 +59,7 @@ export class Column {
       put('land_flag', gateX, 4.37, roadZ + side * 1.22, 0.89);
       for (let i = 0; i < 19; i++) put('body_ashlar', i - 9, -0.052, roadZ + side * 0.42, 0.992, 0.12, 0.826);
     }
-    for (let i = 0; i < this.s.convoy!; i++) {
+    for (let i = 0; i < (this.s.convoy ?? 0); i++) {
       const body = new T.Group(),
         axle = new T.Group();
       body.rotation.y = -turn;

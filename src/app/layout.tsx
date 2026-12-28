@@ -22,7 +22,8 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${ui.variable} ${display.variable}`}>
-      <body>{children}</body>
+      {/* Browser extensions can add body attributes before React starts. Keep checks on descendants. */}
+      <body suppressHydrationWarning>{children}</body>
     </html>
   );
 }

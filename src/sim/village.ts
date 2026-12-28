@@ -295,7 +295,7 @@ export const LONG: Scenario = {
 LONG.starter = newVillage('normal', 1).blueprint;
 const LANDS = new Map<LongMap, Scenario>();
 /** The Long Siege on the ground a village stands on. */
-const landOf = (map?: LongMap): Scenario => {
+export const landOf = (map?: LongMap): Scenario => {
   const g = longGround(map); if (g.id === 'pass') return LONG;
   let s = LANDS.get(g.id); if (!s) LANDS.set(g.id, s = { ...LONG, terrain: g.terrain(), ...(g.moats && { moats: g.moats() }), ...(g.land && { land: g.land }), ...(g.snow && { snow: g.snow }) }); return s;
 };

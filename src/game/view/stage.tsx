@@ -11,7 +11,7 @@ import { humanName } from '../names.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, dugOf, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, dugOf, inRect, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
@@ -35,7 +35,8 @@ import { calm, live, usePicked } from './live.ts';
 import { boundsOf } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
-import { Marks, TONE } from './marks.ts';
+import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
+import { Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
@@ -79,6 +80,7 @@ function landings(r: Recording, tick: number) {
 export interface Still { bp: Blueprint; /** ditches including the ones under bridges */ dug: Rect[]; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
+  const raidPaths = useRaidPaths(bp, s);
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
@@ -163,6 +165,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     world.country?.battle(r?.events ?? NONE, r ? player.cursor : 0);
     if (!world.country) world.water?.update(ft, fx);
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm(), painter.glows, painter.nGlows); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
+    world.part(sought(camera, s), camera.position as THREE.Vector3, calm() ? 1 : dt * 4);
     const L = tags.current; marks.begin(); L?.begin(); if (!live.film && !live.clean && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if(waitingParts.length && open4work(g)){
       const bills=g.sid==='long'?g.ledger?.pending:g.sv?.pending;
       for(const bill of bills??[]){
@@ -171,13 +174,23 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
         const v=pieces[0];if(v)tag(v.x,v.y+sizeOf(v)[1]/2+.4,v.z,bill.id.slice(4)+' · '+bill.name+' · '+billText(bill,g.sid==='long'),'danger',true);
       }
     }
-    if (r) { runMarks(marks, tag, r, player.cursor, g.sel); if (g.tool !== 'select' && open4work(g)) { marks.dashes(rectOf(s.build), 0.035, TONE.chalk); handMarks(marks, tag, s, still); } } else buildMarks(marks, tag, s, still, threat, t, picked); } marks.end(); L?.end();
+    if (r) { runMarks(marks, tag, r, player.cursor, g.sel); if (g.tool !== 'select' && open4work(g)) { marks.dashes(rectOf(s.build), 0.035, TONE.chalk); handMarks(marks, tag, s, still); } } else buildMarks(marks, tag, s, still, threat, t, picked);
+    drawRaidPaths(marks, raidPaths.current);
+    } marks.end(); L?.end();
     // how far whoever is selected or in hand can shoot, unless the game has the camera
     ranges.show(live.film || live.clean || g.screen !== 'play' || camOf(g) !== 'free' ? [] : [...(r ? fansLive(r, player.cursor, g.sel, squadOf(g), rain, g.bp) : live.hide ? [] : fansBuilt(g.bp, picked, rain)), ...(!r || open4work(g) ? fansInHand(live.ghosts, rain) : [])]);
   }, -1);
   return (<><primitive object={world.group} /><primitive object={painter.group} /><primitive object={fx.mesh} /><primitive object={fx.arrows.mesh} /><primitive object={ranges.group} /><primitive object={marks.group} /></>);
 }
 type Tag = (x: number, y: number, z: number, text: string, tone?: Tone, above?: boolean) => void;
+/** What the trees must not hide: the pieces in hand, and the ground under the mouse. Films and the title screen leave the trees whole. */
+const seeker = new THREE.Raycaster(), NDC = new THREE.Vector2();
+function sought(cam: THREE.Camera, s: Scenario) {
+  const g = useGame.getState(); if (live.film !== null || live.clean || g.screen !== 'play' || camOf(g) === 'movie' || g.cinema) return [];
+  const spots: { x: number; y: number; z: number }[] = live.ghosts.flatMap(h => h.piece ?? h.unit ?? []);
+  if (live.mouse) { seeker.setFromCamera(NDC.set(live.mouse.x, live.mouse.y), cam); const { origin: o, direction: d } = seeker.ray, t = d.y < -1e-4 ? -o.y / d.y : 0; const x = o.x + d.x * t, z = o.z + d.z * t; if (t && inRect(s.yard, x, z)) spots.push({ x, y: 0, z }); }
+  return spots;
+}
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
 const ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
 /** A loose log that rolls along the ground rumbles. Looked at ten times a second. */
@@ -266,10 +279,10 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const l of threat) { m.dashes(l.pts.slice(8), 0.028, TONE.ember, 0.35, 0.25); m.ring(l.to[0], l.to[1], l.to[2], 0.34, 0.04, TONE.ember, 0.35, 12, t * 0.4); m.cross(l.to[0], l.to[1], l.to[2], 0.17, 0.04, TONE.ember); if (!live.ghosts.length && l.text) tag(l.to[0], l.to[1] + 1.9, l.to[2], l.text, 'schedule', true); }
   for (const x of s.secret ? [] : s.engines ?? []) { if (x.shots?.length) continue; const z = x.from ?? x.z, dx = b[0] - x.x, dz = b[2] - z, L = Math.hypot(dx, dz) || 1; if (onWheels(x.type)) for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'bastion' ? 9.2 : x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); const many = !live.hide && picked.size > 1;
-  if (many && u) { let [x, y, z] = [0, 0, 0]; for (const v of g.bp.units) if (picked.has(v.id)) { put.c = [v.x, v.y + 0.9, v.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); x += v.x / picked.size; z += v.z / picked.size; y = Math.max(y, v.y); } tag(x, y + 2.4, z, `${picked.size} people`); }
+  if (many && u) { let [x, y, z] = [0, 0, 0]; for (const v of g.bp.units) if (picked.has(v.id)) { m.brackets(personBox(v), 0.02, 0.03, TONE.ochre); x += v.x / picked.size; z += v.z / picked.size; y = Math.max(y, v.y); } tag(x, y + 2.4, z, `${picked.size} people`); }
   else if (many) { const b = boundsOf(g.bp.pieces.filter(x => picked.has(x.id))); m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
   if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
-  if (u && !live.hide && !many) { put.c = [u.x, u.y + 0.9, u.z]; put.h = [0.34, 0.92, 0.34]; m.brackets(put, 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); }
+  if (u && !live.hide && !many) { m.brackets(personBox(u), 0.02, 0.03, TONE.ochre); tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); }
   if (g.tool === 'select' && !live.hide) triggerMarks(m, tag, g.bp, s, picked);
   handMarks(m, tag, s, q);
 }

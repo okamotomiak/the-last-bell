@@ -45,6 +45,12 @@ const Campaign = dynamic(()=>import('./campaign/Campaign'),{ssr:false,loading:()
 function Top() {
   const { phase, sid, past, future, undo, redo, leave, runs, watch, side, overlay, set, pref, home, storageOk, sound, sv, snap, clearMap } = usePick('phase', 'sid', 'past', 'future', 'undo', 'redo', 'leave', 'runs', 'watch', 'side', 'overlay', 'set', 'pref', 'home', 'storageOk', 'sound', 'sv', 'snap', 'clearMap'), file = useRef<HTMLInputElement>(null), m = modeOf(sid), name = m === 'challenge' ? SCENARIOS[sid].name : m === 'survival' && sv ? `Survival, wave ${phase === 'build' ? sv.wave : (sv.history.at(-1)?.wave ?? sv.wave)}` : MODE[m], last = runs.at(-1);
   const campaign=SCENARIOS[sid]?.convoy;
+  const paths = useGame(g => g.raidPaths);
+  const canPreview = useGame(g => open4work(g) && !g.ledger?.fighting);
+  function preview(on: boolean) {
+    set({ raidPaths: on });
+    if (on) useGame.getState().say('Likely infantry paths · Red X means blocked · Green ring means crawl');
+  }
   return (
     <header className="top">
       {phase === 'build' || (m === 'long' && phase === 'run') ? <B n={campaign ? "map" : "home"} text={campaign ? "Map" : undefined} label={campaign?"Back to campaign map":"Back to the menu"} go={() => (campaign?toRoad():m === 'long' ? leave('title') : toMenu(m === 'challenge' ? 'challenges' : 'title'))} /> : <B n="back" label={m === 'long' ? 'Leave this siege' : 'Back to building'} text={m === 'long' ? 'Leave' : 'Build'} k="rebuild" go={() => leave('build')} />}
@@ -52,7 +58,8 @@ function Top() {
       <div className="right">
         {phase === 'build' && <><B n="undo" label="Undo" text="Undo" className="history" k="Ctrl Z" disabled={!past.length} go={undo} /><B n="redo" label="Redo" text="Redo" className="history" k="Ctrl Shift Z" disabled={!future.length} go={redo} /><B n="stress" label="Structural stress" text="Stress" className="history" k="stress" on={overlay} go={() => pref({ overlay: !overlay })} /></>}
         {m === 'long' && phase === 'run' && <B n="undo" label="Take back what you just built" k="Ctrl Z" go={undo} />}
-        <Menu n="eye" label="View"><Item n="fit" k="yard" go={() => set({ home: home + 1, cinema: false, cam: 'free', reel: null })}>Whole yard</Item>{coarse() && <Swing />}<Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check><Floors />{phase !== 'build' && <><Item n="film" k="movie" go={() => shoot('movie')}>Movie camera</Item><Item n="people" k="follow" go={() => shoot('follow')}>Follow one soldier</Item><Item n="eye" go={() => shoot('eyes')}>First person</Item></>}<Check on={overlay} go={v => pref({ overlay: v })}>Structural stress</Check>{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
+        {canPreview && <B n="paths" label="Preview likely raider paths" text="Paths" className="history" on={paths} go={() => preview(!paths)} />}
+        <Menu n="eye" label="View">{canPreview && <Check on={paths} go={preview}>Raider paths</Check>}<Item n="fit" k="yard" go={() => set({ home: home + 1, cinema: false, cam: 'free', reel: null })}>Whole yard</Item>{coarse() && <Swing />}<Item n="bell" k="bell" go={() => look(useGame.getState().scenario().bell)}>The bell</Item><Check on={side} go={v => set({ side: v })}>Side view</Check><Floors />{phase !== 'build' && <><Item n="film" k="movie" go={() => shoot('movie')}>Movie camera</Item><Item n="people" k="follow" go={() => shoot('follow')}>Follow one soldier</Item><Item n="eye" go={() => shoot('eyes')}>First person</Item></>}<Check on={overlay} go={v => pref({ overlay: v })}>Structural stress</Check>{(phase === 'build' || m === 'long') && <Check on={snap} go={v => pref({ snap: v })}>Snap pieces into line</Check>}<Check on={sound} go={v => pref({ sound: v })}>Sound</Check><hr /><Choose /></Menu>
         <button type="button" className="btn help" aria-label="Keys and help" title="Keys and help (?)" onClick={() => set({ dialog: 'keys', ...(phase === 'run' ? { playing: false } : {}) })}>?</button>
         <Menu n="menu" label="More">
           {campaign && <Item n="map" go={()=>toRoad()}>Campaign map</Item>}{phase === 'build' && <>{m !== 'survival' && <><Item n="drafts" go={() => set({ dialog: 'drafts' })}>{m === 'challenge' ? 'Drafts' : 'Saved maps'}</Item><Item n="undo" go={reset}>Back to the starter</Item></>}<Item n="erase" go={clearYard}>{m === 'survival' ? 'Sell everything' : m === 'challenge' ? 'Clear the yard' : 'Clear my castle only'}</Item>{(m === 'sandbox' || m === 'simulator') && <Item n="erase" go={clearMap}>Clear the whole map</Item>}{m !== 'survival' && <Item n="next" go={() => void copyLink()}>Copy a link to this castle</Item>}<Item n="lower" go={exportJson}>Export</Item><Item n="raise" go={() => file.current?.click()}>Import</Item>{last && <Item n="play" go={() => watch(last)}>Watch the last run</Item>}<hr /></>}
@@ -89,7 +96,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
   keg: placing, group: regroup, band: regroupSoldiers, charge, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
-for (let n = 1; n <= 5; n++) DO[`order${n}`] = () => order(n);
+for (let n = 1; n <= 8; n++) DO[`order${n}`] = () => order(n);
 for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer', 'guard', 'mason'] as Tool[]) DO[t] = () => take(t);
 /** Keys that go on while they are held down. Everything else happens once. */
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);

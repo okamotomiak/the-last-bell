@@ -108,6 +108,20 @@ test('both flanks in the Old Yard give a travelling dwarf a high tree hook', () 
   }
 });
 
+for (const kind of BOTH) test(`a ${kind} swings from the trees of the Orchard, on building ground and out on the field`, () => {
+  const { terrain, yard, build, entry } = survivalScenario(newSurvival('normal', 1, 'classic', false, 'orchard')), used = new Set<number>();
+  const trees = terrain.map((t, i) => ({ i, x: t.c[0], z: t.c[2] }));
+  for (const { i, x, z } of trees) { // past every tree in turn, from the bell's side to the raiders'
+    const g = stage(null, [[kind, x + (x > 0 ? -1.3 : 1.3), z - 8]], { march: true, terrain, yard, build, entry });
+    try {
+      send(g, x + (x > 0 ? -1.3 : 1.3), 0, z + 5); g.step(5 * HZ);
+      for (const { pos: p } of g.log.filter(e => e.type === 'cable')) { const t = p && p[1] > 2.4 && trees.find(t => Math.abs(t.x - p[0]) <= .26 && Math.abs(t.z - p[2]) <= .26); if (t) used.add(t.i); }
+      assert.equal(g.us.home[0].hp, g.us.home[0].maxHp, `unhurt past tree ${i}`);
+    } finally { g.free(); }
+  }
+  assert.deepEqual(trees.filter(t => !used.has(t.i)), [], 'every tree holds a cable');
+});
+
 test('a lone timber post is a usable high anchor', () => {
   const g = stage(D('timber', [['post', 1.2, 4]]), [['vanguard', 0, -6]], { march: true });
   try {

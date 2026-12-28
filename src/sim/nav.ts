@@ -24,6 +24,8 @@ export interface Solid {
   h: V3;
   id: string;
   moving: boolean;
+  /** Extra clearance below the collider for downward spikes. */
+  teeth?: number;
   fixed: boolean;
   rail?: 'runner' | 'foot';
   /** Stone, or something that lies about: see SCALE. */
@@ -84,8 +86,10 @@ export class Nav {
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
   /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. Men and bears squeeze by. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
+  /** Dry ground with room for a prone capsule but not a standing one. */
+  readonly gaps = [new Set<number>(), new Set<number>()];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
-  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
+  private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; teeth?: number; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
   /** Height of the hills. They are the ground itself, not something that stands on it. */ private land: Float32Array;
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5, hills: Box[] = []) {
     this.yard = yard;
@@ -202,7 +206,7 @@ export class Nav {
         // Keep the track out of the floor height. Infantry negotiate runners
         // in the movement controller. Posts and the actual cart stay solid.
         if (!r && s.rail) return;
-        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, rail:s.rail, low: s.low, roof: s.roof, step: s.step }));
+        this.raster(s, r, (c, lo, hi) => this.spans[c].push({ lo, hi, id: ids[i], mv: s.moving, teeth: s.teeth, rail:s.rail, low: s.low, roof: s.roof, step: s.step }));
       });
     };
     fill(0); this.closeSeams(all, ids); let floors = this.tall ? 2 : 1, changed = false;
@@ -226,9 +230,27 @@ export class Nav {
     for (let k = 0; k < (this.colossi ? 4 : this.giants ? 3 : 2); k++) {
       if (k === 2 && !this.giants) continue;
       if (k !== 2) fill(RADII[k]); const room = k === 3 ? COLOSSUS : k === 2 ? GIANT : HEADROOM;
-      const bl = this.blocked[k];
+      const bl = this.blocked[k], gaps = this.gaps[k];
+      const next = gaps && new Set<number>();
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
+        // The normal height here may be the TOP of a suspended beam.
+        // Check the entire column from the actual ground, including posts
+        // within shoulder width and the tips of any hanging spikes.
+        if (next && this.spans[c].length && this.base[c] >= 0) {
+          let gap = Infinity;
+          for (const s of this.spans[c]) {
+            if (s.hi <= this.base[c] + .04) continue;
+            const clearance = s.lo - (s.teeth ?? 0) - this.base[c];
+            if (clearance > HEADROOM) continue;
+            if (s.mv || this.stuff[s.id] >= ENGINE || this.names[s.id] === 'bell') { gap = 0; break; }
+            gap = Math.min(gap, clearance);
+          }
+          if (gap !== Infinity && gap >= 2 * RADII[k] + .1) {
+            next.add(c);
+            if (!gaps.has(c)) changed = true;
+          }
+        }
         // deep water stops everyone until something fills it or spans it
         let b = h < DEEP || this.bank[k][c] || (k > 1 && h < STEP && this.brink(c)) ? 1 : 0,
           who = -1;
@@ -267,6 +289,10 @@ export class Nav {
           if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
           if (shut !== bl[a]) { changed = true; bl[a] = shut; }
         }
+      }
+      if (next) {
+        if (gaps.size !== next.size) changed = true;
+        this.gaps[k] = next;
       }
     }
     return changed;

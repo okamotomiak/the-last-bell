@@ -1,5 +1,6 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
+import { findPassages, tryCrawl, type Passage } from './crawling.ts';
 import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isBlade, isBow, isPlated, label, rolls, surfaceAt, type V3 } from './model.ts';
@@ -51,6 +52,7 @@ export class War {
   sim: Simulation; us: Units; plan: Plan = { kind: 'open', x: 0, z: 0, id: null, eta: 0, why: '' };
   /** Cells the bell can be reached from, per body size. */
   open: Uint8Array[];
+  passages: Passage[][] = [[], []];
   /** Connected ground, numbered. 0 is blocked. */
   comp: Int32Array; wall: Float32Array;
   /** One bit per home archer for every tile of the yard. */
@@ -111,6 +113,7 @@ export class War {
   /** After the world changed: who can reach what. */
   private survey() {
     const n = this.sim.nav, B = this.sim.s.bell; if (this.graves.length && !this.barred) this.bar(); n.open = this.open; n.bell = [B[0], B[2]]; if (n.great) n.steps ??= [0, 1, 2, 3].map(() => new Uint16Array(n.n * LEVELS)); n.flood(this.open[0], B[0], B[2], 1.05, 0, false, n.steps?.[0]); n.flood(this.open[1], B[0], B[2], 1.05, 1, false, n.steps?.[1]); if (n.giants) n.flood(this.open[2], B[0], B[2], 1.05, 2, false, n.steps?.[2]); if (n.colossi) n.flood(this.open[3], B[0], B[2], 1.6, 3, false, n.steps?.[3]); n.wallDistance(this.wall);
+    this.passages = n.gaps.map((_, k) => findPassages(n, k, this.open[k]));
     // connected ground for the larger body size
     n.regions(this.comp, 1); this.size.length = 0; for (const c of this.comp) this.size[c] = (this.size[c] ?? 0) + 1;
     this.home = this.ground(B[0], B[2] + 0.9); this.places.clear();
@@ -366,6 +369,7 @@ function think(us: Units, W: War, u: Person) {
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (open && W.filling.think(u, true)) return;
+  if (!open && tryCrawl(us, W, u)) return;
   if (W.widening.think(u, open)) return;
   if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
@@ -515,6 +519,8 @@ function screen(us: Units, W: War, u: Person): boolean {
 const draw = (o: Person) => (isBow(o.type) ? 6 : o.type === 'villager' ? -6 : 0);
 /** The one a bowman shoots at. He looks round afresh twice a second. */
 export function sight(us: Units, u: Person): Person | undefined {
+  // Mounted archers and Dornak riders also use this targeting routine on defense.
+  if (u.side === 'home' && us.sim.orders.holdFire) { u.mem.mark = null; return; }
   const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.visible(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.visible(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
   const first = u.side==='home' ? told(us, u) : null, target = first ? us.find(first) : undefined;
   const fallback = (o: Person) => u.type !== 'crossbow' && isPlated(o.type);

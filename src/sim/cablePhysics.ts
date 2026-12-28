@@ -142,8 +142,9 @@ function termsFor(path: Anchor[], points: V3[], axes: V3[]) {
   });
   let inverse=0, gravity=0;
   for (const [{rb}, {linear:[u,w,h],torque:[i,j,k]}] of bodies) {
-    const m=rb.effectiveWorldInvInertia(), mass=rb.effectiveInvMass();
-    inverse += u*u*mass.x+w*w*mass.y+h*h*mass.z +
+    // Read the inertia matrix last. Another Rapier call overwrites its buffer.
+    const [x,y,z]=arr(rb.effectiveInvMass()), m=rb.effectiveWorldInvInertia();
+    inverse += u*u*x+w*w*y+h*h*z +
       i*i*m.m11+j*j*m.m22+k*k*m.m33+2*(i*j*m.m12+i*k*m.m13+j*k*m.m23);
     gravity += w*rb.gravityScale();
   }

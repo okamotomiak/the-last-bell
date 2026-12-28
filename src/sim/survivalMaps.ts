@@ -40,7 +40,9 @@ export const GROUNDS: Ground[] = [
   { id: 'gorge', name: 'The Gorge', purse: 240, note: 'One wide gorge straight ahead, and a goat path on the left that is easy to forget.', build: wide,
     terrain: () => [rock(-12, -6, 3, 13), rock(6, 14, 3, 13)] },
   { id: 'orchard', name: 'The Orchard', purse: 400, note: 'Scattered trees break up arrow lines, so spread your archers out.', build: wide,
-    terrain: () => ([[-10, 12], [-5, 13], [1, 12], [6, 13.5], [11, 11], [-8, 8], [-2.5, 8.5], [4, 8], [9, 7], [-11, 4], [-4, 4.5], [7.5, 3], [12, 2]] as const).map(([x, z]) => tree(x, z)) },
+    // Half in front of the wall and half out on the field, where every one of them is in reach of a dwarf's cable from the next. The far ones keep to the
+    // building line and the flanks, because engines roll up between them. Those on building ground never move, or they would come up through saved castles.
+    terrain: () => ([[-10, 12], [-5, 13], [1, 12], [6, 13.5], [11, 11], [4, 8], [-7.5, 18.2], [-2, 18.7], [3.5, 18], [8.8, 18.5], [12.7, 21.5], [-12.7, 22], [12.4, 29]] as const).map(([x, z]) => tree(x, z)) },
 ];
 /** Saves from before there was a choice stand on the first one. */
 export const groundOf = (map?: SurvivalMap): Ground => GROUNDS.find(g => g.id === map) ?? GROUNDS[0];

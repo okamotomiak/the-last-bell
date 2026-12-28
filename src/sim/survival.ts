@@ -156,6 +156,13 @@ function endless(seed: number, wave: number): Wave {
 // Trebuchets are already in position behind the camp.
 const buildFront = 17;
 const camp = raiderCamp(buildFront, 11);
+export function survivalField(ground: ReturnType<typeof groundOf>) {
+  return {
+    terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
+    yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
+    entry: { ...camp.entry }, bell: [0, 0, -7] as V3, ring: 1.7, markY: 1.1,
+  };
+}
 /** The walk from the camp to the bell takes this many times as long as when the camp stood by the building ground, so a siege lasts that much longer. */
 const WALK = 1.45;
 /** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
@@ -222,7 +229,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     walkers.from = s.intel.side === 'left' ? 'right' : 'left';
     walkers.t = s.intel.threat === 'traps' ? 4 : 1;
   }
-  const ground = groundOf(s.map), show = feints({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
+  const show = feints({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
   if (show) {
     const few = decoys(Object.fromEntries(groups.map(g => [g.type, g.count]))), loud = Object.entries(few) as [RaiderType, number][];
     for (const g of groups) { g.count -= few[g.type!] ?? 0; g.t += FEINT.wait; g.from = show === 'left' ? 'right' : 'left'; }
@@ -235,9 +242,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
-    duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
-    yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
-    entry: { ...camp.entry }, bell: [0, 0, -7], ring: 1.7, markY: 1.1,
+    duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, ...survivalField(groundOf(s.map)),
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
 }
 

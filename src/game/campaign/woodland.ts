@@ -183,7 +183,21 @@ function tree(habit: Habit, high: boolean, distant = false) {
   return g;
 }
 
-export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean, atlas?: T.IUniform<number>, only?: Habit) {
+/** How far a crown reaches from its trunk, with a little room for the piece in hand, and how high it is. */
+const CROWN = 2.7, TALL = 6.9;
+/** How see-through a crown goes, 1 being gone. The foot of the trunk always stays, because nothing can be built in it. */
+const CLEAR = 0.88;
+type Spot = { x: number; y: number; z: number };
+/** Whether a tree of this size stands over a spot, or between it and the eye. */
+export function shades(tree: Spot & { wide: number; tall: number }, eye: Spot, at: Spot) {
+  const up = eye.y - at.y, top = tree.y + TALL * tree.tall - at.y;
+  // Only the part of the line of sight that is below the treetop can pass through the crown.
+  const most = up > top ? Math.max(0, top / up) : 1, x = eye.x - at.x, z = eye.z - at.z, d = x * x + z * z;
+  const t = d ? Math.max(0, Math.min(most, ((tree.x - at.x) * x + (tree.z - at.z) * z) / d)) : 0;
+  return Math.hypot(at.x + x * t - tree.x, at.z + z * t - tree.z) < CROWN * tree.wide;
+}
+
+export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture, high: boolean, atlas?: T.IUniform<number>, only?: Habit, /** its trees can go see-through one by one */ parts = false) {
   const clock = { value: 0 };
   const mat = new T.MeshLambertMaterial({ map, alphaTest: 0.27, side: T.DoubleSide, vertexColors: true });
   mat.onBeforeCompile = (shader) => {
@@ -211,6 +225,17 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
         '#include <color_vertex>\nif(uv.x>.5 && uv.y<.5) vColor.rgb = color.rgb * .57;',
       );
     }
+    if (parts) {
+      shader.vertexShader =
+        'attribute float gone; varying float vGone;\n' +
+        shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvGone = gone * smoothstep(.7,1.5,position.y);');
+      shader.fragmentShader = `varying float vGone;
+float leafGrain(vec2 p) { vec2 q = floor(mod(p,4.)), a = mod(q,2.), b = floor(q*.5); return (4.*(2.*abs(a.x-a.y)+a.y)+2.*abs(b.x-b.y)+b.y+.5)/16.; }
+` + shader.fragmentShader.replace(
+        '#include <clipping_planes_fragment>',
+        '#include <clipping_planes_fragment>\nif (vGone > .01 && leafGrain(gl_FragCoord.xy) < vGone) discard;',
+      );
+    }
     // Lighting follows the crown, even on the underside of a two-sided spray.
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <normal_fragment_begin>',
@@ -218,7 +243,7 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
     );
   };
   // The close and overhead forests may share one renderer.
-  mat.customProgramCacheKey = () => (atlas ? 'groves' : 'woodland');
+  mat.customProgramCacheKey = () => (atlas ? 'groves' : parts ? 'orchard' : 'woodland');
   const batches = new Map<string, { habit: Habit; at: T.Matrix4[] }>();
   for (const matrix of trees) {
     const x = matrix.elements[12],
@@ -232,10 +257,20 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
   }
   const models = new Map<Habit, T.BufferGeometry>();
   const meshes: T.InstancedMesh[] = [];
+  const crowns: { gone: T.InstancedBufferAttribute; at: Parameters<typeof shades>[0][] }[] = [];
   for (const { habit, at } of batches.values()) {
     let model = models.get(habit);
     if (!model) models.set(habit, (model = tree(habit, high, !!atlas)));
-    const mesh = new T.InstancedMesh(model, mat, at.length);
+    // The shape is shared, but every batch says for itself which of its trees are see-through.
+    let shape = model;
+    if (parts) {
+      shape = new T.BufferGeometry().setIndex(model.index);
+      for (const name in model.attributes) shape.setAttribute(name, model.attributes[name]);
+      const gone = new T.InstancedBufferAttribute(new Float32Array(at.length), 1).setUsage(T.DynamicDrawUsage);
+      shape.setAttribute('gone', gone);
+      crowns.push({ gone, at: at.map(({ elements: e }) => ({ x: e[12], y: e[13], z: e[14], wide: Math.hypot(e[0], e[2]), tall: e[5] })) });
+    }
+    const mesh = new T.InstancedMesh(shape, mat, at.length);
     mesh.name = 'Edrun ' + habit;
     mesh.castShadow = high;
     mesh.receiveShadow = true;
@@ -258,9 +293,18 @@ export function woodland(parent: T.Object3D, trees: T.Matrix4[], map: T.Texture,
       clock.value = seconds;
       if (atlas) for (const mesh of meshes) mesh.visible = atlas.value > 0.01;
     },
+    /** Trees go see-through while they hide one of these spots from the eye. `step` is how far they may change in this frame. */
+    part(spots: readonly Spot[], eye: Spot, step: number) {
+      for (const { gone, at } of crowns) for (let i = 0; i < at.length; i++) {
+        const was = gone.getX(i), to = spots.some(p => shades(at[i], eye, p)) ? CLEAR : 0;
+        if (was === to) continue;
+        gone.setX(i, Math.abs(to - was) <= step ? to : was + Math.sign(to - was) * step); gone.needsUpdate = true;
+      }
+    },
     dispose() {
       for (const mesh of meshes) {
         mesh.removeFromParent();
+        if (parts) mesh.geometry.dispose();
         mesh.dispose();
       }
       for (const model of models.values()) model.dispose();
