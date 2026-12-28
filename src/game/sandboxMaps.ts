@@ -46,3 +46,21 @@ const sites = new Map(LOCATION_GROUPS.flatMap(g => g.maps.map(m => [m.id, m] as 
 export const LOCATIONS: Location[] = ['yard', ...sites.keys()];
 export const siteOf = (id?: Location) => id && sites.get(id);
 export const locationName = (id: Location) => siteOf(id)?.name ?? 'Your yard';
+
+const searchable = (text: string) => text.toLowerCase().replace(/['’]/g, '');
+const choices: { label: string; maps: Pick<Site, 'id' | 'name'>[] }[] = [
+  { label: 'Sandbox', maps: [{ id: 'yard', name: locationName('yard') }] },
+  ...LOCATION_GROUPS,
+];
+
+/** Match parts of a map name and its mode, in any order. */
+export function findLocations(query: string) {
+  const terms = searchable(query).trim().split(/\s+/);
+  return choices.map(({ label, maps }) => ({
+    label,
+    maps: maps.filter(map => {
+      const text = searchable(label + ' ' + map.name);
+      return terms.every(term => text.includes(term));
+    }),
+  })).filter(group => group.maps.length);
+}

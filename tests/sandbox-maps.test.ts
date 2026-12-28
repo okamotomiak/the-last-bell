@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LOCATION_GROUPS } from '../src/game/sandboxMaps.ts';
+import { findLocations, LOCATION_GROUPS } from '../src/game/sandboxMaps.ts';
 import { LOCATIONS, moveTo, readDesign, siegeScenario, SIEGE0 } from '../src/game/siege.ts';
 import { CAMPAIGN } from '../src/sim/campaign.ts';
 import { FORTS } from '../src/sim/challenges/castles.ts';
@@ -18,6 +18,18 @@ test('Every battlefield has one Sandbox slot, including distinct fords and frost
     ...CHALLENGES.filter(id => !Object.hasOwn(FORTS, id)).map(id => 'challenge-' + id)];
   assert.deepEqual([...LOCATIONS].sort(), all.sort());
   assert.deepEqual(LOCATIONS, ['yard', ...LOCATION_GROUPS.flatMap(g => g.maps.map(m => m.id))]);
+});
+
+test('Map search filters by partial names and modes while keeping separate locations', () => {
+  const ids = (q: string) => findLocations(q).flatMap(group => group.maps.map(map => map.id));
+  assert.deepEqual(ids('  '), LOCATIONS);
+  assert.deepEqual(ids('your ya'), ['yard']);
+  assert.deepEqual(ids(' FORD   surviv '), ['survival-ford']);
+  assert.deepEqual(ids('long harv'), ['long-ford']);
+  assert.deepEqual(ids("harl's"), ids('Harls'));
+  assert.deepEqual(ids('Harls'), ['campaign-edrun-harl']);
+  assert.deepEqual(findLocations('last bell').map(g => g.label), ['Campaign', 'Challenges']);
+  assert.deepEqual(ids('no-such-map'), []);
 });
 
 test('Imported battlefields preserve their terrain and scenery without importing mission rules', () => {

@@ -1,11 +1,11 @@
 'use client';
-import { useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { COMPANIES } from '../../sim/roster.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
-import { LOCATION_GROUPS, siteOf, type Location } from '../sandboxMaps.ts';
+import { findLocations, locationName, siteOf, type Location } from '../sandboxMaps.ts';
 import { CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, maxGap, setWaves, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
@@ -31,6 +31,56 @@ const arrivals = (x: Siege) => {
   return `${at.length > 1 ? 'Later waves come' : 'The second wave comes'} at ${at.map(minutes).join(' and ')}. ${at.at(-1)! >= x.duration ? `The battle ends at ${minutes(x.duration)}, so raise Length under Ending.` : `The battle lasts ${minutes(x.duration)}.`}`;
 };
 const FAR: Record<string, readonly (readonly [-1 | 0 | 1, string])[]> = { all: [[-1, 'Left'], [0, 'Middle'], [1, 'Right']] };
+function LocationPicker({ current, choose }: { current: Location; choose: (id: Location) => void }) {
+  const id = useId(), input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<Location | null>(null);
+  const open = query !== null;
+  const groups = open ? findLocations(query) : [];
+  const matches = groups.flatMap(group => group.maps);
+  const index = Math.max(0, matches.findIndex(m => m.id === cursor));
+  const active = matches[index]?.id;
+  const optionId = (key: Location) => id + '-' + key;
+
+  useLayoutEffect(() => {
+    if (active) document.getElementById(id + '-' + active)?.scrollIntoView({ block: 'nearest' });
+  }, [id, active, query]);
+
+  function select(map: Location) {
+    input.current?.blur();
+    if (map !== current) choose(map);
+  }
+  return <div className="siege-location">
+    <label htmlFor={id}>Location</label>
+    <input id={id} ref={input} type="search" role="combobox" placeholder="Search maps…" autoComplete="off"
+      aria-expanded={open} aria-autocomplete="list" aria-controls={open ? id + '-list' : undefined}
+      aria-activedescendant={active && optionId(active)}
+      value={query ?? locationName(current)}
+      onFocus={() => { setQuery(''); setCursor(current); }}
+      onBlur={() => setQuery(null)}
+      onChange={e => { setQuery(e.target.value); setCursor(null); }}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === 'Enter') { e.preventDefault(); if (active) select(active); }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const step = e.key === 'ArrowDown' ? 1 : -1;
+          if (matches.length) setCursor(matches[(index + step + matches.length) % matches.length].id);
+        }
+      }} />
+    {open && <div className="map-results scroll" onMouseDown={e => e.preventDefault()}>
+      <div id={id + '-list'} role="listbox" aria-label="Maps">
+        {groups.map(({ label, maps }) => <div key={label} role="group" aria-label={label}>
+          <h3>{label}</h3>
+          {maps.map(({ id: key, name }) => <div key={key} role="option" id={optionId(key)}
+            aria-selected={key === active} aria-current={key === current} onClick={() => select(key)}>{name}</div>)}
+        </div>)}
+      </div>
+      {!matches.length && <p role="status">No matching maps</p>}
+    </div>}
+  </div>;
+}
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   const { siege: x, setSiege: put, editGround, setLocation, clearMap, set } = usePick('siege', 'setSiege', 'editGround', 'setLocation', 'clearMap', 'set'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
   const { bp, tool } = usePick('bp','tool');
@@ -40,14 +90,7 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   const count = (t:Fighter) => defending ? bp.units.filter(u=>u.kind===t).length : x.people[t];
   return (
     <>
-      <label className="siege-location">Location
-        <select value={x.location ?? 'yard'} onChange={e => void setLocation(e.target.value as Location)}>
-          <option value="yard">Your yard</option>
-          {LOCATION_GROUPS.map(({ label, maps }) => <optgroup key={label} label={label}>
-            {maps.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
-          </optgroup>)}
-        </select>
-      </label>
+      <LocationPicker current={x.location ?? 'yard'} choose={setLocation} />
       <div className="map-tools"><button type="button" className="btn" onClick={() => set({ dialog: 'drafts' })} title="Save this map, or load one you saved">Save or load</button><button type="button" className="btn" onClick={clearMap} title={x.location ? 'Remove all defenses, soldiers and engines. Keep the terrain.' : 'Remove the castle, every soldier on both sides, the engines, rocks and moat'}>Clear map</button></div>
       <div className="sandbox-roster">
         <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
