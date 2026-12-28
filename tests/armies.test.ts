@@ -550,12 +550,13 @@ test('Survival admits replacements after the original spawn schedule runs out', 
   } finally { s.free(); }
 });
 
-test('captain plate deflects regular and fire arrows, but bolts and melee still wound', () => {
+test('solid plate hits deflect regular and fire arrows, but bolts and melee still wound', () => {
   const b = D('timber', []);
   man(b, 'crossbow', 0, -4);
   const s = new Simulation(RAPIER, b, yard([]));
   try {
     const c = s.units.recruit('captain',0,8);
+    s.rand = () => .5; // Strike solid plate, away from gaps.
     const f = s.units.recruit('footman',2,8);
     for (const target of [c,f]) {
       s.units.arrow(target.b,[0,0,1],'archer-1','Hit by an arrow');
@@ -580,6 +581,7 @@ test('a knight, relief knights too, wears the same plate as a captain, and it st
   const s = new Simulation(RAPIER, D('timber', []), yard([]));
   try {
     const knight = s.units.recruit('knight',0,8), captain = s.units.recruit('captain',2,8), relief = s.units.recruit('reliefCavalry',-3,8), footman = s.units.recruit('footman',4,8);
+    s.rand = () => .5; // Strike solid plate, away from gaps.
     for (const u of [knight,captain,relief,footman]) for (const how of ['Hit by an arrow','Hit by a throwing knife']) s.units.arrow(u.b,[0,0,1],'stealthGrappler-1',how);
     for (const u of [knight,captain,relief]) { assert.equal(u.hp,u.maxHp); assert.equal(u.wounds.length,0); }
     assert.equal(footman.hp,footman.maxHp-2);
