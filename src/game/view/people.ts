@@ -2362,7 +2362,7 @@ export class PeopleArt {
       } else w.feet[0].x = w.feet[1].x = NaN;
     }
     if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
-    if (!down) w.stance.hips = pelvis - HIP - P[HY];
+    if (!down) w.stance.hips = pelvis - HIP - P[HY] + (gait?.rise(PV, R0) ?? 0); // as drawn: a stride carries them higher than its pose says
     const free = code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
     slings(w, L, ride, over, flop, code, stowed || carries !== '', jumped || !tick ? 99 : ticks, this.grasp);

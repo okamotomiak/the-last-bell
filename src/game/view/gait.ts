@@ -519,6 +519,8 @@ export class Gait {
     undo(INV, M2).multiply(this.w[s]).decompose(O2, Q2, S2);
     m.compose(O.lerp(O2, weight), Q.slerp(Q2, weight), S).premultiply(from);
   }
+  /** How far above the ordinary pose the stride carries the hips, along the body's own upright. pv: where that pose has them. */
+  rise(pv: T.Matrix4, root: T.Matrix4) { const a = this.w.pelvis.elements, b = pv.elements, u = root.elements; return this.weight * ((a[12] - b[12]) * u[4] + (a[13] - b[13]) * u[5] + (a[14] - b[14]) * u[6]) / (u[4] * u[4] + u[5] * u[5] + u[6] * u[6]); }
   private readonly torso = new T.Matrix4();
   /** The trunk of the ordinary pose is one piece measured from the hips, so every part eases from that same matrix. */
   trunk(actor: Bones, pv: T.Matrix4) {

@@ -28,7 +28,7 @@ export function shotBy(w: Pick<Wound, 'part' | 'how' | 'yaw'>, type: string, see
   const r = (i: number) => hash(Math.round(seed * 9973), 60 + i), bolt = w.how === 'bolt', front = Math.cos(w.yaw) < -.5, dead = type === 'zombie', part = w.part, back = (odds: number) => front && clear && r(0) < odds;
   const side = part.endsWith('L') ? 1 : part.endsWith('R') ? -1 : r(1) < .5 ? 1 : -1, own = .85 + .3 * r(2);
   const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.65), .1, .1] : part.startsWith('leg') ? ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.4), .34, .16]
-    : back(bolt ? .9 : .5) ? ['back', true, .3, .3] : ['knees', false, dead ? .36 : .52, front ? .2 : .1];
+    : back(bolt ? .9 : .5) ? ['back', true, .26, .3] : ['knees', false, dead ? .3 : .38, front ? .2 : .1];
   return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, lies: over ? .7 : 0 };
 }
 const known = new WeakMap<Recording, Map<string, { down: number; shot?: Shot }>>(), P = new Float32Array(POSE);
@@ -44,7 +44,7 @@ export function shotOf(r: Recording, id: string): Shot | undefined {
 /** Seconds into the battle's fall that are drawn t seconds after the blow. */
 export const falling = (s: Shot, t: number) => Math.max(0, t - s.holds * (1 - seg(t, s.holds + .1, s.holds + CATCHES)));
 /** Over backwards nothing breaks the fall, not even the knees: that much sooner he goes. */
-export const sooner = (s: Shot, into: number) => s.over ? into + .26 * seg(into, 0, .3) : into;
+export const sooner = (s: Shot, into: number) => s.over ? into + .34 * seg(into, 0, .3) : into;
 /** How much later he is drawn to come down than the battle has it, in ticks. */
 export const later = (s: Shot) => Math.round(s.holds * HZ * (s.over ? .3 : .55));
 /** How far it has driven him by then, in metres. He makes up for it as he falls. */
@@ -69,7 +69,7 @@ export function struck(s: Shot, t: number, upright: number) {
     set(TP, .3 * go); set(TR, -q * .28 * go); set(TY, q * .35 * go); set(HP, -.3 * go); set(X, -1.1 * go); set(Z, q * .5 * go); set(E, -.5); set(X2, -1.5 * go); set(Z2, -q * .75 * go); set(E2, -.35); return;
   }
   // chest and belly go with it, the head and the arms stay behind and whip after them
-  const spin = s.fall === 'spin' ? 1 : 0, clutch = (s.dead ? 0 : 1) * seg(t, .16, .16 + .5 * Math.max(.2, H - .1)), fold = s.fall === 'knees' ? seg(t, .2, H) : 0, wild = s.fall === 'back' ? seg(t, .1, H) : 0;
+  const spin = s.fall === 'spin' ? 1 : 0, clutch = (s.dead ? 0 : 1) * seg(t, .16, .16 + .5 * Math.max(.2, H - .1)), fold = s.fall === 'knees' ? seg(t, .2, H) : 0, wild = s.fall === 'back' ? seg(t, .06, .2) : 0;
   set(TP, soft * c * (spin ? .22 : .5) * hit + .5 * fold - .28 * wild); set(HP, -c * .5 * hit * soft + c * .35 * late + .4 * fold - .2 * wild);
   set(TY, -c * q * ((spin ? 1.05 : .32) * hit + (spin ? .6 : .1) * late)); set(TR, -q * (spin ? .3 : .12) * hit + .06 * Math.sin(t * 17 + s.seed * 9) * (1 - hit)); set(HW, c * q * .5 * hit);
   // two short steps the way it drives him: which foot goes first is his own affair
