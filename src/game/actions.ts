@@ -126,16 +126,23 @@ export const step = (d: number) => { G().set({ playing: false }); seek(Math.roun
 export const again = () => { G().build(); G().start(); };
 
 /** Which orders make sense right now. */
-export const canOrder = () => { const g = G(), L = g.ledger, o = ordersFor(L ? g.bp : g.rec!.blueprint); return { ...o, fire: o.fire && (!L || L.known.includes('oil')) }; };
+export const canOrder = () => {
+  const g = G(), L = g.ledger, r = g.rec!, o = ordersFor(L ? g.bp : r.blueprint);
+  // Reinforcements can arrive even if the starting lineup had no archers.
+  const bows = o.fire || r.bodies.some(b => b?.kind === 'unit' && b.side === 'home' && isBow(b.type));
+  return { ...o, holdFire: bows, fire: bows && (!L || L.known.includes('oil')) };
+};
 /** Keep hotkeys and buttons in sync when the last eligible soldier falls. */
 export function orderLimits() {
   const { rec, orders } = G(), c = player.cursor;
   if (!rec || c <= 0) return {};
   const able = rec.bodies.filter(b => b?.kind === 'unit' && !b.animal && b.side !== 'raid' && b.type !== 'villager' && alive(b, c) && !isDown(rec, b.id, c));
+  const bows = able.some(b => isBow(b.type));
   return {
     2: !able.length ? 'No soldiers' : '',
     3: !orders.sally && !able.some(b => canSally(b.type)) ? 'No melee troops' : '',
-    4: !orders.fire && !able.some(b => isBow(b.type)) ? 'No bows' : '',
+    4: !orders.fire && !bows ? 'No bows' : '',
+    8: !orders.holdFire && !bows ? 'No bows' : '',
   };
 }
 /** Help that can be sent for in this siege: how often still, or what stands in the way right now. */
@@ -155,12 +162,13 @@ export function helpers() {
 /** Order buttons by number, as shown on them. */
 export const command = (n: number) => {
   const g = G(), r = g.rec, o = g.orders; if (g.phase !== 'run' || !r || r.result) return; const can = canOrder(), go = (c: Command) => { const say = order(c) && cueOfOrder(c); if (say) call(say); };
-  if ((n === 2 || n === 3 || n === 4) && orderLimits()[n]) return;
+  if ((n === 2 || n === 3 || n === 4 || n === 8) && orderLimits()[n]) return;
   if (n === 1 && can.target) { if (o.target && o.target !== g.sel && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else if (o.target && !isDown(r, o.target, player.cursor)) go({ type: 'target', id: null }); else if (!g.aiming && isFoe(r, g.sel)) go({ type: 'target', id: g.sel }); else g.set({ aiming: !g.aiming, sel: null, tool: 'select' }); }
   if (n === 2 && can.stance) go({ type: 'stance', stance: o.stance === 'hold' ? 'back' : 'hold' });
   if (n === 3 && can.sally) go({ type: 'sally', on: !o.sally });
   if (n === 4 && can.fire) go({ type: 'fire', on: !o.fire });
-  if (n > 5) { const h = helpers().find(h => h.i === n); if (h && !h.reason) order({ type: 'summon', who: h.who }); }
+  if (n === 8 && can.holdFire) go({ type: 'holdFire', on: !o.holdFire });
+  if (n === 6 || n === 7) { const h = helpers().find(h => h.i === n); if (h && !h.reason) order({ type: 'summon', who: h.who }); }
   if (n === 5 && can.gates.length) go({ type: 'gate', id: null, open: can.gates.some(id=>!o.open.includes(id)) });
 };
 const design = () => { const g = G(), m = modeOf(g.sid); return m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m }; };

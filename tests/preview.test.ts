@@ -5,7 +5,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { place, type Ghost } from '../src/game/editing.ts';
 import { preview, purse } from '../src/game/preview.ts';
-import { newSurvival } from '../src/sim/survival.ts';
+import { buy, newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { priceOf, priceText } from '../src/sim/village.ts';
 
 const yard = SCENARIOS.timber;
@@ -57,4 +57,17 @@ test('the designer knows what is left to spend in each kind of yard', () => {
   assert.equal(purse(built, { ...yard, budget: null }), null);
   const sv = newSurvival('normal', 1);
   assert.equal(purse(built, yard, sv), Math.floor(sv.credits));
+});
+
+test('Survival previews show whole spendable credits while purchases retain the fraction', () => {
+  const sv = { ...newSurvival('normal', 1), wave: 5, credits: 109.525 };
+  const site = survivalScenario(sv);
+  const mason: Ghost = { unit: { id: 'mason-1', kind: 'mason', x: 2, y: 0, z: 1, yaw: 0 }, error: null };
+  const tag = preview([mason], sv.blueprint, site, 'rope', false, sv)!;
+  assert.equal(tag.left, 97);
+  assert.equal(tag.price, '12 credits · 97 left');
+  const bought = buy(sv, place([mason], site)(sv.blueprint));
+  if (typeof bought === 'string') assert.fail(bought);
+  assert.equal(bought.credits, 97.525);
+  assert.equal(tag.left, purse(bought.blueprint, site, bought));
 });

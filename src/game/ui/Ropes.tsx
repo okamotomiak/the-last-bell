@@ -8,7 +8,7 @@ import { adjustSwing, snapBraces, swingSettings } from '../swing.ts';
 import { openRopes } from './RopeWorkshop.tsx';
 import { preview } from '../preview.ts';
 import { type Piece, type Scenario, controlAt, inRect, label, pieceLabel, simpleCord, type Blueprint, type Rig } from '../../sim/model.ts';
-import { readStress, type StressMode } from '../stressRead.ts';
+import { readStress, stressFailure, type StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import { order, player, useGame } from '../store.ts';
 import { namesIn } from '../names.ts';
@@ -148,11 +148,8 @@ export function LoadKey() {
     };
   }, [overlay, build, bp, draft]);
   if (!overlay || cinema) return null;
-  const fail =
-    phase === 'review' &&
-    rec?.events.find(
-      (e) => ['release', 'split', 'fracture'].includes(e.type) && rec.blueprint.pieces.some((p) => p.id === e.id),
-    );
+  const failure = phase === 'review' && rec ? stressFailure(rec, sel) : null;
+  const fail = failure?.event;
   return (
     <section className="stress-key panel" aria-label="Structural stress">
       <B n="close" className="stress-close" label="Hide stress" go={() => pref({ overlay: false })} />
@@ -162,11 +159,14 @@ export function LoadKey() {
       {build && stress && !stress.swings?.size && !sel && stress.slipped.size > 0 && (
         <small>{label([...stress.slipped][0])} moves under its own weight</small>
       )}
-      {fail && (
-        <button className="btn" onClick={() => jump(fail)}>
-          First failure · {label(fail.id)}
-        </button>
-      )}
+      {fail ? (
+        <>
+          <button className="btn" onClick={() => jump(fail)}>
+            {failure?.rig ? 'Trap failure' : 'First failure'} · {pieceLabel(fail.id, rec?.blueprint.pieces.find(p => p.id === fail.id))}
+          </button>
+          <small>{fail.inferred ?? fail.observed}</small>
+        </>
+      ) : failure?.rig ? <small>No structural failure recorded for this trap.</small> : null}
     </section>
   );
 }

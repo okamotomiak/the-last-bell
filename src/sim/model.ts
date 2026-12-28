@@ -178,6 +178,9 @@ export interface Scenario {
   duration: number; objective: boolean; terrain: Box[]; build: Rect; entry: Rect; yard: Rect;
   bell: V3; ring: number; markY: number; // bell = ground point under the bell
   groups: Group<Fighter>[]; impacts: Impact[]; engines?: EngineSpec[]; moats?: Rect[]; weather?: Weather;
+  /** Original scenery for a Sandbox battle without the campaign or village rules. */
+  campaignSite?: string;
+  longMap?: import('./longMaps.ts').LongMap;
   /** Which survival map this is, for its looks. Missing on the first one. */
   ground?: import('./survivalMaps.ts').SurvivalMap;
   /** Help that can be sent for, and how many times: six relief knights, or two giant eagles. */

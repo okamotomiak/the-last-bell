@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Blueprint, V3 } from '../../sim/model.ts';
 import { HZ, SAMPLE } from '../../sim/tune.ts';
-import { bench } from '../designer.ts';
 import {
-  applyTest,
+  applyTest, trialRun, type TestWind,
   DesignTest,
   testLimit,
   type TestCommand,
@@ -66,7 +65,7 @@ function runner(
       .then((R) => {
         if (stopped) return;
         const copy = structuredClone(start);
-        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent, copy.sc);
+        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent, copy.sc, copy.onBench);
         step(0);
       })
       .catch((e) => {
@@ -136,18 +135,18 @@ export function useDesignTest(error: (message: string) => void) {
   }, [present]);
   useEffect(() => () => job.current?.terminate(), []);
   const start = useCallback(
-    (draft: Blueprint, scout?: V3, opponent?: Opponent, site?: Site) => {
-      const bp = site?.bp ?? draft;
+    (draft: Blueprint, wind: TestWind, scout?: V3, opponent?: Opponent, site?: Site) => {
+      const { bp, sc } = trialRun(draft, wind, site);
       if (site && scout) scout = [scout[0] + site.at[0], 0, scout[2] + site.at[2]];
       stop();
       preload();
       rate(1);
       let slow = false;
-      const rec: Recording = newRecording(1, bp, site?.sc ?? bench);
+      const rec: Recording = newRecording(1, bp, sc);
       wait(true);
       pending.current = true;
       job.current = runner(
-        { start: bp, scout, opponent, sc: site?.sc },
+        { start: bp, scout, opponent, sc, onBench: !site },
         (data) => {
           const first = !live.current;
           applyTest(rec, data, !!site);

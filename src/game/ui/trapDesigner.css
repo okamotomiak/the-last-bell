@@ -1479,3 +1479,27 @@ polygon.bench-stencil {
 .trap-designer[data-phone=true] .bench-top .bench-snap { order:-1; }
 .trap-designer[data-phone=true] .bench-foot:not([data-test]) .bench-fold { order:-2; }
 .trap-designer[data-phone=true] .bench-foot [aria-label="Test with raider"] { order:-1; }
+
+.test-wind { display: grid; gap: 14px; }
+.test-wind .wind-heading, .test-wind .wind-presets, .test-wind label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.test-wind .wind-heading { gap: 14px; }
+.test-wind .wind-heading strong { display: block; font-size: 1.45em; }
+.test-wind .wind-dial {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3px double #c79243;
+  background: #222c30;
+}
+.test-wind .wind-presets .btn { flex: 1 0 auto; }
+.test-wind label > span { justify-content: space-between; }
+.test-wind label b { font-variant-numeric: tabular-nums; }
+.test-wind input[type='range'] { margin: 0; padding: 0; accent-color: #874114; cursor: pointer; }
+.test-wind > button { justify-self: end; }

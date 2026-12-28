@@ -46,7 +46,7 @@ export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege 
 export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number; ammoSpent?: number }
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
-const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, open: [] as string[] };
+const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
 const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge'] as const;
 
 export interface State {
@@ -129,6 +129,7 @@ export interface State {
   /** the line being spoken, shown as text */
   said: string | null;
   overlay: boolean;
+  raidPaths: boolean;
   side: boolean;
   /** how many floors of the castle are shown over the ground, or null for all of it. See floors.ts */
   up: number | null;
@@ -253,7 +254,7 @@ const send = (m: ToWorker) => worker?.postMessage(m);
 export function order(cmd: Command) {
   const s = useGame.getState(), o = { ...s.orders }; if (s.phase !== 'run' || s.rec?.result) return false;
   send({ t: 'command', run: runId, cmd }); told++;
-  if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire') o.fire = cmd.on;
+  if (cmd.type === 'target') o.target = cmd.id; else if (cmd.type === 'stance') o.stance = cmd.stance; else if (cmd.type === 'sally') o.sally = cmd.on; else if (cmd.type === 'fire' || cmd.type === 'holdFire') o[cmd.type] = cmd.on;
   else if (cmd.type === 'gate') { const all = cmd.id ? [cmd.id] : s.bp.pieces.filter(p => p.kind === 'gate' || p.kind === 'bridge' || (p.gear?.kind==='slide'&&p.gear.follow)).map(p => p.id); o.open = cmd.open ? [...new Set([...o.open, ...all])] : o.open.filter(i => !all.includes(i)); }
   s.set({ orders: o, ...(cmd.type === 'target' ? { aiming: false } : {}) }); return true;
 }
@@ -345,7 +346,7 @@ export const useGame = create<State>((set, get) => {
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, early: { survival: null, long: null }, brink: { survival: null, long: null }, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
+    orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, raidPaths: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -477,7 +478,7 @@ export const useGame = create<State>((set, get) => {
       catch { return s.say('Could not load the saved defenses here. Your current yard is unchanged.'); }
       remember({ siege, bp, sel: null, squad: [], pending: false, tool: 'select', side: false });
       keep(`siege:${s.sid}`, siege);
-      s.say(locationName(location) + ' · ' + (raw ? 'Defenses restored' : 'Starter defenses'));
+      s.say(locationName(location) + ' · ' + (raw ? 'Defenses restored' : bp.pieces.length || bp.units.length ? 'Starter defenses' : 'Ready to build'));
     },
     setSiege: p => {
       const s = get(), siege = readSiege({ ...s.siege, ...p }), sc = siegeScenario(siege), bp = !siege.location && (p.shape !== undefined || p.moat !== undefined || p.large !== undefined || p.rocks !== undefined) ? fit(s.bp, sc) : s.bp, lost = s.bp.pieces.length - bp.pieces.length;
@@ -535,7 +536,7 @@ export const useGame = create<State>((set, get) => {
       const s = get(), m = modeOf(s.sid); if (s.phase !== 'build' || s.ground || (m !== 'sandbox' && m !== 'simulator')) return;
       const siege = bareSiege(s.siege), { version, scenario, scenarioVersion, seed } = s.bp;
       remember({ siege, bp: { version, scenario, scenarioVersion, seed, pieces: [], fastenings: [], units: [], rubble: [] }, sel: null, squad: [], pending: false, tool: 'select' }); keep(`siege:${s.sid}`, siege);
-      s.say(`The map is empty.${siege.location ? ` The walls that belong to ${locationName(siege.location)} stay.` : ''} Undo brings everything back.`);
+      s.say(`The map is empty.${siege.location ? ` The terrain of ${locationName(siege.location)} stays.` : ''} Undo brings everything back.`);
     },
     importJson: async (text, shared) => {
       const no = (why: string) => get().say(`Could not load that file. ${why}. Your castle is unchanged.`);

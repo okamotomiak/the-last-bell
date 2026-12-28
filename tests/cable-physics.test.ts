@@ -210,3 +210,22 @@ test('live untie disambiguates parallel ropes and a separate contact fastening o
   assert.deepEqual(s.survey().fastenings.map((f) => f.id), ['one']);
   step(s, 3);
 });
+
+test('a rotating pulley mount sees the same impulse when the rig faces another direction', t => {
+  const tensions = [0, 45, 90, 135].map(yaw => {
+    const bp = loosePulley();
+    const a = yaw * Math.PI / 180;
+    for (const p of bp.pieces) {
+      const { x, z } = p;
+      p.x = Math.cos(a) * x + Math.sin(a) * z;
+      p.z = Math.cos(a) * z - Math.sin(a) * x;
+      p.yaw += yaw;
+    }
+    const sim = start(t, bp);
+    sim.body('beam-1')!.rb.setLinvel({ x: 0, y: -1, z: 0 }, true);
+    sim.step();
+    return sim.links.find(l => l.cable)!.cable!.tension;
+  });
+  assert.ok(tensions[0] > 0);
+  for (const f of tensions) assert.ok(Math.abs(f / tensions[0] - 1) < .001, tensions.join(', '));
+});

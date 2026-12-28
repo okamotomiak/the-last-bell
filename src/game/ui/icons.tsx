@@ -39,6 +39,7 @@ const DRAWN: Record<string, string> = {
   drafts: 'M2 5h3v14h12v3H2zM7 2h10l5 5v10H7zm9 2v5h5zM10 9h4V7h-4zm0 5h9v-2h-9z',
   book: 'M1 4Q6 2 11 5v16Q6 18 1 20zm22 0q-5-2-10 1v16q5-3 10-1z',
   keys: 'M1 4h22v16H1zm3 3v2h2V7zm5 0v2h2V7zm5 0v2h2V7zm4 0v2h2V7zM4 11v2h2v-2zm5 0v2h2v-2zm5 0v2h2v-2zm4 0v2h2v-2zM6 15v2h12v-2z',
+  paths: 'M4 16a3.5 3.5 0 1 0 .01 0M9 18h5v3H9zm7 0q4 0 4-3h3q0 6-7 6zm2-7h-5V8h5q4 0 5 5h-3q-.5-2-2-2zM3 7h3v3h4v3H3zm0-5h9L9 5l3 2H3z',
   stress: 'M10 1h4v5h3l-5 5-5-5h3zM1 10l10 3-3 3 3 2-2 2-8-3zm22 0v7l-11 4 3-4-3-2 3-3z',
   map: 'M1 5l6-3v17l-6 3zm8-3 6 3v17l-6-3zm8 3 6-3v17l-6 3z',
   history: 'M10 2 1 10l9 8v-6h4q6 0 6 9h3Q23 8 14 8h-4z',

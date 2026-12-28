@@ -198,7 +198,7 @@
 /* The Rock choices sit on their own line under their label: four do not fit beside it. */
 .row.wrap { flex-wrap: wrap; } .row.wrap > .seg { flex: 1 1 100%; } .row.wrap > .seg .btn { padding-inline: 4px; }
 
-.trap-save input, .trap-picker select, .siege-location select { min-width: 0; max-width: 100%; padding: 4px 7px; color: var(--color-cream); background: var(--color-pitch); border: 1px solid var(--color-line); }
+.trap-save input, .trap-picker select, .siege-location input { min-width: 0; max-width: 100%; padding: 4px 7px; color: var(--color-cream); background: var(--color-pitch); border: 1px solid var(--color-line); }
 .trap-save input { width: 100%; }
 .trap-picker { max-width: min(310px, 70vw); }
 .trap-picker label, .trap-picker .tools, .trap-save .tools { display: flex; align-items: center; gap: 7px; }
@@ -215,11 +215,22 @@
 .plan-shelf li .go { flex: none; }
 
 /* Sandbox team selection */
-.siege-location { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px; }
+.siege-location { position:relative; display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px; }
 .map-tools { display:flex; gap:6px; margin-bottom:6px; } .map-tools .btn { flex:1; }
 .save-map { display:flex; gap:6px; margin:8px 0 12px; } .save-map input { flex:1; min-width:0; min-height:var(--tap); padding:4px 10px; border-radius:4px; background:#141b1e; color:var(--color-cream); }
 .slots .about { flex-wrap:wrap; column-gap:10px; } .slots .about b { overflow-wrap:anywhere; } .slots .about small { flex:1 1 100%; }
-.siege-location select { flex:1; min-height: var(--tap); border-color: #896b43; }
+.siege-location input { flex:1; min-height:var(--tap); border-color:#896b43; color:var(--color-chalk); }
+.siege-location input:not(:focus) { cursor:pointer; padding-right:24px; text-overflow:ellipsis; }
+.siege-location input:not(:focus)::-webkit-search-cancel-button { display:none; }
+.siege-location:not(:focus-within)::after { content:''; position:absolute; right:10px; width:8px; height:8px; border:solid var(--color-ochre); border-width:0 2px 2px 0; transform:translateY(-2px) rotate(45deg); pointer-events:none; }
+.map-results { position:absolute; inset:calc(100% + 4px) 0 auto; z-index:4; max-height:min(37dvh, 320px); padding:4px; background:#182128; border:1px solid #ad824c; border-radius:4px; box-shadow:0 4px 12px #0009; }
+.map-results h3 { padding:6px 8px 3px; color:var(--color-ochre); }
+.map-results [role=group] + [role=group] { border-top:1px solid var(--color-line); }
+.map-results [role=option], .map-results p { display:flex; align-items:center; min-height:var(--tap); padding:4px 8px; }
+.map-results [role=option] { cursor:pointer; border-radius:3px; }
+.map-results [aria-selected=true] { background:#574128; color:#fff2ce; }
+.map-results [aria-current=true]::after { content:'✓'; color:var(--color-verdigris); margin-left:auto; }
+.map-results [role=option]:hover { background:#74502c; }
 .top .siege-costs { column-gap: 1rem; }
 .top .siege-costs > span + span { margin-left: .35em; }
 .siege-costs > span { white-space: nowrap; }

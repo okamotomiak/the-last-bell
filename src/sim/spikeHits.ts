@@ -1,5 +1,5 @@
 // What spikes do to people, checked once a tick. The rules for fitting them are in spikes.ts.
-import { add, arr, dot, qinv, rot, sub } from './math.ts';
+import { add, arr, dot, mul, qinv, rot, sub } from './math.ts';
 import { label, type V3 } from './model.ts';
 import type { Body, Simulation } from './sim.ts';
 import { axisOf, FACES, faces, halfOf, signOf, SPIKE, stab } from './spikes.ts';
@@ -19,12 +19,13 @@ export function jab(S: Simulation) {
     const h = halfOf(b), reach = Math.hypot(...h) + SPIKE.long, p = S.pos(b), q = S.rotation(b), back = qinv(q);
     const lv = arr(b.rb.linvel()), wv = arr(b.rb.angvel());
     for (const u of near) {
-      if (u.b.gone || Math.hypot(u.x - p[0], u.z - p[2]) > reach + u.r + 0.5) continue;
+      if (u.b.gone || Math.hypot(u.x - p[0], u.z - p[2]) > reach + u.r + (u.crawl ? u.hh : 0.5)) continue;
       const c = arr(u.b.rb.translation()), own = arr(u.b.rb.linvel());
       let best: { speed: number; at: V3; n: V3; up: boolean } | undefined;
       // A person is a rod with rounded ends. Five balls along it are close enough here.
+      const axis: V3 = u.crawl ? rot(S.rotation(u.b), [0, u.hh, 0]) : [0, u.hh, 0];
       for (let i = 0; i < 5; i++) {
-        const ball: V3 = [c[0], c[1] + u.hh * (i / 2 - 1), c[2]], local = rot(back, sub(ball, p));
+        const ball = add(c, mul(axis, i / 2 - 1)), local = rot(back, sub(ball, p));
         for (const face of faces(b.spikes)) {
           const k = axisOf(face), s = signOf(face), free = s * local[k] - h[k] - u.r;
           if ([0, 1, 2].some((j) => j !== k && Math.abs(local[j]) - h[j] > u.r * 0.6)) continue;

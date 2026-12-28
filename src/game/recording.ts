@@ -310,7 +310,7 @@ export class Index {
   /** first tick of every big fall: much of the castle giving way within a third of a second */
   falls: number[] = []; private going: [number, number][] = [];
   private fall(e: SimEvent) {
-    const w = e.masonry?.fallen ? 7 : e.type === 'split' || e.type === 'fracture' ? 3 : e.type === 'release' && !e.manualRelease ? 1.2 : 0;
+    const w = e.masonry?.fallen ? 7 : e.type === 'split' || e.type === 'fracture' ? 3 : e.type === 'release' && isFailure(e) ? 1.2 : 0;
     if (!w || !e.masonry && !this.r.blueprint.pieces.some(p => p.id === rootId(e.id))) return;
     if (e.type === 'split' && !e.other?.startsWith('boulder')) this.snaps.set(e.id, e.tick);
     this.going = [...this.going.filter(g => e.tick - g[0] < 18), [e.tick, w]];
@@ -714,7 +714,9 @@ export function since(list: { tick: number }[], tick: number) {
 }
 export const noteAt = (r: Recording, id: string, tick: number, withRoute = false) => indexOf(r).note(id, tick, withRoute);
 const FAIL: EvType[] = ['split', 'fracture', 'release', 'bell-detached', 'shift'];
-export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !e.manualRelease;
+// Older recordings only identify a trigger cord in the release explanation.
+export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !e.manualRelease && !e.triggeredRelease &&
+  !(e.type === 'release' && e.inferred === 'Released by a trigger cord');
 /** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
 const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };

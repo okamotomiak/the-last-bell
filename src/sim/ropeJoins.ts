@@ -122,8 +122,9 @@ export function solveJoined(sim: Simulation, block: Cable[], at: (a: Cable['a'])
   const react = (b: Body, { linear, torque: [i, j, k] }: { linear: V3; torque: V3 }): { linear: V3; torque: V3 } => {
     const join = joins.get(b);
     if (join) return { linear: by(join.inv, linear), torque: [0, 0, 0] };
-    const m = b.rb.effectiveWorldInvInertia(), w = b.rb.effectiveInvMass();
-    return { linear: [linear[0] * w.x, linear[1] * w.y, linear[2] * w.z], torque: [
+    // Rapier reuses the matrix buffer on the next WASM call. Copy mass first.
+    const [x, y, z] = arr(b.rb.effectiveInvMass()), m = b.rb.effectiveWorldInvInertia();
+    return { linear: [linear[0] * x, linear[1] * y, linear[2] * z], torque: [
       m.m11 * i + m.m12 * j + m.m13 * k, m.m12 * i + m.m22 * j + m.m23 * k, m.m13 * i + m.m23 * j + m.m33 * k] };
   };
   const answers = lines.map((l) => new Map([...l.ends].map(([b, e]) => [b, react(b, e)])));

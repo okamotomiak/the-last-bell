@@ -21,6 +21,8 @@ test('a key keeps its name with Shift, on other layouts and other alphabets', ()
 });
 test('changed keys replace the old ones everywhere, and a taken key is refused', () => {
   assert.equal(meaning(key('u'), 'long', {}), 'order6');
+  assert.equal(meaning(key('6'), 'long', {}), 'order8');
+  assert.equal(hint('order8', {}), 'Shift 6');
   assert.equal(meaning(key('o'), 'siege', {}), 'order7');
   assert.match(clash('raise', 'U', {})!, /relief horn/);
   assert.equal(clash('raise', 'U', { order6: '' }), null);
