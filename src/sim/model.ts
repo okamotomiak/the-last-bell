@@ -150,6 +150,8 @@ export interface EngineSpec {
 }
 export interface Weather { rain: number; wind: [number, number]; sky: 'dawn' | 'day' | 'dusk' | 'night' | 'storm' }
 export interface Scenario {
+  /** Upcoming Survival wave for placing trap designs. Absent on the practice bench. */
+  survivalWave?: number;
   supply?: import('./ammunition.ts').Supply;
   id: string; version: number; name: string; lesson: string; brief: string; seed: number;
   /** the third star, the bell frame when there is none */

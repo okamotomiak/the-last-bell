@@ -445,6 +445,9 @@ piece('traps', 'logroll', [['Logs', '3'], ['Trip line', '1.6 m in front']], {
 /** A page about something under Mechanisms. Its name there comes first in the facts when the page is called something else. */
 function gear(k: Fitting, name: string, icon: string, facts: Fact[], text: Text) {
   const p = withGear({ id: 'plank-1', kind: 'plank', x: 0, y: 0, z: 0, yaw: 0 }, k);
+  const after = unlockAfter(k), idea = lockOf(k, []);
+  if (after) facts.push(['In Survival', 'After wave ' + after]);
+  if (idea) facts.push(['In the Long Siege', 'Research ' + idea.name]);
   add('mechanisms', k, name, icon, [['Cost', price(pieceCost(p))], ['Weight', kg(weightOfGear(p))], ...facts], text);
 }
 const spent = 'Once each raid', reset = 'In Survival you can reset the trap between waves.';

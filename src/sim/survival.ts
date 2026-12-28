@@ -12,7 +12,7 @@ import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
 import { chief, committed, counter, decoys, FEINT, feints, isRig, muster, readCastle, scout, shunned, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
-import { survivalOnlyUnits, waveLock } from './unlocks.ts';
+import { mechanismLock, survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { groundOf, readMap, type SurvivalMap } from './survivalMaps.ts';
 import { fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
@@ -233,7 +233,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
-    crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
+    survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
     yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
@@ -396,6 +396,8 @@ function quote(s: SurvivalState, after: Blueprint) {
   if (s.over) return 'The siege is over.';
   // A saved yard can contain pre-unlock equipment from an older version.
   // Leave it usable, but enforce the same price-list gates on copies and plans.
+  const mechanism = mechanismLock(after.pieces, s.wave, s.blueprint.pieces);
+  if (mechanism) return mechanism;
   for (const items of [after.pieces,after.units]) for (const item of items) {
     const issue = waveLock(item.kind,s.wave);
     if (!issue) continue;
