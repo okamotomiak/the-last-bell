@@ -422,12 +422,12 @@ piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   uses: { label: 'Used once', note: 'One raider, then the loop is spent. Rearming in Survival costs 3 credits.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
   know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
 });
-piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s']], {
-  what: 'A slick of oil. People slip on it, and a fire arrow turns it into a wall of flame.',
-  how: ['Unlit, it makes running raiders lose their feet, as often as they cross it. Lit, it burns everyone who stands in it and frightens those nearby.', 'Archers light it themselves when the order Fire arrows is on and a raider is in the oil or beside it.'],
+piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s'], ['Unlit', '1 raider in 3 slips']], {
+  what: 'A slick of oil. A fire arrow turns it into a wall of flame.',
+  how: ['Lit, it burns everyone who stands in it and frightens those nearby. Unlit, it does little: about one raider in three loses their feet on the way across.', 'Archers light it themselves when the order Fire arrows is on and a raider is in the oil or beside it.'],
   steps: [lay('Oil'), 'Keep it well away from your own posts. It sets wood alight too.', 'Place an archer who can see it.', 'In the siege, give the order Fire arrows [({order4})|] when they come close.'],
-  good: ['A crowd in one place', 'Breaking their nerve', 'Slowing a rush even without fire'],
-  bad: ['Rain, which puts the flames out early', 'Wood of your own beside it', 'No archer in sight'],
+  good: ['A crowd in one place', 'Breaking their nerve', 'Ground they have to stop on, such as before a gate'],
+  bad: ['Rain, which puts the flames out early', 'Wood of your own beside it', 'No archer in sight', 'Slowing a rush without fire. Caltrops do that better'],
   uses: { label: 'Works again and again, until lit', note: 'Slipping never uses it up. Replacing burned oil in Survival costs 7 credits.', own: 'Burning oil hurts anyone in it, your own people as well.', safe: false }, also: ['archer', 'morale', 'post'],
   know: { text: 'Hot sand was a weapon too. When Alexander the Great attacked Tyre in 332 BC, the defenders heated sand in bronze and iron shields until it glowed and tipped it on his men. It slid under their armour.', source: 'Diodorus Siculus, book 17, University of Chicago', url: 'https://penelope.uchicago.edu/Thayer/E/Roman/Texts/Diodorus_Siculus/17C*.html' },
 });
@@ -523,10 +523,10 @@ gear('cart', 'Wheel cart', 'tower', [['Runs', 'Downhill on its track'], ['Settin
   know: { text: 'From about 600 BC the Greeks hauled boats overland at Corinth on wheeled carts that ran in grooves cut in the stone. The track was between six and eight and a half kilometres long and was used for some 650 years.', source: 'Wikipedia, Diolkos', url: 'https://en.wikipedia.org/wiki/Diolkos' },
 });
 gear('pitch', 'Oil cask', 'oil', [['Spills', 'A slick of oil'], ['Lit by', 'A fire bolt or any flame']], {
-  what: 'A barrel of oil. Tip it and the ground is slippery. Light it and the ground burns.',
-  how: ['A cord gives the cask a tipping stand. When it is pulled, the cask falls forward and spills in front of itself.', 'Raiders slip on the oil and fall. It does not burn until something lights it.', 'The example has two trip lines. The first spills both casks. The second, a metre on, sends a burning bolt from the side into the oil.'],
+  what: 'A barrel of oil. Tip it, light it, and the ground burns.',
+  how: ['A cord gives the cask a tipping stand. When it is pulled, the cask falls forward and spills in front of itself.', 'It does not burn until something lights it. Until then about one raider in three slips on it and falls.', 'The example has two trip lines. The first spills both casks. The second, a metre on, sends a burning bolt from the side into the oil.'],
   steps: ['Under Mechanisms choose Oil cask. Turn it so that it falls toward the path, and leave room in front.', 'Add a Trip line and a Cord to each cask.', 'Place a Crossbow to one side, about five metres off. Turn on Fire bolt and Aim low.', 'Give the bow a trip line of its own, a little nearer to the bell, so the oil is on the ground before the flame arrives.'],
-  good: ['A crowd in a narrow place', 'Slowing raiders under your archers, even unlit', 'Closing a gap with fire for a while'],
+  good: ['A crowd in a narrow place', 'Closing a gap with fire for a while'],
   bad: ['The flame coming before the oil', 'Wooden posts of your own beside it. They burn too', 'No room in front, so the cask cannot tip over'], also: ['oil', 'bow', 'water', 'trip'],
   uses: { label: spent, note: `It spills once. ${reset}`, own: 'The fire burns your people and your timber as well.', safe: false },
   know: { text: 'In the fourth century BC Aeneas the Tactician told defenders to pour pitch on the enemy’s shelters and drop tow and sulphur after it. For fires of their own he advised vinegar.', source: 'Aeneas Tacticus, How to Survive Under Siege, chapters 33 to 35', url: 'https://www.aeneastacticus.net/public_html/x_33to35.htm' },

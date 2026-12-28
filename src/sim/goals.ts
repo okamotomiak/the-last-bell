@@ -16,7 +16,9 @@ export type Goal =
   | { type: 'within'; s: number }
   | { type: 'without'; kind: Kind | UnitKind; many: string };
 /** What the goals look at, so the simulation keeps nothing else. */
-export const TELLING = new Set<SimEvent['type']>(['split', 'fracture', 'burnt', 'down', 'wrecked', 'trap']);
+export const TELLING = new Set<SimEvent['type']>(['split', 'fracture', 'burnt', 'down', 'wrecked', 'trap', 'hurt']);
+/** Somebody burned in oil that was laid or spilled. That is oil at work as much as a slip is. */
+const burned = (e: SimEvent) => (e.type === 'hurt' || e.type === 'down') && /^(oil|slick)-/.test(e.other ?? '');
 
 export function goalText(g: Goal = { type: 'frame' }): string {
   switch (g.type) {
@@ -49,7 +51,7 @@ export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEv
     case 'pieces': return most(bp.pieces.filter(p => !p.fixed).length, g.n);
     case 'down': return least(n(['down'], false), g.n);
     case 'wreck': return least(n(['wrecked'], false), g.n);
-    case 'trapped': return least(n(['trap'], false, e => e.other ?? e.id), g.n);
+    case 'trapped': return least(new Set(events.filter(e => e.tick <= tick && (e.type === 'trap' || burned(e))).map(e => e.type === 'trap' ? e.other ?? e.id : e.id).filter(id => !own(id))).size, g.n);
     case 'machine': { const crew = new Set(bp.units.map(u => u.id)); return least(new Set(events.filter(e => e.tick <= tick && e.type === 'down' && !own(e.id) && !!e.other && e.other !== 'water' && !crew.has(e.other)).map(e => e.id)).size, g.n); }
     case 'lost': return most(n(['down'], true), g.n);
     case 'within': { const s = timeOf(tick); return { got: s <= g.s, now: `${s.toFixed(1)} s` }; }

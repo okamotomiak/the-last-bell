@@ -19,7 +19,12 @@ interface Trap {
   task?: Task;
   b: Body; q: Q4; front: V3; ground: number; seen: boolean; until: number;
   crossed: Set<number>;
+  /** Oil: when each raider was last in it. Nobody is tried twice on one way across. */
+  wet: Map<Person, number>;
 }
+
+/** How likely unlit oil is to take a raider's feet, once each time he crosses a pool. Low on purpose: oil is there to be lit, caltrops are there to slow people. */
+export const SLIP = 0.33;
 
 export class Traps {
   sim: Simulation;
@@ -27,7 +32,6 @@ export class Traps {
   /** Logs off a rack still rolling. They pass through people and bowl them over by hand (roll), so a crowd cannot stop them. */
   private logs: { body: Body; hit: Set<Person>; operator?: Person }[] = [];
   private falling = new Map<Body, number>();
-  private slip = new Map<Person, number>();
   private scorch = new Map<Person, number>();
   /** Raiders who have already hurt a foot on caltrops. */
   private pricked = new WeakSet<Person>();
@@ -51,7 +55,7 @@ export class Traps {
       if (p.kind === 'moat') { b.wear = trapDepletion(p) / 2; sim.moats.lay(b); return; }
       if (sim.s.id === 'survival') b.aux = trapDepletion(p);
       if (p.kind === 'logroll' && !p.mounted) this.lines++;
-      this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: b.aux > 0, until: 0, crossed: new Set() });
+      this.traps.set(p.id, { b, q, front: rot(q, [0, 0, 1]), ground: p.y - d[1] / 2, seen: b.aux > 0, until: 0, crossed: new Set(), wet: new Map() });
   }
   /** Contents aren't buildable pieces. Keep only an unspent slick and its
    * remaining burn time across a Long Siege save, never another full cask. */
@@ -242,6 +246,8 @@ export class Traps {
             this.scorch.set(u, S.tick + 1.2 * HZ);
             S.units.hurt(u, 1, b.id, 'Caught in burning oil', 'burn');
           }
+        } else if (b.type === 'oil' && !walking) {
+          if (t.wet.has(u)) t.wet.set(u, S.tick); // down in it or getting up: still the same way across
         } else if (walking || (u.side === 'raid' && b.type === 'pit' && !u.climb)) this.trigger(t, u);
         if (u.hp <= 0) break;
       }
@@ -286,11 +292,11 @@ export class Traps {
       u.hold = 8 * HZ; if (vast(u)) u.hold = 1.5 * HZ; else if (u.type === 'zombear') u.hold = 3 * HZ; b.aux = 1;
       action = 'caught';
     } else {
-      if (S.tick < (this.slip.get(u) ?? 0)) return;
-      const vel = rb.linvel(), speed = Math.hypot(vel.x, vel.z);
-      if (speed < 0.35) return;
-      this.slip.set(u, S.tick + 1.5 * HZ);
-      if (S.rand(u.seed + b.slot, S.tick) >= Math.min(0.95, speed * 0.36)) return;
+      const last = t.wet.get(u) ?? -Infinity, vel = rb.linvel(), again = S.tick - last < 1.5 * HZ;
+      if (!again && Math.hypot(vel.x, vel.z) < 0.35) return; // nobody slips standing still
+      t.wet.set(u, S.tick);
+      if (again) return;
+      if (S.rand(u.seed + b.slot, S.tick) >= SLIP) return;
       action = 'tripped';
       S.units.topple(u, `Slipped on ${label(b.id)}`, b.id);
     }
