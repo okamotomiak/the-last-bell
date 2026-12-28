@@ -129,7 +129,7 @@ const RECENT: Partial<Record<SimEvent['type'], [number, 1 | 2, (e: SimEvent, r: 
   fired: [1.6, 1, e => e.device === 'bolt' ? e.observed : null],
   splash: [1.7, 1, e => e.device === 'water' || / (swimming|wading) across$/.test(e.observed) ? e.observed : null],
   fracture: [4, 2, e => e.masonry ? e.observed : null],
-  mine: [6, 2, e => { const s = e.hole!.step; return s === 'dig' || s === 'under' || s === 'lit' || s === 'fall' || s === 'filled' || s === 'crushed' ? e.observed : null; }],
+  mine: [6, 2, e => { const s = e.hole!.step; return s === 'dig' || s === 'under' || s === 'enter' || s === 'cleared' || s === 'lit' || s === 'fall' || s === 'filled' || s === 'crushed' ? e.observed : null; }],
   breach: [5, 2, e => e.observed], docked: [8, 2, e => `${label(e.id)} has its ramp on your wall`],
   'ladder-up': [6, 2, e => e.crossing ? 'A ladder spans the moat' : 'A ladder is up against your wall'],
   climb: [3, 2, e => e.crossing ? `${label(e.id)} is crossing the moat` : `${label(e.id)} is climbing ${e.observed.endsWith('out of the water') ? 'out of the water' : 'in'}`],

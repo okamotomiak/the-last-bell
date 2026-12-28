@@ -432,6 +432,8 @@ export class Particles {
         if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
         else if (step === 'fill') { this.chips([p[0], p[1] + .7, p[2]], s, k, 10, cEARTH, 1.1, .05, 0, -.4); this.dust(low, s, k, 3, cDUST, .5, .3, .3, .3, .8); }
         else if (step === 'crushed') { this.dust(low, s, k, 16, cDUST, 1.7, .8, .6, .6, 1.6); this.chips(low, s, k, 30, cEARTH, 4.2, .07, 0, 2); }
+        else if (step === 'enter') { this.chips(low, s, k, 8, cEARTH, 1.1, .04, 0, .9); this.dust(low, s, k, 4, cDUST, .6, .35, .35, .3, .8); }
+        else if (step === 'clash') { this.dust(low, s, k, 5, cDUST, .7, .35, .3, .5, 1); this.chips(low, s, k, 6, cEARTH, 1.7, .035, 0, 1.3); } // nothing of the fight shows but what flies out of the mouth
         else if (step === 'filled') this.dust(low, s, k, 8, cDUST, .9, .5, .4, .4, 1.1);
         else if (step === 'fall') { this.dust(low, s, k, 26, cDUST, 2.6, 1.3, .65, 1, 2.6); this.dust([p[0], p[1] + .9, p[2]], s - .3, k + 9, 14, cSTONE, 1.8, 1.1, .5, .7, 2.2); this.chips(low, s, k, 26, cEARTH, 3.4, .07, 0, 2); }
         break; }
