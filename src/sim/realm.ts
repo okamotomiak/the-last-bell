@@ -341,6 +341,9 @@ export class Realm {
     }
     if (take.length) this.build(take, ties, []); else this.no(this.broke().length ? 'Not enough in store to rebuild' : 'Nothing left to rebuild');
   }
+  private fullRefund(b: Body) {
+    return !b.parent && this.sim.tick - (this.bought.get(b.id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
+  }
   private sell(id: string, quiet = false) {
     const part=this.sim.body(id);
     if(this.ownsTrapPart(part?.origin??part?.parent??id)){
@@ -367,7 +370,7 @@ export class Realm {
       for (const other of removed) if (other !== id) this.sell(other, true);
     }
     const S = this.sim, u = S.units.find(id); if (u && !u.b.animal) { if (u.side !== 'home' || u.type === 'villager' || u.b.gone || u.state === 'down') return; const fresh = S.tick - (this.bought.get(id) ?? -1e9) < GRACE; S.units.quit(u); const [x, z] = [u.x, u.z]; S.remove(u.b); if (fresh) this.refund(PRICE[u.type as 'guard']); this.arrive(x, z, u.b.nameId ?? u.id); S.emit('built', id, `${label(id)} went back to work`, [x, 0, z]); return; }
-    const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || (b.kind === 'unit' && !b.animal) || b.side === 'raid') return; const kind = b.animal ? 'plank' : b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = !b.parent && S.tick - (this.bought.get(id) ?? -1e9) < GRACE && b.wear < 0.05 && !b.fire;
+    const b = S.body(id); if (!b || b.frame || b.kind === 'bell' || (b.kind === 'unit' && !b.animal) || b.side === 'raid') return; const kind = b.animal ? 'plank' : b.type as Kind | undefined; if (!kind || !PRICE[kind]) return; const fresh = this.fullRefund(b);
     const original = S.bp.pieces.find(p=>p.id===id);
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
       original?.cut ? priceOf({pieces:[original]}) :
@@ -928,7 +931,13 @@ export class Realm {
     const S = this.sim, s = this.s, income = { wood: 0, stone: 0, food: 0 }, hands: Record<string, number> = {}, ways: Record<string, number> = {}; for (const p of this.places.values()) { const K = SITE[p.kind]; hands[p.b.id] = p.staff.length; if (!K.makes) continue; ways[p.b.id] = this.way(p); const n = p.b.fire > 0.06 || !this.usable(p) || this.hiding ? 0 : p.staff.filter(u => !this.tasks.has(u) && !u.mem.fire).length; income[K.makes] += yieldOf(p.kind, ways[p.b.id], n, this.better(p.kind)); }
     // Count riders while the whole formation is waiting off the field.
     const reserves = (s.zombieReserve ?? 0) + this.queue.reduce((n, q) => n + raidBodies(q.type), 0);
-    const V = this.villagers, gone = this.broke(); return { ...structuredClone({ ...s, castle: undefined,raidPattern:undefined }), fighting:this.fighting(), broke: gone.length, again: priceOf({ pieces: gone }), jams: [...this.jams].map(([gate,j]) => ({gate,...j})), cap: this.cap, room: this.room, people: this.people, villagers: V.length, arms: Object.fromEntries([...this.places.values()].filter(p => p.recruit).map(p => [p.b.id, p.recruit!.mem.hidden === p.b.id ? 'inside' : 'coming'] as const)), idle: V.filter(u => !u.mem.site && !u.mem.arms && !this.tasks.has(u) && !u.mem.fire).length, hiding: this.hiding, income, ways, hands, coming: this.coming, reserves, left: reserves + S.units.activeRaiders() };
+    const fullRefunds: string[] = [];
+    for (const [id, tick] of this.bought) {
+      if (S.tick - tick >= GRACE) continue;
+      const b = S.body(id);
+      if (b && !b.gone && this.fullRefund(b)) fullRefunds.push(id);
+    }
+    const V = this.villagers, gone = this.broke(); return { fullRefunds, ...structuredClone({ ...s, castle: undefined,raidPattern:undefined }), fighting:this.fighting(), broke: gone.length, again: priceOf({ pieces: gone }), jams: [...this.jams].map(([gate,j]) => ({gate,...j})), cap: this.cap, room: this.room, people: this.people, villagers: V.length, arms: Object.fromEntries([...this.places.values()].filter(p => p.recruit).map(p => [p.b.id, p.recruit!.mem.hidden === p.b.id ? 'inside' : 'coming'] as const)), idle: V.filter(u => !u.mem.site && !u.mem.arms && !this.tasks.has(u) && !u.mem.fire).length, hiding: this.hiding, income, ways, hands, coming: this.coming, reserves, left: reserves + S.units.activeRaiders() };
   }
   /** Everything needed to carry on later. */
   save(): Village {

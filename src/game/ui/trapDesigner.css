@@ -1465,3 +1465,10 @@ polygon.bench-stencil {
 @media (max-width: 560px) {
   .tackle-list { grid-template-columns: 1fr; }
 }
+
+.bench-strip { display:flex; min-width:0; background:#182325; }
+.bench-strip > :is(.bench-top,.bench-foot) { flex:1; min-width:0; }
+.bench-strip > button.btn { flex:none; width:44px; min-height:44px; padding:0; justify-content:center; color:#ffda8c; }
+.trap-designer[data-phone=true] .bench-top .bench-snap { order:-1; }
+.trap-designer[data-phone=true] .bench-foot:not([data-test]) .bench-fold { order:-2; }
+.trap-designer[data-phone=true] .bench-foot [aria-label="Test with raider"] { order:-1; }

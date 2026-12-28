@@ -190,3 +190,10 @@ test('a scared raider says what frightened them most, and an older recording jus
   assert.match(at(2)[0].text, /^Shaken by arrows flying close by\. Johnny hesitates/);
   assert.equal(at(3)[0].title, 'Calm');
 });
+
+test('the giant’s morale uses its display name', () => {
+  const { r } = scene();
+  const giant = unit('siegeGiant-1', 1, 'siegeGiant');
+  r.bodies.push(giant);
+  assert.equal(moodletsAt(r, giant, 0)[0].text, 'This siege giant shows no fear.');
+});

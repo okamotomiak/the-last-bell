@@ -74,6 +74,43 @@ function Sheet({ children, title, close }: { children: ReactNode; title: string;
     </dialog>
   );
 }
+// Keep the paging control outside the scrolling tools so it cannot cover a tap.
+function ToolStrip({ children, label }: { children: ReactNode; label: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [direction, point] = useState(0);
+  useEffect(() => {
+    const parent = box.current!, rail = parent.firstElementChild as HTMLElement;
+    const measure = () => {
+      const max = rail.scrollWidth - rail.clientWidth;
+      const room = parent.clientWidth - rail.clientWidth;
+      point(max <= room + 1 ? 0 : rail.scrollLeft >= max - 1 ? -1 : 1);
+    };
+    const resize = new ResizeObserver(measure);
+    const observe = () => {
+      resize.disconnect();
+      resize.observe(rail);
+      for (const child of rail.children) resize.observe(child);
+      measure();
+    };
+    const changes = new MutationObserver(observe);
+    changes.observe(rail, {childList: true});
+    rail.addEventListener('scroll', measure);
+    observe();
+    return () => {
+      changes.disconnect();
+      resize.disconnect();
+      rail.removeEventListener('scroll', measure);
+    };
+  }, []);
+  return <div className="bench-strip" ref={box}>
+    {children}
+    {!!direction && <button type="button" className="btn" aria-label={`${direction > 0 ? 'More' : 'First'} ${label}`} onClick={() => {
+      const rail = box.current!.firstElementChild!;
+      rail.scrollLeft = direction < 0 ? 0 : rail.scrollLeft + rail.clientWidth * .8;
+    }}><Icon n={direction > 0 ? 'next' : 'back'} size={20} /></button>}
+  </div>;
+}
+
 export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [initial] = useState(() => request.aside?.bp ?? (request.plan ? openDesign(request.plan) : blank()));
   const startError = typeof initial === 'string' ? initial : '';
@@ -503,7 +540,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       await armPlan(plan);
       exitDesigner();
     } catch {
-      warn('Could not open the yard. Your blueprint is in Plans.');
+      warn('Could not open the yard. Your plan is in Plans.');
     } finally {
       lock(false);
     }
@@ -694,7 +731,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     spikes: 'Pick the side of a part that should have spikes. Pick it again to take them off. Under shows the bottom.',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
-    pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',
+    pan: 'Drag the grid to pan. Pick Select when you’re ready to edit.',
   };
   const visible =
     film?.rec.events.filter(
@@ -746,7 +783,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         </button>
         <h1>{isTackle(lesson) ? TACKLES[lesson].name : lesson ? LESSONS[lesson][0] : 'Trap designer'}</h1>
         <span className="draft-title">
-          {saved?.plan.name ?? 'New blueprint'}
+          {saved?.plan.name ?? 'New plan'}
           {dirty ? ' *' : ''}
         </span>
         {price && supplies ? (
@@ -788,7 +825,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         </div>
       </header>
       <section className="bench-main">
-        <div className="bench-top">
+        <ToolStrip label="view tools"><div className="bench-top">
           <div className="bench-row">
             {views.map((v) => (
               <button
@@ -830,7 +867,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               Snap
             </button>
           )}
-        </div>
+        </div></ToolStrip>
         <DesignBoard
           autoJoin={assist ? binding : undefined}
           village={!!supplies}
@@ -959,7 +996,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </b>
           )}
         </div>
-        <footer className="bench-foot" data-test={testing || undefined}>
+        <ToolStrip label="test tools"><footer className="bench-foot" data-test={testing || undefined}>
           {testing ? (
             <>
               <button className="btn bench-strong test-edit" onClick={stop}>
@@ -975,8 +1012,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   >
                     <Icon n={test.playing ? 'pause' : 'play'} size={22} />
                   </button>
-                  <button className="btn" onClick={() => test.step()}>
-                    Step
+                  <button className="btn" aria-label="Forward one frame" title="Forward one frame" onClick={() => test.step()}>
+                    <Icon n="frameNext" size={22} /><span className="bench-wide">Frame</span>
                   </button>
                   <button className="btn" aria-label="Change test speed" onClick={() => test.rate(test.speed === 1 ? 0.25 : 1)}>
                     {test.speed === 1 ? '1×' : '¼×'}
@@ -1071,7 +1108,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </button>
             </>
           )}
-        </footer>
+        </footer></ToolStrip>
       </section>
       <aside
         ref={rack}
@@ -1140,7 +1177,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 Mechanisms
               </button>
             </div>
-            {mechanisms && !lesson && <button type="button" className="btn bench-guide" onClick={readGuide}><Icon n="eye" size={18} />How these work</button>}
+            {mechanisms && !lesson && <button type="button" className="btn bench-guide" onClick={readGuide}><Icon n="book" size={18} />How these work</button>}
             <div className="bench-parts" data-pairs={mechanisms || undefined}>
               {(mechanisms ? devices : timberParts).map(toolButton)}
             </div>
@@ -1307,10 +1344,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           title={
             {
               here: 'Place at this spot?',
-              name: 'Save blueprint',
-              files: 'Blueprints',
+              name: 'Save plan',
+              files: 'Plans',
               discard: 'Leave this draft?',
-              delete: 'Delete blueprint?',
+              delete: 'Delete plan?',
               lessons: 'Trap lessons',
               tackle: TACKLES[study].name,
             }[panel]
@@ -1318,7 +1355,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         >
           {panel === 'here' && <>
             <p>Build {countLabel(bp.pieces.length,'part')} in {yardSc?.name} for {price ? priceText(price) : cost(bp)+' credits'}.</p>
-            {dirty && <p>This places the trap once. To keep a reusable blueprint, cancel and choose Save first.</p>}
+            {dirty && <p>This places the trap once. To keep a reusable plan, cancel and choose Save first.</p>}
             {fitHere?.error && <p role="alert">{fitHere.error}</p>}
             <div className="bench-row">
               <button className="btn" onClick={close}>Cancel</button>
@@ -1333,13 +1370,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               }}
             >
               <label>
-                Blueprint name
+                Plan name
                 <input
                   autoFocus
                   type="text"
                   maxLength={40}
                   value={name}
-                  aria-label="Blueprint name"
+                  aria-label="Plan name"
                   placeholder="Give your design a name"
                   onChange={(e) => {
                     rename(e.target.value);
@@ -1349,7 +1386,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </label>
               <p>
                 {replace
-                  ? 'A blueprint with that name already exists. Replace it?'
+                  ? 'A plan with that name already exists. Replace it?'
                   : countLabel(bp.pieces.length, 'part') + ', ' + countLabel(cables.length, 'rope') + '. Saved on this device.'}
               </p>
               {issue && (
@@ -1363,7 +1400,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   Cancel
                 </button>
                 <button className="btn bench-strong" disabled={!name.trim() || busy}>
-                  {replace ? 'Replace' : autoPlace ? (need ? 'Save & preview' : 'Save & place') : 'Save blueprint'}
+                  {replace ? 'Replace' : autoPlace ? (need ? 'Save & preview' : 'Save & place') : 'Save plan'}
                 </button>
               </div>
             </form>
@@ -1371,9 +1408,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           {panel === 'files' && (
             <>
               <div className="bench-row bench-library">
-                <button className="btn" aria-pressed={!personal} onClick={() => showPersonal(false)}>Starter blueprints</button>
+                <button className="btn" aria-pressed={!personal} onClick={() => showPersonal(false)}>Starter plans</button>
                 <button className="btn" aria-pressed={personal} onClick={() => showPersonal(true)}>Your plans ({plans.length})</button>
               </div>
+              {!personal && <p>Build a plan step by step, edit a complete copy, or place it in the yard.</p>}
               {!personal && sealed && <p>Win this yard once with a trap of your own to open these. Your saved plans work here at any time.</p>}
               {!personal && starters.map(({plan:p, hint, icon, woodcut}) => {
                 const reason = sealed ? 'Opens after your first win here' : blocked(p);
@@ -1455,7 +1493,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                     if (await deleteTrapPlan(deleting)) {
                       if (saved?.plan.name === deleting) remember(undefined);
                       void shelf();
-                    } else warn('Could not delete the blueprint.');
+                    } else warn('Could not delete the plan.');
                   }}
                 >
                   Delete
@@ -1497,7 +1535,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   </button>
                 ))}
               </div>
-              <button className="btn free-build" onClick={readGuide}><Icon n="eye" size={18} />How every mechanism works, with example traps</button>
+              <button className="btn free-build" onClick={readGuide}><Icon n="book" size={18} />How every mechanism works, with example traps</button>
               <button className="btn free-build" onClick={close}>
                 {lesson ? 'Resume lesson' : built ? 'Keep editing' : 'Free build'}
               </button>

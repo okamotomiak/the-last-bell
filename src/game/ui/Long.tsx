@@ -26,7 +26,7 @@ import { Shelf, FastenMore, choose, useFar, useInSight } from './Build.tsx';
 import { AgainButtons, AgainCards } from './Again.tsx';
 import { useHud } from './hud.ts';
 import { usePhone, B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
-import { BuildIcon, CategorySymbol, Icon, ResultBell, UnitIcon } from './icons.tsx';
+import { BuildIcon, CategorySymbol, DifficultyIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { Picked } from './Review.tsx';
 import { Transport } from './Run.tsx';
 import { Page } from './Title.tsx';
@@ -143,7 +143,7 @@ export function Ideas() {
   const sites = Object.entries(L.sites).filter(([id]) => id.startsWith('study')), ready = sites.filter(([, s]) => s.done >= 1), hands = ready.reduce((n, [id]) => n + (L.hands[id] ?? 0), 0), now = L.study && IDEAS.find(i => i.id === L.study!.id)!, thin = small();
   const card = (i: Idea) => {
     const has = L.known.includes(i.id), on = L.study?.id === i.id, can = openTo(i, L.known), lack = short(L.stock, i.price), need = i.needs.filter(n => !L.known.includes(n)).map(n => IDEAS.find(x => x.id === n)!.name);
-    return <li key={i.id} className="idea" data-state={has ? 'known' : on ? 'now' : can ? 'open' : 'shut'}><h4>{i.gives?.[0] && <Icon n={i.gives[0] === 'wedge' ? 'arch' : i.gives[0]} size={20} />}{i.name}{has && <Icon n="check" size={18} className="good" />}</h4><p>{i.line}</p>
+    return <li key={i.id} className="idea" data-state={has ? 'known' : on ? 'now' : can ? 'open' : 'shut'}><h4>{i.gives?.[0] && <BuildIcon n={i.gives[0] === 'wedge' ? 'arch' : i.gives[0]} size={26} />}{i.name}{has && <Icon n="check" size={18} className="good" />}</h4><p>{i.line}</p>
       {has ? null : on ? <><Meter v={1 - L.study!.left / i.secs} tone="good" label={`${i.name}, progress`} /><button type="button" className="btn" onClick={() => order({ type: 'study', id: null })}>Stop, keep what is left</button></> : can ? <button type="button" className="btn" disabled={!ready.length || !!lack || !!L.study} title={!ready.length ? 'Build a workshop first' : L.study ? 'One idea at a time' : lack ? `Not enough ${lack}` : undefined} onClick={() => order({ type: 'study', id: i.id })}><Cost p={i.price} have={L.stock} /><span className="dim">{i.secs} s</span></button> : <small>Needs {need.join(' and ')}</small>}</li>;
   };
   return (
@@ -170,7 +170,13 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
   if (b.kind === 'unit') return b.type === 'villager' || isDown(r, b.id, player.cursor) ? null : <div className="tools"><button type="button" className="btn" onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}>Back to village work</button></div>;
   if (!isKind(b.type)) return null;
   const original = r.blueprint.pieces.find(p=>p.id===sel);
-  const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel), back = isWreck(b.id) ? {} : times(site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price) : original?.cut ? priceOf({pieces:[original]}) : k === 'post' ? times(PRICE.post,postShare(b.dims[1])) : original?.sling ? priceOf({pieces:[original]}) : PRICE[k], b.parent && k !== 'post' ? 0.2 : 0.5 * (1 - wear));
+  const k = b.type, site = isBuilding(k) ? L.sites[sel] : undefined, K = isBuilding(k) ? SITE[k as BuildingKind] : null, at = L.hands[sel] ?? 0, wear = Math.max(0, 1 - hpAt(r, b.slot, player.cursor)), fix = b.parent ? {} : mending(r, L, sel);
+  const cost = site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price)
+    : original?.cut ? priceOf({pieces:[original]})
+    : k === 'post' ? times(PRICE.post, postShare(b.dims[1]))
+    : original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[k];
+  // Fragments have individual salvage shares known only to the simulation.
+  const back = isWreck(b.id) || b.parent ? {} : L.fullRefunds?.includes(sel) ? cost : times(cost, 0.5 * (1 - wear));
   const burning = k === 'house' && indexOf(r).fires.get(sel)?.some(([from, to]) => from <= player.cursor && player.cursor < to);
   return <>
     {L.repairs?.[sel] && <small>Repair ordered · {Math.ceil(L.repairs[sel] / 0.14)} s of work left</small>}
@@ -191,7 +197,7 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
     {site && site.done < 1 && <><Meter v={site.done} tone="warm" label="Going up" /><small>Ready in {Math.ceil((1 - site.done) * K!.build)} s</small></>}
     {site && site.done >= 1 && K!.hands > 0 && <div className="count"><Icon n="villager" size={20} /><span>{at < site.want ? `${at} assigned, ${site.want - at} missing` : `${at} assigned`}</span><button type="button" className="btn" aria-label="Fewer workers" disabled={site.want <= 0} onClick={() => order({ type: 'hands', id: sel, want: site.want - 1 })}>−</button><output className="num">{site.want}</output><button type="button" className="btn" aria-label="More workers" disabled={site.want >= K!.hands} onClick={() => order({ type: 'hands', id: sel, want: site.want + 1 })}>+</button></div>}
     {wear > 0.03 && b.kind !== 'engine' && !b.parent && <div className="gauge"><span>Condition</span><Meter v={1 - wear} tone={wear > 0.5 ? 'bad' : 'warm'} label="Condition" /></div>}
-    <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn" title="Take it down. Everything comes back in the first ten seconds, half of it later." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} />{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>+{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : 'Clear'}</button></div>
+    <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn sell" title="Undamaged new pieces return their full cost for ten seconds. Later refunds depend on wear." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} /><span>{isWreck(sel) ? 'Clear rubble' : `Sell ${SPEC[k].name.toLowerCase()}`}</span>{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>· +{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : null}</button></div>
   </>;
 }
 const TOLD: Partial<Record<EvType, number>> = { front: 6, strain: 2, ruin: 4, jam: 5, wave: 5, learnt: 6, rank: 4, wrecked: 4, lost: 5, looted: 3.5, recovered: 2.5, hide: 4, born: 2.5 };
@@ -249,7 +255,7 @@ export function LongMenu() {
       <MapPicker grounds={LONG_GROUNDS} folder="long/" map={map} choose={v => { setMap(v); setAsk(null); }} />
       <ArmyPicker army={army} choose={v => { setArmy(v); setAsk(null); }} />
       <NoMercy army={army} on={cruel} set={v => { setMercy(!v); setAsk(null); }} />
-      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : beginLong(d, army, cruel, map))}><Icon n={{ easy: 'farm', normal: 'house', hard: 'tower' }[d]} size={34} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(startingStock(d, map))}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel, ground)] ? `Best ${span(longBests[scoreKey(d, army, cruel, ground)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel, ground)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
+      <ul className="cards three">{LEVELS.map(([d, name, text]) => <li key={d}><button type="button" className="card" onClick={() => (old || lost ? setAsk(d) : beginLong(d, army, cruel, map))}><DifficultyIcon level={d} /><b>{name}</b><small>{text}</small><small>Starts with {priceText(startingStock(d, map))}</small><span className="foot"><span>{longBests[scoreKey(d, army, cruel, ground)] ? `Best ${span(longBests[scoreKey(d, army, cruel, ground)]!.minutes * 60)}, wave ${longBests[scoreKey(d, army, cruel, ground)]!.wave}` : 'Not tried yet'}</span></span></button></li>)}</ul>
       {ask && <div className="ask" role="alertdialog" aria-label="Start a new siege"><p>{old ? `A new siege replaces the one you held to wave ${old.village.wave}.` : 'A new siege replaces the village you can retry with.'}</p><button type="button" className="btn danger" autoFocus onClick={() => beginLong(ask, army, cruel, map)}>Start a new siege</button><button type="button" className="btn" onClick={() => setAsk(null)}>Keep the old one</button></div>}
       <ul className="how"><li><Icon n="villager" size={22} /><span><b>Villagers do the work.</b> Each building needs some, and whoever you send to the barracks leaves the fields as a soldier.</span></li><li><Icon n="food" size={22} /><span><b>Food brings people.</b> Spare food and a free bed in a house, and someone new moves in.</span></li><li><Icon n="research" size={22} /><span><b>A workshop finds ideas.</b> They unlock stone, traps, engines and better soldiers.</span></li><li><Icon n="pause" size={22} /><span><b>Pause whenever you like.</b> You can build and choose while time stands still. The siege saves itself.</span></li></ul>
     </Page>

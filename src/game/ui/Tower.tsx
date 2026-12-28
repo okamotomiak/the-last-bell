@@ -68,7 +68,7 @@ export function Tower() {
         {rooms.map(([r, name, text, go]) => <button type="button" key={r} className="sign" data-room={r} autoFocus={r === 'campaign'} ref={el => { if (el) signs.current.set(r, el); else signs.current.delete(r); }}
           onPointerEnter={() => view.current?.hover(r)} onPointerLeave={() => view.current?.hover(null)} onFocus={() => view.current?.hover(r)} onBlur={() => view.current?.hover(null)} onClick={() => enter(r, go)}><b>{name}</b><small>{text}</small></button>)}
       </nav>
-      <div className="tower-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="eye" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+      <div className="tower-links"><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="book" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
     </div>
   );
 }
