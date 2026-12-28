@@ -18,6 +18,7 @@ import { CameraButtons } from './Camera.tsx';
 import { alive, creditsAt, capLeader, headTick, isFailure, type Recording } from '../recording.ts';
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
+import { noteOn, trapRead, type Cause } from '../trapRead.ts';
 import { usePhone, B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { Cards, Squad } from './Touch.tsx';
@@ -28,14 +29,15 @@ export const EV: Partial<Record<EvType, string>> = {
   split: 'broken', fracture: 'broken', release: 'fasten', burnt: 'fire', ignite: 'fire', doused: 'oil', shift: 'lower', 'bell-detached': 'bell', 'bell-fell': 'bell', impact: 'stone', fall: 'lower', recover: 'raise', reroute: 'turn', blocked: 'close', breach: 'gate', mine: 'hammer', chop: 'axeman', trip: 'fasten', docked: 'tower', 'ladder-up': 'ladder', 'ladder-down': 'ladder', climb: 'ladder',
   'capture-start': 'bell', 'capture-lost': 'hold', captured: 'bell', retreat: 'fall', win: 'check', lose: 'close', down: 'people', rank: 'star', hurt: 'people', repair: 'repair', trap: 'caltrops', order: 'captain', wave: 'captain', built: 'hammer', raised: 'hammer', learnt: 'research', born: 'villager', refused: 'close', salvage: 'erase', hide: 'house', sally: 'sally', gate: 'gate', fired: 'catapult', wrecked: 'broken', muster: 'people', manned: 'crew', drop: 'rocks', splash: 'oil', dodge: 'turn',
 };
-export const eventIcon = (e: import('../../sim/tune.ts').SimEvent) => {
+/** With the recording at hand, a trap that let go on purpose is told apart from something that broke. */
+export const eventIcon = (e: import('../../sim/tune.ts').SimEvent, r?: Recording) => {
   const device = e.device;
-  return device === 'alarm' ? 'bell' : device === 'trip' ? 'caltrops' :
+  return r && !device && trapRead(r).cause(e) === 'meant' ? 'caltrops' : device === 'alarm' ? 'bell' : device === 'trip' ? 'caltrops' :
     device === 'bolt' ? 'crossbow' : device === 'water' || device === 'slick' ? 'oil' :
     device === 'move' || device === 'stop' ? 'gate' : device === 'jam' ? 'warn' :
     device === 'cut' || e.rope === 'paid' ? 'fasten' : EV[e.type] ?? 'dot';
 };
-export const toneOf = (e: { type: EvType }) => (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach', 'mine'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'part', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
+export const toneOf = (e: { type: EvType }, cause?: Cause | null) => cause === 'meant' ? 'good' : cause === 'spent' ? 'dim' : (['split', 'fracture', 'release', 'burnt', 'bell-detached', 'bell-fell', 'lose', 'captured', 'breach', 'mine'].includes(e.type) ? 'bad' : ['win', 'capture-lost', 'repair', 'part', 'down', 'retreat'].includes(e.type) ? 'good' : ['impact', 'ignite', 'chop', 'capture-start', 'climb', 'docked', 'ladder-up'].includes(e.type) ? 'warm' : 'dim');
 
 function Counter({ title, children, className }: { title: string; children: React.ReactNode; className?: string }) {
   return <button type="button" className={`counter ${className ?? ''}`} title={title}
@@ -128,7 +130,7 @@ export function Transport({ frames }: { frames?: boolean }) {
 }
 export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
   useTick(); const bar = useRef<HTMLDivElement>(null), drag = useRef(false), set = useGame(g => g.set), s = r.scenario, start = timeOf(r.frames[0]?.tick ?? 0), end = r.ended ? timeOf(headTick(r)) : s.duration, at = (t: number) => `${Math.max(0, Math.min(1, (t - start) / (end - start))) * 100}%`, n = r.events.length;
-  const marks = useMemo(() => runsOf(marksOf(r).filter(e => scrub || e.tick <= player.cursor), r.events, e => eventIcon(e) + toneOf(e), (end - start) * HZ / 9), [r, n, end, scrub, scrub || Math.floor(player.cursor / 30)]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
+  const marks = useMemo(() => runsOf(marksOf(r).filter(e => scrub || e.tick <= player.cursor), r.events, e => eventIcon(e, r) + toneOf(e, trapRead(r).cause(e)), (end - start) * HZ / 9), [r, n, end, scrub, scrub || Math.floor(player.cursor / 30)]), waves = useMemo(() => { const m = new Map<number, string[]>(); for (const c of coming(s)) if (c.t <= end) m.set(c.t, [...(m.get(c.t) ?? []), c.text]); return [...m]; }, [s, end]);
   type Mark = typeof marks[number]['e'];
   const [hover, hoverMark] = useState<Mark | null>(null), [picked, pick] = useState<Mark | null>(null);
   const active = scrub && (hover ?? (picked && Math.abs(player.cursor - picked.tick) <= HZ ? picked : null));
@@ -147,12 +149,12 @@ export function Timeline({ r, scrub }: { r: Recording; scrub?: boolean }) {
     <div ref={bar} onKeyDown={scrub ? key : undefined} className="line" data-scrub={scrub} {...(scrub ? { role: 'slider', tabIndex: 0, 'aria-label': 'Replay position', 'aria-valuemin': Math.round(start), 'aria-valuemax': Math.round(end), 'aria-valuenow': Math.round(now), 'aria-valuetext': clock(clockAt(player.cursor)) } : { 'aria-hidden': true })}
       onPointerDown={e => { if (!scrub || (e.target as HTMLElement).closest('button')) return; drag.current = true; e.currentTarget.setPointerCapture(e.pointerId); set({ playing: false, cinema: false }); go(e.clientX); }} onPointerMove={e => { if (drag.current) go(e.clientX); }} onPointerUp={() => { drag.current = false; }} onPointerCancel={() => { drag.current = false; }}>
       <div className="track"><i style={{ width: at(now) }} /></div>{waves.map(([t, text]) => <u key={t} style={{ left: at(t) }} title={`${Math.round(t)} s: ${text.join(', ')}`} />)}
-      {marks.map(({ e, at: inside, n: many }, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e)}`} data-lit={!!active && inside.includes(active)} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}${many > 1 ? `, ${many} like it` : ''}`} disabled={!scrub} onClick={() => { const to = inside[(inside.indexOf(picked!) + 1) % inside.length]; hoverMark(null); pick(to); jump(to); }}><Icon n={eventIcon(e)} size={18} />{many > 1 && <sub className="num">{many}</sub>}</button>)}
+      {marks.map(({ e, at: inside, n: many }, i) => <button type="button" key={i} tabIndex={scrub ? 0 : -1} className={`mark ${toneOf(e, trapRead(r).cause(e))}`} data-lit={!!active && inside.includes(active)} onPointerEnter={() => hoverMark(e)} onPointerLeave={() => hoverMark(null)} onFocus={event => { if (event.currentTarget.matches(':focus-visible')) hoverMark(e); }} onBlur={() => hoverMark(null)} style={{ left: at(timeOf(e.tick)) }} aria-label={`${namesIn(e.observed, r)} at ${clock(clockAt(e.tick))}${many > 1 ? `, ${many} like it` : ''}`} disabled={!scrub} onClick={() => { const to = inside[(inside.indexOf(picked!) + 1) % inside.length]; hoverMark(null); pick(to); jump(to); }}><Icon n={eventIcon(e, r)} size={18} />{many > 1 && <sub className="num">{many}</sub>}</button>)}
       {active && <>
         <span className="signal" style={{ left: at(timeOf(active.tick)) }} />
         <div className="event-key" style={{ right: `clamp(0px, calc(100% - ${at(timeOf(active.tick))} - 9rem), max(0px, 100% - 18rem))` }}>
-          <b><Icon n={eventIcon(active)} size={18} /> {clock(clockAt(active.tick))}</b> {namesIn(active.observed, r)}
-          <div><Icon n="fire" size={16} /> Fire <Icon n="fasten" size={16} /> Joint <Icon n="bell" size={16} /> Capture</div>
+          <b><Icon n={eventIcon(active, r)} size={18} /> {clock(clockAt(active.tick))}</b> {namesIn(active.observed, r)}{noteOn(trapRead(r).cause(active)) && <> ({noteOn(trapRead(r).cause(active))!.toLowerCase()})</>}
+          <div><Icon n="fire" size={16} /> Fire <Icon n="fasten" size={16} /> Joint <Icon n="caltrops" size={16} /> Trap <Icon n="bell" size={16} /> Capture</div>
         </div>
       </>}
       <b className="head" style={{ left: at(now) }} />{scrub && <output className="num now" style={{ left: at(now) }}>{clock(clockAt(player.cursor))}</output>}

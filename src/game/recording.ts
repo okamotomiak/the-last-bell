@@ -720,7 +720,7 @@ export const isFailure = (e: SimEvent) => FAIL.includes(e.type) && !e.manualRele
 /** Breaks in the castle. An enemy engine falling apart is good news, not a failure. */
 const ours = (r: Recording) => { const raid = new Set(r.bodies.filter((b) => b?.side === 'raid').map((b) => b.id)); return (e: SimEvent) => isFailure(e) && !isWreck(e.id) && !raid.has(rootId(e.id)) && !raid.has(e.id); };
 export const firstFailure = (r: Recording) => { const f = r.events.filter(ours(r)); return f.find((e) => e.type !== 'shift') ?? f[0] ?? null; };
-export const firstMove = (r: Recording) => { const mine = ours(r); return r.events.find((e) => e.type === 'shift' && mine(e)) ?? null; };
+export const firstMove = (r: Recording, but?: (e: SimEvent) => boolean) => { const mine = ours(r); return r.events.find((e) => e.type === 'shift' && mine(e) && !but?.(e)) ?? null; };
 export function capLeader(r: Recording, tick: number, east?: boolean): { id: string; p: number } | null {
   const f = r.frames[frameAt(r, tick)];
   if (!f) return null;
@@ -775,8 +775,7 @@ export interface Summary {
   survived: number;
   frameIntact: boolean;
 }
-export function summarize(r: Recording): Summary {
-  const f = firstFailure(r);
+export function summarize(r: Recording, f: SimEvent | null = firstFailure(r)): Summary {
   return {
     won: !!r.result?.won,
     reason: r.result?.reason ?? 'Stopped early',

@@ -4,8 +4,9 @@ import { HZ, SETTLE, timeOf, type BodyMeta, type SimEvent } from '../sim/tune.ts
 import { entryOf } from './guide/entries.ts';
 import { pageOf } from './guide/faces.ts';
 import { PAGES } from './guide/find.ts';
-import { alive, creditsAt, frameAt, headTick, indexOf, isFailure, joinKind, placeAt, rootId, type Recording } from './recording.ts';
+import { alive, creditsAt, frameAt, headTick, indexOf, joinKind, placeAt, rootId, type Recording } from './recording.ts';
 import { ENEMIES, RAIDERS, clock, isDown, raidCount, raidersAt, whyFell, type Step } from './story.ts';
+import { realBreak, trapRead } from './trapRead.ts';
 
 /** One thing to do differently, with what happened as the reason. */
 export interface Lesson { key: string; icon: string; head: string; text: string; /** the moment it is about */ at?: { tick: number; id: string; pos: V3 }; /** a page of the field guide instead */ page?: string; /** how much it would have changed */ weight: number }
@@ -19,7 +20,6 @@ export interface Totals { raid: { all: number; down: number; fled: number }; hom
 const FOE = new Set(PAGES.filter(e => e.group === 'raiders' || e.group === 'siege').map(e => e.id));
 const endOf = (r: Recording) => r.result?.tick ?? headTick(r);
 const people = (r: Recording, side: 'home' | 'raid') => r.bodies.filter(b => b?.kind === 'unit' && b.side === side && !b.animal);
-const broke = (e: SimEvent) => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt';
 const secs = (tick: number) => clock(Math.max(0, timeOf(tick)));
 const span = (ticks: number) => { const s = Math.max(1, Math.round(ticks / HZ)); return s === 1 ? '1 second' : s < 120 ? `${s} seconds` : `${Math.round(s / 60)} minutes`; };
 const some = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
@@ -39,12 +39,12 @@ const foeName = (type: string, engine: boolean) => (engine ? ENEMIES[type] : und
 
 /** Pieces that move on purpose are never called knocked down. */
 const still = (p: Piece) => !p.gear && !p.sling && !p.cargo && !p.inactive && !isTrap(p.kind) && !['gate', 'bridge', 'rocks', 'moat'].includes(p.kind) && SPEC[p.kind].mat !== 'engine';
-/** The pieces that broke, burnt or ended up somewhere else, and when. */
+/** The pieces that broke, burnt or ended up somewhere else, and when. What a trap dropped on purpose is not among them. */
 export function knockedDown(r: Recording): Map<string, number> {
-  const out = new Map<string, number>(), end = endOf(r), idx = indexOf(r), first = frameAt(r, SETTLE), last = frameAt(r, end), home = new Map(r.blueprint.pieces.filter(still).map(p => [p.id, p]));
-  for (const e of r.events) { if (e.tick > end) break; const id = rootId(e.id); if (home.has(id) && !out.has(id) && (e.type === 'split' || e.type === 'fracture' || e.type === 'burnt')) out.set(id, e.tick); }
+  const out = new Map<string, number>(), end = endOf(r), idx = indexOf(r), first = frameAt(r, SETTLE), last = frameAt(r, end), home = new Map(r.blueprint.pieces.filter(still).map(p => [p.id, p])), { spent } = trapRead(r), broke = realBreak(r);
+  for (const e of r.events) { if (e.tick > end) break; const id = rootId(e.id); if (home.has(id) && !out.has(id) && (e.type === 'split' || e.type === 'fracture' || e.type === 'burnt') && broke(e)) out.set(id, e.tick); }
   const loose = new Map<string, number>(); for (const e of r.events) if (e.tick <= end && e.tick > SETTLE && broke(e)) { const id = rootId(e.id); if (!loose.has(id)) loose.set(id, e.tick); }
-  for (const id of home.keys()) { if (out.has(id)) continue; const slot = idx.slot.get(id); if (slot === undefined) continue; const a = placeAt(r, slot, first), b = placeAt(r, slot, last); if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.6) out.set(id, loose.get(id) ?? end); }
+  for (const id of home.keys()) { if (out.has(id) || (spent.has(id) && !loose.has(id))) continue; const slot = idx.slot.get(id); if (slot === undefined) continue; const a = placeAt(r, slot, first), b = placeAt(r, slot, last); if (a && b && Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > 0.6) out.set(id, loose.get(id) ?? end); }
   return out;
 }
 
@@ -81,7 +81,7 @@ export function stoppers(r: Recording): Bar[] {
 interface Harm { type: string; engine: boolean; felled: Set<string>; pieces: Set<string>; last: SimEvent }
 /** What each kind of enemy did: the people it felled, and the pieces it broke itself. What fell after that has no name on it. */
 function harms(r: Recording): Harm[] {
-  const end = endOf(r), home = new Set(people(r, 'home').map(b => b.id)), mine = new Set(r.blueprint.pieces.map(p => p.id)), out = new Map<string, Harm>();
+  const end = endOf(r), broke = realBreak(r), home = new Set(people(r, 'home').map(b => b.id)), mine = new Set(r.blueprint.pieces.map(p => p.id)), out = new Map<string, Harm>();
   for (const e of r.events) {
     if (e.tick > end) break; const felled = e.type === 'down' && home.has(e.id), piece = broke(e) && mine.has(rootId(e.id)); if (!felled && !piece) continue;
     const c = culprit(r, e.other); if (!c || c.side !== 'raid') continue; const k = `${c.type}:${c.engine}`, h = out.get(k) ?? { type: c.type, engine: c.engine, felled: new Set<string>(), pieces: new Set<string>(), last: e };
@@ -120,7 +120,8 @@ function wayIn(r: Recording, chain: Step[]): Lesson | null {
   const last = chain.at(-1), root = chain[0], find = (s: Step) => r.events.find(e => e.tick === s.tick && e.id === s.id && e.type === s.icon), of = (icon: string, head: string, text: string, at: Lesson['at']): Lesson => ({ key: 'in', icon, head, text, at, weight: 100 }); if (!last) return null;
   const crossed = chain.findIndex(s => s.icon === 'breach');
   if (crossed > 0) {
-    const first = find(root), who = [root, chain[crossed - 1]].map(s => culprit(r, find(s)?.other)).find(c => c?.side === 'raid' || c?.type === 'fire'), open = chain[crossed].tick - root.tick, piece = pieceName(r, root.id), tie = first?.type === 'release' ? joinKind(r, first) : undefined;
+    const first = find(root); if (first && trapRead(r).cause(first) === 'early') return null; // the trap has a lesson of its own
+    const who = [root, chain[crossed - 1]].map(s => culprit(r, find(s)?.other)).find(c => c?.side === 'raid' || c?.type === 'fire'), open = chain[crossed].tick - root.tick, piece = pieceName(r, root.id), tie = first?.type === 'release' ? joinKind(r, first) : undefined;
     const then = open < HZ * 1.5 ? 'They were through at once.' : `They were through ${span(open)} later.`, by = who?.side === 'raid' ? upper(an(foeName(who.type, who.engine).name)) : null;
     if (first?.type === 'burnt' || who?.type === 'fire') return of('fire', 'Use stone where it burnt', `${upper(an(piece))} burnt through at ${secs(root.tick)}. ${then}`, root);
     if (by && who!.type === 'ram') return of('ram', 'Meet the ram with stone', `It broke ${an(piece)} at ${secs(root.tick)}. ${then}`, root);
@@ -167,6 +168,12 @@ function idle(r: Recording): Lesson | null {
   const end = endOf(r), shot = new Set(r.shots.map(s => s.by)), bows = people(r, 'home').filter(b => isBow(b.type) && b.born <= SETTLE), quiet = bows.filter(b => !shot.has(b.id) && !r.before?.[b.id]?.shots && (!isDown(r, b.id, SETTLE + 20 * HZ)) && end > SETTLE + 20 * HZ); if (!quiet.length) return null;
   const b = quiet[0], tick = Math.max(SETTLE, (r.events.find(e => e.type === 'down' && e.id === b.id)?.tick ?? end) - 2 * HZ), pos = placeAt(r, b.slot, frameAt(r, tick)); return { key: 'idle', icon: 'archer', head: quiet.length === 1 ? 'Move the archer who never shot' : 'Move the archers who never shot', text: `${quiet.length === bows.length ? upper(all(bows.length, 'archer')) : `${quiet.length} of your ${bows.length} archers`} loosed no arrow. Give them a clear view of the road.`, at: pos ? { tick: tick + 30, id: b.id, pos } : undefined, weight: 45 + 40 * quiet.length / bows.length };
 }
+/** A trap that let its load go before anybody was under it. */
+function early(r: Recording): Lesson | null {
+  const run = trapRead(r).runs.find(t => t.state === 'early'), e = run?.at; if (!e || e.tick > endOf(r)) return null; const by = culprit(r, e.other), foe = by?.side === 'raid' ? foeName(by.type, by.engine).name.toLowerCase() : e.type === 'burnt' || by?.type === 'fire' ? 'fire' : null, rope = e.type === 'release';
+  const at = e.tick <= SETTLE ? 'before the raid even began' : `at ${secs(e.tick)}, before anybody set it off`;
+  return { key: 'early', icon: rope ? 'fasten' : 'broken', head: foe ? 'Keep this trap out of harm' : 'Hang this trap more firmly', text: `${foe ? `${foe === 'fire' ? 'Fire' : upper(an(foe))} brought it down` : rope ? `${joinKind(r, e) === 'rope' ? 'A rope' : 'A fastening'} on it gave way` : `Its ${pieceName(r, e.id)} broke`} ${at}.`, at: seen(e), weight: r.result && !r.result.won ? 95 : 72 };
+}
 /** Traps nobody walked into. */
 function cold(r: Recording): Lesson | null {
   const end = endOf(r), traps = r.blueprint.pieces.filter(p => isTrap(p.kind) && !p.gear && p.kind !== 'moat'), hit = new Set<string>(); if (!traps.length) return null;
@@ -185,7 +192,7 @@ function mend(r: Recording, t: Totals): Lesson | null {
 }
 /** What to change, the most telling first and never more than three. After a loss the first one always has a moment to look at. */
 export function lessons(r: Recording, t = totals(r), chain = whyFell(r)): Lesson[] {
-  const lost = !!r.result && !r.result.won, list = [lost ? wayIn(r, chain) : null, atBell(r), worst(r, t), dry(r), lost ? purse(r) : null, idle(r), cold(r), mend(r, t)];
+  const lost = !!r.result && !r.result.won, list = [lost ? wayIn(r, chain) : null, atBell(r), worst(r, t), dry(r), lost ? purse(r) : null, idle(r), early(r), cold(r), mend(r, t)];
   return list.filter(l => !!l).sort((a, b) => b.weight - a.weight).slice(0, 3);
 }
 
