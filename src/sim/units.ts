@@ -705,7 +705,7 @@ export class Units {
     }
     if (S.tick - Number(u.mem.kt ?? -9) <= 1) { const dx = (u.mem.kx as number) - p.x, dz = (u.mem.kz as number) - p.z, d = Math.hypot(dx, dz) || 1, side = (dx * wz - dz * wx) / d; ax += wz * side * 0.9; az -= wx * side * 0.9; } // under fire, shields close up sideways, never faster (cover)
     if (this.high(u) || (u.side === 'home' && !u.path.length)) { ax = 0; az = 0; } // nobody gets nudged off a wall
-    else if ((ax || az) && here >= 0 && n.height[here] > n.base[here % n.n] + 1 && !vast(u) && this.brink(here, p, feet, wx * sp + ax, wz * sp + az)) { ax = 0; az = 0; } // nor off a rampart, a stair or a deck that people walk on
+    else if ((ax || az) && here >= 0 && n.height[here] > n.base[here % n.n] + 1 && !vast(u) && u.type !== 'zombear' /* they come down the far side any way they can */ && this.brink(here, p, feet, wx * sp + ax, wz * sp + az)) { ax = 0; az = 0; } // nor off a rampart, a stair or a deck that people walk on
     if (bx || bz) { const f = Math.min(1, 3 / Math.hypot(bx, bz)); ax += bx * f; az += bz * f; } // out from under a golem
     if (u.type === 'zombear') { const [x, z] = room(this, u); ax += x; az += z; }
     if (u.stuck > 0 && !thin) { u.stuck--; const t = wx; wx = wx * 0.4 - wz * u.lean * 0.9; wz = wz * 0.4 + t * u.lean * 0.9; }
