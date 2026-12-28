@@ -1,0 +1,85 @@
+// Whoever an arrow kills: what it does to them as it lands, the step or two they still take, and which way they go down.
+// The battle tips them over at once, and always the way they were walking. Here they are struck first and fall after that, and by the time they lie still both agree again on where.
+// Everything follows from the recording and the tick, so a rewind shows the same death.
+import { Quaternion, Vector3 } from 'three';
+import { clamp, hash } from '../../sim/math.ts';
+import { hulk } from '../../sim/roster.ts';
+import { ANIM, HZ } from '../../sim/tune.ts';
+import type { Wound } from '../../sim/wounds.ts';
+import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
+import { sole } from './contact.ts';
+import { floorUnder } from './creatureLimbs.ts';
+import { masonry } from './gore.ts';
+import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
+
+const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+/** knees: he folds over it and sinks. back: it knocks him over backwards. spin: it turns him round by the shoulder. trip: the leg goes from under him. limp: through the head, and there is nobody left to stagger. */
+export type Fall = 'knees' | 'back' | 'spin' | 'trip' | 'limp';
+export interface Shot { fall: Fall; /** he comes to lie on his back, with his head where his feet would have been */ over: boolean; /** seconds he is still on his feet */ holds: number; /** metres it drives him back, before he goes down */ shoves: number; /** the way it travelled, as he sees it: 0 from behind */ yaw: number; /** 1 for his left, -1 for his right: the side it takes him on */ side: number; dead: boolean; seed: number; /** which way it drives him, in the world, and how far from where the battle has him he comes to lie, in metres */ way: number; lies: number }
+
+/** Seconds by which the drawn fall has caught up with the battle's. */
+const CATCHES = 1.2;
+/** Nobody whose body is not a man's, and nobody with a fall of their own. */
+const OWN = new Set(['warg', 'dog', 'bear', 'zombear', 'golem', 'dornak', 'bowman', 'horseArcher', 'griffinKnight', 'reliefCavalry', 'necromancer', 'sapper', 'batSwarm', 'dwarf', 'vanguard']);
+/** What an arrow does to somebody who stands on open ground. `clear`: there is room behind them. */
+export function shotBy(w: Pick<Wound, 'part' | 'how' | 'yaw'>, type: string, seed: number, clear: boolean): Shot | undefined {
+  if (w.how !== 'arrow' && w.how !== 'bolt' || w.part === 'shield' || hulk(type) || OWN.has(type)) return;
+  const r = (i: number) => hash(Math.round(seed * 9973), 60 + i), bolt = w.how === 'bolt', front = Math.cos(w.yaw) < -.5, dead = type === 'zombie', part = w.part, back = (odds: number) => front && clear && r(0) < odds;
+  const side = part.endsWith('L') ? 1 : part.endsWith('R') ? -1 : r(1) < .5 ? 1 : -1, own = .85 + .3 * r(2);
+  const [fall, over, holds, shoves]: [Fall, boolean, number, number] = part === 'head' ? ['limp', back(.65), .1, .1] : part.startsWith('leg') ? ['trip', false, .13, 0] : part.startsWith('arm') ? ['spin', back(.4), .34, .16]
+    : back(bolt ? .9 : .5) ? ['back', true, .3, .3] : ['knees', false, dead ? .36 : .52, front ? .2 : .1];
+  return { fall, over, holds: holds * own, shoves: shoves * (bolt ? 1.6 : 1) * own, yaw: w.yaw, side, dead, seed, way: 0, lies: over ? .7 : 0 };
+}
+const known = new WeakMap<Recording, Map<string, { down: number; shot?: Shot }>>(), P = new Float32Array(POSE);
+export function shotOf(r: Recording, id: string): Shot | undefined {
+  const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
+  let all = known.get(r); if (!all) known.set(r, all = new Map()); let k = all.get(id); if (k?.down === down) return k.shot;
+  all.set(id, k = { down }); const w = ix.wounds.get(id)?.findLast(w => w.last), b = r.bodies[slot]; if (!w || Math.abs(w.tick - down) > 3 || !b.type || !shotBy(w, b.type, 0, false) || !pose(r, slot, down, frameAt(r, down), P)) return;
+  // only on their feet and on level ground: from a wall, a ladder or a saddle the battle knows better
+  const floor = sole(P, b.dims), code = Math.floor(P[8] + 1e-3), fx = 2 * (P[3] * P[5] + P[6] * P[4]), fz = 1 - 2 * (P[3] * P[3] + P[4] * P[4]); if (1 - 2 * (P[3] ** 2 + P[5] ** 2) < .9 || floor > .6 || code === ANIM.climb || code === ANIM.vault || code === ANIM.leap) return;
+  const x = P[0], y = P[1], z = P[2], level = [-1.1, -.55, .55, 1.1].every(d => Math.abs(floorUnder(r, down, x + fx * d, z + fz * d, floor + .5) - floor) < .16);
+  if (level) k.shot = shotBy(w, b.type, hash(slot, 77), !masonry(r, x, y, z, down, true) && !r.bodies.some(o => o?.type === 'necromancer') /* they get up again from where the battle has them */); if (k.shot) k.shot.way = Math.atan2(fx, fz) + w.yaw; return k.shot;
+}
+/** Seconds into the battle's fall that are drawn t seconds after the blow. */
+export const falling = (s: Shot, t: number) => Math.max(0, t - s.holds * (1 - seg(t, s.holds + .1, s.holds + CATCHES)));
+/** Over backwards nothing breaks the fall, not even the knees: that much sooner he goes. */
+export const sooner = (s: Shot, into: number) => s.over ? into + .26 * seg(into, 0, .3) : into;
+/** How much later he is drawn to come down than the battle has it, in ticks. */
+export const later = (s: Shot) => Math.round(s.holds * HZ * (s.over ? .3 : .55));
+/** How far it has driven him by then, in metres. He makes up for it as he falls. */
+export const drives = (s: Shot, t: number) => s.shoves * (.55 * (1 - Math.exp(-Math.max(0, t) * 16)) + .45 * seg(t, .12, .32)) * (1 - seg(t, s.holds + .1, s.holds + CATCHES)) + s.lies * seg(t, s.holds - .08, s.holds + .5);
+const UP = new Vector3(), AXIS = new Vector3(), OVER = new Quaternion();
+/** The same fall the other way: over backwards instead of forwards. While he is upright that changes nothing. */
+export function mirrored(q: Quaternion) { UP.set(0, 1, 0).applyQuaternion(q); const lean = Math.acos(clamp(UP.y, -1, 1)); if (lean < 1e-4) return; q.premultiply(OVER.setFromAxisAngle(AXIS.set(UP.z, 0, -UP.x).normalize(), -2 * lean)); }
+
+/** What it does to him while he is on his feet, over whatever the fall has made of him already. `t` is in seconds since it struck. */
+export function struck(s: Shot, t: number, upright: number) {
+  const k = upright * seg(t, -.01, .04) * (1 - seg(t, s.holds + .02, s.holds + (s.over ? .3 : .22))); if (k <= 0) return;
+  const set = (i: number, v: number, by = 1) => { J[i] = mix(J[i], v, k * by); }, c = Math.cos(s.yaw), q = s.side, r = (i: number) => hash(Math.round(s.seed * 9973), 80 + i), H = s.holds;
+  // the blow itself: there on the second tick, and then he gives with it
+  const hit = seg(t, -.01, .045) * (1 - seg(t, .13, .36)), late = seg(t, .03, .1) * (1 - seg(t, .2, .42)), soft = s.dead ? .75 : 1;
+  const right = q < 0, X = right ? RX : LX, Z = right ? RZ : LZ, E = right ? RE : LE, X2 = right ? LX : RX, Z2 = right ? LZ : RZ, E2 = right ? LE : RE, Y2 = right ? LY : RY;
+  if (s.fall === 'limp') { // the head goes with the arrow and takes the rest along
+    set(HP, c * (.95 * hit + .5 * late)); set(HW, q * .4 * hit); set(TP, c * (.2 * hit + .3 * late)); set(TY, q * .2 * hit); set(HY, -.06 * late);
+    for (const [x, z, e, n] of [[RX, RZ, RE, -1], [LX, LZ, LE, 1]]) { set(x, -.25 - .35 * late); set(z, n * (.2 + .4 * late)); set(e, -.35); } set(RK, .35); set(LK, .5); set(RH, -.15); set(LH, -.3); return;
+  }
+  if (s.fall === 'trip') { // the leg is swept away under him, and he pitches over it with his hands out
+    const [h, kn, h2, k2] = right ? [RH, RK, LH, LK] : [LH, LK, RH, RK], go = seg(t, 0, .1); set(h, c < 0 ? .5 * go : -.7 * go); set(kn, 1.15 * go); set(h2, -.45 * go); set(k2, .75 * go); set(HY, -.09 * go);
+    set(TP, .3 * go); set(TR, -q * .28 * go); set(TY, q * .35 * go); set(HP, -.3 * go); set(X, -1.1 * go); set(Z, q * .5 * go); set(E, -.5); set(X2, -1.5 * go); set(Z2, -q * .75 * go); set(E2, -.35); return;
+  }
+  // chest and belly go with it, the head and the arms stay behind and whip after them
+  const spin = s.fall === 'spin' ? 1 : 0, clutch = (s.dead ? 0 : 1) * seg(t, .16, .16 + .5 * Math.max(.2, H - .1)), fold = s.fall === 'knees' ? seg(t, .2, H) : 0, wild = s.fall === 'back' ? seg(t, .1, H) : 0;
+  set(TP, soft * c * (spin ? .22 : .5) * hit + .5 * fold - .28 * wild); set(HP, -c * .5 * hit * soft + c * .35 * late + .4 * fold - .2 * wild);
+  set(TY, -c * q * ((spin ? 1.05 : .32) * hit + (spin ? .6 : .1) * late)); set(TR, -q * (spin ? .3 : .12) * hit + .06 * Math.sin(t * 17 + s.seed * 9) * (1 - hit)); set(HW, c * q * .5 * hit);
+  // two short steps the way it drives him: which foot goes first is his own affair
+  const gone = drives(s, Math.min(t, H - .08)) / .84, way = Math.sign(c) || 1, first = r(0) < .5; let dip = .05 * hit + .12 * fold;
+  [[.05, .2, .8], [.21, .38, 1.35]].forEach(([up, down, at], i) => { const u = clamp((t - up) / (down - up), 0, 1), air = Math.sin(Math.PI * u), leg = first === !i, on = at * s.shoves / .84 * u * u * (3 - 2 * u) + (i ? .12 : -.06), fore = clamp(way * (on - gone), -.55, .55), bend = .2 + .85 * air + .25 * fold;
+    set(leg ? RH : LH, -Math.asin(fore) - .5 * bend); set(leg ? RK : LK, bend); set(leg ? RA : LA, u < 1 ? .2 * air : clamp(Math.asin(fore) - .5 * bend, -.5, .5)); dip = Math.max(dip, .84 * (1 - Math.cos(fore)) * (1 - air) + .03); });
+  set(HY, -dip);
+  // the arm on that side is flung out, the other hand goes to where it hurts. The dead feel nothing and only swing
+  const out = Math.max(hit, late * .8, wild);
+  if (s.dead) { set(X, mix(-.35, .55 * -c, out)); set(Z, q * (.15 + .55 * out)); set(E, -.25 - .3 * late); set(X2, mix(-.35, -.7, out)); set(Z2, -q * (.12 + .3 * out)); set(E2, -.3); return; }
+  set(X, mix(-.3, spin ? .85 : -.95, out) - .5 * wild); set(Z, q * (.2 + (spin ? .7 : .8) * out)); set(E, -.35 - .45 * late);
+  set(X2, mix(-.95 * out - .1, -.7, clutch)); set(Z2, -q * mix(.2 + .6 * out, spin ? -.34 : -.12, clutch)); set(E2, mix(-.5, spin ? -1.5 : -2.02, clutch)); set(Y2, -q * .8 * clutch);
+}

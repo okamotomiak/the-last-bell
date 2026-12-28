@@ -74,6 +74,7 @@ import { loadSkins, type Skins } from './roofSkins.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
+import { drives, falling, mirrored, shotOf, sooner } from './shot.ts';
 import { HELD, dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
@@ -367,6 +368,15 @@ export class Painter {
   private readonly slides = new StaffFall(); private readonly picks = new PickFall();
   /** Whether nothing crushes, throws or parts them as they die. */
   private whole(r: Recording, id: string) { const f = this.people.gore ? fateAt(r, id, this.s.tick) : undefined; return !f?.flat && !f?.flung && !f?.half && !f?.maul; }
+  /** Struck by an arrow he stays on his feet for a moment, and then falls a little faster than the battle has him until both are at the same place. Returns how upright he is. */
+  private shotDown(r: Recording, b: BodyMeta, shot: import('./shot.ts').Shot, onset: number, t: number, at: THREE.Vector3, turn: THREE.Quaternion, middle: THREE.Vector3, tall: number, floor: number, seed: number) {
+    const a = this.fallStart, into = falling(shot, t), tick = onset + into * HZ, p = this.shotAt, step = drives(shot, t), k = THREE.MathUtils.smoothstep(t, shot.holds - .05, shot.holds + (shot.over ? .5 : .7)), end = onset + 110, rest = this.shotRest;
+    this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); const x = a[0] + this.stood.x, z = a[2] + this.stood.z;
+    if (into < t && pose(r, b.slot, tick, frameAt(r, tick), p)) turn.set(p[3], p[4], p[5], p[6]);
+    topples(r, b.slot, onset, turn, sooner(shot, into), seed, a[1]); if (shot.over) { mirrored(turn); if (r.frames[r.frames.length - 1].tick >= end && pose(r, b.slot, end, frameAt(r, end), rest)) middle.set(middle.x + (rest[0] - middle.x) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8)), middle.y, middle.z + (rest[2] - middle.z) * (1 - THREE.MathUtils.smoothstep(t, 1.5, 1.8))); /* where he will lie, or he would slide there after he is down */ this.stood.set(0, -tall / 2, 0).applyQuaternion(turn).add(middle); at.x = this.stood.x; at.z = this.stood.z; }
+    at.x += (x - at.x) * (1 - k) + Math.sin(shot.way) * step; at.z += (z - at.z) * (1 - k) + Math.cos(shot.way) * step; const up = this.upright(turn); at.y = floor + b.dims[0] * (1 - up); return up;
+  }
+  private shotAt = new Float32Array(POSE); private shotRest = new Float32Array(POSE);
   private giantFalls(r: Recording, b: BodyMeta, w: Walk, onset: number, tick: number, at: THREE.Vector3, turn: THREE.Quaternion, tall: number, floor: number) {
     const a = this.fallStart, on = grounded(r, b.id), after = on === undefined ? -1 : tick - on; at.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(this.upright(turn)));
     this.stood.set(0, -tall / 2, 0).applyQuaternion(q2.set(a[3], a[4], a[5], a[6])); this.stood.x += a[0]; this.stood.z += a[2];
@@ -1358,7 +1368,7 @@ export class Painter {
     const down = code === ANIM.down, onset = down ? this.idx?.down.get(b.id) : undefined;
     const elapsed = onset === undefined ? 2 : Math.max(0, s.tick - onset) / HZ;
     let floor = sole(a, b.dims); const low = onset !== undefined && b.slot >= 0 && (b.type === 'troll' ? kneels(s.rec!, b.id, onset) : (b.type === 'siegeGiant' || (b.type === 'necromancer' || b.type === 'sapper') && floor < .6) && this.whole(s.rec!, b.id));
-    this.people.waits = false; this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
+    this.people.shot = undefined; this.people.waits = false; this.people.spill = this.people.air = this.people.over = this.people.slump = 0; this.people.lay = false;
     this.people.logs = s.rec && b.kind === 'unit' && !b.animal ? logsAt(s.rec, s.tick, frameAt(s.rec, s.tick)) : undefined;
     if (down && s.rec && onset !== undefined && b.slot >= 0) {
       // A capsule that tips over may dip into the ground on its way. The body lies on what it stood on, unless that has gone from under it.
@@ -1389,7 +1399,9 @@ export class Painter {
     } else if (down) {
       const threw = s.rec && onset !== undefined && b.slot >= 0 && !!this.idx && unhorsed(s.rec, b, onset, s.tick, a, V, Q, tall / 2); if (threw && elapsed < 1.6) floor = Math.min(floor, tumble.floor);
       let upy = this.upright(Q); const f = this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined;
-      if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : f?.fell && f.landed !== undefined ? (f.landed - f.tick) / 60 /* off a wall it is the ground that throws him over, not the time he spent in the air */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
+      const shot = !threw && s.rec && onset !== undefined && b.slot >= 0 && !f && !this.people.air ? shotOf(s.rec, b.id) : undefined; this.people.shot = shot;
+      if (shot) upy = this.shotDown(s.rec!, b, shot, onset!, elapsed, V, Q, P, tall, floor, seed);
+      else if (!threw && s.rec && onset !== undefined && b.slot >= 0 && !hulk(b.type) && b.type !== 'golem' && b.type !== 'bowman' && !this.people.air && !f?.flat && !f?.flung && !f?.half && !f?.maul && floor < .6) { topples(s.rec, b.slot, onset, Q, elapsed - (f?.neck !== undefined && f.cues.some(c => c[1] === 'snap') ? HELD /* he stays on his feet until the second crack */ : f?.fell && f.landed !== undefined ? (f.landed - f.tick) / 60 /* off a wall it is the ground that throws him over, not the time he spent in the air */ : 0), seed, this.fallStart[1]); const now = this.upright(Q); V.y += b.dims[0] * (upy - now); upy = now; }
       // Match the chest thickness rather than the radius of the upright capsule.
       V.y += (tall * .104 - b.dims[0]) * (1 - Math.abs(upy)) - .17 * this.people.slump; // shot on a Dornak's back he sinks onto the rail and goes over that
     } else if (gets) this.getting(b, a, s.tick);
