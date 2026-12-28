@@ -278,7 +278,7 @@ export function faller(f: Fall): Falling {
 
 export interface Drop {
   /** how the axe is as the hand opens, and a tick before that: its place, turn and size as sixteen numbers, column after column, the haft along its z from the right hand on and the edge along -y */ from: ArrayLike<number>; before: ArrayLike<number>;
-  /** what falls, if not an axe */ shape?: Shape;
+  /** what falls, if not an axe */ shape?: Shape; /** in how many seconds it is down, if not as soon as a weapon: it may go up first */ soon?: number;
   /** what is under a place, no higher than about there */ ground(x: number, z: number, y: number): number; /** which way it slips out of the hand along the ground, metres a second, if there is nothing to miss */ slips: [number, number];
   /** what it must miss that many ticks later, as lines: from, to, and how thick, the first of them from his hips to his neck */ clear?(tick: number): ArrayLike<number>[];
 }
@@ -332,7 +332,7 @@ function drops(f: Drop, goes: Throw): Dropping {
   // It goes on as the hand had it, all of it at the speed and with the turn it has there.
   place(r, HEFT); for (let c = 0; c < 3; c++) { cross(u, [0, 1, 2].map(i => f.before[c * 4 + i] / K), [R[c * 3], R[c * 3 + 1], R[c * 3 + 2]]); for (let i = 0; i < 3; i++) w[i] += u[i] * HZ / 2; } cross(u, w, r); for (let c = 0; c < 3; c++) { p[c] = f.from[12 + c] + r[c]; v[c] = (f.from[12 + c] - f.before[12 + c]) * HZ + u[c]; }
   /** how high its weight is over where it will lie; how fast it goes down as the fingers are off it: as they had it, but no faster than to be down soon, nor so slowly that it hangs there; which of its sides comes up */
-  const down = (soon: number) => over() / soon - G * soon / 2, over = () => Math.max(0, p[1] - f.ground(p[0], p[2], p[1]) - .1 * K), sinks = -Math.max(0, Math.min(-v[1], down(SOON)), down(SOON * (f.shape ? HURLED : 1.4))), top = Math.sign(Math.abs(R[1]) > .1 ? R[1] : R[0] * goes.x + R[2] * goes.z) || 1, now = new Matrix4(), then = new Matrix4(), q = new Quaternion(), [X, Y, Z] = [0, 1, 2].map(() => new Vector3());
+  const down = (soon: number) => over() / soon - G * soon / 2, over = () => Math.max(0, p[1] - f.ground(p[0], p[2], p[1]) - .1 * K), sinks = f.soon ? -down(f.soon) : -Math.max(0, Math.min(-v[1], down(SOON)), down(SOON * (f.shape ? HURLED : 1.4))), top = Math.sign(Math.abs(R[1]) > .1 ? R[1] : R[0] * goes.x + R[2] * goes.z) || 1, now = new Matrix4(), then = new Matrix4(), q = new Quaternion(), [X, Y, Z] = [0, 1, 2].map(() => new Vector3());
   /** How it has to turn to be level and flat when it is down, radians a second. */
   const levels = (o: number[]) => {
     const l = Math.hypot(R[6], R[8]) || 1, a = R[6] / l, b = R[8] / l, rise = clamp((f.ground(p[0] + a * .5, p[2] + b * .5, p[1]) - f.ground(p[0] - a * .5, p[2] - b * .5, p[1])), -.5, .5), lies = clamp(rise - (way.hit ? 0 : f.shape ? POINTS : NOSE), -.6, .6), left = Math.max(1.5 / HZ, (Math.sqrt(v[1] * v[1] + 2 * G * over()) + v[1]) / G);
