@@ -32,7 +32,7 @@ import { usePhone } from './bits.tsx';
 import { BuildIcon, CategorySymbol, Icon, UnitIcon } from './icons.tsx';
 import { DesignBoard, type Brush, type Tool, type Pending, type BenchCommand } from './DesignBoard.tsx';
 import { labels, NumberStep, Selection, StockControls, ToolChoice } from './DesignTools.tsx';
-import { viewpoint, type Viewpoint } from './designerSpace.ts';
+import { isUnder, lookFrom, viewpoint, type Viewpoint } from './designerSpace.ts';
 import { useDesignTest } from './useDesignTest.ts';
 import './trapDesigner.css';
 
@@ -240,7 +240,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (v !== view.view) {
       camera(viewpoint(v, v === 'Top' ? 0.75 : 1));
       depth(0);
-    }
+    } else if (isUnder(view)) camera(lookFrom(view, false));
+  }
+  function lookUnder() {
+    chooseArea(false);
+    if (view.view !== 'Angle') depth(0);
+    camera(lookFrom(view, !isUnder(view)));
   }
   const tapped = useRef({ id: '', at: 0 });
   function select(id?: string, extend = false) {
@@ -686,7 +691,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     link: 'Pick the second rope. Both will let out slack on the same crossing.',
     pulley: rope ? 'Add a wheel before the last knot. Mount it on a load to move with it.' : 'Choose the rope to run through the wheel.',
     joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · H Hinge · R Rope Binding · M Mortar',
-    spikes: 'Pick the side of a part that should have spikes. Pick it again to take them off.',
+    spikes: 'Pick the side of a part that should have spikes. Pick it again to take them off. Under shows the bottom.',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
     entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
     pan: 'Drag the grid to pan. Pick Move when you’re ready to edit.',
@@ -790,12 +795,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 key={v}
                 className="btn"
                 data-focus={coach?.focus === v || undefined}
-                aria-pressed={view.view === v}
+                aria-pressed={view.view === v && !isUnder(view)}
                 onClick={() => changeView(v)}
               >
                 {v}
               </button>
             ))}
+            <button className="btn" aria-pressed={isUnder(view)} onClick={lookUnder}>
+              Under
+            </button>
           </div>
           {!testing && view.view !== 'Top' && view.view !== 'Angle' && (
             <NumberStep

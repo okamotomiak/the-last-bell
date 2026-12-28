@@ -8,6 +8,7 @@ import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { makesRoom, standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
+import { hollows } from './pitfall.ts';
 import { lays } from './aslide.ts';
 import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
 import { haulBar, haulOf, takesHaul } from './hauling.ts';
@@ -77,7 +78,7 @@ import { dread, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded
 import { logsAt } from './overlog.ts';
 import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
-import { gripOf, riseOf, ropeOver } from './rope.ts';
+import { gripOf, hookOf, riseOf, ropeOver } from './rope.ts';
 import { threw } from './grapplePoses.ts';
 import { club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
@@ -299,7 +300,7 @@ export class Painter {
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
-    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), fascineEdge: new Batch(G.fascineEdgeGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
+    caltrops: new Batch(G.caltropsGeo(), { cap: 16, cast: false }), pitLid: new Batch(G.pitLidGeo(), { cap: 8, cast: false, mat: fxCloth }), pitHole: new Batch(G.pitHoleGeo(), { cap: 8, cast: false }), pitRim: new Batch(G.pitRimGeo(), { cap: 8, cast: false }), snare: new Batch(G.snareGeo(false), { cap: 16 }), snareUp: new Batch(G.snareGeo(true), { cap: 16 }), spill: new Batch(G.oilGeo(false), { cap: 8, cast: false }), oil: new Batch(G.oilGeo(), { cap: 8, cast: false }), sand: new Batch(G.sandGeo(), { cap: 8 }), fascine: new Batch(G.fascineGeo(), { cap: 64 }), causeway: new Batch(G.causewayGeo(), { cap: 16, cast: false }), fascineEdge: new Batch(G.fascineEdgeGeo(), { cap: 16, cast: false }), tread: new Batch(G.treadGeo(), { cap: 16, cast: false }), moatPlan: new Batch(G.moatPlanGeo(), { cap: 16, cast: false }), sandBags: new Batch(G.sandBagsGeo(), { cap: 8 }), hooks: new Batch(G.wallRackGeo(), { cap: 8 }), cord: new Batch(G.pullCordGeo(), { cap: 8 }), toggle: new Batch(G.toggleGeo(), { cap: 8 }), rack: new Batch(G.rackGeo(), { cap: 8 }), trip: new Batch(G.tripGeo(), { cap: 8, cast: false }),
     ladder: new Batch(G.ladderGeo(), { cap: 16 }), bolt: new Batch(G.boltGeo(), { cap: 16 }),
   };
   private bits = new Bits(this.b);
@@ -528,7 +529,7 @@ export class Painter {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
-    this.holes.draw(s.rec ?? null, s.tick);
+    this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
@@ -1112,7 +1113,9 @@ export class Painter {
     else if (b.type === 'pit') {
       const first = this.idx?.impacts.get(b.id)?.[0];
       const open = aux > 0 || trigger;
-      if (open) B.pitHole.put(M);
+      // a plan that is only held over the yard digs nothing yet
+      if (!pen.ghost && hollows.add(V.x, V.y, V.z, Math.atan2(M.elements[8], M.elements[10]))) B.pitHole.put(M);
+      if (open) B.pitRim.put(M);
       if (trigger && trigger === first && age < 16) {
         const fall = THREE.MathUtils.smoothstep(age, 0, 16);
         joint(M2, M, 0, -.15 * fall, -.55, 1.36 * fall);
@@ -1474,7 +1477,7 @@ export class Painter {
       const yaw = Math.atan2(s.vel[0], s.vel[2]); pen.reset();
       if (s.what === 'knife') { if (tick > s.end + 240 || tick - s.born > 900 || stuck && s.hit && r.bodies[ix.slot.get(s.hit) ?? -1]?.kind === 'unit') continue; Q.setFromAxisAngle(U.set(0, 1, 0), yaw).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? .25 : t * 26)); this.people.hurled('dagger', M.compose(V, Q, S.setScalar(1))); continue; }
       const next = ix.tossed.some(i => { const o = ix.shots.get(i)!; return o !== s && o.what === 'hook' && o.by === s.by && o.born > s.born && o.born <= tick; }); if (next || ix.unhooked.get(s.by)?.some(d => d > s.born && d <= tick)) continue;
-      const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || stuck && b.died < tick - 180) continue;
+      const slot = ix.slot.get(s.by), b = slot === undefined ? undefined : r.bodies[slot]; if (!b) continue;
       // the battle throws it from the middle of her: it is drawn from where it left her, and the rope from her hand
       const flies = !stuck && pose(r, b.slot, tick, frameAt(r, tick), this.cast); if (flies) {
         const c = this.cast, feet = c[1] - b.dims[0] - b.dims[1], by = Math.max(0, 1 - t / .45); threw(Math.floor(c[8] + 1e-3) === ANIM.roof ? c[8] % 1 : 1, HAND, HOOK); HAND.applyAxisAngle(U.set(0, 1, 0), yaw).add(U.set(c[0], feet, c[2]));
@@ -1483,8 +1486,14 @@ export class Painter {
       // caught by a claw over the edge, the shank hanging down outside; in the air it turns over once
       Q.setFromAxisAngle(U.set(0, 1, 0), yaw + Math.PI).multiply(q2.setFromAxisAngle(U.set(1, 0, 0), stuck ? -Math.PI / 2 - .25 : t * 9)); this.people.hurled('hook', M.compose(stuck ? V.addScaledVector(U.set(Math.sin(yaw), 0, Math.cos(yaw)), -.09).setY(V.y - .14) : V, Q, S.setScalar(1)));
       if (stuck) { // over the edge, and while somebody hangs on it, taut through their hands
-        const c = tick < b.died && pose(r, b.slot, tick, frameAt(r, tick), this.cast) ? this.cast : undefined, held = c && Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9, g = gripOf(r, s); let on = false;
-        for (const [out, h, left] of ropeOver(V.y, g.deep, s.from[1] - 1.45, held ? c[1] : undefined, held ? holdsAt(riseOf(s, c[1]) / .96) : undefined, this.s.time)) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
+        const g = gripOf(r, s), low = s.from[1] - 1.45, feet: number[] = []; let on = false;
+        for (const id of new Set([s.by, ...ix.borrowed.keys()])) { // everybody whose hands are on this rope
+          const o = r.bodies[ix.slot.get(id) ?? -1], c = this.cast; if (!o || tick >= o.died || tick < o.born || hookOf(ix, id, tick) !== s || !pose(r, o.slot, tick, frameAt(r, tick), c)) continue;
+          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
+        }
+        feet.sort((p, q) => q - p); // from hand to hand down the rope, and only what is under the lowest of them hangs slack
+        const way = feet.length ? feet.flatMap((y, i) => ropeOver(V.y, g.deep, low, y, holdsAt(riseOf(s, y) / .96), this.s.time).slice(i ? 2 : 0, i < feet.length - 1 ? -6 : undefined)) : ropeOver(V.y, g.deep, low);
+        for (const [out, h, left] of way) { U.set(V.x + g.x * out - g.z * left, h, V.z + g.z * out + g.x * left); if (on) this.people.line(Z, U); Z.copy(U); on = true; } continue;
       }
       if (flies) { Z.copy(HAND).lerp(V, .5); Z.y -= Math.min(.25, .12 * HAND.distanceTo(V)); this.people.line(HAND, Z); this.people.line(Z, V); }
     }

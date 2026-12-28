@@ -4,6 +4,7 @@ import * as T from 'three';
 import { hash } from '../../sim/math.ts';
 import { sheet } from './field.ts';
 import { uniforms } from './material.ts';
+import { pitted } from './pitfall.ts';
 
 const LAYERS = 5;
 /** snow is 1 on maps where snow lies: it settles on whatever faces up. */
@@ -182,7 +183,7 @@ function patchMaterial() {
     s.vertexShader = 'attribute vec4 iHow; attribute float iFade;\n' + v + PATCH_SHAPE + s.vertexShader.replace('#include <begin_vertex>', PATCH_V);
     s.fragmentShader = v + s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD + PATCH_SHAPE + FLOOR).replace('#include <color_fragment>', PATCH_F).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(gN, 0.)).xyz);');
   };
-  return m;
+  pitted(m); return m;
 }
 /** Everything that lies in the ground itself, drawn as one flat mesh each. */
 export class Patches {

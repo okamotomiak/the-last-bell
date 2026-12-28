@@ -21,7 +21,7 @@ import * as THREE from 'three';
 import { LEAD, strainPulse } from './response.ts';
 import { treatment } from '../trials.ts';
 import { waterline } from '../coast.ts';
-import { MOAT, inRect, isBuilding } from '../../sim/model.ts';
+import { MOAT, inRect, isBuilding, isPlated } from '../../sim/model.ts';
 import { spinPhase } from './vanguardRig.ts';
 import { BITE_AFTER, hooks } from './cables.ts';
 import type { Punctures } from './barbs.ts';
@@ -432,6 +432,8 @@ export class Particles {
         if (step === 'stroke') { this.chips(low, s, k, 9, cEARTH, 2.2, .045, 0, 1.6); this.dust(low, s, k, 3, cDUST, .5, .3, .35, .3, .7); }
         else if (step === 'fill') { this.chips([p[0], p[1] + .7, p[2]], s, k, 10, cEARTH, 1.1, .05, 0, -.4); this.dust(low, s, k, 3, cDUST, .5, .3, .3, .3, .8); }
         else if (step === 'crushed') { this.dust(low, s, k, 16, cDUST, 1.7, .8, .6, .6, 1.6); this.chips(low, s, k, 30, cEARTH, 4.2, .07, 0, 2); }
+        else if (step === 'enter') { this.chips(low, s, k, 8, cEARTH, 1.1, .04, 0, .9); this.dust(low, s, k, 4, cDUST, .6, .35, .35, .3, .8); }
+        else if (step === 'clash') { this.dust(low, s, k, 5, cDUST, .7, .35, .3, .5, 1); this.chips(low, s, k, 6, cEARTH, 1.7, .035, 0, 1.3); } // nothing of the fight shows but what flies out of the mouth
         else if (step === 'filled') this.dust(low, s, k, 8, cDUST, .9, .5, .4, .4, 1.1);
         else if (step === 'fall') { this.dust(low, s, k, 26, cDUST, 2.6, 1.3, .65, 1, 2.6); this.dust([p[0], p[1] + .9, p[2]], s - .3, k + 9, 14, cSTONE, 1.8, 1.1, .5, .7, 2.2); this.chips(low, s, k, 26, cEARTH, 3.4, .07, 0, 2); }
         break; }
@@ -933,13 +935,17 @@ export class Particles {
       const f = r.frames[fi - j], g = r.frames[fi - j + 1], o = b.slot * STRIDE; if (!f || !g || b.slot >= f.n || f.tick < b.born) break; const x = f.xf[o] / QP, y = f.xf[o + 1] / QP, z = f.xf[o + 2] / QP, vx = g.xf[o] / QP - x, vy = g.xf[o + 1] / QP - y, vz = g.xf[o + 2] / QP - z; if (vx * vx + vy * vy + vz * vz < 0.12) continue;
       this.put(SPARK, x, y, z, b.dims[0] * 0.9 * (1 - j / 10), cDUST[2], 0.13 * (1 - j / 9), 0, 0, 0, vx, vy, vz, 0.6);
     }
-    pen.reset(); for (const s of ix.shotList) { if (s.what) continue; // drawn with whoever threw it
+    pen.reset(); for (const s of ix.shotList) { if (s.what) { // drawn with whoever threw it, but a knife that glances off plate strikes sparks
+        const since = tick - s.end, on = s.what === 'knife' && since >= 0 && since < 22 && s.hit ? r.bodies[ix.slot.get(s.hit) ?? -1] : undefined, t = (s.end - s.born) / HZ;
+        if (on && isPlated(on.type)) this.sparks([s.from[0] + s.vel[0] * t + s.acc[0] * t * t / 2, s.from[1] + s.vel[1] * t + s.acc[1] * t * t / 2, s.from[2] + s.vel[2] * t + s.acc[2] * t * t / 2], since / HZ, s.id, 7, cGLOW, 2.45, .24, 10);
+        continue;
+      }
       const end = s.end, age = tick - s.born; if (age < 0 || tick > end + 240) continue; const stuck = tick > end, t = (Math.min(tick, end) - s.born) / HZ; const target = s.hit ? r.bodies[ix.slot.get(s.hit) ?? -1] : undefined; if (age > 900) continue;
       const start = s.from[1] - (age < SETTLES ? under(r.bodies[ix.slot.get(s.by) ?? -1]?.type, age) : 0), x = s.from[0] + s.vel[0] * t + (s.acc[0] * t * t) / 2, y = start + s.vel[1] * t + (s.acc[1] * t * t) / 2, z = s.from[2] + s.vel[2] * t + (s.acc[2] * t * t) / 2; this.d.set(s.vel[0] + s.acc[0] * t, s.vel[1] + s.acc[1] * t, s.vel[2] + s.acc[2] * t); const sp = this.d.length() || 1; this.d.divideScalar(sp);
       if (target && tick >= end && tick < end + 22) {
         const u = (tick - end) / HZ;
         const shield = target.kind === 'unit' && ix.wounds.get(target.id)?.some(w => w.part === 'shield' && w.tick === end);
-        if (s.fire || shield || target.type === 'captain') this.sparks([x,y,z], u, s.id, 7, cGLOW, 2.45, .24, 10);
+        if (s.fire || shield || isPlated(target.type)) this.sparks([x,y,z], u, s.id, 7, cGLOW, 2.45, .24, 10);
         if (shield || ['board','log','engine','gate','bridge'].includes(target.kind)) this.chips([x,y,z], u, s.id, 5, cWOOD, 1.4, .016);
       }
       if (stuck && target?.kind === 'unit') continue;

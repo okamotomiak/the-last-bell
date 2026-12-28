@@ -235,7 +235,7 @@ export const flops = (r: Recording, t: Thump) => { const b = r.bodies[t.slot]; r
 /** A vanguard on a back: who, whose, from when to when, and how he came off it. */
 export interface Ride { by: string; on: string; from: number; to: number; how?: 'thrown' | 'done' | 'clear' }
 /** One object shared by both ends. A cut during the shot never becomes taut. */
-export interface Tether { shot: SimEvent; tight: number; end: number }
+export interface Tether { shot: SimEvent; tight: number; end: number; /** the giant tore it loose, see sim/breakaway.ts */ breakaway?: SimEvent['breakaway'] }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
@@ -288,7 +288,7 @@ export class Index {
   /** original piece → spans of fire as [from, to] ticks */
   fires = new Map<string, [number, number][]>();
   shots = new Map<number, Shot>();
-  shotList: Shot[] = []; /** hooks and knives, see `shots` */ tossed: number[] = []; /** When whose keg went up. */ blown = new Map<string, number>(); /** When whose rope came away. */ unhooked = new Map<string, number[]>();
+  shotList: Shot[] = []; /** hooks and knives, see `shots` */ tossed: number[] = []; /** When whose keg went up. */ blown = new Map<string, number>(); /** When whose rope came away. */ unhooked = new Map<string, number[]>(); /** Who took hold of whose rope, in order. */ borrowed = new Map<string, { tick: number; line: string }[]>();
   thumps: Thump[] = [];
   /** where a golem's feet came down */
   treads: Thump[] = [];
@@ -492,7 +492,7 @@ export class Index {
       if (e.type === 'cable' && e.other) this.barbs.push(e);
       if (e.type === 'cable' || e.type === 'unhook' || e.type === 'down') {
         for (const line of this.tethers.get(e.id) ?? []) {
-          if (line.end === Infinity && (line.shot.id === e.id || e.type === 'down')) line.end = e.tick;
+          if (line.end === Infinity && (line.shot.id === e.id || e.type === 'down')) { line.end = e.tick; if (e.breakaway) line.breakaway = e.breakaway; }
         }
         if (e.type === 'cable' && e.snare && e.other) {
           const line: Tether = { shot: e, tight: Infinity, end: Infinity };
@@ -510,6 +510,7 @@ export class Index {
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
       if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
+      if (e.type === 'climb' && e.line) this.borrowed.set(e.id, [...(this.borrowed.get(e.id) ?? []), { tick: e.tick, line: e.line }]);
       if (e.masonry) this.masonry.push(e);
       if (LOUD.has(e.type)) this.loud.push(e);
       this.fall(e);

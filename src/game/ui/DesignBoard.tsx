@@ -64,6 +64,7 @@ import {
   gap,
   hull,
   onSegment,
+  tip,
   viewpoint,
   type Space,
   type ViewState,
@@ -574,7 +575,7 @@ export function DesignBoard(props: DesignBoardProps) {
     if (e.pointerType !== 'touch' || !fingers.current.has(e.pointerId)) return !!two.current;
     fingers.current.set(e.pointerId, spot(e)); const t = two.current, [a, b] = [...fingers.current.values()]; if (!t) return false; if (!b) return true;
     const m = t.pair.move(a, b), c = t.camera, mid = { x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }, angled = c.view === 'Angle';
-    const near: ViewState = { ...c, zoom: Math.max(Math.min(0.15, 3 / (top + 1)), Math.min(12, c.zoom / m.k)), yaw: c.yaw + (angled ? m.turn : 0), pitch: angled ? Math.min(1.45, Math.max(0.14, c.pitch + m.tilt * 0.008)) : c.pitch };
+    const near: ViewState = { ...c, zoom: Math.max(Math.min(0.15, 3 / (top + 1)), Math.min(12, c.zoom / m.k)), yaw: c.yaw + (angled ? m.turn : 0), pitch: angled ? tip(c.pitch, m.tilt * 0.008) : c.pitch };
     // what was between the fingers stays between them
     const was = drawingSpace(dim.w, dim.h, c).world({ x: mid.x - m.x, y: mid.y - m.y - (angled ? 0 : m.tilt) });
     t.camera = { ...near, focus: add(near.focus, sub(was, drawingSpace(dim.w, dim.h, near).world(mid))) }; camera(t.camera); return true;
@@ -634,7 +635,7 @@ export function DesignBoard(props: DesignBoardProps) {
           !g.line &&
           g.socket === undefined &&
           g.stake === undefined &&
-          (stockTool || tool === 'select' || control || e.altKey)));
+          (stockTool || tool === 'select' || tool === 'spikes' || control || e.altKey)));
     held.current = g;
     grab(g);
     setMoved(false);
@@ -660,7 +661,7 @@ export function DesignBoard(props: DesignBoardProps) {
       camera({
         ...g.camera,
         yaw: g.camera.yaw - dx * 0.005,
-        pitch: Math.min(1.45, Math.max(0.14, g.camera.pitch + dy * 0.008)),
+        pitch: tip(g.camera.pitch, dy * 0.008),
       });
     } else if (
       g.button ||

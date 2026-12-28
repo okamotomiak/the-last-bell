@@ -238,7 +238,7 @@ export function soundOf(e: SimEvent, type?: string, join?: string, /** size of w
     case 'split': { const k = heft(dims); return ['snap', Math.min(1, .45 + .4 * k), 1.45 - .5 * k]; }
     case 'spawn': return type === 'golem' ? ['golem-wake', .95] : null;
     case 'blast': return ['bang', 1];
-    case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; default: return null; }
+    case 'mine': switch (e.hole!.step) { case 'stroke': return ['dig', .55]; case 'fill': return ['dig', .4, .8]; case 'under': return ['scuff', .5, .8]; case 'lit': return ['ignite', .4, .8]; case 'fall': return ['collapse', 1, .8]; case 'crushed': return ['collapse', .8, 1.1]; case 'filled': return ['thud', .5, .7]; case 'enter': return ['scuff', .6, .7]; case 'clash': return ['clash', .32, .62]; case 'cleared': return ['clash', .5, .55]; default: return null; }
     case 'bellow': return ['roar', 1, .5];
     case 'kneel': return ['creak', .5, .7];
     case 'slam': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['axestone', 1, .85] : ['axebite', 1, .85]; if (type === 'reliefCavalry') return e.lance === 'whole' ? ['thud', .9, 1.1] : e.lance === 'gone' ? ['thud', .7, 1.3] : ['snap', .9, .75]; if (type === 'wyvern') return ['topple', .75, 1.25];

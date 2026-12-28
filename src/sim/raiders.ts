@@ -2,7 +2,7 @@
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
 import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
-import { isBlade, isBow, label, rolls, surfaceAt, type V3 } from './model.ts';
+import { isBlade, isBow, isPlated, label, rolls, surfaceAt, type V3 } from './model.ts';
 import { arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
@@ -170,6 +170,10 @@ export class War {
     // nobody lingers in front of their own rolling engines
     for (const e of S.engines.list) if (e.alive && e.side === 'raid' && rolls(e.type)) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
     const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
+    if (this.us.list.some(u => u.type === 'stealthGrappler' && u.side === 'raid')) {
+      n.slyDanger.set(D); const line = this.us.list.filter(u => u.side === 'home' && able(u) && u.type !== 'villager' && !isBow(u.type) && !u.b.animal);
+      for (const u of line) if (line.some(o => o !== u && Math.hypot(o.x - u.x, o.z - u.z) < 2.5)) n.splash(n.slyDanger, u.x, u.z, u.type === 'pikeman' ? 2.8 : 2.2, u.type === 'pikeman' ? 5 : 4); // two or more together hold a place, one alone does not
+    }
   }
   /** Captains settle nerves around them. Everyone calms down slowly by themselves. */
   private steady() {
@@ -511,7 +515,7 @@ function screen(us: Units, W: War, u: Person): boolean {
 const draw = (o: Person) => (isBow(o.type) ? 6 : o.type === 'villager' ? -6 : 0);
 /** The one a bowman shoots at. He looks round afresh twice a second. */
 export function sight(us: Units, u: Person): Person | undefined {
-  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => (o.type !== 'captain' || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.visible(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.visible(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
+  const S = us.sim; let f = u.mem.mark ? us.find(u.mem.mark as string) : undefined; const sp = shows(u), eye: V3 = [sp[0], u.y + .62, sp[2]], own = u.mem.ride ? [u.mem.ride as string] : undefined /* nobody's own tower is in their way */, can = (o: Person) => (!isPlated(o.type) || u.type === 'crossbow') && o.side !== u.side && !o.b.gone && !o.mem.hidden && !unseen(o, u) && o.state !== 'down' && Math.hypot(o.x - u.x, o.z - u.z) < SIGHT && (S.shots.visible(eye, [shows(o)[0], o.y + 0.25, shows(o)[2]], own) || (!!o.mem.nook && S.shots.visible(eye, [shows(o)[0], o.y + 0.6, shows(o)[2]], own)));
   const first = u.side==='home' ? told(us, u) : null, target = first ? us.find(first) : undefined;
   if (target && can(target)) return target;
   if ((S.tick + u.i) % 30 < 6 || !f || (u.side==='home' && !can(f))) { f = us.list.filter(o => o.side !== u.side && !o.b.gone && !o.mem.hidden && o.state !== 'down').sort((a, b) => Math.hypot(a.x - u.x, a.z - u.z) - draw(a) - Math.hypot(b.x - u.x, b.z - u.z) + draw(b)).find(can); u.mem.mark = f?.id ?? null; }

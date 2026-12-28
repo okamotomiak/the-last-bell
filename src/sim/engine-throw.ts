@@ -15,6 +15,7 @@ import { FAN, HALT, HOLD, bowAt, order } from './volley.ts';
 import { duck } from './panic.ts';
 import { LOAD, cast, hookFor, table } from './trebuchet.ts';
 import { CLEAR, Siegecraft } from './siegecraft.ts';
+import { burrowed } from './sapping.ts';
 
 /** How a shot is laid: where it leaves, how fast, for how long it flies, and the kilos in a trebuchet's box. */
 interface Way { from: V3; vel: V3; T: number; load?: number }
@@ -191,7 +192,7 @@ export class Throw {
     }
     return n >= (K.flat ? 1 : 3);
   }
-  private people(side: 'raid' | 'home') { return this.S.units.list.filter(u => u.side === side && !u.b.gone && !gauge(u.state) && !(side === 'raid' && u.mem.hidden)); }
+  private people(side: 'raid' | 'home') { return this.S.units.list.filter(u => u.side === side && !u.b.gone && !gauge(u.state) && !(side === 'raid' && u.mem.hidden) && !burrowed(u)); }
   /** Thickest knots of people first. */
   private knots(L: Person[]) { const U = this.S.units, P = L.map(u => U.at(u)); return L.map((u, i) => ({ b: u.b as Body | null, p: P[i], n: P.filter(q => dist(q, P[i]) < 1.8).length + (u.type === 'captain' ? 1 : 0) })).sort((a, b) => b.n - a.n); }
   /** Pieces still doing their job, with how much rests above them. */
@@ -401,7 +402,7 @@ export class Throw {
     const S = this.S, e = this.E.find(f.by); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel') || f.people || f.hot) return true;
     const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000); S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
     for (const u of S.units.list) {
-      if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
+      if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden) || burrowed(u)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
       S.units.hurt(u, d < r / 2 && !light ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
     }
     return true;

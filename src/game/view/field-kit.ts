@@ -18,6 +18,8 @@ const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
   // as the castles they fall from
   body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE },
 };
+/** What the game shapes itself after all: a pit needs a real hole with stakes in it, and a lid one can see them through. */
+const OURS = new Set(['body_pitLid', 'body_pitHole']);
 export function prepareKit(scene: T.Object3D): Retinue {
   const kit: Retinue = new Map(); let wooden = false;
   const patched = new Set<T.MeshStandardMaterial>();
@@ -34,6 +36,7 @@ export function prepareKit(scene: T.Object3D): Retinue {
       mat.map.dispose(); mat.dispose();
       continue;
     }
+    if (OURS.has(mesh.name)) { mat.map.dispose(); mat.dispose(); continue; }
     if (TIMBER[mesh.name]) { wooden = true; mat.map.dispose(); mat.dispose(); continue; }
     if (!patched.has(mat)) {
       modelMaterial(mat);

@@ -148,7 +148,7 @@ export const speed = (u: Person) => Math.hypot(u.vx, u.vz);
 /** Whether his whole body gets through along a way, and not only the middle of it: his boots, his shoulders, and nobody standing where he comes by. */
 export const roomy = (us: Units, u: Person) => (way: V3[]) => way.every((p, k) => {
   if (!k) return true; const o = way[k - 1], S = us.sim, L = Math.hypot(p[0] - o[0], p[2] - o[2]) || 1, w = u.r + .06, x = (p[2] - o[2]) / L * w, z = (o[0] - p[0]) / L * w, low = middle(u) - .12, by = (dx: number, dy: number, dz: number) => S.shots.sees([o[0] + dx, o[1] + dy, o[2] + dz], [p[0] + dx, p[1] + dy, p[2] + dz]);
-  return by(0, 0, 0) && by(x, 0, z) && by(-x, 0, -z) && (k === way.length - 1 || by(0, -low, 0) && by(x, -low, z) && by(-x, -low, -z)) && !us.list.some(f => f !== u && !f.b.gone && f.state !== 'down' && Math.abs(f.x - p[0]) < 2 && Math.hypot(f.x - p[0], f.z - p[2]) < f.r + u.r + .15 && Math.abs(f.y - p[1]) < f.hh + f.r + middle(u));
+  return by(0, 0, 0) && by(x, 0, z) && by(-x, 0, -z) && (k === way.length - 1 || by(0, -low, 0) && by(x, -low, z) && by(-x, -low, -z)) && !us.list.some(f => f !== u && !f.b.gone && f.state !== 'down' && Math.abs(f.x - p[0]) < 2 && Math.hypot(f.x - p[0], f.z - p[2]) < f.r + u.r + .15 && !(f.side === u.side && Math.hypot(f.x - p[0], f.z - p[2]) > Math.hypot(f.x - way[0][0], f.z - way[0][2])) /* a mate at his shoulder is no hindrance once he goes away from him */ && Math.abs(f.y - p[1]) < f.hh + f.r + middle(u));
 });
 
 /** Whether there is room for him, and not only a crack to look through, all the way from a to b. */

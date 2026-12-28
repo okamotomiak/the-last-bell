@@ -43,5 +43,5 @@ test('the pages say what the game says about each commander', () => {
 test('numbers on the commander pages still match the simulation', () => {
   const has = (f: string, s: string) => assert.ok(readFileSync(new URL(`../src/sim/${f}.ts`, import.meta.url), 'utf8').includes(s), `${f}.ts no longer has "${s}". Update src/game/guide/Commander.tsx`);
   has('commander', '=== k ? 1.7 : 1)'); has('commander', 'THRIFT = .85'); has('commander', 'raid.left * .45'); has('commander', 'sharp = o.merciless ? 3 : 2'); has('commander', 'run = o.merciless ? .2 : 0'); has('commander', 'purse = raid.left * .9'); has('commander', '< 2.5).length'); has('commander', '1.5 * Math.min(left, right)');
-  has('scouting', '* .65'); has('scouting', 'FEW = 5'); has('scouting', 'FORGET = 3'); has('raiders', 'same.eta *= 0.75'); has('units', "this.scare(p, 7, 0.8, 'captain', u)"); has('units', "u.type === 'captain' && kind === 'arrow'");
+  has('scouting', '* .65'); has('scouting', 'FEW = 5'); has('scouting', 'FORGET = 3'); has('raiders', 'same.eta *= 0.75'); has('units', "this.scare(p, 7, 0.8, 'captain', u)"); has('units', "isPlated(u.type) && met === 'arrow'"); has('model', "k === 'captain' || k === 'knight'");
 });
