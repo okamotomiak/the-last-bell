@@ -16,6 +16,7 @@ import { guidePicture } from '../portraits.ts';
 import { canFilm } from '../share.ts';
 import { clockAt, modeOf } from '../store.ts';
 import { clock, firsts, starsOf, type Step } from '../story.ts';
+import { trapRead, type TrapRun } from '../trapRead.ts';
 import { Budget } from './Build.tsx';
 import { Bars, Columns, No, Trend, Yard } from './Charts.tsx';
 import { B, Meter, usePick } from './bits.tsx';
@@ -24,7 +25,7 @@ import { Versus } from './Lab.tsx';
 import { EV, toneOf } from './Run.tsx';
 
 export const when = (tick: number) => { const t = clockAt(tick); return t < 0 ? 'start' : t >= 180 ? clock(t) : t.toFixed(1); };
-const StepRow = ({ s, lead, r, no }: { r: Recording; s: Step; lead?: string; no?: number }) => <button type="button" className="step" onClick={() => jump(s)}>{no ? <No>{no}</No> : <Icon n={EV[s.icon] ?? 'dot'} size={20} className={toneOf({ type: s.icon })} />}<span>{lead && <small>{lead}</small>}{namesIn(s.text, r, true)}</span><i className="num">{when(s.tick)}</i></button>;
+const StepRow = ({ s, lead, r, no, icon, tone }: { r: Recording; s: Step; lead?: string; no?: number; icon?: string; tone?: string }) => <button type="button" className="step" onClick={() => jump(s)}>{no ? <No>{no}</No> : <Icon n={icon ?? EV[s.icon] ?? 'dot'} size={20} className={tone ?? toneOf({ type: s.icon })} />}<span>{lead && <small>{lead}</small>}{namesIn(s.text, r, true)}</span><i className="num">{when(s.tick)}</i></button>;
 
 /** Drawn on the woodcut sheet. Everything else has a painted picture. */
 const CUT = new Set(['broken', 'fasten', 'fire', 'coin', 'bell', 'target']);
@@ -64,14 +65,28 @@ export function NextTime({ r, children }: { r: Recording; children?: ReactNode }
   </>;
 }
 
+const many = (n: number, one: string) => `${n} ${n === 1 ? one : one + 's'}`;
+/** What each trap did: the ones that came down too soon first, then the ones that worked, the best of them on top. */
+function Traps({ r, runs }: { r: Recording; runs: TrapRun[] }) {
+  const early = runs.filter(t => t.state === 'early'), off = runs.filter(t => t.state === 'off').sort((a, b) => b.downed + b.wrecked - a.downed - a.wrecked || b.hurt - a.hurt), idle = runs.length - early.length - off.length, top = off.slice(0, 5); if (!runs.length) return null;
+  const did = (t: TrapRun) => [t.wrecked && `wrecked ${many(t.wrecked, 'engine')}`, t.downed && `stopped ${many(t.downed, 'raider')}`, !t.downed && t.hurt && `hurt ${many(t.hurt, 'raider')}`].filter(Boolean).join(' and ') || 'hit nobody', at = (t: TrapRun, text: string): Step => ({ tick: t.at!.tick, id: t.at!.id, pos: t.at!.pos, text, icon: t.at!.type });
+  return <><h3>Your traps</h3>
+    {early.length + off.length > 0 && <ol className="traps chain">{early.map(t => <li key={t.key}><StepRow r={r} s={at(t, `${t.at!.observed}${t.at!.inferred ? `. ${t.at!.inferred.replace(/ \(.*\)$/, '')}` : ''}`)} lead={`${t.name} came down too soon`} icon="warn" tone="bad" /></li>)}
+      {top.map(t => <li key={t.key}><StepRow r={r} s={at(t, `${t.name} ${did(t)}`)} lead="Went off as planned" icon="check" tone="good" /></li>)}</ol>}
+    {off.length > top.length && <p className="dim">{many(off.length - top.length, 'more trap')} went off.</p>}
+    {idle > 0 && <p className="dim">{idle === runs.length ? (idle === 1 ? 'Your trap was' : `None of your ${idle} traps were`) : idle === 1 ? '1 trap was' : `${idle} traps were`} {idle === runs.length && idle > 1 ? '' : 'never '}set off.</p>}
+  </>;
+}
+
 /** The siege as a picture: how many stood, what stopped the raiders and what hurt you. */
 export function BattleView({ r }: { r: Recording }) {
-  const { sid } = usePick('sid'), won = !!r.result?.won, d = debrief(r), first = useMemo(() => firsts(r), [r]), ammo = modeOf(sid) === 'survival' && r.scenario.supply && r.result ? r.ammoSpent ?? ammoSpentAt(r, r.result.tick) : 0, marks = d.battle.marks;
+  const { sid } = usePick('sid'), won = !!r.result?.won, d = debrief(r), first = useMemo(() => firsts(r), [r]), traps = trapRead(r).runs, ammo = modeOf(sid) === 'survival' && r.scenario.supply && r.result ? r.ammoSpent ?? ammoSpentAt(r, r.result.tick) : 0, marks = d.battle.marks;
   return <>
     {d.battle.late && <p className="dim">The last part of a long siege.</p>}
     <Trend r={r} b={d.battle} />
+    <Traps r={r} runs={traps} />
     {marks.length > 0 ? <><h3>{fellShort(r.result?.reason) ? 'What was missing' : 'How it was lost'}</h3><ol className="chain">{marks.map(m => <li key={m.no}><StepRow r={r} s={m.step} no={m.no} /></li>)}</ol></>
-      : first.broke && <><h3>{won ? 'What gave way' : 'What happened first'}</h3><ol className="chain"><li><StepRow r={r} s={first.broke} lead="Broke first" /></li></ol></>}
+      : (first.other || traps.some(t => t.at)) && <><h3>{traps.some(t => t.at) ? 'What else broke' : 'What broke'}</h3>{first.other ? <ol className="chain"><li><StepRow r={r} s={first.other} lead="Broke first" /></li></ol> : <p className="dim">Nothing.</p>}</>}
     <h3>Raiders stopped by</h3><Bars rows={d.stoppers} side="home" none="Nobody carried a weapon, and no trap was set." />
     <h3>Your people lost to</h3><Bars rows={d.hurters} side="raid" none="Nothing. Nobody was lost and nothing was broken." />
     {ammo > 0 && <p className="dim" title="Credits paid for new ammo packs this wave. Unused rounds carry over.">New ammo cost {ammo} {ammo === 1 ? 'credit' : 'credits'}.</p>}

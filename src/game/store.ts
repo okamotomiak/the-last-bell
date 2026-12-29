@@ -15,14 +15,14 @@ import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, 
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced, rewound, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
-import { addBuilt, ammoSpentAt, better, firstFailure, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
+import { addBuilt, ammoSpentAt, better, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, bareSiege, locationName, type Location, fit, readDesign, readSiege, shapeRocks, moveTo, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { linked, unpack } from './share.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
 import type { Clip } from './view/director.ts';
-import { dialWords, isFoe, whyFell } from './story.ts';
+import { dialWords, isFoe, firstBreak, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
 export type Screen = 'campaign' | 'title' | 'challenges' | 'survival' | 'long' | 'guide' | 'play';
@@ -455,7 +455,7 @@ export const useGame = create<State>((set, get) => {
       set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },
     review: () => {
-      const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstFailure(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; player.focus = f?.pos ?? null;
+      const s = get(), r = s.rec; if (!r) return; const f = modeOf(s.sid) === 'long' ? whyFell(r)[0] : firstBreak(r), t0 = r.frames[0]?.tick ?? 0; player.cursor = Math.max(t0, f ? f.tick - HZ / 2 : SETTLE); player.jumped++; player.focus = f?.pos ?? null;
       set({ phase: 'review', playing: false, speed: 1, sel: f?.id ?? null, aiming: false, placing: false, hint: null, news: null, panel: true });
     },
     watch: r => { set({ rec: r }); get().review(); },

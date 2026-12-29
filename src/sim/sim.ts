@@ -1534,7 +1534,7 @@ export class Simulation {
   }
 
   // ---- verdict ----
-  private met(g?: Goal, frame = !this.damaged) { return goalOf(g, this.bp, this.telling, this.tick, frame); }
+  private met(g?: Goal, frame = !this.damaged) { return goalOf(g, this.bp, this.telling, this.tick, frame, this.s.terrain); }
   private judge() {
     const s = this.s, t = timeOf(this.tick); if (this.result || (!s.objective && !Number.isFinite(s.duration))) return;
     const done = (won: boolean, reason: string, id = 'bell') => {

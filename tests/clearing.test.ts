@@ -43,13 +43,15 @@ test('archers leave rubble where it lies', () => {
   assert.ok(!r.events.some(e => e.type === 'captured' || e.observed === 'Raiders are clearing the rubble'));
 });
 
-test('a sprung trap that still hangs in the way is hacked loose', () => {
-  let hacked = false;
-  const r = siege(sprung(), [band('footman', 4)], 60, s => {
-    const l = s.tick === 30 && s.links.find(l => l.id === 'f-chute'); if (l) s.release(l, null, 0);
-    hacked ||= s.units.list.some(u => /^Hacking /.test(u.reason));
-  }); r.sim.free();
-  assert.ok(hacked); assert.ok(r.events.some(e => e.type === 'captured'), r.result?.reason);
+test('a sprung trap that still hangs in the way is crawled under, and hacked loose by those who cannot crawl', () => {
+  for (const type of ['footman', 'shield'] as const) {
+    let hacked = false, crawled = false;
+    const r = siege(sprung(), [band(type, 4)], 60, s => {
+      const l = s.tick === 30 && s.links.find(l => l.id === 'f-chute'); if (l) s.release(l, null, 0);
+      hacked ||= s.units.list.some(u => /^Hacking /.test(u.reason)); crawled ||= s.units.list.some(u => !!u.crawl);
+    }); r.sim.free();
+    assert.deepEqual({ hacked, crawled }, type === 'footman' ? { hacked: false, crawled: true } : { hacked: true, crawled: false }, type); assert.ok(r.events.some(e => e.type === 'captured'), `${type}: ${r.result?.reason}`);
+  }
 });
 
 test('people get over a wall one stone high and not over one of two', () => {
