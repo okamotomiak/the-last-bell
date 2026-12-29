@@ -28,7 +28,7 @@ test('Survival keeps remaining uses through a save, an unpaid wave and a second 
   first.step();
   const next = finish(s, first);
   assert.equal(repairCost(next, 'caltrops-1'), 1);
-  assert.equal(repairCost(next, 'snare-1'), 3);
+  assert.equal(repairCost(next, 'snare-1'), 1);
   assert.equal(repairCost(next, 'pit-1'), 4);
   assert.equal(repairCost(next, 'oil-1'), 0);
   const second = wave(t, next);
@@ -54,11 +54,13 @@ test('A burning oil patch is spent even before burnout. A single repair and bulk
   first.units.recruit('footman', 0, 5);
   first.step();
   assert.equal(first.traps.torch([0, 0, 8], 'archer-1'), true);
-  const next = { ...finish(s, first), credits: 3 };
+  const next = { ...finish(s, first), credits: 1 };
+  assert.equal(repairCost(next), 8);
   assert.equal(repairCost(next, 'oil-1'), 7);
   assert.equal(repair(next, 'oil-1'), next);
   const one = repair(next, 'snare-1');
   assert.equal(one.credits, 0);
+  assert.equal(repairCost(one, 'snare-1'), 0);
   assert.deepEqual(repairAll(next), one);
   assert.equal(repairCost(one), 7);
   const second = wave(t, one);

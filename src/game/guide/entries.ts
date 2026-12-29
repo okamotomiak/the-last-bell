@@ -27,7 +27,7 @@ import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { LIFE } from '../../sim/smoke.ts';
-import { CALLS } from '../../sim/survival.ts';
+import { CALLS, SNARE_REARM_COST } from '../../sim/survival.ts';
 import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, trainingPrice, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
@@ -419,7 +419,7 @@ piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   steps: [lay('Snare'), 'It is small, so put it in a gap or right in front of something they want.', 'Make sure an archer or a guard can reach that spot.'],
   good: ['A single dangerous raider, such as a captain', 'The cheapest trap there is', 'Gaps one person wide'],
   bad: ['Nobody nearby to use the time', 'Groups. The rest keep walking'],
-  uses: { label: 'Used once', note: 'One raider, then the loop is spent. Rearming in Survival costs 3 credits.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
+  uses: { label: 'Used once', note: `One raider, then the loop is spent. Rearming in Survival costs ${price(SNARE_REARM_COST)}.`, own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
   know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
 });
 piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s'], ['Unlit', '1 raider in 3 slips']], {
