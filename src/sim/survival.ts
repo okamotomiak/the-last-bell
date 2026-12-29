@@ -3,7 +3,7 @@ import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,type ResetBill } from './trapRestoration.ts';
-import { ENGINE_LIMIT, LAST_WAVE, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
@@ -56,9 +56,15 @@ function studied(was: Rival | undefined, events: SimEvent[], tick: number, rigs:
 }
 const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-/;
 
-/** Pay for holding a wave. Parsing a save checks against the same sum. */
-/** Sieges begun before prices rose were paid at rate 1, and still open. */
-const pay = (d: Difficulty, wave: number, down: number, wrecked: number, rate = 1.4) => Math.round(rate * (58 + 5 * wave + down * 2 + wrecked * 10) * { easy: 1.45, normal: 1, hard: 0.72 }[d]);
+/** Wave 1 starts at 1×. Only the holding reward compounds, through wave 20. */
+function pay(d: Difficulty, wave: number, down: number, wrecked: number, legacyRate?: 1 | 1.4) {
+  const scale = { easy: 1.45, normal: 1, hard: 0.72 }[d];
+  const base = 58 + 5 * wave, bounty = down * 2 + wrecked * 10;
+  // Old saves rounded the combined reward once, at either historical rate.
+  if (legacyRate !== undefined) return Math.round(legacyRate * (base + bounty) * scale);
+  const growth = 1.03 ** (Math.min(wave, 20) - 1);
+  return Math.round(Math.round(1.4 * base * scale) * growth) + Math.round(1.4 * bounty * scale);
+}
 const purse = { easy: 360, normal: 280, hard: 210 };
 /** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
 export const startingCredits = (d: Difficulty, map?: SurvivalMap) => {
@@ -165,6 +171,7 @@ export function survivalField(ground: ReturnType<typeof groundOf>) {
 }
 /** The walk from the camp to the bell takes this many times as long as when the camp stood by the building ground, so a siege lasts that much longer. */
 const WALK = 1.45;
+const waveDuration = (wave: number) => Math.round(Math.min(150, 75 + (wave - 1) * 8) * WALK);
 /** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
 export const throwsFire = (i: number, wood: number, rain: number) => rain < 0.3 && (i % 2 === 1 || wood > 0.6);
 export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineSpec[] {
@@ -241,7 +248,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
     survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: Infinity, allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
-    duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, ...survivalField(groundOf(s.map)),
+    duration: waveDuration(s.wave), objective: true, repel: true, rush: 5, ...survivalField(groundOf(s.map)),
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
 }
 
@@ -582,12 +589,17 @@ export function parseSurvival(raw: unknown): SurvivalState {
         throw new Error('Invalid horde result for wave ' + (i+1) + '.');
     }
     const maxDown = s.army === 'zombies' ? Math.max(Math.floor(waveBudget(i + 1, s.difficulty, false) / TROOP_COST.zombie),
-      Math.round((7 + (i + 1) * 2.7) * { easy: .75, normal: 1, hard: 1.28 }[s.difficulty] * 1.48)) : MIXED_WAVE_LIMIT;
+      Math.round((7 + (i + 1) * 2.7) * { easy: .75, normal: 1, hard: 1.28 }[s.difficulty] * 1.48)) : SURVIVAL_WAVE_LIMIT;
+    // Older saves allowed 150 seconds. Later waves can now last longer than that.
+    const maxTime = Math.max(150, waveDuration(i + 1));
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, 150) || !whole(h.earned, pay(s.difficulty, h.wave, MIXED_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, SURVIVAL_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
-    const paid = (rate?: number) => { const base = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate); return h.earned === base || h.earned === base + 20; };
-    if (h.won ? !paid() && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
+    const paid = (rate?: 1 | 1.4) => {
+      const reward = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate);
+      return h.earned === reward || h.earned === reward + 20;
+    };
+    if (h.won ? !paid() && !paid(1.4) && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
   });
   const map = readMap(s.map), bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
