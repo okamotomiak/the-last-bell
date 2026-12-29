@@ -1,6 +1,6 @@
 import type { RailPose } from '../../sim/railCrossing.ts';
 import { CRAWLS } from './grappler-moves.ts';
-import { goesUnder, trails } from './crawling.ts';
+import { bootsUp, downFor, goesUnder, trails } from './crawling.ts';
 import { whirled } from './grapplePoses.ts';
 import { bowShock, heaveAt, rungOffset } from './response.ts';
 import type { Ascent } from './ladder-grips.ts';
@@ -293,7 +293,7 @@ type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 /** Drawn as animals, see mountRig.ts. */
 type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin' | 'vanguard' | 'demolitionist';
-const SPOTTED = new THREE.Vector3();
+const SPOTTED = new THREE.Vector3(), /** the head of whoever is drawn */ SKULL = new THREE.Matrix4();
 const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' | Flown> | Exclude<UnitKind, Flown>, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
@@ -880,7 +880,7 @@ function bearsDown(w: Walk, hold: Hold) {
 }
 /** Where shield and weapon belong just now: on the back of whoever rides with a spear or needs both hands. */
 function slings(w: Walk, L: Look, ride: Astride | undefined, over: OverPose | undefined, flop: number, code: number, stowed: boolean, ticks: number, hold?: Hold) {
-  if (code === ANIM.crawl) ticks *= 1.8; // his hands must be free before they come to the ground
+  if (code === ANIM.crawl) ticks = Math.min(ticks, downFor()) * (L.right === 'sword' ? 1.8 : 1.25); // his hands must be free before they come to the ground. Over the shoulder is the longer way
   sling(w, ride?.spear ? 1 : ride?.lance ? 1 - swordOut(ride.lance) : over ? 1 - over.armed : flop > .01 && L.banner ? w.slung : +(stowed || !!L.banner && code === ANIM.move && !act.armed), ride ? 99 : ticks, over ? 1 : .6);
   if (hold) bearsDown(w, hold);
 }
@@ -967,8 +967,8 @@ function comeRound(u: number, alive: boolean) {
   GM.compose(O, boardQ.slerp(OVERHEAD, u).slerp(drawn.slerp(boardTurn, u), u), SV);
 }
 /** Reaches for T, but the elbow comes round to where that wants it, `by`, instead of swapping sides the moment the reaching starts. */
-function comeTo(upper: THREE.Matrix4, s: number, shoulder: number, by: number, was: number, grounded = 0) {
-  if (by < 1) HUNG.copy(upper); const bend = reach(upper, PV, s, T, shoulder, grounded); if (by >= 1) return bend;
+function comeTo(upper: THREE.Matrix4, s: number, shoulder: number, by: number, was: number, grounded = 0, high = 0) {
+  if (by < 1) HUNG.copy(upper); const bend = reach(upper, PV, s, T, shoulder, grounded, high); if (by >= 1) return bend;
   SOLVED.extractRotation(upper); turnArm(upper.copy(HUNG), by, SOLVED); return mix(was, bend, by);
 }
 /** The hand of somebody who sinks down comes to the ground and stays on it instead of going in. */
@@ -983,8 +983,8 @@ function stays(upper: THREE.Matrix4, lain: number, bend: number, yet: number) { 
 function toHilt(upper: THREE.Matrix4, bend: number, type: string, L: Parameters<typeof onBack>[2], slung: number, shoulder: number) {
   const a = 1 - slung, hip = L.right === 'sword', k = seg(a, 0, .32) * (1 - (hip ? seg(a, .6, 1) : seg(a, .38, .95))); if (!k) return bend;
   H1.setFromMatrixPosition(hip ? atHip(M3, seg(a, .34, .62)) : onBack(M3, type, L, 1, HR)); const from = handOf(upper, bend); T.copy(H1).applyMatrix4(INV); T.lerpVectors(from, T, k);
-  // Out beside the shoulder on the way there and back, not through it.
-  if (hip) T.z += .16 * Math.sin(PI * k); else { T.x -= .16 * Math.sin(PI * k); T.y += .03 * Math.sin(PI * k); } return comeTo(upper, -1, shoulder, seg(k, 0, .3), bend);
+  // Out beside the hip on the way there and back, not through it. Over the shoulder it goes up past the ear with the elbow out to the side: close by the joint the elbow would not know which side to be on, and swap.
+  if (hip) T.z += .16 * Math.sin(PI * k); else { T.x -= .07 * Math.sin(PI * k); T.y += .3 * Math.sin(PI * k); } return comeTo(upper, -1, shoulder, seg(k, 0, .3), bend, 0, hip ? 0 : .6);
 }
 
 function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
@@ -1599,7 +1599,7 @@ export class PeopleArt {
   /** Only find out where the boots would be by now, and draw nothing. */
   /** Whose eyes the camera sits behind. */ eyes: { id: string; m: THREE.Matrix4; on: boolean } | null = null;
   /** Notes where that head is, then leaves it out of the picture. */
-  private looks(owner?: string) { const e = this.eyes; if (!e || e.id !== owner) return; e.m.copy(M1); e.on = true; M1.scale(SV.setScalar(1e-3)); }
+  private looks(owner?: string) { SKULL.copy(M1); const e = this.eyes; if (!e || e.id !== owner) return; e.m.copy(M1); e.on = true; M1.scale(SV.setScalar(1e-3)); }
   rehearsing = false; /** The logs that lie about. */ logs?: Trunks;
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** and the one that lights a fuse with it */ brand: THREE.Vector3 | null = null; private bv = new THREE.Vector3(); /** blood and gore */ gore = false; /** fewer pieces */ reduced = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   /** Set by the painter for the one drawn next: how they ride, how many knives they have left, whether the keg has gone up. */
@@ -1619,7 +1619,7 @@ export class PeopleArt {
       else if (!casts && code !== ANIM.work) held('hook', joint(M3, PV, .19, .02, .02, PI / 2 + amp * .5 * Math.sin(gait * 2 - 1.2), 0, .2 + amp * .25 * Math.sin(gait - 1.2)));
       for (let i = 0; i < this.knives - +!!thrower.armed; i++) held('dagger', joint(M3, PV, -.13 + .045 * i, .03, .135, PI / 2 + .15, 0, .1 * (i - 1))); if (thrower.armed) held('dagger', joint(M3, HR, 0, -.02, .02, -.3));
     } else if (type === 'powderGoblin' && this.keg) { const k = heaves(gait, amp); held('keg', joint(M3, PV, k[0], k[1], -.27, k[2], k[3], k[4])); this.fuse(code === ANIM.wall ? prog : 0); if (!down) this.brand = this.bv.set(0, 0, .47).applyMatrix4(A); }
-    else if (type === 'sapper' && !down) { this.torch = this.tv.set(0, .9, .165).applyMatrix4(PV); this.glow = .035; }
+    else if (type === 'sapper' && !down) { this.torch = this.tv.set(0, .32, .155).applyMatrix4(SKULL); /* on his helmet, wherever he looks */ this.glow = .035; }
   }
   /** The fuse of the keg at M3, so far into the act: out of the bung, up and over to the hand that lights it. */
   private fuse(p: number) {
@@ -2300,7 +2300,7 @@ export class PeopleArt {
           actor?.support(1, P[LH], P[LK], P[LA]) ?? bootReach(P[LH], P[LK]),
         ) - .01;
     if (loose ? hangs < 1 : this.slack) pelvis += (HIP + P[HY] - pelvis) * (loose ? Math.max(hangs, this.slack) : this.slack);
-    if (prone) pelvis += w.stance.hips * (1 - seg(prog, 0, .3)); // from as high as the last step had him
+    if (prone) bootsUp(R0, P, pelvis += w.stance.hips * (1 - seg(prog, 0, .3))); // from as high as the last step had him
     if (down && tick && w.stance.seen) pelvis += w.stance.hips * (1 - (halved ? buckled(prog) : ease(prog * 60 / limps)));
     if (down && !this.low && this.mauled === undefined && floor !== undefined && !halved && squash < 1 && !(m?.dog && !apart)) pelvis += (1 - squash) * this.lays(prog, R0, P, pelvis, floor, K, prog * struck, root.elements[13], m && !m.dog ? fate : undefined, tick);
     if (down && fate?.at && fate.at[1] > .6 && !fate.flung && !m) R0.elements[13] -= rises(R0, P, pelvis, fate.at[1], K);

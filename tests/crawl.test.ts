@@ -19,11 +19,11 @@ test('the recording says that he crawls, not that he vaults', () => {
 
 for (const kind of KINDS) test(`${kind}: on the ground, under the beam, and nothing jumps`, async t => {
   const s = await crawl(kind); t.after(s.done); s.at(START - 50); const room = 2 * bodyShape(kind as never).r + .1; let was: ReturnType<typeof s.at> | undefined;
-  for (let k = START - 30; k < END; k++) {
+  for (let k = START - 30; k < END + 60; k++) {
     const l = s.at(k), flat = k >= START + DOWN + 4 && k <= END - DOWN;
-    if (was) { for (const n of ['head', 'hips'] as const) assert.ok(l[n].distanceTo(was[n]) < .14, `${n} at ${k - START}`); for (const n of LIMBS) l[n].forEach((v, i) => assert.ok(v.distanceTo(was![n][i]) < .34, `${n}${i} moves ${v.distanceTo(was![n][i]).toFixed(2)} at ${k - START}`)); if (l.things.bannerPole && was.things.bannerPole) assert.ok(l.things.bannerPole.every((v, i) => v.distanceTo(was!.things.bannerPole[i]) < .45), `the standard at ${k - START}`); }
+    if (was) { for (const n of ['head', 'hips'] as const) assert.ok(l[n].distanceTo(was[n]) < .14, `${n} at ${k - START}`); for (const n of LIMBS) l[n].forEach((v, i) => assert.ok(v.distanceTo(was![n][i]) < .3 /* an elbow that swaps sides goes half a metre */, `${n}${i} moves ${v.distanceTo(was![n][i]).toFixed(2)} at ${k - START}`)); if (l.things.bannerPole && was.things.bannerPole) assert.ok(l.things.bannerPole.every((v, i) => v.distanceTo(was!.things.bannerPole[i]) < .45), `the standard at ${k - START}`); }
     if (flat) { assert.ok(l.hips.y < .3 && l.head.y < .5 && l.hands.every(h => h.y < .25), `down at ${k - START}`); for (const [n, v] of Object.entries(l.things)) assert.ok(span(v)[1] < room + (n === 'heater' ? .04 : .01), `${n} reaches ${span(v)[1].toFixed(2)} of ${room.toFixed(2)}`); }
-    if (k >= START && k % 6 === 0) { const [lo, hi] = span(l.skin().map(x => x[0])); assert.ok(lo > -.13, `${lo.toFixed(3)} under the ground at ${k - START}`); if (flat) assert.ok(hi < room + .01, `${hi.toFixed(2)} high`); }
+    if (k >= START && k < END && k % 4 === 0) { const [lo, hi] = span(l.skin().map(x => x[0])); assert.ok(lo > -.045, `${lo.toFixed(3)} under the ground at ${k - START}`); if (flat) assert.ok(hi < room + .01, `${hi.toFixed(2)} high`); }
     was = l;
   }
 });
@@ -40,4 +40,12 @@ test('he crawls by turns: a hand stays put while the body goes on past it, and b
 test('a jump into the crawl shows what playing up to it shows', async t => {
   const played = await crawl('footman'); t.after(played.done); const at = [6, 15, 24, 90, END - START - 12]; let i = 0;
   for (let k = START - 50; i < at.length; k++) { const l = played.at(k); if (k !== START + at[i]) continue; const fresh = await crawl('footman'), j = fresh.at(k); for (const n of LIMBS) l[n].forEach((v, q) => assert.ok(v.distanceTo(j[n][q]) < .02, `${n}${q} at ${at[i]}: ${v.distanceTo(j[n][q]).toFixed(3)}`)); fresh.done(); i++; }
+});
+
+test('a short skip into the moment he gets down does not find his axe on his back already', async t => {
+  const s = await crawl('axeman'); t.after(s.done); s.at(START - 30); const l = s.at(START + 3); assert.ok(l.things.axe[0].z > l.hips.z, 'the head of it is still ahead of him'); const late = s.at(START + DOWN + 20); assert.ok(late.things.axe[0].z < late.hips.z, 'and in the end behind');
+});
+
+test('the lamp of a sapper sits on his helmet, standing and crawling', async t => {
+  const s = await crawl('sapper'); t.after(s.done); const { light } = s; for (let k = START - 40; k < END; k += 9) { const l = s.at(k); assert.ok(light.lamp && light.lamp.distanceTo(l.head) < .3, `${light.lamp?.distanceTo(l.head).toFixed(2)} m off at ${k - START}`); }
 });
