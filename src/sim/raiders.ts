@@ -69,7 +69,7 @@ export class War {
   before() {
     const S = this.sim, t = S.tick, links = S.nav.links.map(l => l.id).join(); this.clearing.before(); this.widening.before(); this.filling.before(); if (S.s.feint && t === tickOf(S.s.feint.t)) this.feint(S.s.feint.side);
     if (S.navChangedAt !== this.seenNav || links !== this.seenLinks) { const fresh = this.seenNav < 0; this.seenNav = S.navChangedAt; this.seenLinks = links; this.survey(); if (!fresh) this.planAt = Math.min(this.planAt, t - (this.captain() ? 160 : 130)); }
-    if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && (u.mem.turn === l.id || ((u.mem.job === 'go' || u.mem.job === 'step') && u.via === l.id))).length;
+    if (t % 6 === 0) for (const l of S.nav.links) l.queue = this.us.list.filter(u => u.side === 'raid' && able(u) && !u.climb && queuedFor(u) === l.id).length;
     if (t % 4 === 0) this.watchStones(); this.look(40); if (t % 15 === 1) this.fear(); if (t % 20 === 7) this.steady();
     const crowd = this.us.list.length; if (crowd !== this.crowd) { this.crowd = crowd; this.planAt = Math.min(this.planAt, t - 170); }
     if (t - this.planAt > 180) { this.planAt = t; this.relent(); this.replan(); }
@@ -384,20 +384,48 @@ function think(us: Units, W: War, u: Person) {
   u.face = S.tick % 120 < 60 || !W.eyes.length ? [W.plan.x, 0, W.plan.z] : us.eye(W.eyes[u.i % W.eyes.length]); W.muster(u);
 }
 
+/** Only count a reservation while the raider is still on that job. */
+function queuedFor(u: Person) {
+  if (u.mem.job === 'muster') return u.mem.turn;
+  if (u.mem.job === 'go' || u.mem.job === 'step') return u.via;
+  return null;
+}
+
 /** One after another at a ladder. True while they wait for their turn. */
 function turn(us: Units, W: War, u: Person): boolean {
-  const S = us.sim, t = S.tick;
-  if (u.via && (u.mem.job === 'go' || u.mem.job === 'step')) {
-    const l = S.nav.links.find(k => k.id === u.via); if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z), ahead = us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length; if (ahead > 3 && d < 7) { u.mem.turn = l.id; W.muster(u, `Waiting for a turn on ${label(l.id)}`); return true; } }
+  const S = us.sim, n = S.nav;
+  const waiting = u.mem.job === 'muster', id = queuedFor(u);
+  u.mem.turn = null;
+  if (!id) return false;
+  const l = n.links.find(k => k.id === id);
+  if (!l) return false;
+  const x = n.x(l.a), z = n.z(l.a), d = Math.hypot(u.x - x, u.z - z);
+  if (!waiting && d >= 7) return false;
+
+  // Look for a shorter queue occasionally, not all at once.
+  if (waiting && (S.tick + u.i * 7) % 60 < 6) {
+    const mine = W.at(u);
+    if (n.links.some(k => k !== l && (k.queue ?? 0) + 3 <= (l.queue ?? 0) &&
+      Math.hypot(u.x - n.x(k.a), u.z - n.z(k.a)) < d + 10 && W.comp[k.a] === mine &&
+      (W.open[u.size][k.b] || (!W.reach(u) && nearer(us, W, u, k))))) return false;
   }
-  if (u.mem.turn) {
-    let l = S.nav.links.find(k => k.id === u.mem.turn);
-    // now and then they look round for a shorter queue, not all at once
-    if (l && (t + u.i * 7) % 60 < 6) { const far = (k: NavLink) => Math.hypot(u.x - S.nav.x(k.a), u.z - S.nav.z(k.a)), q = l.queue ?? 0, d = far(l), mine = W.at(u); if (S.nav.links.some(k => k !== l && (k.queue ?? 0) + 3 <= q && far(k) < d + 10 && W.comp[k.a] === mine && (W.open[u.size][k.b] || (!W.reach(u) && nearer(us, W, u, k))))) l = undefined; }
-    if (l) { const x = S.nav.x(l.a), z = S.nav.z(l.a), d = Math.hypot(u.x - x, u.z - z); if (us.list.filter(o => o !== u && o.side === 'raid' && able(o) && (o.mem.turn === l.id || o.via === l.id) && Math.hypot(o.x - x, o.z - z) < d).length > 2) { W.muster(u, `Waiting for a turn on ${label(l.id)}`); return true; } }
-    u.mem.turn = null;
+
+  const ahead = us.list.filter(o => o !== u && o.side === 'raid' && able(o) &&
+    queuedFor(o) === id &&
+    Math.hypot(o.x - x, o.z - z) < d).length;
+  if (ahead < (waiting ? 3 : 4)) return false;
+
+  // Hold the approach instead of marching back to a distant rally point
+  // each time the queue fills. Leave room for dodging and nearby fights.
+  u.mem.turn = id;
+  const why = `Waiting for a turn on ${label(l.id)}`;
+  if (W.risk(u.x, u.z) > 1 || W.laneAt(u.x, u.z)) W.muster(u, why);
+  else {
+    us.root(u, 6);
+    us.go(u, { x: u.x, z: u.z, r: .3, why });
+    W.job(u, 'muster', 'muster', why);
   }
-  return false;
+  return true;
 }
 /** A ladder out of this ground that ends nearer the bell, with room for one more at the far end. */
 function nearer(us: Units, W: War, u: Person, l: NavLink): boolean {

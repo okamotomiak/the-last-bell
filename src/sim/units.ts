@@ -750,7 +750,11 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let gx = wx * sp + ax, gz = wz * sp + az; if ((S.moats.any || u.side === 'home' && S.s.moats /* a river takes the castle's own too */) && feet < 0.6 && u.mem.job !== 'wade' && u.type !== 'dornak') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
+    let gx = wx * sp + ax, gz = wz * sp + az;
+    // Crowd avoidance can steer a whole column off a ford even with a dry
+    // route. Steer along the bank while walking, never rescue a shove into it.
+    const bank = S.s.moats && (u.side === 'home' || (u.mem.job === 'go' && here >= 0 && n.height[here] >= 0));
+    if ((S.moats.any || bank) && feet < 0.6 && u.mem.job !== 'wade' && u.type !== 'dornak') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
     let ix = (gx - lv.x) * u.mass * 0.35, iz = (gz - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
