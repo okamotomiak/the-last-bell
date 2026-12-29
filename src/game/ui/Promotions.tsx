@@ -13,7 +13,7 @@ import { Icon, UnitIcon } from './icons.tsx';
 import './promotions.css';
 
 const marks = {
-  archer:['target','timer','eye'], crossbow:['target','gear','store'],
+  longbow:['target','timer','eye'], archer:['target','timer','eye'], crossbow:['target','gear','store'],
   guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
 };
 type Plans = Parameters<typeof commandSays>[0];

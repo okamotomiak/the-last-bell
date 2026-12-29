@@ -13,7 +13,7 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'villager';
+export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'crew' | 'torch'
   | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | Helper;
 /** They come with somebody else or answer a call, and are never placed or hired by themselves. */
@@ -256,6 +256,7 @@ export const SPEC: Record<Kind, Spec> = {
 export const FASTEN_COST: Record<FastenKind, number> = { rope: 1, iron: 2, mortar: 1 };
 export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: number; blurb: string }> = {
   ...reserves,
+  longbow: { cost: 17, name: 'Longbowman', hp: 2, blurb: 'Rains arrows over walls in a volley. Switches to direct shots at close range.' },
   archer: { cost: 11, name: 'Archer', hp: 2, blurb: 'Shoots from a distance. Best on high ground.' },
   guard: { cost: 14, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
   mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
@@ -274,7 +275,7 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 /** People any yard can have. The rest come with the Long Siege. */
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
-export const isBow = (k: string | undefined) => k === 'archer' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
+export const isBow = (k: string | undefined) => k === 'archer' || k === 'longbow' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
 /** Holds a gap and fights hand to hand. */
 /** Full plate: arrows and thrown knives glance off it. Bolts, blades, blows and fire do not. */
 export const isPlated = (k: string | undefined) => k === 'captain' || k === 'knight' || k === 'reliefCavalry';
@@ -804,7 +805,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   // ponytail: a piece is "near" by centre distance less its longest half side, close enough for 2 m
   const near = (q: Piece, m: number) => { const h = aabbHalf(obb(q)); return Math.hypot(q.x - u.x, q.z - u.z) - Math.max(h[0], h[2]) <= m; };
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
-  if (u.kind === 'archer' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
+  if (u.kind === 'archer' || u.kind === 'longbow' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight' || u.kind === 'vanguard' || u.kind === 'demolitionist') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
   if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';

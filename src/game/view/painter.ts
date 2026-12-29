@@ -217,10 +217,10 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
         const x = ARCH.outerChord * (1 + ARCH.taper) / 4;
         box.compose(new THREE.Vector3(side * x * scale, 0, 0),
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -side * Math.PI / (2 * ARCH.n)),
-          new THREE.Vector3(.02, .49 * scale, .47));
+          new THREE.Vector3(.032, .49 * scale, .48));
       } else {
         const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !tilted(q) && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
-        if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.008 : 0.055; } }
+        if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.018 : 0.042; } }
         else {
           const q = b && sizeOf(b)[0] < sizeOf(a)[0] ? b : a, d = sizeOf(q);
           s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01;
@@ -1500,8 +1500,10 @@ export class Painter {
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed || tracked ? this.people.model(b.type!, seed) : undefined, nth = mine?.n ?? 0;
     const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? tossAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
     this.people.leansOn = pushing && !down && s.rec && this.idx ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : undefined;
+    const shooting = code === ANIM.shoot ? this.idx?.note(b.id, s.tick)?.reason : undefined;
+    this.people.plunging = !!shooting?.startsWith('Rain of');
     const how: Parameters<PeopleArt['draw']> = [(b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down && !lies ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, !lies && (down || flop || w.lies) ? floor : undefined, job ?? climb ?? lame ?? over, span,
-      code === ANIM.shoot && !!this.idx?.note(b.id, s.tick)?.reason?.startsWith('Fire arrows'),
+      !!shooting?.startsWith('Fire arrows') || !!shooting?.startsWith('Rain of fire arrows'),
       code === ANIM.climb && bar && !span ? this.crossing.rail && this.crossing.ascent.poles ? this.crossing.ascent : this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, lies && !own?.off ? undefined : own, held];
     if (this.peeks) this.peeks = this.unseen(b, how, this.heads); else if (!this.beheads(b, how)) this.people.draw(...how); this.people.maimed = WHOLE; if (brawl && this.idx && rideOf(this.idx, b.id, s.tick)) this.people.back(b.id, this.backs); this.people.brawl = undefined; if (bed && mine?.fine && mine.n > nth) mine.wakes(nth, bed, stirred(s.tick - b.born));

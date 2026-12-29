@@ -672,6 +672,14 @@ gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
 });
 
 // ---- your people ----
+unit('longbow', [['Range', '38 m on level ground'], ['High volleys', 'From 14 m']], {
+  what: 'Longbowmen loose together, sending a rain of arrows over walls and into the ranks behind them.',
+  how: ['They aim for groups. Falling arrows scatter and do poorly against plate, but near misses shake the line and can startle horses.', 'Inside 14 m they aim straight at anyone in view. They can still lob arrows over a low wall if there is room for the shot.'],
+  steps: ['Place several longbowmen together with open sky above them.', 'Use Focus [({order1})|] to pick a target. Hold fire [({order8})|] saves arrows until you give the order to shoot again.'],
+  good: ['Crowded approaches', 'Raiders behind a wall', 'Light cavalry'],
+  bad: ['Stone vaults and roofs', 'Plate armour', 'A fight at close quarters'], also: ['archer', 'shield', 'arch'],
+  know: { text: 'More than a hundred longbows and thousands of arrows survived in the wreck of the Mary Rose, an English warship that sank in 1545.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },
+});
 unit('archer', [['Range', `${m(REACH)}, more from high up`]], {
   what: 'Your long arm. Archers pick their own targets. They aim ahead of the ones that move, but they have to guess how fast.',
   how: ['They need to see what they shoot at. They target climbers, axemen, ladder carriers and engine crews. They save captains for last. About 8% of arrow hits find a gap in plate.', 'From a deck they see more, shoot farther and can drop arrows over a shield. Rain shortens their range.', 'They shoot about once every three seconds. A row of archers alone will not stop a crowd, so slow it down for them.'],
