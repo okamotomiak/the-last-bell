@@ -3,14 +3,14 @@ import { LIFE, obscured, type Cloud } from './smoke.ts';
 import type { V3 } from './model.ts';
 import { HOLD } from './volley.ts';
 import { add, len, mul, sub, v } from './math.ts';
-import { ANIM, HZ, type Shot } from './tune.ts';
+import { ANIM, ARROW, HZ, type Shot } from './tune.ts';
 import { isWooden, type Simulation } from './sim.ts';
 import { board, through, SHIELDS } from './shields.ts';
 import { WINDS } from './spanning.ts';
 import { CROUCH } from './cover.ts';
 import { able, type Person } from './units.ts';
 
-export const ARROW = { speed: 34, wind: 0.22, life: 4 };
+export { ARROW };
 /** Nobody can tell just how fast somebody goes. A shooter allows for their true pace times this, guessed anew for every shot from two numbers between 0 and 1.
  * An arrow or a bolt is right on average, and out by up to half either way: whoever stands still or comes straight on is as easy to hit as ever, and the faster they
  * cross and the longer the shot is in the air, the wider it goes. The crew of a stone thrower guesses short, so a stone comes down behind a lone walker, or among
@@ -40,7 +40,7 @@ export class Shots {
   private over = new Map<Shot, Set<string>>();
   /** How many people a bolt from a volley cart has gone through. */
   private gone = new Map<Shot, number>();
-  loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null }; this.live.push(s); this.sim.shot({ ...s }); }
+  loose(by: string, side: 'raid' | 'home', from: V3, vel: V3, fire = false, plunge = false) { const s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel, acc: this.acc(), fire, hit: null, ...(plunge && { plunge: true as const }) }; this.live.push(s); this.sim.shot({ ...s }); }
   /** A hook on its line, or a knife: thrown by hand, in the air for just so long. A hook always gets where it was meant to go. */
   toss(by: string, side: 'raid' | 'home', from: V3, to: V3, T: number, what: 'hook' | 'knife') {
     const g = this.sim.T.gravity, s: Shot = { id: ++this.n, by, side, born: this.sim.tick, end: Infinity, from, vel: [(to[0] - from[0]) / T, (to[1] - from[1]) / T + g * T / 2, (to[2] - from[2]) / T], acc: [0, -g, 0], fire: false, hit: null, what };
@@ -77,14 +77,26 @@ export class Shots {
       if (low && (low.mem.low && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + CROUCH || SHIELDS[low.type] && (low.pose === ANIM.shield || low.pose === ANIM.cower || low.type === 'crossbow' && low.pose === WINDS) && p0[1] + d[1] * (h!.timeOfImpact / L) > S.units.feet(low) + (low.type === 'crossbow' ? 1.4 /* on his knee */ : 1.6) * (low.hh + low.r))) { (this.over.get(s) ?? this.over.set(s, new Set()).get(s)!).add(low.b.id); continue; } // over a crouched head
       const sh = this.shield(s, p0, d, L, h ? h.timeOfImpact / L : 1);
       if (sh) { s.end = S.tick; s.hit = sh.u.b.id; S.shot(s); this.alert(s.side, s.from, add(p0, mul(d, sh.t))); S.later(() => S.units.blocked(sh.u, s.by, d, s.what === 'knife' ? 'cut' : 'arrow')); continue; }
-      if (s.side === 'home') S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
-      if (!h && t < ARROW.life && p1[1] > -2) continue;
+      if (s.side === 'home' && !s.plunge) S.units.whizz(p1, 1, S.s.posts ? 0.02 : 0.05, `arrow-${s.id}`, h ? S.bodyOf(h.collider)?.id : undefined);
+      if (!h && t < (s.plunge ? 10 : ARROW.life) && p1[1] > -2) continue;
       const on = h ? S.bodyOf(h.collider) : undefined;
       if (on?.kind === 'unit' && S.engines.find(s.by)?.type === 'volley') { // it goes on through the first of them
         const seen = this.over.get(s) ?? this.over.set(s, new Set()).get(s)!, n = this.gone.get(s) ?? 0; if (n < HOLD.through) { seen.add(on.id); this.gone.set(s, n + 1); const at = add(p0, mul(d, h!.timeOfImpact / L)); S.later(() => S.units.arrow(on, d, s.by, 'Hit by an arrow', at)); continue; }
       }
       s.end = S.tick; const p = h ? add(p0, mul(d, h.timeOfImpact / L)) : p1, b = h ? S.bodyOf(h.collider) : undefined; s.hit = b?.id ?? null; S.shot(s); this.alert(s.side, s.from, p);
-      if (b?.kind === 'unit') { const how = s.what ? 'Hit by a throwing knife' : s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p)); }
+      if (s.plunge && s.side === 'home' && d[1] < 0 && (!b || b.kind === 'unit')) {
+        // One near miss per shaft, including when many arrive in the same tick.
+        S.units.whizz(p, 1.8, .18, 'arrow-' + s.id, b?.id);
+        for (const horse of S.units.list) {
+          if (horse.type !== 'bayHorse' || horse.side !== 'raid' || !able(horse) || !horse.mem.rider ||
+              Math.abs(horse.y - p[1]) > 2 || Math.hypot(horse.x - p[0], horse.z - p[2]) > 2.4) continue;
+          if (S.tick >= Number(horse.mem.shyUntil ?? 0) && S.rand(s.id, horse.i + 819) < .4) {
+            horse.mem.shyUntil = S.tick + HZ;
+            horse.mem.shyX = p[0]; horse.mem.shyZ = p[2];
+          }
+        }
+      }
+      if (b?.kind === 'unit') { const how = s.what ? 'Hit by a throwing knife' : s.fire ? 'Hit by a fire arrow' : 'Hit by an arrow'; S.later(() => S.units.arrow(b, d, s.by, how, p, s.plunge)); }
       else if (s.fire) S.fire.spark(p, b && isWooden(b) ? b : null, s.by);
     }
     this.live = this.live.filter(s => s.end === Infinity || (this.over.delete(s), this.gone.delete(s), false));

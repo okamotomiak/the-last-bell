@@ -57,6 +57,7 @@ export function promote(c: Career, path: number, at: number): Career | undefined
   return {...c,picks:[...c.picks,path]};
 }
 export const paths = {
+  longbow: [['Steady hand','Keen eye','Marksman'],['Quick nock','Battle rhythm','Arrow storm'],['Far sight','High arc','Master bowyer']],
   archer: [['Sharpshooter','Hawk sight','Pinpoint'],['Quickdraw','Rapid volley','Rain of arrows'],['Lookout','Longshot','High ground']],
   crossbow: [['Steady aim','Giant hunter','Deadeye'],['Quick crank','Drilled reload','Fast hands'],['Bolt keeper','Salvager','Quartermaster']],
   guard: [['Shield drill','Iron guard','Hold the line'],['Riposte','Counterattack','Flurry'],['Sure strike','Duelist','Sword master']],
@@ -72,6 +73,6 @@ export function effect(kind: Exclude<UnitKind,'villager'>, c: Career, path: numb
   const rate = (pct:number,text:string) => Math.round(pct*n*10)/10 + '% ' + text;
   const armour = rate(7,'chance to block an incoming hit');
   if (kind === 'mason') return [rate(20,'faster repairs'),rate(25,'more water per splash'),armour][path];
-  if (isBow(kind)) return [rate(10,'less aiming error'),rate(5,'shorter reload'),kind === 'archer' ? '+'+n+' m range' : rate(8,'chance to save a bolt')][path];
+  if (isBow(kind)) return [rate(10,'less aiming error'),rate(5,'shorter reload'),kind === 'archer' || kind === 'longbow' ? '+'+n+' m range' : rate(8,'chance to save a bolt')][path];
   return [armour,rate(5,'shorter attack interval'),kind === 'guard' || kind === 'pikeman' ? rate(7,'higher melee hit chance') : rate(8,'less fear for allies within 5 m')][path];
 }

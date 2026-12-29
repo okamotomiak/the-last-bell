@@ -228,8 +228,8 @@ export const swivelGeo = () => kit(k => {
 export const loopGeo = (iron: boolean) => kit(k => { if (iron) k.box(0, 1, 1, { s: 'iron', c: COL.iron }, -0.018, true); else for (const x of [-0.04, 0, 0.04]) { const b = new THREE.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position'), pts: number[][] = []; for (let i = 0; i < b.count; i++) pts.push([0, b.getY(i), b.getZ(i), x + b.getX(i) * 0.034, Math.sign(b.getY(i)) * 0.02, Math.sign(b.getZ(i)) * 0.02]); k.raw(pts, { s: 'rope', c: x ? COL.rope : '#bfa573' }); } });
 /** A bed of lime between two stones, kept back a little from their faces. */
 export const mortarGeo = () => {
-  const g = kit(k => k.box(1, 1, 1, { s: 'lime', c: COL.mortar }, 0.008, true)), at = g.getAttribute('position'), off = g.getAttribute('aOff');
-  for (let i = 0; i < at.count; i++) for (let k = 0; k < 3; k++) off.setComponent(i, k, off.getComponent(i, k) - 0.006 * Math.sign(at.getComponent(i, k)));
+  const g = kit(k => k.box(1, 1, 1, { s: 'lime', c: COL.mortar }, 0.004, true)), at = g.getAttribute('position'), off = g.getAttribute('aOff');
+  for (let i = 0; i < at.count; i++) for (let k = 0; k < 3; k++) off.setComponent(i, k, off.getComponent(i, k) - 0.002 * Math.sign(at.getComponent(i, k)));
   return g;
 };
 export const linkGeo = () => kit(k => {

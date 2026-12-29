@@ -1,4 +1,5 @@
 'use client';
+import { PACKS } from '../../sim/ammunition.ts';
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
@@ -39,7 +40,7 @@ export function Between() {
         </div>)}
       </details>
       <Company />
-      <p className={sv.credits<1?'warning':'dim'}>Ammo · 12 arrows per credit. {h ? s1(sv.ammoSpent ?? 0, 'credit') + ' spent last wave.' : 'Keep credits in reserve.'}</p>
+      <p className={sv.credits<1?'warning':'dim'}>Ammo · {PACKS.arrows[0]} arrows per credit. {h ? s1(sv.ammoSpent ?? 0, 'credit') + ' spent last wave.' : 'Keep credits in reserve.'}</p>
       <Scouts of={sv}/>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}

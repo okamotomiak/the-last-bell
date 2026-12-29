@@ -74,7 +74,15 @@ test('the game keeps the camera only where there is a battle to film', () => {
 });
 test('the highlights open and close from the air, look down on the crowd once and slow down at most twice', () => {
   for (const r of [bridge, ladders]) { const h = highlights(r); assert.equal(h[0].kind, 'arrive'); assert.equal(h.at(-1)!.kind, 'depart'); assert(h.filter(c => c.kind === 'above').length <= 1); assert(h.filter(c => c.hero).length <= 2); for (const c of h) { if (c.cut) assert(c.cut > c.from && c.cut < c.to); if (!c.hero && !c.ride && !c.pace) assert.equal(slowMotion(r, (c.from + c.to) / 2, null, null, c), 1); } }
-  assert(highlights(bridge).some(c => c.kind === 'above'), 'never from above');
+  // only where the fight leaves four quiet seconds between its best moments, which the one at the bridge does not
+  assert(highlights(ladders).some(c => c.kind === 'above'), 'never from above');
+});
+test('the highlights go up into the air at the end, however late the last great blow falls', () => {
+  const upTo = (t: number): Recording => ({ ...bridge, frames: bridge.frames.filter(f => f.tick <= t), events: bridge.events.filter(e => e.tick <= t) });
+  for (let t = 1500; t <= headTick(bridge); t += 24) {
+    const r = upTo(t), h = highlights(r), z = h.at(-1)!; assert.equal(z.kind, 'depart', `no last look at a fight that ends at ${t}`); assert(z.to - z.from >= 60 && z.to < headTick(r));
+    for (const c of h) if (c.hero) assert(c.hero < c.to, `cut off before it happens, ${c.hero} in a fight that ends at ${t}`);
+  }
 });
 test('the movie camera looks straight down on a battle now and then, live too', () => {
   const crowd = thickest(bridge, 1500); assert(crowd && crowd.n > 6); const seen = cuts(shoot(bridge, true)).filter(s => s[0].kind === 'above'); assert(seen.length >= 1); for (const s of seen) for (const x of s) assert(x.p.eye[1] - x.p.look[1] > 1.5 * Math.hypot(x.p.eye[0] - x.p.look[0], x.p.eye[2] - x.p.look[2]), 'not from above');

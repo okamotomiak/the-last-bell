@@ -27,6 +27,23 @@
   width:44px; height:42px; border:2px solid #211a12; box-shadow:inset 0 0 0 2px #fbd896;
 }
 .stage .extend:active { cursor:grabbing; }
+.stage .tune { position:absolute; inset:0; z-index:3; pointer-events:none; overflow:hidden; }
+.tune svg { position:absolute; inset:0; width:100%; height:100%; }
+.tune path { fill:none; stroke:var(--color-ochre); stroke-width:2.5; stroke-dasharray:7 5; opacity:.85; filter:drop-shadow(0 1px 1px #000); }
+.tune path.lean { stroke:var(--color-verdigris); }
+.tune button {
+  position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center; pointer-events:auto; touch-action:none; cursor:grab;
+  width:34px; height:34px; color:#2d2115; background:var(--color-ochre); border:2px solid #211a12; box-shadow:inset 0 0 0 2px #fbd896;
+  font:bold 19px/1 var(--font-ui),sans-serif; user-select:none;
+}
+.tune button[hidden] { display:none; }
+.tune button:active { cursor:grabbing; }
+.tune button.spin { border-radius:50%; }
+.tune button[data-grip=lean] { background:var(--color-verdigris); box-shadow:inset 0 0 0 2px #cdeee1; }
+.tune button.pull span { transform:rotate(var(--way)); }
+@media (pointer:coarse) { .tune button { width:44px; height:44px; } }
+.stage .tune-note { position:absolute; z-index:3; left:var(--gap); bottom:var(--gap); padding:.45rem .8rem; pointer-events:none; white-space:nowrap; max-width:calc(100% - 2*var(--gap)); }
+.stage .tune-note.bad { color:#ffbea6; }
 .stage .extension-note { left:var(--gap); bottom:var(--gap); padding:.45rem .7rem; pointer-events:none; }
 .orders .cmds {
   border-block:1px solid #897048; padding:3px; background:#141d1a;

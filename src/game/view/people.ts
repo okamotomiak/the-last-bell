@@ -302,6 +302,7 @@ const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' |
   bowman: { tunic: '#4a2f2a', sleeve: '#33292a', leg: '#2e2a2a', head: 'hood', headC: '#8f3526', extra: [['quiver']], bow: true, k: 0.97 },
   captain: { tunic: '#8e2f1f', sleeve: '#59605f', leg: '#2b2523', head: 'plume', extra: [['pauldron'], ['bannerPole']], right: 'sword', banner: true, cape: '#c04a2c', k: 1.09 },
   crew: { tunic: '#b59a72', sleeve: '#b59a72', leg: '#5a3d2c', head: 'cap', headC: '#7c2a20', extra: [['apron', '#6b4a30']], right: 'hammer' },
+  longbow: { tunic: '#364360', sleeve: '#ceb171', leg: '#42342e', head: 'hood', headC: '#394568', extra: [['quiver']], bow: true },
   archer: { tunic: '#e0d8c2', sleeve: '#3d8570', leg: '#5b5a4c', head: 'hood', headC: '#3d8570', extra: [['quiver']], bow: true },
   guard: { tunic: '#4f9c82', sleeve: '#7b858b', leg: '#4a5154', head: 'kettle', extra: [['tabard'], ['pauldron']], right: 'spear', shield: 'heater', shieldC: '#3d8570', k: BLADE_SCALE.guard },
   mason: { tunic: '#e0d8c2', sleeve: '#e0d8c2', leg: '#54665f', head: 'cap', headC: '#3d8570', extra: [['apron', '#c78b3e']], right: 'hammer' },
@@ -340,7 +341,7 @@ export const newWalk = (): Walk => ({ staff: 0, held: new THREE.Matrix4(), slung
   feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, gives: 0, spare: [0, 0], along: 0, behind: 0, spin: 0, leads: 0, shut: new Float32Array(6), free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
-  mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
+  mason: [-.05, -.62, -.16], crew: [-.05, -.62, -.16], archer: [-.14, -.68, .17], longbow: [-.14, -.68, .17], bowman: [-.14, -.68, .17], orcbow: [-.14, -.68, .2] };
 const grip = (x: number, y: number, z: number, pitch: number, yaw = 0, roll = 0, r = 1, l = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = yaw; J[GO] = roll; J[GR] = r; J[GL] = l; }, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 // Which slots the keys of a shot go to. A shield's slots are free on people who shoot: for a bow the pull and where the drawing hand is off
 // the string, for a crossbow the hand laying the bolt, both hands on the string and the boot in the stirrup.
@@ -515,6 +516,15 @@ function actionPose(type: string, code: number, p: number) {
 let seated = false, /** borne through the air, where a lean is no fall */ borne = false, /** in the mound of the dead, where they lie at any angle and nobody stands on anything */ mounded = false;
 /** Whoever is posed next works at a bench. */
 let busy = false;
+function raiseBow(prog: number) {
+  // Pivot about the draw hand, keeping the nock at the cheek until release.
+  const a = .74 * seg(prog, .24, .46) * (1 - seg(prog, .58, .78));
+  const z = J[GZ], y = J[GY] - 1.37;
+  J[GY] = 1.37 + y * Math.cos(a) + z * Math.sin(a);
+  J[GZ] = z * Math.cos(a) - y * Math.sin(a);
+  J[GP] -= a; J[HP] -= .65 * a; J[TP] -= .16 * a;
+}
+
 function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
   J.fill(0); footholds.length = 0; const s = Math.sin(gait), c = Math.cos(gait), br = Math.sin(time * 1.7 + seed * 20), big = type === 'shield', two = usesShaft(type);
   J[RH] = -s * 0.62 * amp; J[LH] = s * 0.62 * amp; J[RK] = Math.max(0, c) * 0.95 * amp + 0.04; J[LK] = Math.max(0, -c) * 0.95 * amp + 0.04; J[HY] = -Math.abs(s) * 0.035 * amp; J[TP] = 0.04 + 0.13 * amp; J[TY] = s * 0.1 * amp; J[TR] = hurt ? 0.08 + s * 0.07 * amp : 0; J[HP] = -0.04 - 0.08 * amp; J[HW] = Math.sin(time * 0.6 + seed * 30) * 0.35 * (1 - amp);
@@ -1595,7 +1605,7 @@ export class PeopleArt {
   private wheat = false;
   look = 0;
   private guardTrim = GUARDS.map(() => new Batch(new THREE.BufferGeometry(), { cap: 8 }));
-  private actors = Object.fromEntries([...Object.keys(LOOK).filter(k => k !== 'orcbow'), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
+  private actors = Object.fromEntries([...Object.keys(LOOK).filter(k => k !== 'orcbow' && k !== 'longbow'), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
   /** People walk, jog and limp with recorded motion. ?gait=classic keeps the older steps, to compare. */
   recorded = typeof location === 'undefined' || new URLSearchParams(location.search).get('gait') !== 'classic';
   private gait = new Gait();
@@ -1892,12 +1902,17 @@ export class PeopleArt {
   }
   /** A raw end at the joint. A scanned body folds the rest of the limb into it. */
   private sever(m: THREE.Matrix4, scanned: boolean, part?: string) { if (scanned) M3.copy(m).scale(SV.setScalar(1.3)); this.raw(scanned ? M3 : m, part); if (scanned) m.scale(SV.setScalar(1e-3)); }
+  private lowerHalf(actor: ActorBatch, name: string, type: string, cloth: THREE.Color, pelvis: number, P: Float32Array) {
+    this.actors[name].start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look, type === 'longbow');
+    actor.shut(joint(M3, R0, 0, pelvis + 0.02, 0)); actor.bone(0, joint(M3, R0, 0, pelvis + 0.05, 0).scale(SV.set(0.62, 0.05, 0.8)));
+    actor.bone(4, HALF[0]); actor.shin(true, HALF[1], P[RA]); actor.bone(8, HALF[2]); actor.shin(false, HALF[3], P[LA]);
+  }
   /** The part that came off is the same scanned body with everything else folded away. */
-  private loosePart(fate: Fate, lost: string, name: string, cloth: THREE.Color | undefined, K: number) {
+  private loosePart(fate: Fate, lost: string, name: string, cloth: THREE.Color | undefined, K: number, longbow: boolean) {
     const actor = this.actors[name], m = fate.maul, up = partHeight(fate), r = lost === 'armR' || lost === 'legR';
     // It no longer stands out as one of ours, and the blood has left it.
     const { r: red, g: green, b: blue, heat, ghost } = pen; pen.heat = 0; if (m && this.tick < m.drop) pen.ghost = Math.max(ghost, this.jaws.get(m.by)?.ghost ?? 0); pen.r *= 0.7; pen.g *= 0.62; pen.b *= 0.62;
-    this.severed(LOOSE, fate, up * K, K); actor.start(name, cloth, this.look); actor.shut(LOOSE);
+    this.severed(LOOSE, fate, up * K, K); actor.start(name, cloth, this.look, longbow); actor.shut(LOOSE);
     if (lost === 'head') {
       actor.bone(1, LOOSE);
       if (name === 'guard') this.drawTrim(actor);
@@ -1941,7 +1956,7 @@ export class PeopleArt {
   slung = 0;
   set fetching(by: number) { fetching = by; }
   /** A bow in the left hand or across the back, its string, and the arrow while a hand has it. */
-  private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean, over = 0) {
+  private drawBow(dyed: THREE.Color, P: Float32Array, free: boolean, shooting: boolean, led: boolean, prog: number, K: number, fireArrow: boolean, over = 0, stave = 1) {
     const bite = pen.bite, nocked = shooting && prog >= aim.NOCK && prog < aim.LOOSE;
     // Carry by the wrapped centre, which sits 7 cm off the mesh origin.
     // Sling across the back outside the quiver when both hands are busy.
@@ -1955,6 +1970,7 @@ export class PeopleArt {
       }
       const back = Math.max(this.slung, over); if (back) { M3.decompose(V1, boardQ, SV); bowOnBack().decompose(O, boardTurn, SV); M3.compose(V1.lerp(O, back), boardQ.slerp(boardTurn, back), SV); }
     }
+    if (stave !== 1) M3.scale(SV.set(1, 1, stave));
     const B = GM.copy(M3), age = prog - aim.LOOSE;
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);
     const pull = clamp(nocked ? V1.copy(V3).applyMatrix4(M3.invert()).y - .13 : shooting && age >= 0 ? .05 * Math.exp(-age * 60) * Math.cos(age * 190) : 0, -.05, .6);
@@ -2108,6 +2124,7 @@ export class PeopleArt {
   private opens(L: (typeof look)[string], K: number) { const lets = this.shot?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); }
   /** On his back a round shield leans on his arm with the outer rim in the grass: level, it would hang in the air beside him. */
   private leans(feet: THREE.Matrix4, face: number) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .1 * face).normalize(); }
+  plunging = false;
   /** What an arrow did to whoever is drawn, before they go down from it. */ shot?: import('./shot.ts').Shot;
   /** How he sinks down with his last breath. Apart from draw(), which has to stay small. */
   private dies(fate: Fate | undefined, root: THREE.Matrix4, type: RaiderType | UnitKind, prog: number, seed: number, tick: number, apart: boolean, floor: number | undefined, squash: number, skull: 'gone' | 'neck' | undefined) {
@@ -2161,6 +2178,7 @@ export class PeopleArt {
     const over = job && 'apply' in job ? job as OverPose : undefined;
     const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel ? Math.max(duel.ready, .001) : +!!this.lost; act.slung = w.fresh ? 1 : w.slung; running(w, speed / K); borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K, seed, code), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && this.low) this.low.apply(J);
+    if (!down && this.plunging && type === 'longbow' && code === ANIM.shoot) raiseBow(prog);
     const carries = this.burdened(down || !!raise || flop > .01);
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
@@ -2272,7 +2290,7 @@ export class PeopleArt {
     w.fresh = false;
     const name = actorName(type, seed);
     const cloth = type === 'zombie' ? RAGS[Math.floor(seed * 997) % RAGS.length] : L.T;
-    const actor = this.rehearsing ? this.actors[name] : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look);
+    const actor = this.rehearsing ? this.actors[name] : this.actors[name]?.start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look, type === 'longbow');
     // Match the ground after interpolation, even on the way into a squat.
     // Keep the original root on ladders and on bodies driven by physics.
     const loose = code === ANIM.crawl || code === ANIM.vault || flips && (ropes || prog < .5) || (code === ANIM.climb && !crossing) || code === ANIM.down || flop > .01 || !!ride;
@@ -2650,13 +2668,9 @@ export class PeopleArt {
         }
       }
     }
-    if (halved && actor) {
-      this.actors[name].start(name, type === 'villager' || type === 'zombie' ? cloth : undefined, this.look);
-      actor.shut(joint(M3, R0, 0, pelvis + 0.02, 0)); actor.bone(0, joint(M3, R0, 0, pelvis + 0.05, 0).scale(SV.set(0.62, 0.05, 0.8)));
-      actor.bone(4, HALF[0]); actor.shin(true, HALF[1], P[RA]); actor.bone(8, HALF[2]); actor.shin(false, HALF[3], P[LA]);
-    }
-    if (actor && fate && lost && !fate.burst) this.loosePart(fate, lost, name, type === 'villager' || type === 'zombie' ? cloth : undefined, K);
-    if (actor && this.gore) for (const l of this.maimed) if (!l.old) this.loosePart(l, l.off, name, undefined, K);
+    if (halved && actor) this.lowerHalf(actor, name, type, cloth, pelvis, P);
+    if (actor && fate && lost && !fate.burst) this.loosePart(fate, lost, name, type === 'villager' || type === 'zombie' ? cloth : undefined, K, type === 'longbow');
+    if (actor && this.gore) for (const l of this.maimed) if (!l.old) this.loosePart(l, l.off, name, undefined, K, type === 'longbow');
     if (lift?.held) this.inPalms(lift, prog, K);
     if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
@@ -2705,7 +2719,7 @@ export class PeopleArt {
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
     if (L.bow) { lets(HL);
-      this.drawBow(L.T, P, free, code === ANIM.shoot && led, led, prog, K, fireArrow, code === ANIM.shoot ? 0 : w.slung);
+      this.drawBow(L.T, P, free, code === ANIM.shoot && led, led, prog, K, fireArrow, code === ANIM.shoot ? 0 : w.slung, type === 'longbow' ? 1.28 : 1);
     }
     if (L.cape) {
       const sweep = duel ? .16 * duel.reaction + .1 * Math.abs(P[TY]) : 0;

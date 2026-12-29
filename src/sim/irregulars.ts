@@ -723,7 +723,7 @@ function target(us: Units, u: Person): V3 | null {
 }
 
 // ---- the necromancer ----
-const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'longbow', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
 const RING = 8, CALLS = 3;
 /** A body that can still get up: somebody who was a person, once, and once only. */
 export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;

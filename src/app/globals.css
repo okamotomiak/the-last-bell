@@ -261,3 +261,11 @@
 }
 .sandbox-roster .place-defender { padding-inline: 13px; }
 .sandbox-roster .row .btn { padding-inline: 12px; }
+
+.arch-size .count output { min-width: 4.5ch; text-align: center; white-space: nowrap; }
+.arch-size > span { color: var(--color-ochre); white-space: nowrap; }
+.bench-stack .arch-size, .options .arch-size { flex-direction: column; align-items: stretch; gap: 10px; }
+.bench-stack .arch-size .count span, .options .arch-size .count span { margin-right: auto; }
+.bench-stack .arch-size .seg .btn { padding-inline: 3px; white-space: nowrap; }
+.bench-detail .arch-size { background: transparent; padding: 0; gap: 6px; }
+.bench-detail .arch-size > span { color: inherit; font-weight: 700; }

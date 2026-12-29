@@ -282,9 +282,11 @@ export function zombearBrain(us: Units, u: Person) {
 /** Teeth and corners of old masonry are too fine for the paths to know. A bear that got nowhere on foot for four seconds heaves itself over what is in front of it. */
 function scramble(us: Units, u: Person) {
   const m = u.mem, t = us.sim.tick, n = us.sim.nav, { H } = wallsOf(us);
-  if (m.wet || u.hold > 0 || u.path.length < 2 || m.lost || Math.hypot(u.x - Number(m.fromX ?? 1e6), u.z - Number(m.fromZ ?? 0)) > .5) { m.fromX = u.x; m.fromZ = u.z; m.fromT = t; return false; }
+  if (m.wet || u.hold > 0 || u.path.length < (u.route ? 1 : 2) || m.lost || Math.hypot(u.x - Number(m.fromX ?? 1e6), u.z - Number(m.fromZ ?? 0)) > .5) { m.fromX = u.x; m.fromZ = u.z; m.fromT = t; return false; }
   if (t - Number(m.fromT) < 4 * HZ || t % HZ) return false;
-  const y = us.feet(u), to = u.path.find((c, k) => k >= u.pi && !n.blocked[1][c] && Math.abs(H[c] - y) < 1 && Math.hypot(n.x(c) - u.x, n.z(c) - u.z) > .8); if (to === undefined) { m.scan = 0; return false; }
+  const y = us.feet(u), clear = (c: number, k: number, off: number) => k >= u.pi && !n.blocked[1][c] && Math.abs(H[c] - y) < 1 && Math.hypot(n.x(c) - u.x, n.z(c) - u.z) > off;
+  // the foot of its next wall may be nearer than that, with a tooth still in between: then right onto it
+  const foot = u.path.length - 1, to = u.path.find((c, k) => clear(c, k, .8)) ?? (u.route && clear(u.path[foot], foot, .3) ? u.path[foot] : undefined); if (to === undefined) { m.scan = 0; return false; }
   const a: V3 = [u.x, y, u.z], b: V3 = [n.x(to), H[to], n.z(to)], link: ClawLink = { id: 'scramble', a: to, b: to, cost: 0, rate: CLAWS.over, via: [a, [(a[0] + b[0]) / 2, Math.max(y, b[1]) + .55, (a[2] + b[2]) / 2], b], legs: ['over', 'over'], yaw: Math.atan2(b[0] - a[0], b[2] - a[2]), tops: [], slide: true };
   u.climb = { link, d: 0, x: u.x, z: u.z }; u.route = undefined; u.b.col.setCollisionGroups(0x0002fffe); us.note(u, 'climb', 'Scrambling over the stones'); m.fromT = t; return true;
 }

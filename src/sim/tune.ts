@@ -123,7 +123,8 @@ export type AgentState =
 export interface AgentNote { site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
 export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side; /** a trebuchet's arm from now on, see Cast in trebuchet.ts */ cast?: number[] }
-export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; hit: string | null; /** something other than an arrow */ what?: 'hook' | 'knife' }
+export const ARROW = { speed: 34, wind: 0.22, life: 4 };
+export interface Shot { id: number; by: string; side: Side; born: number; end: number; from: V3; vel: V3; acc: V3; fire: boolean; plunge?: true; hit: string | null; /** something other than an arrow */ what?: 'hook' | 'knife' }
 // Optional replay cues only. No new combat events in the player's log.
 export interface Exchange {
   bear?: 'rush'|'maul'|'rescue'|'release' | /** two beasts against each other, see bearDuel.ts and skyDuel.ts */ 'duel'|'blow'|'part'; start?:number;

@@ -1,8 +1,8 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  lockedCastle,
+  hireCount, lockedCastle,
   cableError, fasteningMembers, wireError,
-  suspensionError, canRound, roundStone, type Fastening, ARCH, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
+  suspensionError, canRound, roundStone, type Fastening, ARCH, ARCH_SIZE, type ArchSize, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
 
 import type { BuildingSupplies } from '../sim/village.ts';
@@ -23,14 +23,14 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
+export interface Wall { arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
 export const WALL: Wall = { wide: 1, high: 1, posts: 4, braces: true, deck: false, steps: 0 };
 /** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
 const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
 export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** how high the pointer was: floors well above that are not in the way */ on?: number }
-export interface Ghost { assembly?: { base: Blueprint; next: Blueprint }; piece?: Piece; unit?: Unit; error: string | null }
+export interface Ghost { mortared?: boolean; assembly?: { base: Blueprint; next: Blueprint }; piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
 /** Half width and depth on the ground. */
@@ -243,11 +243,33 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if (b.tool === 'timberWall') { const w = b.wall ?? WALL, t = timber(w.posts, w.braces, w.deck); return fortification(t.parts, t.feet, from, bp, sc, b.lift, b.fastenWith); }
   if (isBuild(b.tool)) { const g = fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift, b.fastenWith); if (b.tool === 'watchtower') { const group = nextSet(bp.pieces); for (const x of g) x.piece!.group = group; } return g; }
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
-  if (b.tool === 'arch') return arch(from, bp, sc, b.lift);
+  if (b.tool === 'arch') return arch(from, bp, sc, b.lift, b.wall?.arch);
   if (isUnitTool(b.tool)) {
     const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' || b.tool==='siegeGiant' || b.tool==='harpy' ? 1.3 : b.tool==='mountedArcher' || b.tool==='griffinKnight' || b.tool==='wyvern' ? 2 : .8;
-    const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / spacing + 0.3));
-    for (let i = 0; i <= n; i++) { const x = r3(from.x + (L ? (dx / L) * i * spacing : 0)), z = r3(from.z + (L ? (dz / L) * i * spacing : 0)), unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y: i === 0 && from.y !== undefined ? from.y : r3(surfaceAt(x, z, bp.pieces, sc.terrain, 0.12, from.y === undefined ? Infinity : from.y + 0.6)), z, yaw: from.yaw }, error = unitError(unit, bp.pieces, units, sc); out.push({ unit, error }); if (!error) units.push(unit); }
+    const units = [...(bp.units ?? [])], count = hireCount(b.tool);
+    const spots = Math.min(13, 1 + Math.floor(L / spacing + 0.3));
+    const orders = Math.max(1, Math.floor(spots / count));
+    // A click centres the pair across its facing. A drag lays whole pairs along the row.
+    const centred = count > 1 && spots === 1;
+    const ax = centred ? Math.cos(rad(from.yaw)) : L ? dx / L : 0;
+    const az = centred ? -Math.sin(rad(from.yaw)) : L ? dz / L : 0;
+    for (let order = 0; order < orders; order++) {
+      const start = units.length;
+      let error: string | null = null;
+      for (let j = 0; j < count; j++) {
+        const offset = (order * count + j - (centred ? .5 : 0)) * spacing;
+        const x = r3(from.x + ax * offset), z = r3(from.z + az * offset);
+        const y = !offset && from.y !== undefined ? from.y :
+          r3(surfaceAt(x, z, bp.pieces, sc.terrain, .12, from.y === undefined ? Infinity : from.y + .6));
+        const unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y, z, yaw: from.yaw };
+        error ??= unitError(unit, bp.pieces, units, sc);
+        if (j && Math.abs(y - units[start].y) > .6) error ??= 'Place both longbowmen on the same level';
+        units.push(unit);
+      }
+      // Place filters out invalid ghosts individually, so reject both partners together.
+      for (let i = start; i < units.length; i++) out.push({ unit: units[i], error });
+      if (error) units.length = start;
+    }
     return out;
   }
   if (!isPieceTool(b.tool)) return out;
@@ -446,10 +468,34 @@ function stoneWall(kind: 'stone' | 'block', w: Wall, from: Spot, to: Spot, free:
   }
   return out;
 }
-/** A whole arch or nothing. Both feet have to stand at one height. */
-function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number): Ghost[] {
-  const r = ARCH.inner + ARCH.thick / 2, a = rad(at.yaw), foot = (s: number) => surfaceAt(at.x + s * r * Math.cos(a), at.z - s * r * Math.sin(a), bp.pieces, sc.terrain), l = foot(-1), h = foot(1), list = archPieces(at.x, Math.max(l, h) + lift, at.z, at.yaw, +nextId('wedge', bp.pieces).split('-')[1]);
-  const error = Math.abs(l - h) > 0.05 ? 'Both feet of the arch need the same height' : (list.map(p => placementError(p, bp.pieces, sc, bp.rubble)).find(Boolean) ?? null); return list.map(piece => ({ piece, error }));
+// Each ring is real masonry, including its two piers. Test all feet before
+// placing anything so a vault cannot silently bridge an uneven foundation.
+export function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number, size = ARCH_SIZE): Ghost[] {
+  const { width, pier, depth } = size;
+  const thick = ARCH.thick * width / ARCH_SIZE.width, radius = (width + thick) / 2;
+  const angle = rad(at.yaw), c = Math.cos(angle), s = Math.sin(angle);
+  const rows = Array.from({ length: depth / ARCH_SIZE.depth }, (_, i) => {
+    const offset = (i + .5) * ARCH_SIZE.depth - depth / 2;
+    const x = at.x + offset * s, z = at.z + offset * c;
+    const feet = [-radius, radius].map(r => ({ x: x + r * c, z: z - r * s }));
+    return { x, z, feet };
+  });
+  const levels = rows.flatMap(row => row.feet.map(p => surfaceAt(p.x, p.z, bp.pieces, sc.terrain)));
+  const base = Math.max(...levels) + lift;
+  let wedge = +nextId('wedge', bp.pieces).split('-')[1], stone = +nextId('stone', bp.pieces).split('-')[1];
+  const list: Piece[] = [];
+  for (const row of rows) {
+    if (pier) for (const foot of row.feet) list.push({
+      id: 'stone-' + stone++, kind: 'stone', x: foot.x, y: base + pier / 2, z: foot.z,
+      yaw: at.yaw, cut: [thick, pier, ARCH_SIZE.depth],
+    });
+    list.push(...archPieces(row.x, base + pier, row.z, at.yaw, wedge, width));
+    wedge += ARCH.n;
+  }
+  const error = Math.max(...levels) - Math.min(...levels) > .05 ? 'All arch feet need the same height'
+    : pier && !sc.allowed.includes('stone') ? 'Stone piers are unavailable here'
+    : list.map(p => placementError(p, bp.pieces, sc, bp.rubble)).find(Boolean) ?? null;
+  return list.map(piece => ({ piece, error, mortared: true }));
 }
 
 // ---- edits: each takes what changes and gives back a function for store.edit ----
@@ -490,7 +536,8 @@ export const place = (g: Ghost[], sc: Scenario, kind: FastenKind = 'rope'): Edit
     if (ps.some(p => p.sling?.deadfall && !ps.some(q => q.cargo === p.id))) return b;
     if (suspensionPreview(ps, b, sc).some(x => x.error)) return b;
   }
-  return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: ps.length ? [...b.fastenings, ...tie(ps.map(p => p.id), pieces, b.fastenings, sc, kind)] : b.fastenings }, sc);
+  const joints = ps.length ? tie(ps.map(p => p.id), pieces, b.fastenings, sc, add[0].mortared ? 'mortar' : kind) : [];
+  return seat({ ...b, pieces, units: [...(b.units ?? []), ...us], fastenings: [...b.fastenings, ...joints] }, sc);
 };
 import { pruneCords } from '../sim/fittings.ts';
 export const removePiece = (id: string, sc?: Scenario): Edit => b => {
@@ -525,7 +572,7 @@ function ropeIssue(p: Piece, bp: Blueprint, sc: Scenario) {
   }
   return null;
 }
-const movedGhost = (piece: Piece, bp: Blueprint, sc: Scenario): Ghost =>
+export const movedGhost = (piece: Piece, bp: Blueprint, sc: Scenario): Ghost =>
   ({ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) ?? ropeIssue(piece, bp, sc) });
 /** Swaps in a changed piece, keeps joints that still touch, with the kind they had, and ties new contacts. */
 export const movePiece = (p: Piece, sc: Scenario, kind: FastenKind = 'rope'): Edit => b => {
@@ -587,6 +634,11 @@ export const rectOf = (r: Rect, y = 0.04): V3[] => [[r.x0, y, r.z0], [r.x1, y, r
 export const FLAT: Scenario = { ...SCENARIOS.sandbox, terrain: [] }; const alone = new Map<Tool, Blueprint>();
 /** The pieces a click puts down for a platform of this kind on flat, empty ground. */
 export const storeyAlone = (w: Wall): Piece[] => ghosts({ tool: 'platform', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: w }, { x: 0, z: 0, yaw: 0, roll: 0 }, { x: 0, z: 0, yaw: 0, roll: 0 }, { ...FLAT.starter, pieces: [], units: [], fastenings: [], rubble: [] }, FLAT).map(g => g.piece!);
+export function archAlone(wall: Wall) {
+  const empty: Blueprint = { ...FLAT.starter, pieces: [], units: [], fastenings: [], rubble: [] };
+  const draft = arch({ x: 0, z: 0, yaw: 0, roll: 0 }, empty, FLAT, 0, wall.arch);
+  return place(draft, FLAT)(empty);
+}
 /** This tool placed alone on flat, empty ground, with its automatic ties. */
 export function placedAlone(t: Tool): Blueprint {
   if (!alone.has(t)) { const empty = t === 'hoarding' ? walled() : { pieces: [], units: [], fastenings: [], rubble: [] } as unknown as Blueprint, at: Spot = { x: 0, z: 0, yaw: 0, roll: 0 };

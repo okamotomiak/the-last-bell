@@ -321,3 +321,23 @@ test('the last of the way back is the hard one for a crossbowman: he trembles, a
   assert.ok(at(.74, STRING) > .54, `half of the time has brought it ${at(.74, STRING)} of the way`);
   assert.ok(turns >= 5, `his head shakes ${turns} times`); assert.ok(at(.835, LEAN) > .65, `he has come up to ${at(.835, LEAN)} already`);
 });
+
+test('A longbowman raises the shaft for a volley while keeping the string in hand', () => {
+  try {
+    art.plunging = true;
+    let releases = 0;
+    shots('longbow', 204, p => {
+      if (p === undefined || p < .54 || p >= .55) return;
+      const arrow = item('arrow')!, bow = item('bow')!;
+      const nock = on(arrow, 0, -.8, 0), shaft = on(arrow, 0, 0, 0).sub(nock).normalize();
+      const degrees = Math.asin(shaft.y) * 180 / Math.PI;
+      assert.ok(degrees >= 35 && degrees <= 46, String(degrees));
+      assert.ok(nock.distanceTo(palm('longbow', true)) < .01);
+      assert.ok(palm('longbow', false).distanceTo(on(bow, 0, -.07, 0)) < .02);
+      releases++;
+    });
+    assert.ok(releases);
+  } finally {
+    art.plunging = false;
+  }
+});

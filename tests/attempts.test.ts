@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bestOf, builtOf, changes, compare, entries, lineOf, part, sameSiege, stoppedBy, type Line, type Tally } from '../src/game/attempts.ts';
-import { debrief } from '../src/game/debrief.ts';
+import { debrief, stopper } from '../src/game/debrief.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
 import { readSiege, siegeScenario } from '../src/game/siege.ts';
 import { plan } from '../src/sim/layout.ts';
-import { cost, type Blueprint, type Scenario } from '../src/sim/model.ts';
+import { UNIT_SPEC, cost, type Blueprint, type Scenario } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
@@ -54,7 +54,8 @@ test('changes to the castle count pieces, ropes and people, and see what only mo
   const s = SCENARIOS.timber, bp = EARLY_ANSWERS.timber.best, r = (x: Blueprint, n: number): Recording => ({ ...few, blueprint: x, scenario: s, n }), other = { ...bp, pieces: bp.pieces.map((p, i) => i === 0 ? { ...p, x: p.x + .5 } : i === 1 ? { ...p, spikes: 4 } : p) };
   const two = entries([], [r(bp, 1), r(other, 2)], r(other, 3)), d = changes(two[0], two[1])!; assert.deepEqual(d, { parts: [], moved: 1, altered: 1 }); assert.deepEqual(changes(two[1], two[2]), { parts: [], moved: 0, altered: 0 });
   assert.equal(changes({ line: line(1) }, { line: line(2, { built: { post: 6 } }) })!.moved, null, 'without the castles nobody knows what moved'); assert.equal(Object.values(builtOf(bp)).reduce((n, x) => n + x), bp.pieces.length + bp.fastenings.length + bp.units.length);
-  assert.deepEqual(['guard', 'pikeman', 'post', 'caltrops', 'tie:iron', 'gear:pitch'].map(k => part(k, 2).name), ['Guards', 'Pikemen', 'Posts', 'Caltrops', 'Iron fastenings', 'Oil casks']);
+  assert.deepEqual(['guard', 'pikeman', 'longbow', 'post', 'caltrops', 'tie:iron', 'gear:pitch'].map(k => part(k, 2).name), ['Guards', 'Pikemen', 'Longbowmen', 'Posts', 'Caltrops', 'Iron fastenings', 'Oil casks']);
+  for (const k of Object.keys(UNIT_SPEC)) assert.doesNotMatch(`${part(k, 2).name} ${stopper(k).name}`, /mans\b/, k);
 });
 
 test('runs saved before any of this still open, and get their numbers while the recording is there', () => {

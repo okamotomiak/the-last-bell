@@ -48,6 +48,7 @@ The trap designer uses the same two-finger gestures. Its parts fold away once on
 - `src/game/view/touch.ts`: what fingers mean, as plain numbers. Tested by `tests/touch.test.ts`.
 - `src/game/view/editor.tsx`: gestures in the yard. They look at the kind of pointer, so a laptop with a touch screen has both.
 - `src/game/ui/Touch.tsx` and `src/game/ui/hud.ts`: grips, thumb buttons, cards, squad orders, and what is open.
+- `src/game/ui/Tune.tsx`: handles on the selected piece, to resize, turn and tilt it. Held Ctrl or Cmd shows them, and a button on the card of the piece does for fingers. The rules are in `src/game/fineTune.ts`, tested by `tests/fine-tune.test.ts`.
 - `src/app/touch.css`: the phone layout. It depends on `data-phone`, which is set for a coarse pointer on a small screen (`phone()` in `src/game/ui/bits.tsx`). Tablets keep the desktop layout with larger buttons.
 
 ## To try on a real phone

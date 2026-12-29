@@ -1,4 +1,5 @@
 'use client';
+import { archAlone } from '../editing.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { namesIn } from '../names.ts';
 import { armyName, joining, scoreKey, type Army } from '../../sim/armies.ts';
@@ -7,9 +8,9 @@ import { MapPicker } from './MapPicker.tsx';
 import { LONG_GROUNDS, longGround, readLongMap, type LongMap } from '../../sim/longMaps.ts';
 // The Long Siege on screen: stores, the next wave, what can be built, the ideas, and the end of it.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type Blueprint, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
+import { hireCount, DORNAK_RIDERS, postShare, riseShare, SPEC, isBuilding, isKind, isWreck, type Blueprint, type BuildingKind, type Kind, type Piece, type UnitKind } from '../../sim/model.ts';
 import { exitRopes, useDrawing } from './RopeWorkshop.tsx';
-import { materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, startingStock, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
+import { trainingPrice, materialPrice, priceOf, HOUSE_UPGRADE, houseRoom, ARMS, LINE, forecast, BRANCHES, GOODS, IDEAS, PRICE, SITE, startingStock, add, lockOf, open as openTo, priceText, short, times, type Good, type Idea, type Ledger, type Level, type Price, type Wave } from '../../sim/village.ts';
 import { HZ, type EvType } from '../../sim/tune.ts';
 import { TrapResets } from './TrapResets.tsx';
 import { DesignerTile, PlansButton } from './TrapPlans.tsx';
@@ -74,7 +75,7 @@ export function LongStatus() {
 }
 
 // ---- dock ----
-const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'];
+const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'];
 type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },
@@ -84,18 +85,19 @@ const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? times(PRICE.wedge, 7) : PRICE[t as Kind]);
+const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? priceOf(archAlone(wall)) : PRICE[t as Kind]);
 function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for it */ call?: boolean }) {
   const wall = useGame(g => g.wall), { postHeight } = wall;
   const on = useGame(g => g.tool === t), a = about(t)!;
+  const name = t === 'longbow' ? 'Longbow pair' : a.name;
   const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
-  const p = t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall);
+  const p = ARMY.includes(t as UnitKind) ? trainingPrice(t as UnitKind) : t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall);
   const picture = <BuildIcon n={t} />;
   const tile = ARMY.includes(t as UnitKind) ? 'tile unit-tile' : 'tile';
-  if (lock) return <button type="button" className={tile + ' shut'} data-call={call} title={`${a.name}. Work out ${lock.name} in a workshop first.`} aria-label={`${a.name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}>{picture}<span>{a.name}</span><i><BuildIcon n="research" size={15} />{lock.name.startsWith(a.name) ? 'Research' : lock.name.replace(' and ', ' & ')}</i></button>;
+  if (lock) return <button type="button" className={tile + ' shut'} data-call={call} title={`${name}. Work out ${lock.name} in a workshop first.`} aria-label={`${name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}>{picture}<span>{name}</span><i><BuildIcon n="research" size={15} />{lock.name.startsWith(name) ? 'Research' : lock.name.replace(' and ', ' & ')}</i></button>;
   if (ARMY.includes(t as UnitKind)) { // ordered at a barracks, not set down in the yard
-    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className={tile + ' shut'} data-call={call} title={`${a.name}. Build a barracks first.`} aria-label={`${a.name}. Build a barracks first.`} onClick={() => pickTool('barracks')}>{picture}<span>{a.name}</span><i>Barracks first</i></button>;
-    return <button type="button" className={tile} data-call={call} title={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${a.name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}>{picture}<span>{a.name}</span>{n > 0 && <b className="num queued">{n}</b>}<i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
+    const hall = halls(L)[0], n = Object.values(L.sites).reduce((s, o) => s + (o.queue ?? []).filter(k => k === t).length, 0); if (!hall) return <button type="button" className={tile + ' shut'} data-call={call} title={`${name}. Build a barracks first.`} aria-label={`${name}. Build a barracks first.`} onClick={() => pickTool('barracks')}>{picture}<span>{name}</span><i>Barracks first</i></button>;
+    return <button type="button" className={tile} data-call={call} title={`Order: ${name.toLowerCase()}, ${priceText(p)}. ${a.line}`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(p)}. ${n} ordered.`} data-dear={!!short(L.stock, p)} onClick={() => train(t as UnitKind)}>{picture}<span>{name}</span>{n > 0 && <b className="num queued">{n}</b>}<i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
   }
   const label=a.name+', '+priceText(p)+'. '+a.line;
   return <button type="button" className={tile} data-call={call} aria-pressed={on} title={label} aria-label={label} data-dear={!!short(L.stock, p)} onClick={e => choose(e, on ? 'select' : t)}>{picture}<span>{a.name}</span><i><Cost p={p} have={L.stock} size={12} /></i><Kbd k={t} /></button>;
@@ -159,7 +161,7 @@ export function Ideas() {
 /** Ordering soldiers: who comes next, who waits, and where they go. */
 function Hall({ id, L }: { id: string; L: Ledger }) {
   const site = L.sites[id], q = site.queue ?? [], state = L.arms[id], left = Math.ceil(site.left ?? ARMS[q[0]] ?? 0); return <>
-    <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = about(k)!.name, lack = short(L.stock, PRICE[k]); return <button type="button" key={k} className="btn" disabled={q.length >= LINE} data-dear={!!lack} title={`${name}, ${priceText(PRICE[k])}, ${ARMS[k]} s`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(PRICE[k])}`} onClick={() => train(k)}><UnitIcon n={k} size={20} /><span>{name}</span><Cost p={PRICE[k]} have={L.stock} size={12} /></button>; })}</div>
+    <div className="hire">{ARMY.filter(k => !lockOf(k, L.known)).map(k => { const name = k === 'longbow' ? 'Longbow pair' : about(k)!.name, price = trainingPrice(k), lack = short(L.stock, price); return <button type="button" key={k} className="btn" disabled={q.length + hireCount(k) > LINE} data-dear={!!lack} title={`${name}, ${priceText(price)}, ${ARMS[k]} s per soldier`} aria-label={`Order: ${name.toLowerCase()}, ${priceText(price)}`} onClick={() => train(k)}><UnitIcon n={k} size={20} /><span>{name}</span><Cost p={price} have={L.stock} size={12} /></button>; })}</div>
     {q.length > 0 && <><small>{site.done < 1 ? 'They start when it is ready' : state === 'inside' ? `${about(q[0])!.name} ready in ${left} s` : state ? 'A villager is on the way' : L.villagers ? 'Waiting to start' : 'Waiting for a villager'}</small>{state === 'inside' && <Meter v={1 - (site.left ?? 0) / ARMS[q[0]]!} tone="good" label="Putting on gear" />}<div className="line-up">{q.map((k, i) => <button type="button" key={i} className="btn" title={`Call off: ${about(k)!.name.toLowerCase()}. You get everything back.`} aria-label={`Call off: ${about(k)!.name.toLowerCase()}`} onClick={() => order({ type: 'untrain', id, at: i })}><UnitIcon n={k} size={18} /><Icon n="close" size={10} /></button>)}</div></>}
     <small>{matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Right click'} the ground or a wall to move the flag, where new soldiers gather.</small>
   </>;

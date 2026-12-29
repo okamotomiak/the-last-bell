@@ -83,7 +83,12 @@ vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), le
 transformed += off / iSc;
 vLocal = position * iSc + off;${RISE}${HEM}${BEND}
 ${WIND}
-vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS; vA = iA; vB = iB; vLN = normal;
+vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS;
+if (aS.x == 19.) {
+  // Signed distance across the bed, even for rotated radial joints.
+  vS.y = iSc.x < min(iSc.y, iSc.z) ? vLocal.x : (iSc.y < iSc.z ? vLocal.y : vLocal.z);
+}
+vA = iA; vB = iB; vLN = normal;
 #if defined(LB_CUT) || defined(LB_WOOD)
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (objectNormal / (iSc * iSc)));
 #else
@@ -201,9 +206,16 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
   }
   else if (s == 19.) { // lime and sharp sand, struck off with a trowel and weathered: pits, grit and grey patches
-    float a = texture(uN, P * .42 + seed).r, b = texture(uN, P * 2.3 + seed).r, d = texture(uN, P * 6.1).r;
-    c *= .62 + .3 * n + .34 * a + .22 * b; c = mix(c, vec3(.2, .185, .15), .5 * smoothstep(.55, .8, a)); c = mix(c, c * (d > .5 ? 1.3 : .7), .55 * smoothstep(.12, .3, abs(d - .5)));
-    c *= 1. - .6 * smoothstep(.72, .82, b); fRough = 1.;
+    float lime = texture(uN, P * .56 + seed).r;
+    float sand = texture(uN, P * 2.8 + seed).r;
+    float grit = texture(uN, P * 5.9 + seed).r;
+    // Irregular shadow where the recessed pointing meets the dressed stone.
+    float across = vS.y + .009 * (lime - .5) + .003 * (sand - .5);
+    float edge = smoothstep(.002, .014, abs(across));
+    vec3 binder = mix(vec3(.21, .175, .131), c, smoothstep(.2, .8, lime));
+    c = binder * (.46 + .42 * n + .5 * sand) * (1. - .56 * edge);
+    c *= 1. - .62 * smoothstep(.66, .83, sand) + .48 * smoothstep(.62, .86, grit);
+    fRough = 1.;
   }
   else if (s == 21.) { // The damp, trampled dirt between the logs.
     float grit = texture(uN, P * 3.5 + seed).r;

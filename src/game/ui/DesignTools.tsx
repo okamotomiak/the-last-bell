@@ -60,6 +60,8 @@ export const labels: Record<Tool, string> = {
   plank: 'Deck',
   stone: 'Stone',
   block: 'Great stone',
+  arch: 'Arch',
+  wedge: 'Arch stone',
   sand: 'Sand bed',
   brace: 'Brace',
   merlon: 'Panel',
@@ -594,7 +596,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
           <BuildIcon n="turn" size={22} /> Turn · {yaw}°
         </button>
       )}
-      {!fit && canTilt(p) && (
+      {!fit && (canTilt(p) || p.kind === 'wedge') && (
         <NumberStep label="Tilt" value={p.roll ?? 0} min={-180} max={180} unit="°" step={5}
           change={(angle) => set({ ...brush, ...(stock === 'brace' ? {roll: angle} : {tilt: angle}) })} />
       )}
