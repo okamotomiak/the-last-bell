@@ -963,8 +963,8 @@ function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: 
 }
 /** Brings the weapon in GM to the right hand, which holds it so far along the shaft. An axe slides through the fist to there as he comes on guard, and not all at once when he is. */
 function inFist(at: number, K: number) { T.setFromMatrixColumn(GM, 2).normalize().multiplyScalar(at * K); GM.setPosition(O.setFromMatrixPosition(HR).sub(T)); }
-/** Where along the shaft the right hand has it. As it comes off the back it is held where he took it, since it still turns in the fist, and slides to its place at the end. */
-function onHaft(type: string, slung: number) { return haft(type)[0] * (1 - seg(slung, 0, .25)); }
+/** Where along the shaft the right hand has it. As it comes off the back it is held where he took it, since it still turns in the fist, and slides to its place at the end. A troll has its club by the end all along: its blows are measured by that. */
+function onHaft(type: string, slung: number) { return type === 'troll' ? 0 : haft(type)[0] * (1 - seg(slung, 0, .25)); }
 /** Turns the weapon in GM from the way it hangs in the fist to where the pose has it. The dying by way of straight ahead: the straight way round is now one way and now the other, and it would jump. */
 function comeRound(u: number, alive: boolean) {
   GM.decompose(O, boardTurn, SV); HR.decompose(T, boardQ, V1); if (alive) { GM.compose(O, boardQ.slerp(boardTurn, u), SV); return; } OVERHEAD.setFromRotationMatrix(CHEST.extractRotation(PV)); drawn.copy(OVERHEAD);
@@ -987,8 +987,8 @@ function stays(upper: THREE.Matrix4, lain: number, bend: number, yet: number) { 
 function toHilt(upper: THREE.Matrix4, bend: number, type: string, L: Parameters<typeof onBack>[2], slung: number, shoulder: number) {
   const a = 1 - slung, hip = L.right === 'sword', k = seg(a, 0, .32) * (1 - (hip ? seg(a, .6, 1) : seg(a, .38, .95))); if (!k) return bend;
   H1.setFromMatrixPosition(hip ? atHip(M3, seg(a, .34, .62)) : onBack(M3, type, L, 1, HR)); const from = handOf(upper, bend); T.copy(H1).applyMatrix4(INV); T.lerpVectors(from, T, k);
-  // Out beside the hip on the way there and back, not through it. Over the shoulder it goes up past the ear with the elbow out to the side: close by the joint the elbow would not know which side to be on, and swap.
-  if (hip) T.z += .16 * Math.sin(PI * k); else { T.x -= .07 * Math.sin(PI * k); T.y += .3 * Math.sin(PI * k); } return comeTo(upper, -1, shoulder, seg(k, 0, .3), bend, 0, hip ? 0 : .6);
+  // Out beside the hip on the way there and back, not through it. Over the shoulder it goes a little up and out with the elbow to the side: close by the joint the elbow would not know which side to be on, and swap.
+  if (hip) T.z += .16 * Math.sin(PI * k); else { T.x -= .14 * Math.sin(PI * k); T.y += .15 * Math.sin(PI * k); } return comeTo(upper, -1, shoulder, seg(k, 0, .3), bend, 0, hip ? 0 : .7);
 }
 
 function plantBoots(a: Ascent, feet: THREE.Matrix4, scale: number) {
