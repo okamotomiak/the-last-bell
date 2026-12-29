@@ -135,3 +135,12 @@ test('one of the dead who turns on somebody beside him comes round to him at one
   const { spin } = await most(battle([{ type: 'zombie', side: 'raid', at: t => [0, 0, t < 80 ? 0 : t < 84 ? .28 * (t - 79) : Math.min(2.4, 1.12 + .15 * (t - 83)), t < 82 ? ANIM.move : ANIM.strike + Math.min(.3, (t - 82) / 90)] }]), 40, 130);
   assert.ok(spin < .24, `he turns ${spin} rad in a tick`);
 });
+
+test('an orc whose kick is broken off keeps his height until the boot is down again', async () => {
+  const from = 60, r = battle([
+    { type: 'orc', side: 'raid', at: t => [0, 0, 0, t >= from && t < from + 31 ? ANIM.strike + (t - from) / 60 : ANIM.move] }, { type: 'vanguard', side: 'home', at: () => [0, 1.2, Math.PI, ANIM.move] },
+  ], [{ tick: from, from: 0, to: 1, bash: false, kick: true, result: 'windup', pos: [0, 1, .6] }]);
+  let old: Seen | undefined, drop = 0;
+  await watch(r, (s, t) => { if (old && t > from + 25 && t < from + 60) drop = Math.max(drop, ...[0, 1, 2].map(i => old!.at[i].y - s.at[i].y)); old = s; });
+  assert.ok(drop < .06, `he sinks by ${drop} m in a tick`);
+});
