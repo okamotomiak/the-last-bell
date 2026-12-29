@@ -29,7 +29,7 @@ import { Formations } from './formations.ts';
 import { fells } from './felled.ts';
 import { Ladders } from './ladders.ts';
 import { bodyKind, gripOf, isLimb, limpOf, lost, pickPart, woundText, type Harm, type Part, type Scar } from './wounds.ts';
-import { readCareer, bonus, gain, level, type Career } from './veterans.ts';
+import { readCareer, bonus, gain, level, LEADERSHIP, type Career } from './veterans.ts';
 import { credit, stopped } from './scouting.ts';
 import { isRig } from './commander.ts';
 import { aimed, DUCKS, leave, posed, tidy } from './cover.ts';
@@ -898,14 +898,27 @@ export class Units {
       Math.hypot(k.x - u.x, k.z - u.z) < CAPTAIN_RADIUS);
   }
 
+  private leadership(u: Person, includeSelf = false) {
+    let rank = 0;
+    for (const knight of this.list) {
+      if ((!includeSelf && knight === u) || knight.type !== 'knight' || knight.side !== u.side || !able(knight)) continue;
+      if (Math.hypot(knight.x - u.x, knight.z - u.z) <= LEADERSHIP.radius)
+        rank = Math.max(rank, bonus(knight.career, 2));
+    }
+    return rank;
+  }
+
   combat(u: Person) {
     if (u.type === 'zombie' || u.type === 'zombear') return COMBAT.steady;
     const mood = COMBAT[combatMood(this.nerve(u), u.side === 'raid', this.sim.fire.frightens(u.x, u.y, u.z), this.led(u))];
     const c = u.career, w = weary(this, u);
     if (!c || u.type === 'mason') return w.time === 1 ? mood : { time: mood.time * w.time, spread: mood.spread * w.spread, hit: mood.hit * w.hit, hesitate: mood.hesitate };
-    return { time: mood.time * w.time * (1 - .05*bonus(c,1)),
-      spread: mood.spread * w.spread * (1 - .1*bonus(c,0)),
-      hit: mood.hit * w.hit * (u.type === 'guard' || u.type === 'pikeman' ? 1+.07*bonus(c,2) : 1), hesitate: mood.hesitate };
+    const rank = u.side === 'home' && this.sim.s.id === 'survival' ? this.leadership(u) : 0;
+    const accuracy = LEADERSHIP.accuracy * rank / 100;
+    // Attack speed is a rate. Ranged accuracy controls aim spread, melee accuracy controls hit chance.
+    return { time: mood.time * w.time * (1 - .05*bonus(c,1)) / (1 + LEADERSHIP.speed * rank / 100),
+      spread: mood.spread * w.spread * (1 - .1*bonus(c,0)) * (1 - accuracy),
+      hit: mood.hit * w.hit * (u.type === 'guard' || u.type === 'pikeman' ? 1+.07*bonus(c,2) : 1) * (1 + accuracy), hesitate: mood.hesitate };
   }
 
   // Only between attacks. Reacquiring a target cannot keep restarting a flinch.
@@ -1189,12 +1202,7 @@ export class Units {
   /** Adds to someone's fright and keeps count of what caused it. What has worn off since counts for less. */
   fright(u: Person, amount: number, why: Fear) {
     if (u.mem.hidden && u.side === 'raid') return; // down in a hole he sees and hears nothing of it
-    if (u.side === 'home' && u.career) {
-      let leadership = 0;
-      for (const knight of this.list) if (knight.type === 'knight' && able(knight) && Math.hypot(knight.x-u.x,knight.z-u.z)<=5)
-        leadership = Math.max(leadership,bonus(knight.career,2));
-      amount *= 1-.08*leadership;
-    }
+    if (u.side === 'home' && u.career && this.sim.s.id !== 'survival') amount *= 1 - .08 * this.leadership(u, true);
     const f = u.fears, keys = Object.keys(f) as Fear[], sum = keys.reduce((s, k) => s + f[k]!, 0), left = sum ? Math.min(1, u.stress / sum) : 0;
     for (const k of keys) f[k]! *= left;
     f[why] = (f[why] ?? 0) + amount; u.stress += amount; if (!u.dread || f[why]! >= (f[u.dread] ?? 0)) u.dread = why;

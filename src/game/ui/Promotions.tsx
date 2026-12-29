@@ -82,11 +82,11 @@ export function Company({initial}:{initial?:string}) {
               ask({id:u.id,at:c.picks.length});say((humanName(u)??u.id)+': '+title+' chosen.');
               promote(u.id,i,c.picks.length);}}>
               <Icon n={marks[role][i]} size={44}/><strong>{title}</strong>
-              <span>{avail?effect(role,c,i):n?effect(role,current,i):effect(role,c,i)}</span>
+              <span>{effect(role,!avail && n ? current : c,i,!!sv && !L)}</span>
               <small>{n?'Rank '+n:'Untrained'}{avail?' → '+(n+1):''}</small>
             </button>;
           })}</div>
-          <p className="dim">Bonuses show the total after training. At level 6, deeds earn a title.</p>
+          <p className="dim">Bonuses show the total after training. {sv && !L && role==='knight' && 'Only the strongest nearby knight helps each ally. '}At level 6, deeds earn a title.</p>
         </>;
       })()}
       <Scouts of={L??sv}/>
