@@ -100,11 +100,23 @@ test('nothing sticks in the dead or stands up out of them that is not there: wea
     s.painter.dispose();
   }
 });
-test('a falling deck bursts only the heads that are under it', async () => {
-  const r = battle('deck-road', 480), s = await studio(r), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot]; let burst = 0;
-  pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert(), seen = s.at(T - 1);
-  for (const [id] of hit) { const head = new Vector3(0, .12, 0).applyMatrix4(seen.get(`${id} #1`)!).applyMatrix4(deck); assert.ok(!fateAt(r, id, T + 50)!.burst, `${id} bursts while the deck hangs`); if (!fateAt(r, id, T + 140)!.burst) continue; burst++; assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`); }
-  assert.ok(burst > 0, `${burst} heads burst`); s.painter.dispose();
+test('a falling deck bursts only the heads that are under it, and only as it comes down on whoever holds it up', async () => {
+  // Chance has a say in whose head goes, and the deck may slide off over the very one whose would: with the seed of the yard it does. So more than one fall is looked at, each for as long as it takes.
+  let burst = 0;
+  for (const seed of [undefined, 1, 2, 3, 4, 5, 6, 7]) {
+    const r = battle('deck-road', 640, seed), P = new Float32Array(POSE), hit = [...indexOf(r).down].filter(([id]) => id.startsWith('shield')), T = hit[0][1], end = r.frames.at(-1)!.tick, slot = indexOf(r).slot.get('plank-1')!, { dims } = r.bodies[slot], boards = r.bodies.filter(b => b?.kind === 'board'), name = `seed ${seed ?? 'of the yard'}:`;
+    const gone = hit.flatMap(([id, d]) => { for (let t = d; t <= end; t++) if (fateAt(r, id, t)!.burst) return [[id, t] as const]; return []; }); if (!gone.length) continue;
+    const s = await studio(r), top = (id: string, t: number) => new Vector3(0, .12, 0).applyMatrix4(s.at(t).get(`${id} #1`)!), low = (at: Vector3, t: number) => { const inside = boards.map(b => depthIn(r, b, t)); for (let y = 0; y < 3; y += .05) if ([[0, 0], [.25, 0], [-.25, 0], [0, .25], [0, -.25]].some(([x, z]) => inside.some(d => d(new Vector3(at.x + x, y, at.z + z)) > -.03))) return y; return Infinity; };
+    pose(r, slot, T - 1, frameAt(r, T - 1), P); const deck = new Matrix4().compose(new Vector3(P[0], P[1], P[2]), new Quaternion(P[3], P[4], P[5], P[6]), new Vector3(1, 1, 1)).invert();
+    for (const [id, t] of gone) {
+      burst++; const head = top(id, T - 1).applyMatrix4(deck), last = top(id, t - 1), chest = new Vector3().setFromMatrixPosition(s.at(t - 1).get(`${id} #0`)!), wood = Math.min(low(last, t), low(chest, t));
+      assert.ok(Math.abs(head.x) < dims[0] / 2 + .1 && Math.abs(head.z) < dims[2] / 2 + .1, `${name} ${id} bursts ${(Math.abs(head.z) - dims[2] / 2).toFixed(2)} m in front of the deck`);
+      assert.ok(wood < 1.3, `${name} ${id} bursts while the deck hangs ${wood.toFixed(2)} m over the ground, ${t - T} ticks on`);
+      assert.ok(last.y > .5, `${name} ${id} bursts ${t - T} ticks on, when he lies on the ground already with his head ${last.y.toFixed(2)} m up`);
+    }
+    s.painter.dispose();
+  }
+  assert.ok(burst > 0, `${burst} heads burst`);
 });
 
 test('those under a hanging deck hold it up: nobody lies flat under wood that is high over him, and it goes through nobody', async () => {
