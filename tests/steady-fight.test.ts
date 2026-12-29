@@ -161,3 +161,13 @@ test('an axeman at a gate keeps the haft when he begins to hew', async () => {
   const most = await quickest('axeman', 'raid', t => (t % 80) < 50 ? ANIM.move : ANIM.strike + Math.min(.3, (t % 80 - 50) / 60), 100, 230);
   assert.ok(most < .3, `a hand goes ${most} m in a tick`);
 });
+
+test('whoever is hit feels it to its end, though the other one already swings at somebody else', async () => {
+  const { Duels } = await import('../src/game/view/duels.ts'), { indexOf, frameAt } = await import('../src/game/recording.ts');
+  const r = battle([
+    { type: 'guard', side: 'home', at: t => [0, 0, 0, ANIM.strike + (t < 90 ? Math.max(0, Math.min(.55, (t - 60) / 55)) : (t - 90) / 55)] }, { type: 'captain', side: 'raid', at: t => [0, 1.2 + Math.max(0, t - 80) * .02, Math.PI, ANIM.move] }, { type: 'footman', side: 'raid', at: () => [1, .8, Math.PI, ANIM.move] },
+  ], [{ tick: 60, from: 0, to: 1, bash: false, result: 'windup', pos: [0, 1, .6] }, { tick: 80, from: 0, to: 1, bash: false, result: 'hit', pos: [0, 1, .6] }, { tick: 90, from: 0, to: 2, bash: false, result: 'windup', pos: [0, 1, .6] }]);
+  const duels = new Duels(), ix = indexOf(r); let was = 0, drop = 0, felt = 0;
+  for (let t = 80; t < 112; t++) { duels.prepare(r, ix, t, frameAt(r, t)); const now = duels.get(1)?.hurt ?? 0; drop = Math.max(drop, was - now); felt = Math.max(felt, now); was = now; }
+  assert.ok(felt > .9 && drop < .2, `it goes by ${drop} in a tick, from ${felt}`);
+});
