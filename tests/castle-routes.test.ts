@@ -24,7 +24,7 @@ for (const location of ['narrows', 'lantern', 'frost'] as const) test(`a Dornak 
 for (const location of ['narrows', 'frost'] as const) test(`a golem climbs the stairs to the bell: ${location}`, () => {
   const s = siege('golem', { location }); assert.ok(until(s.starter, s, 130, sim => { const u = big(sim, 'golem'); return !!u && sim.units.feet(u) > s.bell[1] - 0.3; }));
 });
-for (const [name, of] of [['wood', { walled: true }], ['stone', { walled: true, stone: true }], ['wood on tall posts', { height: 3.6 }]] as [string, Partial<Storey>][]) test(`a Dornak breaks through a floor with battlements above its reach: ${name}`, () => {
+for (const [name, of] of [['wood', { walled: true }], ['stone', { walled: true, stone: true }], ['wood on tall posts', { height: 3.6 }], ['stone on tall posts', { height: 3.6, stone: true }]] as [string, Partial<Storey>][]) test(`a Dornak breaks through a floor with battlements above its reach: ${name}`, () => {
   const s = siege('dornak', {}), storey = { ...STOREY, ...of }, fastenWith = storey.stone ? 'mortar' : 'rope', brush: Brush = { tool: 'platform', yaw: 0, roll: null, lift: 0, fastenWith, wall: { ...WALL, storey } };
   let bp = bare(s); const aim = (x: number, z: number) => ({ x, y: 0, z, n: [0, 1, 0] as V3, id: null });
   for (const [a, b] of [[-9.5, -1], [-1, 9.5]]) bp = place(ghosts(brush, spotFor(brush, aim(a, 4), bp, s), spotFor(brush, aim(b, 1), bp, s), bp, s), s, fastenWith)(bp);
