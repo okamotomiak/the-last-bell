@@ -37,7 +37,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
 import { near, shotOf } from './shot.ts';
-import { STRIKES as THROWN, lags, outBy, riddenOf, struckAt } from './ridden.ts';
+import { STRIKES as THROWN, lags, outBy, riddenOf, struckAt, thrownOn } from './ridden.ts';
 import { sole, stainHeight } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
@@ -874,7 +874,7 @@ export class Particles {
       if (f.size && parted(f)) { this.gush(r, f, slot, e.id, tick); continue; }
       if (f.bleeds) { this.fine = true; for (const [n, d] of f.bleeds(tick).drops.entries()) { const t = (tick - d.at) / HZ; if (t < 0 || tick > d.lands || this.reduced && n % 2) continue; const [x, y, z] = d.p, [vx, vy, vz] = d.v; const fresh = .5 * Math.max(0, 1 - t * 12); /* for a moment it is as bright as it gets, or nobody sees it from where the whole battle is seen */ this.put(SPARK, x + vx * t, y + vy * t - DROPS_FALL / 2 * t * t, z + vz * t, d.size * (1 + .7 * fresh), d.dark !== undefined ? RUNS.lerpColors(cSPRAY[n % 3], cFRESH, .8 * (1 - d.dark) /* the heavy ones stay bright all the way down, to be seen from far off */).multiplyScalar(1 - .5 * d.dark) : fresh ? RUNS.lerpColors(cSPRAY[n % 3], cFRESH, fresh) : cSPRAY[n % 3], Math.min(1, (d.lands - tick) / 1.5 + .3) * (1 - .3 * (d.dark ?? 0)), 0, .6 + 2 * fresh, 0, vx, vy - DROPS_FALL * t, vz, .006 + .02 * fresh /* and drawn out, so that they are one spurt there and drops only later */); } continue; } // see bleeds in headsman.ts
       // `side` and `up` are measured on the body itself, so a stump is found however it lies
-      const at = (t: number, side: number, up: number, lift = 0) => { if (!pose(r, slot, t, frameAt(r, t), this.buf)) return null; const b = this.buf; BQ.set(b[3], b[4], b[5], b[6]); BV.set(side, up, 0).applyQuaternion(BQ); return [b[0] + BV.x, b[1] + BV.y + lift, b[2] + BV.z]; };
+      const rode = riddenOf(r, r.bodies[slot]), at = (t: number, side: number, up: number, lift = 0) => { if (!pose(r, slot, t, frameAt(r, t), this.buf)) return null; const b = this.buf; if (rode && t >= rode.down) { const half = b[1] - sole(b, r.bodies[slot].dims); thrownOn(r, r.bodies[slot], { ...rode }, t, BV, BQ, half > .5 ? half : .85, rode.floor); const [x, y, z] = [BV.x, BV.y, BV.z]; BV.set(side, up + .85, 0).applyQuaternion(BQ); return [x + BV.x, Math.max(rode.floor + .05, y + BV.y) + lift, z + BV.z]; } BQ.set(b[3], b[4], b[5], b[6]); BV.set(side, up, 0).applyQuaternion(BQ); return [b[0] + BV.x, b[1] + BV.y + lift, b[2] + BV.z]; };
       const s = (tick - f.tick) / HZ, k = f.tick * 37 + slot, open = parted(f), m = f.maul, off = f.burst ? 'head' : f.off, side = off === 'armL' || off === 'legL' ? 1 : off === 'armR' || off === 'legR' ? -1 : 0, arm = off === 'armL' || off === 'armR';
       const [sx, sy] = off === 'head' ? [0, 0.62] : arm ? [side * 0.26, 0.42] : side ? [side * 0.11, -0.42] : [0, 0.05], way = m ? m.toward : f.seat?.way ?? (f.at?.[3] ?? 0) + f.yaw, dx = Math.sin(way), dz = Math.cos(way); this.fine = !!f.seat;
       // squeezed out from between the teeth at every jerk
