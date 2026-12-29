@@ -10,7 +10,7 @@ import { roadStones } from './stonePlaces.js';
 // Later chapters share the campaign actors, hand constraints, weather clock and cinematic lens.
 // Sets live only while their scene is active. All dimensions here are in metres.
 import * as T from 'three';
-import { GroundContacts, reliefMesh, stoneFinish } from './outcrops.ts';
+import { GroundContacts, cragged, reliefMesh, stoneFinish } from './outcrops.ts';
 import { leadHorse } from './horse.js';
 import { company } from './company.js';
 import { prop } from './props.js';
@@ -57,11 +57,15 @@ function setFor(map, key, ending, models) {
   const contacts = new GroundContacts(36, map.low ? 512 : 1024);
   const natural = new Map();
   function mineral(name) {
-    if (!natural.has(name))
+    if (!natural.has(name)) {
+      const finish = own(stoneFinish(kit.outcrops, snow));
+      // The cliff of the stair village is far taller than the scan.
+      if (name === 'slab' && kit.cliff) cragged(finish, kit.cliff, 3.4);
       natural.set(name, {
         geometry: own(reliefMesh(name, name === 'moss' || name === 'shale', name === 'slab')),
-        material: own(stoneFinish(kit.outcrops, snow)),
+        material: finish,
       });
+    }
     return natural.get(name);
   }
   const paints = new Map();
@@ -127,6 +131,14 @@ function setFor(map, key, ending, models) {
     floor.material.map.wrapS = floor.material.map.wrapT = T.RepeatWrapping;
     floor.material.map.repeat.set(10, 9);
     floor.material.map.needsUpdate = true;
+  }
+  if (snow && kit.snow?.isTexture) {
+    // The picture is mid grey, so the paint makes up for it.
+    floor.material = own(floor.material.clone());
+    floor.material.map = own(kit.snow.clone());
+    floor.material.map.repeat.set(12, 9);
+    floor.material.map.needsUpdate = true;
+    floor.material.color.multiplyScalar(4.4);
   }
   // Keep the floor separate from any props of the same paint colour.
   floor.material = own(floor.material.clone());
@@ -718,13 +730,13 @@ function setFor(map, key, ending, models) {
     if (key === 'forge') {
       for (let i = -4; i <= 4; i++)
         for (let j = 0; j < 5; j++)
-          if (Math.abs(i) > 1 || j >= 3) put('body_ashlar', i * 1.21, 0.32 + j * 0.64, -2.51, 1.218, 0.64, 0.75);
+          if (Math.abs(i) > 1 || j >= 3) masonry(i * 1.21, 0.32 + j * 0.64, -2.51, 1.218, 0.64, 0.75);
       put(0x19191c, 0, 1, -2.76, 3.9, 2.1, 0.34);
       if (!fit('forge', 0.14, 0, -1.61, 1.17, 3.22, 2.32, -PI / 2))
         place('brazier', 0, -1.73, 0.013);
       place('barrel', -2.33, -1.82, 0.12);
       fit('anvil', -1.21, 0, -1.25, 0.79, 0.955, 0.58, -0.32);
-      for (const i of [-1, 1]) put('body_ashlar', i * 4.73, 2.51, 0.05, 0.6, 5.03, 6);
+      for (const i of [-1, 1]) masonry(i * 4.73, 2.51, 0.05, 0.6, 5.03, 6);
       if (!fit('bench', 0.07, 0, -0.18, 1.055, 0.775, 0.87)) {
         put(0x724936, 0, 0.71, -0.19, 1.01, 0.13, 0.86);
         for (const x of [-0.41, 0.41]) put('body_post', x, 0.35, -0.3, 0.059, 0.71, 0.059);

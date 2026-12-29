@@ -10,6 +10,14 @@ Made by `scripts/make-surfaces.py` from the owner's four sheets in `art/surfaces
 
 The same script makes `grass`, `mud` and `gravel` in `public/campaign/places`.
 
+## Cliffs, snow, sand and ice
+
+Painted for this game with an image generator, kept in `art/scenery` and fitted by `scripts/make-scenery.py`.
+
+- `crags.webp`: limestone, granite, snow, sand and ice, 1024 pixels each, with `crags-relief.webp`. Read by `src/game/view/field.ts`
+- `public/campaign/cliff.webp` and `snow.webp`: the same limestone and snow for the ledges and scenes of the campaign
+- the tiles of iron, leather, linen, tilled soil, thatch, plaster, bark and wool in `public/field-colors.jpg` and `field-detail.jpg`
+
 ## Pots and braziers
 
 `public/workshop/clay.webp`, `iron.webp` and `coals.webp` repeat both ways, and `public/ui/icons/shop-smokePot.webp`, `shop-brazier.webp` and `shop-powderKeg.webp` are their buttons. Painted for this game with an image generator. The models themselves are made in `src/game/view/vessels.ts`.

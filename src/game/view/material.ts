@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
 import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
-import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL } from './field.ts';
+import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
 export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21 } as const;
@@ -236,13 +236,14 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   if (uIce > .5) {
     // the pictures of rock and turf only lend their relief here, not their brown and green
     const vec3 luma = vec3(.3, .59, .11);
-    if (ice) c = bare * clamp(mix(1., dot(c, luma) / max(.02, dot(bare, luma)), .55), .6, 1.25);
+    if (ice) c = bare * clamp(mix(1., dot(c, luma) / max(.02, dot(bare, luma)), s == 7. ? .8 : .55), .6, 1.25);
     if (s == 10.) {
       // blue shade in the hollows, and crevasses in the open ice
       float open = max(smoothstep(20., 30., abs(P.x)), smoothstep(-40., -62., P.z)), veil = texture(uN, vec3(P.xz * .09, .4)).r, fine = texture(uN, vec3(P.xz * .6, .7)).r;
       float way = texture(uN, vec3(P.xz * .0031, .3)).r + .035 * (texture(uN, vec3(P.xz * .03, .6)).r - .5) + .008 * (fine - .5);
       float gap = (1. - smoothstep(.002, .0085, abs(way - .5))) * smoothstep(.44, .54, texture(uN, vec3(P.xz * .006, .85)).r) * open;
       c = mix(vec3(.50, .69, .86), vec3(.84, .92, .985), clamp(1.5 * dot(bare, luma) - .32 + .3 * (veil - .5) + .12 * (fine - .5), 0., 1.));
+      c *= mix(vec3(1.), vec3(drift * .9, drift * .96, drift) + .04, .7);
       c = mix(c, vec3(.02, .27, .47), .92 * gap);
     }
   }
@@ -343,14 +344,25 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
     m.roughness = .98;
     m.metalness = 0;
   }
-  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch';
+  const grain = !GRAINED.has(m.name) ? 0 : m.name === 'farm' ? 2 : m.name === 'camp' ? 3 : m.name === 'house' || m.name === 'store' || m.name === 'lumber' ? 4 : 1;
+  if (grain) m.defines.LB_GRAIN = grain;
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch' + grain;
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
   if (m.name === 'Blackened iron' || m.name === 'Burnished steel') m.color.multiplyScalar(1.85);
   if (m.name === 'Cast bronze') m.color.multiplyScalar(1.35);
   for (const tex of [m.map, m.normalMap, m.roughnessMap]) if (tex) tex.anisotropy = 4;
-  return patch(m, true);
+  patch(m, true);
+  if (grain) {
+    const surface = m.onBeforeCompile;
+    m.onBeforeCompile = (s, gl) => {
+      surface.call(m, s, gl);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', GRAIN_HEAD + '#include <common>').replace('#include <map_fragment>', '#include <map_fragment>' + GRAIN_COLOR)
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + GRAIN_NORMAL);
+    };
+  }
+  return m;
 }
 /** Cut stone of any size, see cutStone.ts. The colour goes over the maps. */
 export function cutMaterial(name: string, color: THREE.Color) {

@@ -4,8 +4,8 @@ import * as THREE from 'three';
 
 /** A picture with square tiles one below the other, as one texture with a layer for each. Small screens get large tiles at half the size. */
 export async function sheet(src: string | string[], layers: number, full = 512, colour = false) {
-  const images = await Promise.all([src].flat().map(async src => { const image = new Image(); image.src = src; await image.decode(); return image; })), each = layers / images.length;
-  if (images.some(image => image.naturalWidth !== full || image.naturalHeight !== each * full))
+  const images = await Promise.all([src].flat().map(async src => { const image = new Image(); image.src = src; await image.decode(); return image; })), heights = images.map(image => image.naturalHeight / full);
+  if (images.some(image => image.naturalWidth !== full) || heights.reduce((a, b) => a + b) !== layers)
     throw new Error('Unexpected field sheet dimensions');
   const side = full > 512 && matchMedia('(pointer: coarse)').matches ? full / 2 : full;
   const canvas = document.createElement('canvas');
@@ -13,9 +13,10 @@ export async function sheet(src: string | string[], layers: number, full = 512, 
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
   const stride = side * side * 4;
   const pixels = new Uint8Array(stride * layers);
-  for (let i = 0; i < layers; i++) {
-    ctx.drawImage(images[Math.floor(i / each)], 0, (i % each) * full, full, full, 0, 0, side, side);
-    pixels.set(ctx.getImageData(0, 0, side, side).data, i * stride);
+  let layer = 0;
+  for (const [i, image] of images.entries()) for (let j = 0; j < heights[i]; j++, layer++) {
+    ctx.drawImage(image, 0, j * full, full, full, 0, 0, side, side);
+    pixels.set(ctx.getImageData(0, 0, side, side).data, layer * stride);
   }
   const map = new THREE.DataArrayTexture(pixels, side, side, layers);
   map.wrapS = map.wrapT = THREE.RepeatWrapping;
@@ -31,11 +32,11 @@ export const field = {
   fieldColor: { value: null as THREE.DataArrayTexture | null },
   fieldDetail: { value: null as THREE.DataArrayTexture | null },
   fieldReady: { value: false },
-  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. Then the four sorts of stone in SLAB. */
+  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. Then the four sorts of stone in SLAB, and limestone, granite, snow, sand and ice from scripts/make-scenery.py. */
   soilColor: { value: null as THREE.DataArrayTexture | null },
   soilRelief: { value: null as THREE.DataArrayTexture | null },
   soilReady: { value: false },
-  /** 0 where the ground is sand, snow or ice */
+  /** 1 where the ground is soil, 0 where it is snow or ice, -1 where it is sand */
   uSoil: { value: 1 },
 };
 let pending: Promise<void> | undefined;
@@ -52,7 +53,7 @@ export function loadField() {
 
 let soil: Promise<void> | undefined;
 /** Never fails: without its maps the ground is drawn from the field sheet. */
-export const loadSoil = () => soil ??= Promise.all([sheet(['/surfaces/ground.webp', '/surfaces/paving.webp'], 8, 1024, true), sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp'], 8, 1024)]).then(([color, relief]) => {
+export const loadSoil = () => soil ??= Promise.all([sheet(['/surfaces/ground.webp', '/surfaces/paving.webp', '/surfaces/crags.webp'], 13, 1024, true), sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp', '/surfaces/crags-relief.webp'], 13, 1024)]).then(([color, relief]) => {
   field.soilColor.value = color; field.soilRelief.value = relief; field.soilReady.value = true;
 }).catch(error => { soil = undefined; console.warn('Using plain ground', error); });
 
@@ -66,6 +67,8 @@ uniform highp sampler2DArray fieldColor, fieldDetail;
 uniform bool fieldReady, soilReady, cutReady; uniform float uSoil;
 uniform highp sampler2DArray soilColor, soilRelief; uniform sampler2D cutColor, cutRelief;
 vec2 grainUV, bump;
+/** How light the picture of snow is here, for the ground of ice, which mixes its own colours. */
+float drift = 1.;
 /** Slope of the surface along x, y and z of the world, for ground and cliffs. */
 vec3 lean = vec3(0.);
 /** Two layouts of a square of soil, one a quarter turned, run into each other so that no repeat shows from above. */
@@ -73,6 +76,23 @@ void soil(float layer, vec2 q, vec2 qx, vec2 qy, float which, inout vec3 color, 
   color = relief = vec3(0.);
   if (which < .99) { vec2 at = q; color += (1. - which) * textureGrad(soilColor, vec3(at, layer), qx, qy).rgb; vec3 r = textureGrad(soilRelief, vec3(at, layer), qx, qy).rgb; relief += (1. - which) * vec3(r.x * 2. - 1., 1. - r.y * 2., r.z); }
   if (which > .01) { vec2 at = vec2(q.y, -q.x) * .87 + .37; color += which * textureGrad(soilColor, vec3(at, layer), vec2(qx.y, -qx.x), vec2(qy.y, -qy.x)).rgb; vec3 r = textureGrad(soilRelief, vec3(at, layer), vec2(qx.y, -qx.x), vec2(qy.y, -qy.x)).rgb; relief += which * vec3(r.y * 2. - 1., r.x * 2. - 1., r.z); }
+}
+/** Rock or ice from three sides, upright on walls. Two pictures run into each other, the second mirrored and a little smaller, so that no repeat shows from afar. Leans the surface, and says in w how open the spot lies. */
+vec4 crag(vec2 layers, float which, vec3 P, vec3 n, float metres, float deep) {
+  vec3 k = pow(abs(n), vec3(5.)); k /= k.x + k.y + k.z;
+  vec3 dx = dFdx(P), dy = dFdy(P); vec4 sum = vec4(0.); vec2 per = vec2(1., -1.) / metres;
+  for (int i = 0; i < 3; i++) {
+    if (k[i] < .03) continue;
+    vec2 at = i == 0 ? P.zy : i == 1 ? P.xz : P.xy, ax = i == 0 ? dx.zy : i == 1 ? dx.xz : dx.xy, ay = i == 0 ? dy.zy : i == 1 ? dy.xz : dy.xy, l = vec2(0.);
+    for (int j = 0; j < 2; j++) {
+      float w = j == 0 ? 1. - which : which; if (w < .01) continue;
+      vec2 to = j == 0 ? per : per * vec2(-1.27, 1.27), by = j == 0 ? vec2(0.) : vec2(.43, .19); float layer = j == 0 ? layers.x : layers.y;
+      vec3 r = textureGrad(soilRelief, vec3(at * to + by, layer), ax * to, ay * to).rgb;
+      sum += k[i] * w * vec4(textureGrad(soilColor, vec3(at * to + by, layer), ax * to, ay * to).rgb, r.z); l += w * (r.xy * 2. - 1.) * vec2(sign(to.x), 1.);
+    }
+    lean += deep * k[i] * (i == 0 ? vec3(0., l.y, l.x) : i == 1 ? vec3(l.x, 0., l.y) : vec3(l, 0.));
+  }
+  return sum;
 }
 vec2 planar(vec3 p, vec3 n) {
   n = abs(n);
@@ -156,27 +176,26 @@ export const FIELD_COLOR = /* glsl */ `
     c *= pigment * 4.7;
     lean = vec3(relief.x, 0., relief.y) * .9;
     fRough = clamp(1.06 - .16 * relief.z, .7, 1.);
-  } else if (s == 7. && cutReady && uIce < .5) {
-    // the same split rock as cut stone has, in larger beds, and once more up close
-    vec3 nn = normalize(vLN), k = pow(abs(nn), vec3(5.)); k /= k.x + k.y + k.z;
-    vec3 dx = dFdx(P), dy = dFdy(P), pigment = vec3(0.), fine = vec3(0.); vec2 big = 1. / vec2(4.7, 3.8), near = 1. / vec2(1.9, 1.5);
-    float open = 0., which = smoothstep(.44, .56, texture(uN, P * .021 + .6).r + .1 * (n - .5));
-    for (int i = 0; i < 3; i++) {
-      if (k[i] < .03) continue;
-      vec2 at = i == 0 ? P.zy : i == 1 ? P.xz : P.xy, ax = i == 0 ? dx.zy : i == 1 ? dx.xz : dx.xy, ay = i == 0 ? dy.zy : i == 1 ? dy.xz : dy.xy;
-      vec3 r2 = textureGrad(cutRelief, at * near + .37, ax * near, ay * near).rgb; fine += k[i] * textureGrad(cutColor, at * near + .37, ax * near, ay * near).rgb;
-      vec2 l = (r2.xy * 2. - 1.) * .6;
-      for (int j = 0; j < 2; j++) { // two layouts, the second mirrored and a little smaller, so that no repeat shows from afar
-        float w = j == 0 ? 1. - which : which; if (w < .01) continue;
-        vec2 per = j == 0 ? big : big * vec2(-1.31, 1.31), to = j == 0 ? vec2(0.) : vec2(.43, .19);
-        pigment += k[i] * w * textureGrad(cutColor, at * per + to, ax * per, ay * per).rgb;
-        vec3 r = textureGrad(cutRelief, at * per + to, ax * per, ay * per).rgb; l += w * (r.xy * 2. - 1.) * vec2(sign(per.x), 1.); open += k[i] * w * r.z;
-      }
-      lean += k[i] * (i == 0 ? vec3(0., l.y, l.x) : i == 1 ? vec3(l.x, 0., l.y) : vec3(l, 0.));
+  } else if (s == 10. && soilReady) {
+    // sand and snow: the same picture twice, at two sizes, and only where the foot has not smoothed it
+    vec2 q = P.xz / 3.4, qx = dFdx(q), qy = dFdy(q); vec3 pigment, relief, wide, far; float layer = uSoil < -.5 ? 11. : 10.;
+    float which = smoothstep(.42, .58, texture(uN, vec3(P.xz * .017, .55)).r + .12 * (texture(uN, vec3(P.xz * .11, .2)).r - .5));
+    soil(layer, q, qx, qy, which, pigment, relief); soil(layer, q * .23 + .4, qx * .23, qy * .23, 1. - which, wide, far);
+    pigment *= 4.67; wide *= 4.67; c *= pigment * mix(vec3(1.), wide, .6); drift = dot(pigment * wide, vec3(.333));
+    lean = vec3(relief.x, 0., relief.y) * .8 + vec3(far.x, 0., far.y) * .55;
+    fRough = uSoil < -.5 ? 1. : .82;
+  } else if (s == 7. && soilReady) {
+    float which = smoothstep(.45, .55, texture(uN, P * .019 + .6).r + .16 * (texture(uN, P * .16).r - .5));
+    vec4 rock = crag(uIce > .5 ? vec2(12.) : vec2(8., 9.), which, P, normalize(vLN), uIce > .5 ? 9. : 7.5, uIce > .5 ? .7 : 1.);
+    c *= rock.rgb * 4.67;
+    if (uIce < .5) {
+      // beds of lighter and darker stone, and dark streaks where the rain runs down
+      float bed = texture(uN, vec3(P.xz * .008, P.y * .11 + .02 * P.x)).r, streak = texture(uN, vec3(P.x * .19, P.y * .012, P.z * .19)).r;
+      c *= (.66 + .68 * bed) * (.72 + .32 * rock.w) * (1. - .34 * smoothstep(.56, .74, streak) * (1. - abs(vWN.y)));
+      // snow lies wherever the rock leans back, and in its hollows
+      if (uSoil < .5 && uSoil > -.5) c = mix(c, vec3(.60, .67, .74), smoothstep(.5, .72, vWN.y + .5 * (.5 - rock.w)));
+      fRough = .97 - .12 * rock.w;
     }
-    const vec3 usual = vec3(.389, .338, .282); // the mean of the map, as the cliff brings its own colour
-    c *= pigment / usual * mix(vec3(1.), fine / usual, .5) * (.72 + .32 * open);
-    fRough = .97 - .12 * open;
   } else if (s == 2. && vS.y >= ${2 * OWN}. && soilReady && uIce < .5 && (floor(vS.y / ${OWN}.) != ${SLAB.cream}. || abs(normalize(vLN).y) > .8)) {
     // slabs of marble and other fine stone, each from another part of the picture, some of them turned
     float sort = floor(vS.y / ${OWN}.), own = fract(vS.y) + seed; vec3 nn = abs(normalize(vLN)), h = fract(own * vec3(17.31, 41.77, 93.13));
@@ -223,7 +242,7 @@ export const FIELD_COLOR = /* glsl */ `
   }
 `;
 
-export const FIELD_NORMAL = /* glsl */ `
+const TANGENT = /* glsl */ `
   vec3 across = cross(dFdy(-vViewPosition), normal);
   vec3 along = cross(normal, dFdx(-vViewPosition));
   vec2 dx = dFdx(grainUV), dy = dFdy(grainUV);
@@ -231,5 +250,35 @@ export const FIELD_NORMAL = /* glsl */ `
   vec3 bitangent = across * dx.y + along * dy.y;
   float norm = max(dot(tangent,tangent), dot(bitangent,bitangent));
   normal = normalize(normal + (tangent*bump.x + bitangent*bump.y) * inversesqrt(max(1e-18,norm)));
+`;
+export const FIELD_NORMAL = TANGENT + /* glsl */ `
   normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz);
 `;
+
+/** Models whose own picture covers a whole house or engine, so that it is soft up close: 768 pixels for all four walls and the roof. */
+export const GRAINED = new Set(['house', 'healer', 'study', 'store', 'lumber', 'quarry', 'farm', 'village-town', 'camp', 'gate', 'gate-leaf', 'bridge', 'bridge-leaf', 'ram', 'tower', 'trebuchet', 'catapult', 'mangonel', 'ballista', 'barrel', 'crate']);
+export const GRAIN_HEAD = /* glsl */ `
+uniform highp sampler2DArray fieldColor, fieldDetail; uniform bool fieldReady; vec2 grainUV = vec2(0.), bump = vec2(0.);
+`;
+/** The field sheet over the picture of a model. The colour there says what it is: pale is plaster or canvas, grey is stone, brown is wood, and all of a field is soil. */
+export const GRAIN_COLOR = /* glsl */ `
+if (fieldReady) {
+  vec3 p = vLocal, nn = normalize(vLN), way = abs(nn), a = diffuseColor.rgb;
+  float high = max(a.r, max(a.g, a.b)), sat = (high - min(a.r, min(a.g, a.b))) / max(.02, high), scale = .9, strong = .6, layer = 0.;
+  float roof = step(.3, nn.y) * step(nn.y, .93) * step(1.1, p.y);
+  bool farm = LB_GRAIN == 2;
+  if (farm && sat > .72 && high > .16) { layer = 5.; strong = 1.; diffuseColor.rgb = vec3(dot(a, vec3(.3, .59, .11))) * vec3(.86, .6, .4); }
+  else if (farm) { layer = 5.; scale = .8; strong = 1.; diffuseColor.rgb *= vec3(.62, .56, .5); }
+  else if (LB_GRAIN == 3 && high > .3) { layer = 4.; scale = 2.4; strong = .5; }
+  else if (roof > .5 && sat > .3 && LB_GRAIN == 4) { layer = 8.; scale = 1.25; strong = .85; }
+  else if (high > .36 && sat < .55) { layer = 9.; scale = .8; strong = .85; }
+  else if (sat < .22) { layer = 1.; scale = .9; strong = .7; }
+  // upright on walls, down the slope on roofs
+  grainUV = way.y > .93 ? p.xz : way.x > way.z ? p.zy : p.xy; if (roof > .5) grainUV.y *= 1.3;
+  grainUV = grainUV * vec2(scale, -scale) + vA.z;
+  vec3 uv = vec3(grainUV, layer), pigment = texture(fieldColor, uv).rgb, relief = texture(fieldDetail, uv).rgb;
+  diffuseColor.rgb *= clamp(1. + (pigment - .502) * 1.7 * strong, .3, 1.8);
+  bump = (relief.rg - .502) * vec2(1.6, -1.6) * strong;
+}
+`;
+export const GRAIN_NORMAL = TANGENT;
