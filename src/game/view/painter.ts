@@ -74,7 +74,7 @@ import { loadSkins, type Skins } from './roofSkins.ts';
 import { roofOver, weightOver } from './crush.ts';
 import { dragged, elbowRoom, hunting, standOff } from './bites.ts';
 import { driven, struckBack } from './mauled.ts';
-import { riddenOf, thrownOn } from './ridden.ts';
+import { riddenOf, thrownOn, under } from './ridden.ts';
 import { drives, falling, laid, near, plain, shotOf, sooner } from './shot.ts';
 import { HELD, dread, hurtled, steady, flungLow, lifted, topples, spun, bowled, bumped, crash, grounded, shoved, swept, underfoot } from './deaths.ts';
 import { logsAt } from './overlog.ts';
@@ -1484,7 +1484,7 @@ export class Painter {
     else if (HEWS[b.type!] && s.rec && b.slot >= 0) { const p = makesRoom(s.rec, b, s.tick, down ? elapsed * HZ : 0, HEWS[b.type!]!, t => hewsAt(s.rec!, this.idx, b, t)); V.x += p.x; V.z += p.z; }
     if (down && !low && hulk(b.type) && s.rec) V.y += crash(grounded(s.rec, b.id), s.tick);
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
-    if (this.people.ridden) thrownOn(s.rec!, b, this.people.ridden, s.tick, V, Q, tall / 2, floor);
+    if (this.people.ridden) floor = under(s.rec!, b, this.people.ridden, s.tick, floor); if (this.people.ridden) thrownOn(s.rec!, b, this.people.ridden, s.tick, V, Q, tall / 2, floor);
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
     if (b.type === 'knight') this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear); this.people.lost = this.idx && s.rec && b.kind === 'unit' && (down || this.idx.hurts.has(b.id)) ? dropped(s.rec, this.idx, b.slot, s.tick, this.idx.down.get(b.id) ?? Infinity) : undefined; if (!this.people.lost && s.rec && b.kind === 'unit' && b.slot >= 0) this.people.lost = flingsAway(s.rec, b, s.tick);
