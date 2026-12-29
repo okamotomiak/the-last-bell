@@ -53,7 +53,7 @@ for (const difficulty of ['easy', 'normal', 'hard'] as const) {
   test(difficulty + ' waves 1 to 14 are repeatable and run for five seconds', () => {
     const base = newSurvival(difficulty, 823);
     assert.equal(base.credits, { easy: 360, normal: 280, hard: 210 }[difficulty]);
-    assert.equal(base.stones, 60);
+    assert.equal(survivalScenario(base).stoneSupply, Infinity);
     for (let wave = 1; wave <= 14; wave++) {
       const state = { ...base, wave }, s = survivalScenario(state);
       assert.deepEqual(s, survivalScenario(state));
@@ -125,16 +125,18 @@ test('the first wave gets around a front wall until the player closes the side p
   }
 });
 
-test('building, undo, stone supply and resale across a save', () => {
+test('stone construction, undo and resale use credits alone, including old saves', () => {
   const bp: Blueprint = { ...start.blueprint, pieces: [post(1, 0), { ...post(2, 2), kind: 'stone', id: 'stone-1', y: 0.25 }] };
   assert.equal(spend(start, bp), 270);
   assert.equal(canAfford({ ...start, credits: 9 }, bp), false);
-  assert.match(String(spend({ ...start, stones: 0 }, bp)), /stone/);
+  const legacy = parseSurvival(JSON.stringify({ ...start, stones: 0 }));
+  assert.equal(spend(legacy, bp), 270);
+  assert.equal('stones' in legacy, false);
   const built = purchased(start, bp);
-  assert.equal(built.stones, 59);
+  assert.equal(built.credits, 270);
   assert.deepEqual(purchased(built, start.blueprint), start);
   const old = parseSurvival(JSON.stringify(clear(built)));
-  assert.equal(old.stones, 73);
+  assert.equal('stones' in old, false);
   assert.equal(spend(old, start.blueprint), old.credits + 5);
   const removed = purchased(old, start.blueprint), again = purchased(removed, bp);
   assert.equal(spend(again, start.blueprint), removed.credits);
@@ -244,7 +246,8 @@ test('simulator dials map to real settings and changing the hold time delays an 
   assert.equal(dialsToOptions({ gravity: NaN }).tune.gravity, TUNE.gravity);
   const fight = (capture: number) => {
     const { weather, tune } = dialsToOptions({ capture });
-    const r = run(start.blueprint, { ...survivalScenario(start), weather }, { tune });
+    // Isolate the dial from the capture speed bonus for additional ringers.
+    const r = run(start.blueprint, { ...survivalScenario(start), weather, groups: [{ t: 0, type: 'footman', count: 1 }] }, { tune });
     const end = applyResult(start, { ...r.result!, events: r.events, survey: r.sim.survey() });
     r.sim.free();
     assert.ok(end.over && !end.won);

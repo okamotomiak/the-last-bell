@@ -9,7 +9,7 @@ const plans = { timber: PLANS.timber, stone: PLANS.stone, mixed: PLANS.mixed, fi
 const jobs = []; for (const seed of (process.env.SEEDS ?? '1,2').split(',').map(Number)) for (const plan in plans) for (const k of K) jobs.push([seed, plan, k]);
 const base = {};
 for (let j = part; j < jobs.length; j += 3) {
-  const [seed, plan, k] = jobs[j], [BASE, EXTRA] = { field: [16, 26], guards: [28, 40] }[plan] ?? [100, 140]; let s = base[plan + seed]; if (!s) { s = shop({ ...S.newSurvival('normal', seed), wave: 6, credits: 620, stones: 200 }, plans[plan]); base[plan + seed] = s; }
+  const [seed, plan, k] = jobs[j], [BASE, EXTRA] = { field: [16, 26], guards: [28, 40] }[plan] ?? [100, 140]; let s = base[plan + seed]; if (!s) { s = shop({ ...S.newSurvival('normal', seed), wave: 6, credits: 620 }, plans[plan]); base[plan + seed] = s; }
   const machine = Object.hasOwn(A.MACHINE_COST, k), each = machine ? A.engineCost(k, false) : A.TROOP_COST[k], n = Math.max(1, Math.round(EXTRA / each)), foot = Math.max(3, Math.round((BASE + EXTRA - n * each) / 4)), sc = S.survivalScenario(s);
   sc.groups = [{ type: 'footman', count: foot, t: 1 }, ...(machine ? [] : [{ type: k, count: n, t: 0 }])]; sc.engines = machine ? S.deployment(Array(n).fill(k), s) : []; sc.weather = { sky: 'day', rain: 0, wind: [0, 0] };
   let r; try { r = run(s.blueprint, sc); } catch (e) { appendFileSync(out, JSON.stringify({ seed, plan, k, err: String(e).slice(0, 80) }) + '\n'); continue; }

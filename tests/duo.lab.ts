@@ -11,7 +11,7 @@ const both = { classic: [...C.DUOS.classic], fantasy: [...C.DUOS.fantasy] };
 for (let j = part; j < jobs.length; j += +(process.env.PARTS ?? 3)) {
   const [seed, plan, army, who] = jobs[j], pair = who.startsWith('pair'), at = seedOf(pair ? 'pair' : who, seed);
   C.DUOS[army].splice(0, 9, ...(pair ? [both[army][+who[4]]] : both[army]));
-  let s = { ...S.newSurvival('normal', at, army), wave, credits, stones: 160 }; s = shop(s, plans[plan]);
+  let s = { ...S.newSurvival('normal', at, army), wave, credits }; s = shop(s, plans[plan]);
   s = { ...s, scouted: C.scout(s.blueprint.pieces, s.blueprint.units), rival: { n: 2 }, intel: { returns: {}, best: 'footman', threat: 'arrows', side: 'left', waves: 5, n: 2, fresh: true } };
   const sc = S.survivalScenario(s), r = run(s.blueprint, sc), left = r.sim.survey(), t = r.result.tick / 60, lost = !r.result.won, men = 1 - left.units.length / s.blueprint.units.length, bits = 1 - left.pieces.length / Math.max(1, s.blueprint.pieces.length), next = S.applyResult(s, { won: true, reason: '', tick: r.result.tick, events: r.events, survey: left });
   appendFileSync(out, JSON.stringify({ seed, plan, army, who, sent: Object.fromEntries(sc.groups.map(g => [g.type, g.count])), engines: sc.engines.length, lost, t: Math.round(t), men: +men.toFixed(2), bits: +bits.toFixed(2), study: next.intel?.sent, harm: +((lost ? 1 + (1 - t / 120) * .5 : 0) + men * .7 + bits * .5).toFixed(2), ms: Math.round(r.ms) }) + '\n'); r.sim.free?.();

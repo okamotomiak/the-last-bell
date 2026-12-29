@@ -2,11 +2,11 @@ import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
-import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,freeReset,type ResetBill } from './trapRestoration.ts';
+import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,type ResetBill } from './trapRestoration.ts';
 import { ENGINE_LIMIT, LAST_WAVE, MIXED_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
-import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, stoneUnits, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
@@ -28,13 +28,13 @@ export interface SurvivalState {
   /** the castle as the scouts saw it when the last wave ended */ scouted?: Castle;
   /** the commander holds nothing back */ merciless?: true;
   /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
-  version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; stones: number; blueprint: Blueprint;
+  version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   pending?:ResetBill[];
-  lastReset?:{count:number;credits:number;stones:number};
+  lastReset?:{count:number;credits:number};
   loose?: Fastening[];
   /** help paid for and not sent for yet */
   calls?: Partial<Record<Call, 1>>;
@@ -67,7 +67,7 @@ export const startingCredits = (d: Difficulty, map?: SurvivalMap) => {
 };
 export function newSurvival(difficulty: Difficulty, seed: number, army: Army = 'classic', merciless = false, map?: SurvivalMap): SurvivalState {
   const blueprint: Blueprint = { version: 2, scenario: 'survival', scenarioVersion: 1, seed, pieces: [], fastenings: [], units: [], rubble: [] };
-  return { version: 1, army, ...(readMap(map) && { map: readMap(map) }), ...(merciless && army !== 'zombies' && { merciless: true as const }), seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: startingCredits(difficulty, map), stones: 60, score: 0, best: 0,
+  return { version: 1, army, ...(readMap(map) && { map: readMap(map) }), ...(merciless && army !== 'zombies' && { merciless: true as const }), seed, difficulty, blueprint, rounds:{}, ammoSpent:0, wave: 1, credits: startingCredits(difficulty, map), score: 0, best: 0,
     over: false, won: false, history: [], carried: [], loose: [] };
 }
 
@@ -191,7 +191,6 @@ function groupsFor(people: RaidBudget['people']): Group[] {
     .map(([type, count], i) => ({ type, t: i, count }));
 }
 
-const countStone = (bp: Blueprint) => bp.pieces.reduce((sum,p)=>sum+stoneUnits(p),0);
 /** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
 const CREW = { easy: 12, normal: 8, hard: 8 };
 const pieceValue = (p: Piece) => p.cut || p.kind === 'roof' ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
@@ -240,7 +239,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
-    survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: s.stones + countStone(s.blueprint), allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
+    survivalWave: s.wave, crew: Math.max(shelter(s), s.blueprint.units.length), budget: null, thrift: 0, stoneSupply: Infinity, allowed: KINDS.filter(k=>!waveLock(k,s.wave)),
     units: [...UNIT_KINDS,...survivalOnlyUnits.filter(k=>!waveLock(k,s.wave))],
     duration: Math.round(Math.min(150, 75 + (s.wave - 1) * 8) * WALK), objective: true, repel: true, rush: 5, ...survivalField(groundOf(s.map)),
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
@@ -292,14 +291,14 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   // Count the horde in the battle record without introducing a new bounty.
   const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + (intact ? 20 : 0) : 0;
   const ammoSpent=result.survey.supply?.spent ?? 0;
-  let credits=s.credits-ammoSpent+earned, stones=s.stones+(won?14:0);
+  let credits=s.credits-ammoSpent+earned;
   let pending=s.pending, lastReset:SurvivalState['lastReset'];
   const plan=won?captureTraps(bp):undefined;
   let lost=bp.pieces.length-survey.pieces.length;
   if(plan?.pieces.length){
     const bills=assessTraps(plan,result.survey), total=resetTotal(bills);
-    const afford=credits>=total.credits && stones>=total.stones;
-    const paid=afford?bills:bills.filter(freeReset), waiting=afford?[]:bills.filter(b=>!freeReset(b));
+    const afford=credits>=total.credits;
+    const paid=afford?bills:bills.filter(b=>!b.credits), waiting=afford?[]:bills.filter(b=>b.credits>0);
     pending=[...pending??[],...waiting];
     const ids=new Set(plan.pieces.map(p=>p.id));
     const ties=new Set(plan.fastenings.map(f=>f.id));
@@ -318,8 +317,8 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     survey={pieces,fastenings,rubble,units:survey.units};
     lost=bp.pieces.length-pieces.length+bills.reduce((n,b)=>n+b.lost.length,0);
     const debit=resetTotal(paid);
-    credits-=debit.credits;stones-=debit.stones;
-    lastReset={count:paid.length,credits:debit.credits,stones:debit.stones};
+    credits-=debit.credits;
+    lastReset={count:paid.length,credits:debit.credits};
   }
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   if (won) blueprint.units = blueprint.units.map(u => ({ ...u, career:u.career ?? fresh(), held: (u.held ?? 0) + 1 }));
@@ -330,17 +329,17 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
   const next = balance({ ...base, ...(calls && { calls }), blueprint, ammoSpent, rounds:cleanRounds(result.survey.supply?.rounds ?? s.rounds),
     intel:won && result.survey.study ? learn(s.intel,result.survey.study) : s.intel, ...(won && (s.army ?? 'classic') !== 'zombies' && { scouted: scout(survey.pieces, survey.units) }), history: [...s.history, entry], wave: s.wave + Number(won),
-    over: !won, won: s.won || (won && s.wave === LAST_WAVE), stones, ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
+    over: !won, won: s.won || (won && s.wave === LAST_WAVE), ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? []), s.map) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
 }
 
 export function fundTrap(s:SurvivalState,id:string):SurvivalState {
   const bill=s.pending?.find(b=>b.id===id);
-  if(!bill||s.over||s.credits<bill.credits||s.stones<bill.stones)return s;
+  if(!bill||s.over||s.credits<bill.credits)return s;
   const pending=s.pending!.filter(b=>b!==bill);
   const pieces=resetPieces(s.blueprint.pieces,pending);
-  return balance({...s,pending,stones:s.stones-bill.stones,blueprint:{...s.blueprint,pieces}},s.credits-bill.credits);
+  return balance({...s,pending,blueprint:{...s.blueprint,pieces}},s.credits-bill.credits);
 }
 
 /** A released load isn't a foundation for rebuilding. Keep loose cargo only
@@ -370,7 +369,7 @@ export function rebuildBatches(broken: Piece[]): Piece[][] {
     .map(p => p.sling?.deadfall ? [p, ...ordered.filter(q => q.cargo === p.id)] : [p]);
 }
 
-/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits and stone go. */
+/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow. */
 export function rebuild(s: SurvivalState): SurvivalState {
   if (s.over) return s;
   let cur = repair(salvage(s));
@@ -397,7 +396,7 @@ export function rebuild(s: SurvivalState): SurvivalState {
 }
 export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
-function quote(s: SurvivalState, after: Blueprint) {
+export function spend(s: SurvivalState, after: Blueprint): number | string {
   if (s.over) return 'The siege is over.';
   // A saved yard can contain pre-unlock equipment from an older version.
   // Leave it usable, but enforce the same price-list gates on copies and plans.
@@ -423,32 +422,26 @@ function quote(s: SurvivalState, after: Blueprint) {
       return 'A deadfall needs a release rope.';
   }
   const old = new Set(s.carried), keep = new Set(after.pieces.map(p => p.id));
-  let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
+  let credits = s.credits + cost(s.blueprint) - cost(after);
   const now = new Map(after.pieces.map(p => [p.id, p]));
   for (const p of s.blueprint.pieces) {
     if (!old.has(p.id) && !p.wear) continue;
     if (keep.has(p.id)) { // sawing a used piece short pays like taking that much of it down
       const q = now.get(p.id)!; if (p.kind === 'roof' || !(p.cut || q.cut)) continue;
-      credits -= Math.max(0, pieceCost(p) - pieceCost(q)) / 2; stones -= Math.max(0, stoneUnits(p) - stoneUnits(q)); continue;
+      credits -= Math.max(0, pieceCost(p) - pieceCost(q)) / 2; continue;
     }
     credits -= p.cut || p.kind === 'roof' ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
-    stones -= stoneUnits(p);
   }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
   const here = new Set(after.units.map(u => u.id));
   for (const u of s.blueprint.units) if (u.hp !== undefined && !here.has(u.id)) credits -= UNIT_SPEC[u.kind].cost * (1 - u.hp / UNIT_SPEC[u.kind].hp);
-  if (stones < 0) return 'There is not enough stone in supply.';
   if (credits < 0) return 'You need ' + Math.ceil(-credits) + ' more credits.';
-  return { credits, stones };
-}
-export function spend(s: SurvivalState, after: Blueprint): number | string {
-  const q = quote(s, after);
-  return typeof q === 'string' ? q : q.credits;
+  return credits;
 }
 export const canAfford = (s: SurvivalState, after: Blueprint) => typeof spend(s, after) === 'number';
 export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string {
-  const q = quote(s, after);
-  if (typeof q === 'string') return q;
+  const credits = spend(s, after);
+  if (typeof credits === 'string') return credits;
   const ids = new Set(after.pieces.map(p => p.id));
   let broken = s.broken;
   // A player can take down an old support while a spent rack is still on
@@ -462,8 +455,8 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
       broken = pieces.length ? { pieces, fastenings: broken.fastenings.filter(f => !fasteningMembers(f).some(id => sold.has(id))) } : undefined;
     }
   }
-  return balance({ ...s, ...(s.broken && { broken }), stones: q.stones, blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
-    loose: missingTies(after, s.loose ?? [], s.map) }, q.credits);
+  return balance({ ...s, ...(s.broken && { broken }), blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
+    loose: missingTies(after, s.loose ?? [], s.map) }, credits);
 }
 
 /** One battle's help each: six relief knights, or two eagles. The price, and the wave they can first be had for. */
@@ -572,13 +565,14 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (typeof raw === 'string') {
     try { raw = JSON.parse(raw); } catch { throw new Error('The siege save is not valid JSON.'); }
   }
-  const s = raw as SurvivalState;
+  // Older saves carry a separate stone balance. Validate it on import and discard it.
+  const s = raw as SurvivalState & { stones?: number };
   if (!s || s.version !== 1) throw new Error('Unknown siege save version.');
   if (!['easy', 'normal', 'hard'].includes(s.difficulty) || !Number.isSafeInteger(s.seed)) throw new Error('Invalid difficulty or seed.');
   if (!whole(s.wave, 100001) || !s.wave || typeof s.over !== 'boolean' || typeof s.won !== 'boolean' || (s.won ? s.wave <= 10 : s.wave > LAST_WAVE)) // ten waves used to win, and those sieges stay won
     throw new Error('Invalid wave or siege outcome.');
-  if (!finite(s.credits) || !whole(s.stones, 60 + 14 * (s.wave - 1)) || !finite(s.score) || !finite(s.best))
-    throw new Error('Invalid credits, stone supply or score.');
+  if (!finite(s.credits) || (s.stones !== undefined && !whole(s.stones, 60 + 14 * (s.wave - 1))) || !finite(s.score) || !finite(s.best))
+    throw new Error('Invalid balance or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
   const history = Array.from(s.history, (h, i) => {
     // Before bears, every horde point went to walkers, and before the mound there were more of them. Keep those records valid.
@@ -626,10 +620,10 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
   const pending=readBills(s.pending,blueprint),reset=s.lastReset;
-  const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)&&whole(reset.stones,1e7)?reset:undefined;
+  const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)?{count:reset.count,credits:reset.credits}:undefined;
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
-  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, stones: s.stones, score: s.score,
+  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }
