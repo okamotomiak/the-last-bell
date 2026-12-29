@@ -246,6 +246,16 @@ A Dornak needs none of that (`wade` in `sim/dornak.ts`). With no dry way to the 
 - **Sandbox** lets the player set the siege with everything unlocked. **Location** offers a custom yard, castles and every battlefield from Survival, The Long Siege, the campaign, challenges and trap trials. Each location remembers its defenses separately. Campaign and challenge sites include editable starter defenses. Survival and Long Siege grounds start empty. **Clear map** removes both armies and the player's construction, including custom rocks and moats. The location's terrain stays. Undo restores the build. **Save or load** keeps named maps with defenses, ground, armies and weather.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.
 
+### Villagers in The Long Siege
+
+- **People.** Each villager keeps a trait, work preferences, trade experience and a short history under their original name, even if they train as a soldier and later return. At 40, 100 and 210 seconds of work in a trade they gain a rank, worth 4% each. A matching trait adds 5%. Brave villagers are more likely to volunteer at the bell. The village remembers the last eight people who fell.
+- **Work.** The number set at each workplace is a limit. Auto assigns available villagers across the open jobs, accounting for shortages, experience, current assignments and distance. Prefer gives a trade priority when it has work. Never excludes it. Full stores, blocked entrances and idle workshops release workers. An area limits new jobs, repairs and first aid. Travel, deliveries, shelter and emergencies can take people outside it.
+- **Upkeep.** Between raids, spare hands can start one repair at a time at the usual price. They keep 30 wood, 15 stone and 16 food in reserve and leave traps alone. Manual stops new automatic repairs and lets paid work finish.
+- **Alarm and rescue.** When raiders break in, villagers seek cover. One or two healthy volunteers can fight at the bell. Rally posts up to three, and Shelter recalls everyone and pauses training. Between raids a villager can escort a badly wounded neighbour to safety or dress the wound in place. A dressing restores one hit point and cannot be repeated on the same injury.
+- **Refugees.** After waves 1, 4, 7 and every third wave thereafter, a skilled visitor can wait until the next raid. Auto welcomes them with a spare bed and 8 food above the food reserve. Ask holds a place for the decision. Closed turns visitors away without stopping normal growth.
+
+To check the Village controls against an exported game, run `node scripts/village-book.mjs http://localhost:3000/` with Playwright and Chrome available. Set `CHROMIUM_PATH` to use a different Chromium executable.
+
 ## Files and owners
 | File | Holds |
 |---|---|
@@ -258,6 +268,8 @@ A Dornak needs none of that (`wade` in `sim/dornak.ts`). With no dry way to the 
 | `sim/engines.ts` | Siege engines both sides, rams, towers |
 | `sim/traps.ts`, `sim/fire.ts` | Traps; fire, rain, wind |
 | `sim/village.ts`, `sim/realm.ts` | The Long Siege: prices, ideas, waves and saves (pure); the village while it runs |
+| `sim/villagers.ts`, `sim/staffing.ts`, `sim/rescue.ts`, `sim/villageMilitia.ts` | Persistent villagers, work assignments, first aid and bell volunteers |
+| `game/ui/VillageBook.tsx`, `game/ui/WorkArea.tsx` | People, orders and the map of job boundaries |
 | `sim/survival.ts` | Waves, carry over, repair and salvage (pure) |
 | `sim/scenarios.ts` | Challenges |
 | `game/` | React, three.js, storage, sound |

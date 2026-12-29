@@ -276,7 +276,7 @@ piece('gates', 'stairs', [['Reaches', '2 to 2.8 m']], {
 // ---- the village ----
 house('farm', [], {
   what: 'Beds of grain and greens. The farm feeds everyone, and food is what brings new people in.',
-  how: ['Two villagers hoe the beds. With one of them you get half as much, and with nobody you get nothing.', 'Food pays for soldiers as well. When a house has a free place, a new villager also asks for a little food before they move in.'],
+  how: ['Up to two villagers hoe the beds. They give the farm extra attention when food runs low.', 'Food pays for soldiers as well. When a house has a free place, a new villager also asks for a little food before they move in.'],
   steps: ['Pick Farm under Village and set it on open ground.', 'Wait for it to go up. Villagers without work walk over by themselves.', 'Select the farm to send more people there, or fewer.'],
   good: ['Your first building. Nothing grows without people', 'Paying for archers, guards and knights', 'Crop rotation, an idea that adds a third'],
   bad: ['Torchbearers. A farm in front of your wall is the first thing they reach', 'Hiding. Nobody works while raiders are inside'], also: ['house', 'villager', 'torch'],
@@ -332,7 +332,7 @@ house('store', [['Adds room for', `${BASE.store} of each`]], {
 });
 house('study', [], {
   what: 'A workshop with a round roof where two villagers work out new ideas.',
-  how: ['Open Ideas and choose one. You pay at once, and the work goes on while the siege does.', 'Only one idea is worked out at a time. A second workshop makes it go faster, because all the people in them share the same idea.', 'If you stop early, you get back the part that was not used.'],
+  how: ['Open Ideas and choose one. You pay at once, and the work goes on while the siege does.', 'Only one idea is worked out at a time. A second workshop makes it go faster, because all the people in them share the same idea.', 'If you stop early, you get back the part that was not used. Villagers find other work while the workshop is idle.'],
   steps: ['Build a workshop after your first farm and a wall.', 'Open Ideas [({ideas})|] and pick something from one of the five branches.', 'Follow a branch to the end for its best piece, such as knights or the mangonel.'],
   good: ['Stone, traps, engines and better soldiers', 'Small steady gains such as Frame saws and Crop rotation'],
   bad: ['Nobody at work. The idea waits until someone comes', 'Torchbearers. Keep it close to the bell'], also: ['quarry', 'knight', 'mangonel'],
@@ -341,7 +341,7 @@ house('study', [], {
 house('healer', [['Reaches', '14 m']], {
   what: 'A quiet house with a herb garden. The healer gets your wounded back on their feet.',
   how: ['Wounds close by themselves when no raider is near, but slowly. Within reach of a healer they close about five times as fast.', 'As health comes back the wounds go too, so a limping guard walks straight again.'],
-  steps: ['Work out Healer in the Village branch of Ideas.', 'Build it near where your soldiers stand, and leave one villager to work there.', 'Use Fall back between waves to bring the wounded closer.'],
+  steps: ['Work out Healer in the Village branch of Ideas.', 'Build it near where your soldiers stand. A villager comes to work when someone nearby is hurt.', 'Use Fall back between waves to bring the wounded closer.'],
   good: ['Keeping the same guards for many waves', 'Knights, who are dear to replace'],
   bad: ['Being too far from the fight', 'Raiders inside the wall. The healer hides like everyone else'], also: ['wounds', 'guard', 'knight'],
   know: { text: 'At the ruins of Soutra hospital in Scotland, diggers found seeds of hemlock, henbane and opium poppy together. Some researchers think monks mixed them to put people to sleep before an operation.', source: 'The Scotsman', url: 'https://www.scotsman.com/whats-on/arts-and-entertainment/medical-mysteries-of-scotlands-medieval-hospital-unearthed-596193' },
@@ -749,8 +749,17 @@ unit('demolitionist', [['Cable reach', '9 m'], ['Fuse', '3 s'], ['Blast', '3.8 m
 });
 unit('villager', [], {
   what: 'The people you are doing this for. They farm, saw, cut stone, think and heal.',
-  how: ['A villager without work walks to the first building with a free place. Every soldier you hire was a villager a moment before.', 'When raiders get inside, villagers run and hide. Nothing comes in until it is quiet again.'],
-  steps: ['Build houses and farms and they come by themselves.', 'Select a building to choose how many work there.', 'Select a soldier and press Back to village work to turn them into a villager again.'],
+  how: [
+    'Villagers choose jobs as supplies and needs change. With practice they gain up to three ranks in a trade, each worth 4% more work. Their traits give each of them a small advantage.',
+    'When raiders get inside, villagers take cover. If the bell is threatened, one or two healthy volunteers try to defend it. Between attacks, neighbours can help the badly wounded to safety and give first aid.',
+    'Spare hands mend damaged structures between raids at the normal price, keeping wood and stone in reserve. A skilled refugee can join after a raid if you have a spare bed and 8 food beyond your reserve.',
+  ],
+  steps: [
+    'Open Village at the population count. Pick a villager to see their history and skills. Prefer gives first pick when work is available. Never rules a job out. Reset to Auto clears personal orders.',
+    'Use the plus and minus on any workplace to set its limit. Under Work area, drag or mark two corners to keep jobs inside a part of the yard.',
+    'Under Orders, choose Shelter to call everyone in or Rally to post volunteers at the bell. Choose Auto to stand them down. Set repairs to Manual or refugees to Ask if you want to decide each time.',
+    'Select a soldier and choose Back to village work to return them to their old trade.',
+  ],
   good: ['Everything that pays for your defence'], bad: ['Hiring too many soldiers. Then nobody is left in the fields', 'A wall with a hole in it, since work stops each time someone gets in'], also: ['house', 'farm', 'torch'],
   know: { text: 'After the Black Death workers were scarce and asked for better pay. In 1351 an English law fixed their wages and ordered stocks built in every town for those who refused. Wages rose anyway.', source: 'Statute of Labourers, Fordham University', url: 'https://sourcebooks.web.fordham.edu/seth/statute-labourers.asp' },
 });

@@ -45,8 +45,12 @@ test('orders, the time left and the flag are saved', () => {
   const s = yard(); s.command({ type: 'flag', id: 'barracks-1', x: 0, y: 0, z: 2 }); order(s); order(s, 'guard'); run(s, 5); const r = readLong(JSON.parse(JSON.stringify({ village: s.realm!.save(), blueprint: { ...s.bp, ...s.survey() } }))), a = r.village.sites['barracks-1']; assert.deepEqual(a.queue, ['archer', 'guard']); assert.ok(a.left! < ARMS.archer!); assert.ok(Math.hypot(a.flag![0], a.flag![2] - 2) < 0.4); s.free();
   const t = new Simulation(RAPIER, r.blueprint, longScenario(r.village)); run(t, 40); assert.equal(army(t).length, 3); t.free();
 });
-test('the workshop next door keeps its people while somebody in the fields can go', () => {
-  const s = yard(n => { const v = n.village; v.sites['lumber-1'].want = 2; v.sites['study-1'] = { done: 1, want: 2 }; Object.assign(n.blueprint.pieces.find(p => p.id === 'lumber-1')!, { x: -10, z: -4 }); n.blueprint.pieces.push({ id: 'study-1', kind: 'study', x: 9, y: SPEC.study.size[1] / 2, z: -2.5, yaw: 0 }); });
+test('an active workshop next door keeps its people while somebody in the fields can go', () => {
+  const s = yard(n => {
+    const v = n.village;
+    v.known.push('masonry', 'mortar');
+    v.study = { id: 'great', left: 50 };
+    v.sites['lumber-1'].want = 2; v.sites['study-1'] = { done: 1, want: 2 }; Object.assign(n.blueprint.pieces.find(p => p.id === 'lumber-1')!, { x: -10, z: -4 }); n.blueprint.pieces.push({ id: 'study-1', kind: 'study', x: 9, y: SPEC.study.size[1] / 2, z: -2.5, yaw: 0 }); });
   run(s, 12); const at = (k: string) => s.realm!.villagers.filter(u => u.mem.site === k).length; assert.equal(at('study-1'), 2); assert.equal(at('lumber-1'), 2);
   const idle = s.realm!.villagers.length - 4; for (let i = 0; i <= idle; i++) order(s); run(s, 25 * (idle + 1)); assert.equal(army(s).filter(u => u.type === 'archer').length, idle + 1); assert.equal(at('study-1'), 2); assert.equal(at('lumber-1'), 1); s.free();
 });

@@ -1109,7 +1109,7 @@ export class Units {
     }
     this.contribution(u,amount,by);
     const chip = u.type === 'golem' && !off && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
-    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
+    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; S.realm?.injured(u); let says = '';
     if (u.b.animal === 'bear') this.bears.interrupted(this, u, by);
     const source = S.body(by), attacker = source?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;

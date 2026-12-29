@@ -64,6 +64,7 @@ export function defenderBrain(us: Units, u: Person) {
   if (!isBow(u.type) && sawRope(us, u)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
   if (us.saps.delve(u)) return;
+  if (S.realm?.rescue.think(S.realm, u)) return;
   // whoever fights an engine by hand goes at it as a guard does
   if (own?.engine && !u.engine && (u.type === 'troll' || u.type === 'warg' || u.type === 'pikeman')) { u.mem.set = undefined; return guard(us, u, due); }
   if (u.type === 'troll' || u.type === 'warg') {
