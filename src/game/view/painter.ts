@@ -364,9 +364,13 @@ export class Painter {
     return d;
   }
   /** A hit nobody saw coming rocks whoever faces Q back on his heels for a moment. */
-  private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number) {
+  private flinches(b: BodyMeta, duel: ReturnType<Painter['onGuard']>, code: number, flop: number, tick: number, w: Walk) {
+    let to = 0;
     const hurts = code === ANIM.sweep || duel?.incoming?.result === 'hit' || duel?.hurt ? undefined : this.idx?.hurts.get(b.id);
-    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) { q2.setFromAxisAngle(U.set(1, 0, 0), (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.03 /* the rest is in his clip */ : b.type === 'sapper' ? 0 : -0.28) * Math.sin(u * Math.PI)); Q.multiply(q2); } }
+    if (hurts) for (const t of hurts) { const u = (tick - t) / 22; if (u >= 0 && u < 1) to += (b.type === 'warg' ? flop > .1 ? 0 : -0.09 : b.type === 'necromancer' ? -.03 /* the rest is in his clip */ : b.type === 'sapper' ? 0 : -0.28) * Math.sin(u * Math.PI); }
+    // A fight he is in shows the hit by itself. As that is over, or begins, he does not whip over to this.
+    const since = Math.abs(tick - w.rockedAt), most = .045 * since; w.rocked = w.fresh || !(since < 6) ? to : w.rocked + THREE.MathUtils.clamp(to - w.rocked, -most, most); w.rockedAt = tick;
+    if (w.rocked) Q.multiply(q2.setFromAxisAngle(U.set(1, 0, 0), w.rocked));
   }
   /** Puts whoever stands at V, facing Q, down on a deck that has gone from under him. Whether it did. */
   private lain(foot: Footing | undefined, flop: number, tall: number, w: Walk) {
@@ -436,7 +440,7 @@ export class Painter {
       const flop = code === ANIM.crawl || tangled(b.type, code) ? 0 : THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (exact || until - t < Math.max(90, rooted)) this.before.prepare(r, this.idx!, t, fi, b.slot, this.peeks ? this.known - t : undefined); else this.before.clear();
-      const duel = this.onGuard(this.before, b.slot, code, flop, t, at[8] - code); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t);
+      const duel = this.onGuard(this.before, b.slot, code, flop, t, at[8] - code); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t, w);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
@@ -1448,7 +1452,7 @@ export class Painter {
     const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick, a[8] - Math.floor(a[8] + 1e-3)) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
-    if (!down && !over) this.flinches(b, duel, code, flop, s.tick);
+    if (!down && !over) this.flinches(b, duel, code, flop, s.tick, w);
     // Placement previews have no recorded body. Reading slot -1 would give
     // the skeleton NaN joint angles once enough frames exist for momentum.
     if (code === ANIM.shoot && riding > .5 && this.dornaks.landing(a[8] - code)) { code = ANIM.move; speed = 0; }
