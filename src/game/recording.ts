@@ -764,50 +764,11 @@ export function deeds(r: Pick<Recording, 'events' | 'bodies' | 'shots' | 'before
 /** Everyone's deeds so far, to carry into the next stretch of a Long Siege. */
 export const tally = (r: Recording) => Object.fromEntries(r.bodies.filter((b) => b && !b.parent && b.side !== 'raid' && b.died === Infinity && b.type).map((b) => [b.id, deeds(r, b.id, Infinity)] as const).filter(([, d]) => d.shots || Object.values(d).some((x) => Array.isArray(x) && x.length)));
 
-export interface Summary {
-  won: boolean;
-  reason: string;
-  stars: number;
-  cost: number;
-  firstFail: number | null;
-  firstText: string;
-  survived: number;
-  frameIntact: boolean;
-}
-export function summarize(r: Recording, f: SimEvent | null = firstFailure(r)): Summary {
-  return {
-    won: !!r.result?.won,
-    reason: r.result?.reason ?? 'Stopped early',
-    stars: r.result?.stars ?? 0,
-    cost: cost(r.blueprint),
-    firstFail: f ? timeOf(f.tick) : null,
-    firstText: f ? f.observed : 'Nothing broke',
-    survived: r.result ? timeOf(r.result.tick) : timeOf(headTick(r)),
-    frameIntact: r.result?.frameIntact ?? false,
-  };
-}
 export const better = (a: Recording, b: Recording | null) =>
   !!a.result?.won &&
   (!b ||
     a.result.stars > (b.result?.stars ?? 0) ||
     (a.result.stars === b.result?.stars && cost(a.blueprint) < cost(b.blueprint)));
-export function diff(a: Blueprint, b: Blueprint): string[] {
-  const A = new Map(a.pieces.map((p) => [p.id, p])),
-    out: string[] = [];
-  for (const p of b.pieces) {
-    const q = A.get(p.id);
-    A.delete(p.id);
-    if (!q) out.push(`${label(p.id)} added`);
-    else if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 0.02 || p.yaw !== q.yaw) out.push(`${label(p.id)} moved`);
-  }
-  for (const id of A.keys()) out.push(`${label(id)} removed`);
-  const iron = (x: Blueprint) => x.fastenings.filter((f) => f.kind === 'iron').length,
-    di = iron(b) - iron(a),
-    dt = b.fastenings.length - a.fastenings.length;
-  if (dt) out.push(`${Math.abs(dt)} ${dt > 0 ? 'more' : 'fewer'} fastenings`);
-  if (di) out.push(`${Math.abs(di)} ${di > 0 ? 'more' : 'fewer'} in iron`);
-  return out;
-}
 /** Everything the selection is or touched: itself, its parts, and whatever an event names beside it. */
 export function touched(r: Recording, sel: string): Set<string> {
   const root = rootId(sel),

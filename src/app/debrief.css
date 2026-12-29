@@ -59,6 +59,19 @@ button.row-open { cursor: pointer; } button.row-open:hover { background: #563910
 .columns .well { display: flex; align-items: end; justify-content: center; width: 100%; height: 58px; border-bottom: 1px solid #6b4f2e; } .columns .well i { width: min(24px, 82%); min-height: 1px; border-radius: 4px 4px 0 0; background: var(--plain); opacity: .42; }
 .columns[data-side='home'] i { background: var(--home); } .columns[data-side='raid'] i { background: var(--raid); } .columns li[data-now='true'] i { opacity: 1; }
 
+/* One run against another: the other pale, this one dark, on one scale. */
+.against, .changed { display: grid; gap: 8px; } .review .against h4 { margin-top: 6px; font-size: .98rem; font-weight: 700; line-height: 1.2; } .review .against .changed h4 { margin-top: 0; }
+.against .chips .btn { min-height: 40px; padding-inline: 14px; } .review .log .btn:not(.ico) { padding-inline: 14px; }
+.changed ul { display: flex; flex-wrap: wrap; gap: 5px 14px; } .changed li { display: flex; align-items: center; gap: 5px; min-height: 28px; font-size: .95rem; line-height: 1.15; } .changed li img { flex: none; object-fit: contain; } .changed li[data-less='true'] img, .changed li[data-less='true'] .icon { filter: grayscale(.8); opacity: .75; }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; } .legend > span { display: inline-flex; align-items: center; gap: 6px; } .legend i { width: 16px; height: 9px; border-radius: 0 3px 3px 0; background: var(--plain); opacity: .42; } .legend [data-now='true'] i { opacity: 1; } .legend small, .legend > span > span:not(.stars) { font-size: .9rem; font-weight: 400; }
+.stars { display: inline-flex; vertical-align: -2px; }
+.rows { display: grid; gap: 9px; } .rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 1px 10px; }
+.rows .what { font-size: .95rem; line-height: 1.15; } .rows .what small, .rows .two-bar small { display: inline; font-size: .82rem; color: var(--ink-soft) !important; white-space: nowrap; } .rows em { display: inline-flex; align-items: center; gap: 4px; font-size: .92rem; font-style: normal; font-weight: 700; line-height: 1.15; } .rows em.dim { font-weight: 400; } .rows em .icon { margin-block: -2px; }
+.pair { grid-column: 1 / -1; display: grid; gap: 2px; } .two-bar { display: grid; grid-template-columns: minmax(0, 1fr) 2.5rem; align-items: center; gap: 7px; } .pair[data-wide='true'] .two-bar { grid-template-columns: minmax(0, 1fr) 4.6rem; }
+.two-bar .bed { height: 9px; } .two-bar b { font-size: .92rem; line-height: 1.1; font-weight: 400; white-space: nowrap; } .two-bar[data-now='false'] .bed i { opacity: .42; } .two-bar[data-now='true'] b { font-weight: 700; }
+.weapons li { grid-template-columns: 30px minmax(0, 7.6rem) minmax(0, 1fr); align-items: center; gap: 8px; } .weapons .pair { grid-column: auto; } .weapons .two-bar { grid-template-columns: minmax(0, 1fr) 1.8rem; }
+.trends > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; } .trends .columns .well { height: 46px; }
+
 /* The yard from above. */
 .map-fig { display: grid; grid-template-columns: minmax(0, 226px) minmax(104px, 1fr); align-items: start; gap: 12px; }
 .map-fig > svg { width: 100%; height: auto; background: #f0e2bf66; outline: 1px solid #6b4f2e; outline-offset: 2px; border: 1px solid #6b4f2e88; cursor: pointer; }

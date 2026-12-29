@@ -62,6 +62,12 @@ export function battle(r: Recording, chain = whyFell(r)): Battle {
 
 const PLURAL: Record<string, string> = { crossbow: 'Crossbows', pikeman: 'Pikemen', griffinKnight: 'Griffin knights', reliefCavalry: 'Relief knights', giantEagle: 'Giant eagles', caltrops: 'Caltrops', oil: 'Oil', rocks: 'Rock piles', logroll: 'Log rolls', moat: 'Moats' };
 const FALLING = 'falling', ownSide = 'their-own';
+const OTHER: Record<string, [string, string]> = { fled: ['Ran away', 'footman'], fall: ['Falls', 'fall'], fire: ['Fire', 'fire'], [FALLING]: ['Falling wood and stone', 'stone'], [ownSide]: ['Their own side', 'footman'] };
+/** The name and the portrait of something that stopped raiders. */
+export function stopper(k: string, one = false): { name: string; face: string } {
+  const s = PLURAL[k] ?? ((Object.hasOwn(UNIT_SPEC, k) ? UNIT_SPEC[k as Fighter]?.name : isKind(k) ? SPEC[k].name : entryOf(k).name) || k);
+  return { name: OTHER[k]?.[0] ?? (PLURAL[k] || one ? s : `${s}s`), face: OTHER[k]?.[1] ?? k };
+}
 /** What brought the raiders down, the best first. Everyone who carries a weapon is listed, also those who stopped nobody. */
 export function stoppers(r: Recording): Bar[] {
   const end = endOf(r), raid = new Set(people(r, 'raid').map(b => b.id)), n = new Map<string, number>(), add = (k: string, by = 1) => n.set(k, (n.get(k) ?? 0) + by), seen = new Set<string>();
@@ -73,9 +79,7 @@ export function stoppers(r: Recording): Bar[] {
   for (const p of r.blueprint.pieces) if (isTrap(p.kind)) posted.set(p.kind, (posted.get(p.kind) ?? 0) + 1);
   for (const k of posted.keys()) if (!n.has(k) && k !== 'mason') n.set(k, 0);
   const fled = totals(r, new Map()).raid.fled; if (fled) n.set('fled', fled);
-  const OTHER: Record<string, [string, string]> = { fled: ['Ran away', 'footman'], fall: ['Falls', 'fall'], fire: ['Fire', 'fire'], [FALLING]: ['Falling wood and stone', 'stone'], [ownSide]: ['Their own side', 'footman'] };
-  const name = (k: string) => { const s = PLURAL[k] ?? ((Object.hasOwn(UNIT_SPEC, k) ? UNIT_SPEC[k as Fighter]?.name : isKind(k) ? SPEC[k].name : entryOf(k).name) || k); return PLURAL[k] || (posted.get(k) ?? 1) === 1 ? s : `${s}s`; };
-  return [...n].map(([k, v]) => ({ key: k, name: OTHER[k]?.[0] ?? name(k), face: OTHER[k]?.[1] ?? k, n: v, also: posted.get(k) ? `${posted.get(k)} posted` : undefined, ...(['fled', 'fall', ownSide].includes(k) && { plain: true as const }) })).sort((a, b) => b.n - a.n || (posted.get(b.key) ?? 0) - (posted.get(a.key) ?? 0));
+  return [...n].map(([k, v]) => ({ key: k, ...stopper(k, (posted.get(k) ?? 1) === 1), n: v, also: posted.get(k) ? `${posted.get(k)} posted` : undefined, ...(['fled', 'fall', ownSide].includes(k) && { plain: true as const }) })).sort((a, b) => b.n - a.n || (posted.get(b.key) ?? 0) - (posted.get(a.key) ?? 0));
 }
 
 interface Harm { type: string; engine: boolean; felled: Set<string>; pieces: Set<string>; last: SimEvent }

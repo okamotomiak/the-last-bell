@@ -14,14 +14,14 @@ import { fellShort } from '../../sim/goals.ts';
 import { CHALLENGES } from '../../sim/scenarios.ts';
 import { type AgentState, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { AgainButtons } from './Again.tsx';
-import { BattleView, NextTime, Progress, when } from './Debrief.tsx';
+import { BattleView, NextTime, when } from './Debrief.tsx';
+import { Runs } from './Runs.tsx';
 import { again, jump, shoot } from '../actions.ts';
-import { alive, ropeReleased, diff, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, summarize, placeAt, windAt, type Recording } from '../recording.ts';
-import { summarizeEvents } from '../../sim/simulator.ts';
+import { alive, ropeReleased, frameAt, noteAt, rootId, deeds, isFailure, logsSpent, hpAt, placeAt, windAt, type Recording } from '../recording.ts';
 import { treatment } from '../trials.ts';
 import { kegs, MANY, squadOf } from '../squad.ts';
-import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
-import { about, clock, firstBreak, isDown, raidersAt, trapEvents } from '../story.ts';
+import { clockAt, coarse, modeOf, order, player, small, useGame } from '../store.ts';
+import { about, clock, isDown, raidersAt, trapEvents } from '../story.ts';
 import { noteOn, trapRead } from '../trapRead.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { level, grade } from '../../sim/veterans.ts';
@@ -77,20 +77,6 @@ const DOING: Partial<Record<AgentState, string>> = { seek: 'Heading for the bell
 function Minds({ r }: { r: Recording }) {
   useTick(); const { sel, set } = usePick('sel', 'set'), c = player.cursor, groups = new Map<string, string[]>(); for (const b of raidersAt(r, c)) { const n = noteAt(r, b.id, c); if (!n) continue; const k = `${b.type === 'dornak' ? 'The Dornak' : DOING[n.state] ?? 'Waiting'}|${n.reason.replace(/,.*$| \d+[a-z]*\b/g, '')}`; groups.set(k, [...(groups.get(k) ?? []), b.id]); }
   return <><p className="dim">At {clock(clockAt(c))}. Pick a group to see one raider and the way they mean to go. Press again for the next.</p>{groups.size ? <ol className="events">{[...groups].sort((a, b) => b[1].length - a[1].length).map(([k, ids]) => { const [state, why] = k.split('|'), i = ids.indexOf(sel ?? ''); return <li key={k}><button type="button" className="step plan-row" aria-pressed={i >= 0} onClick={() => { set({ sel: ids[(i + 1) % ids.length] }); focusSelected(); }}><b className="num many">{ids.length}</b><span>{state}{why.toLowerCase() !== state.toLowerCase() && <small>{why}</small>}</span><Icon n="next" size={16} /></button></li>; })}</ol> : <p className="dim">No raiders in the yard at this moment.</p>}</>;
-}
-function Runs({ r }: { r: Recording }) {
-  const { runs, best, log, watch, note, sid, set } = usePick('runs', 'best', 'log', 'watch', 'note', 'sid', 'set'), others = runs.filter(x => x !== r && x.scenario.id === r.scenario.id), [pick, setPick] = useState(0), other = others[others.length - 1 - pick] ?? others.at(-1), say = (x: Recording) => `${x.n ? `Run ${x.n}` : 'Earlier run'}${x === best ? ', best' : ''}`;
-  const m = modeOf(sid), a = other && summarize(other, firstBreak(other)), b = summarize(r, firstBreak(r)), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
-  return (
-    <>
-      <Progress r={r} />
-      {other ? <details className="fold"><summary>Compare two runs</summary><section><div className="chips">{others.slice().reverse().map((x, i) => <button type="button" key={`${x.id}-${i}`} className="btn" aria-pressed={x === other} onClick={() => setPick(i)}>{say(x)}</button>)}</div>
-        <table className="versus"><thead><tr><th /><th>{say(other)}</th><th>This run</th></tr></thead><tbody>{rows.map(x => <tr key={x[0]}><th>{x[0]}</th><td>{x[1]}</td><td>{x[2]}</td></tr>)}</tbody></table>
-        <p className="dim">{d.length ? `Changed: ${d.slice(0, 6).join(', ')}${d.length > 6 ? ` and ${d.length - 6} more` : ''}.` : 'The same castle.'}</p><button type="button" className="btn" onClick={() => watch(other)}><Icon n="play" size={18} /> Watch {say(other).toLowerCase()}</button></section></details> : <p className="dim">Run this yard again to compare two attempts.</p>}
-      <h3>Your notes</h3><textarea key={sid} defaultValue={note} maxLength={2000} rows={3} placeholder="What to try next" aria-label="Notes for this yard" onBlur={e => { set({ note: e.target.value }); keep(`note:${sid}`, e.target.value); }} />
-      {log.length > 0 && <details className="fold"><summary>Every run so far</summary><ol className="log">{log.slice().reverse().map(x => { const rec = runs.find(y => y.n === x.n); return <li key={x.n}><b className="num">{x.n}</b><span>{x.wave ? `Wave ${x.wave}. ` : ''}{x.won ? 'Held' : x.reason}<small>{m === 'long' ? `Held for ${clock(x.seconds)}` : `${x.cost} credits, ${x.seconds} s`}{x.ammoSpent !== undefined && ` · Ammo ${x.ammoSpent} ${x.ammoSpent === 1 ? 'credit' : 'credits'}`}{x.stars ? `, ${x.stars} ${x.stars === 1 ? 'star' : 'stars'}` : ''}</small></span>{rec && rec !== r && <B n="play" label={`Watch run ${x.n}`} go={() => watch(rec)} />}</li>; })}</ol></details>}
-    </>
-  );
 }
 function BridgeOrder({r, deck, tick}: {r: Recording; deck: string; tick: number}) {
   const rig = useMemo(() => bridgeHoist(r.blueprint, deck), [r.blueprint, deck, r.blueprint.fastenings, r.blueprint.pieces]);

@@ -15,7 +15,8 @@ import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, 
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced, rewound, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
-import { addBuilt, ammoSpentAt, better, headTick, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
+import { lineOf, type Line } from './attempts.ts';
+import { addBuilt, ammoSpentAt, better, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, bareSiege, locationName, type Location, fit, readDesign, readSiege, shapeRocks, moveTo, siegeScenario, type Siege } from './siege.ts';
 import { forget, forgetAll, load, save, storage } from './storage.ts';
 import { linked, unpack } from './share.ts';
@@ -43,7 +44,6 @@ interface Snap { bp: Blueprint; sv: SurvivalState | null; siege: Siege }
 export interface Long { village: Village; blueprint: Blueprint }
 export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege }
 /** One finished run in the history, kept after the recording itself is gone. */
-export interface Line { n: number; won: boolean; reason: string; stars: number; cost: number; seconds: number; wave?: number; ammoSpent?: number }
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
@@ -634,7 +634,7 @@ export function turnOver(tick: number) { const n = incoming, first = n?.frames[0
 /** Books a finished run: history, progress, survival wages, simulator slot. Everything is saved here, before the player sees the end. */
 function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey']) {
   const s = useGame.getState(), m = modeOf(s.sid), res = r.result, best = m === 'challenge' && better(r, s.best) ? r : s.best, p: Partial<State> = { best }, wave = m === 'survival' ? s.sv?.wave : undefined;
-  const line: Line = { n: (s.log.at(-1)?.n ?? 0) + 1, won: !!res?.won, reason: res?.reason ?? 'Stopped early', stars: res?.stars ?? 0, cost: cost(r.blueprint), seconds: +timeOf(res?.tick ?? headTick(r)).toFixed(1), wave };
+  const line: Line = { ...lineOf(r, (s.log.at(-1)?.n ?? 0) + 1), wave };
   if (m === 'survival' && res && r.scenario.supply) {
     line.ammoSpent = r.ammoSpent = survey?.supply?.spent ?? ammoSpentAt(r, res.tick);
   }

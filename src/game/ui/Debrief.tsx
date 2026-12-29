@@ -93,7 +93,7 @@ export function BattleView({ r }: { r: Recording }) {
   </>;
 }
 
-/** Wave by wave in a survival siege, attempt by attempt everywhere else. */
+/** Wave by wave in a survival siege, and how long each Long Siege was held. */
 export function Progress({ r }: { r: Recording }) {
   const { sid, sv, log, bests } = usePick('sid', 'sv', 'log', 'bests'), m = modeOf(sid);
   if (m === 'survival' && sv?.history.length) {
@@ -102,5 +102,5 @@ export function Progress({ r }: { r: Recording }) {
       <p className="dim">You held {held} {held === 1 ? 'wave' : 'waves'}.{best !== undefined && best > held ? ` Your best is ${best}.` : best === held && held ? ' That is your best.' : ''}</p></section>;
   }
   const last = log.slice(-12); if (last.length < 2) return null; const won = last.filter(x => x.won).length;
-  return <section className="progress"><h3>Attempt by attempt</h3><Columns of={last.map(x => ({ key: x.n, label: x.won ? '★' : `${x.n}`, n: x.seconds, now: x.n === r.n, title: `Attempt ${x.n}: ${x.won ? 'held' : 'lost'} after ${clock(x.seconds)}, ${x.cost} credits` }))} side="plain" label="Seconds the bell stood" /><p className="dim">{won ? `You held ${won} of the last ${last.length}. A star marks each.` : `Not held yet in ${last.length} attempts.`}</p></section>;
+  return <section className="progress"><h3>Siege by siege</h3><Columns of={last.map(x => ({ key: x.n, label: x.won ? '★' : `${x.n}`, n: x.seconds, now: x.n === r.n, title: `Run ${x.n}: ${x.won ? 'held' : 'lost'} after ${clock(x.seconds)}, ${x.cost} credits` }))} side="plain" label="Seconds the bell stood" /><p className="dim">{won ? `You held ${won} of the last ${last.length}. A star marks each.` : `Not held yet in ${last.length} runs.`}</p></section>;
 }
