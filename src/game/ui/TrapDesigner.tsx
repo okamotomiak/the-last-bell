@@ -1,7 +1,7 @@
 'use client';
 import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
-import { buildArea, clearStart, nearbyFit, outsideError, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
+import { buildArea, clearStart, nearbyFit, outsideError, pathFits, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
 import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, pasteParts, type PartClipboard, type Change } from '../workshopEdits.ts';
@@ -193,6 +193,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [grips, hold] = useState<Grip[]>(() => (typeof matchMedia === 'function' && matchMedia('(max-width: 860px), (max-height: 570px)').matches ? ['move'] : ['move', 'turn']));
   const [fit, refit] = useState(!request.example && (request.plan || request.aside) ? 1 : 0),
     [scout, setScout] = useState<V3>(spawn);
+  // Test settings stay with this draft, outside the blueprint and its edit history.
+  const [strokes, setStrokes] = useState<V3[][]>([]);
+  const route = useMemo(() => strokes.flat(), [strokes]);
+  const drawing = tool === 'route';
+  const undoStroke = () => setStrokes(prev => prev.slice(0, -1));
   const [opponent, send] = useState<Opponent>('scout');
   const [cutting, scissors] = useState(false),
     [withScout, arrive] = useState(true);
@@ -319,6 +324,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     panel.scrollTop = tool === 'arch' && details && paletteVisible ? panel.scrollHeight : 0;
   }, [details, selected, tool, testing, progress, brush.arch?.depth]);
   function changeView(v: Viewpoint) {
+    if (drawing && v !== 'Top') pick('select');
     chooseArea(false);
     if (v !== view.view) {
       camera(viewpoint(v, v === 'Top' ? 0.75 : 1));
@@ -326,6 +332,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     } else if (isUnder(view)) camera(lookFrom(view, false));
   }
   function lookUnder() {
+    if (drawing) pick('select');
     chooseArea(false);
     if (view.view !== 'Angle') depth(0);
     camera(lookFrom(view, !isUnder(view)));
@@ -370,7 +377,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
     inspect(t === 'arch' || (t === 'select' && !!next));
-    if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
+    if (t === 'entry' || t === 'route' || (t === 'wire' && f)) changeView('Top');
   }
   function placeMark() {
     if (!step || target < 0) return;
@@ -525,6 +532,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     camera(viewpoint(initialView));
     depth(0);
     setScout(spawn);
+    setStrokes([]);
     latch(true);
     arrive(true);
     send('scout');
@@ -647,6 +655,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (clash) return warn(clash + '. Move the trap, or hide the yard to test on open ground.');
     if (!place && outsideError(blank(), bp)) return warn('Part of this trap is past the open grid. Show the yard to test it there, or move it back.');
     const site = place && testSite(bp, place);
+    if (raider && !pathFits(route, place)) {
+      activate('route');
+      return warn('The path extends outside this test area. Undo a stroke or clear the path.');
+    }
     let start = scout;
     if (site && raider) {
       const spot = clearStart(site, scout);
@@ -665,7 +677,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
     arrive(raider);
     scissors(false);
-    test.start(bp, wind, raider ? start : undefined, opponent, site);
+    test.start(bp, wind, raider ? start : undefined, opponent, site, raider ? route : undefined);
   }
   function stop() {
     test.stop();
@@ -712,7 +724,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       };
       if (k === 'escape') cancel();
       else if (e.metaKey || e.ctrlKey) {
-        if (k === 'z' || k === 'y') undo(k === 'y' || e.shiftKey);
+        if (drawing && (k === 'z' || k === 'y')) {
+          if (k === 'z' && !e.shiftKey) undoStroke();
+        } else if (k === 'z' || k === 'y') undo(k === 'y' || e.shiftKey);
         else if (k === 'a') selectAll();
         else if (!testing && !tracing && !e.shiftKey && (k === 'c' || k === 'v')) {
           if (k === 'c' && window.getSelection()?.toString()) return;
@@ -722,7 +736,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           }
         }
         else return;
-      } else if (e.code === 'Space' && !onControl(e.target as HTMLElement)) film ? test.play(!test.playing) : run();
+      } else if (drawing && k === 'backspace') undoStroke();
+      else if (drawing && k === 'enter' && !onControl(e.target as HTMLElement)) activate('select');
+      else if (e.code === 'Space' && !onControl(e.target as HTMLElement)) film ? test.play(!test.playing) : run(drawing || withScout);
       else if (film && (k === 'arrowleft' || k === 'arrowright')) test.seek(film.tick + (k === 'arrowleft' ? -1 : 1));
       else if (testing && !['yard', 'focus', 'back', 'left', 'right', 'ahead'].includes(action ?? '')) return;
       else if (action && hand[action]) activate(hand[action]);
@@ -784,7 +800,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     joint: 'Tap a square to cycle joints. + Unattached · I Iron Bracket · S Swivel Joint · H Hinge · R Rope Binding · M Mortar',
     spikes: 'Pick the side of a part that should have spikes. Pick it again to take them off. Under shows the bottom.',
     erase: 'Pick a part, rope or wire to remove. Undo restores it.',
-    entry: 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
+    entry: route.length ? 'Pick a new start for the path on clear ground.' : 'Place the raider on the grid. He walks toward the bell beyond the far edge.',
+    route: 'Tap turns or drag from the raider. After the last point, raiders choose their own way.',
     pan: 'Drag the grid to pan. Pick Select when you’re ready to edit.',
   };
   const visible =
@@ -1001,6 +1018,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             cutting,
             fit,
           }}
+          route={testing && !withScout ? [] : route}
+          addStroke={(points) => {
+            setStrokes(prev => [...prev, points]);
+            arrive(true);
+            message('');
+          }}
           placeScout={(at) => {
             setScout(at);
             arrive(true);
@@ -1016,7 +1039,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           data-warn={note.bad || !!test.blocked || undefined}
           data-success={coach?.done || undefined}
         >
-          {!testing && !lesson && !tracing && (
+          {!testing && !drawing && !lesson && !tracing && (
             <label className="bench-check bench-auto">
               <input type="checkbox" checked={autoJoin} onChange={e => {
                 setAutoJoin(e.target.checked);
@@ -1122,6 +1145,18 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 <span>Starting the test…</span>
               )}
             </>
+          ) : drawing ? (
+            <>
+              <button className="btn" disabled={!route.length} onClick={undoStroke}>
+                <Icon n="undo" size={20} /> Undo stroke
+              </button>
+              <button className="btn" disabled={!route.length} onClick={() => setStrokes([])}>Clear path</button>
+              <span className="bench-spacer" />
+              <button className="btn" aria-label="Done drawing" onClick={() => activate('select')}>Done</button>
+              <button className="btn bench-strong" aria-label="Test with raider" disabled={!built} onClick={() => run(true)}>
+                <Icon n="play" size={21} /> Test
+              </button>
+            </>
           ) : (
             <>
               <button className="btn" aria-label="Undo" disabled={!undoStack.current.length} onClick={() => undo()}>
@@ -1164,6 +1199,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   Raider<span className="bench-wide"> start</span>
                 </span>
               </button>
+              {!step && <button className="btn" aria-label={route.length ? 'Edit path' : 'Draw path'}
+                aria-description="Guide test raiders through your traps." onClick={() => { activate('route'); fold(true); }}>
+                <Icon n="paths" size={21} />
+                <span><span className="bench-wide">{route.length ? 'Edit ' : 'Draw '}</span>path</span>
+              </button>}
               <button className="btn" aria-label={gravityLabel} disabled={!built} onClick={() => run(false)}>
                 {windSpeed(wind) ? gravityLabel : <>Gravity <span className="bench-wide">only</span></>}
               </button>
@@ -1257,7 +1297,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <h2>Test run</h2>
             <p>
               {withScout ? (opponent === 'scout' ? 'One raider' : opponent[0].toUpperCase() + opponent.slice(1)) : gravityLabel}{' '}
-              · {testLimit / HZ} s
+              · {testLimit / HZ} s{withScout && route.length > 0 && ' · Drawn path'}
               {windSpeed(wind) > 0 && <> · Wind {windLabel(wind)}</>}
             </p>
             <small>

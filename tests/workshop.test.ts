@@ -126,6 +126,18 @@ test('snap holds two loose stones on a deck, then a single shared wire releases 
   );
 });
 
+test('a drawn path crossing a shared tripwire releases both suspended ropes', t => {
+  const p = deck(), ropes = p.fastenings.filter(f => f.cable);
+  const bp = check(linkWire(p, ropes, [-1, 0, 1], [1, 0, 1]));
+  const trial = new DesignTest(RAPIER, bp, [4, 0, 4.5], 'scout', bench, true, [[0, 0, 3], [0, 0, -2]]);
+  t.after(() => trial.free());
+  const { data } = trial.advance(SETTLE + 300);
+  const releases = data.events.filter(e => e.rope === 'paid');
+  assert.equal(releases.length, 2);
+  assert.equal(releases[0].tick, releases[1].tick);
+  assert.ok(releases.every(e => e.other === 'footman-1'));
+});
+
 test('a quarter-turned blueprint still trips on crossing, including both loose stones and the opposite suspension', (t) => {
   const bp = deck(),
     lines = bp.fastenings.filter((f) => f.cable);
