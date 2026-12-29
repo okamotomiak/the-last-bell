@@ -188,7 +188,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
     if (f.hinge) {
       // Keep the barrel attached to the leaf. Its support may be split
       // into several pieces during a siege, or the rope alone may be cut.
-      const { leaf, at } = hingeSeat(a, b, p);
+      const { leaf, at } = hingeSeat(a, b, p, f.stops);
       P.set(...at);
       const [length, thick, width] = sizeOf(leaf);
       const span = leaf.kind === 'plank' ? width + .08 : Math.max(.48, width + .16);

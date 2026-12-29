@@ -292,7 +292,7 @@ test('Two connected designs pay for a broken line once, recover loose stone and 
     const game = newSurvival('normal', 8);
     Object.assign(game.blueprint, plan);
     const result = win(game, after);
-    assert.equal(result.stones, game.stones + 14 - bills[0].stones);
+    assert.equal('stones' in result, false);
     assert.equal(result.credits, game.credits + result.history[0].earned - bills[0].credits);
     assert.equal(result.blueprint.rubble.length, 0);
     assert.deepEqual(result.blueprint.pieces, game.blueprint.pieces);
@@ -302,15 +302,14 @@ test('Two connected designs pay for a broken line once, recover loose stone and 
     t.free();
   }
 });
-test('Insufficient stone leaves a real choice, free reloads still happen and the choice survives another wave', () => {
+test('Insufficient credit leaves a real choice, free reloads still happen and the choice survives another wave', () => {
   const game = newSurvival('normal', 19);
-  game.stones = 0;
-  game.credits = 1000;
+  game.credits = 0;
   const a = weighted(game.blueprint, -3, 1),
     b = weighted(game.blueprint, 3, 2);
-  // Each loss costs more than half of the 14 stones earned between waves.
+  // The first wave pays enough to replace either stone but not both.
   for (const p of [a, b]) {
-    p.cut = [2, 1.3, 0.8];
+    p.cut = [2, 1.3, 1.2];
     p.y = 0.65;
   }
   const bow = part(game.blueprint, 'bow', 0, 1, 3);
@@ -335,7 +334,7 @@ test('Insufficient stone leaves a real choice, free reloads still happen and the
     assert.equal(fundTrap(paid, b.assembly!), paid);
     assert.equal(fundTrap(paid, a.assembly!), paid);
     const kept = parseSurvival(JSON.stringify(paid));
-    assert.equal(kept.stones, paid.stones);
+    assert.equal(kept.credits, paid.credits);
     const again = win(kept, { pieces: kept.blueprint.pieces, fastenings: [], units: [], rubble: [] });
     assert.equal(again.pending?.length, 1);
     assert.equal(fundTrap(again, a.assembly!).pending?.length, 0);
@@ -360,7 +359,7 @@ test('Survival charges contents and a damaged cord but a bolt and intact trigger
     next(s, 80);
     const result = win(game, s.survey());
     assert.equal(result.lastReset?.credits, 6);
-    assert.equal(result.stones, game.stones + 14);
+    assert.equal('stones' in result, false);
     assert.equal(result.blueprint.pieces.length, 4);
     assert.equal(
       parseSurvival(JSON.stringify(result)).blueprint.pieces.some((p) => p.motion),

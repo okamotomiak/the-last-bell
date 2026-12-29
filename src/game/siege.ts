@@ -210,7 +210,7 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
     }
     if (f.cable) return !cableError(f, pieces);
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
-  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.hinge && {hinge:true as const}), ...(f.pivot && {pivot:true as const}), ...(f.cable && {cable:f.cable}), ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
+  }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.hinge && {hinge:true as const}), ...(f.stops && {stops:f.stops}), ...(f.pivot && {pivot:true as const}), ...(f.cable && {cable:f.cable}), ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
   for (const [p, cords] of pending) p.gear!.cords = structuredClone(cords);
   const fastenings = pruneFastenings(pieces, ties, s.terrain);
   const bp = { ...head, pieces: pruneCords(pieces, fastenings), units, rubble: [], fastenings };

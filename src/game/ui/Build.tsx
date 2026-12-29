@@ -359,10 +359,10 @@ function Yard() {
   if (!panel) return <B n={m === 'challenge' ? 'scroll' : m === 'survival' ? 'bell' : 'dial'} label={`Open: ${name}`} text={name} className="panel tab" go={() => set({ panel: true })} />;
   return <aside className={'panel yard scroll' + (m === 'challenge' ? ' vellum' : '')} aria-label={name}><B n="close" label="Close this panel" className="x" go={() => set({ panel: false })} />{m === 'challenge' ? <Brief s={s} /> : m === 'survival' ? <Between /> : m === 'sandbox' ? <><h2>Your siege</h2><SiegeEditor /></> : <><h2>Simulator</h2><Seg label="Show" value={tab} of={[['dials', 'Rules'], ['siege', 'Siege']]} go={setTab} />{tab === 'dials' ? <Dials /> : <SiegeEditor sky={false} />}</>}</aside>;
 }
-/** Credits and stones in the top bar. */
+/** Resources in the top bar. */
 export function Purse() {
   const { bp, sv, sid } = usePick('bp', 'sv', 'sid'), s = useScenario();
-  if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className="dim"> {sv?.stones ?? 0} stones left</span><span className={bp.units.length >= (s.crew ?? 99) ? 'warm' : 'dim'}> {bp.units.length} of {s.crew} defenders</span></p>;
+  if (modeOf(sid) === 'survival') return <p className="purse"><Icon n="coin" size={18} /><b className="num">{Math.floor(sv?.credits ?? 0)}</b> credits<span className={bp.units.length >= (s.crew ?? 99) ? 'warm' : 'dim'}> {bp.units.length} of {s.crew} defenders</span></p>;
   if (sid === 'sandbox') {
     const attack = attackCost(s), defense = defenseCost(bp);
     return <p className="purse siege-costs" aria-live="polite" aria-atomic="true">

@@ -6,6 +6,7 @@ import {
   contacts,
   cutError,
   deckFoot,
+  stopError, groundDeckAngle,
   fasteningMembers, wheels, withWheels,
   footError,
   horizontalLog,
@@ -371,6 +372,8 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
   }
   pieces = [...map.values()];
   for (const f of fastenings) {
+    const invalid = stopError(f, map.get(f.a));
+    if (invalid) return problem(bp, invalid, f.a);
     if (!f.cable) continue;
     // A line is cut to its new run, and its slack stays as it was set. Only a deck
     // swung on its hinge works its lines, so there the length stays instead.
@@ -668,6 +671,16 @@ function cloneParts(source: Blueprint, ids: string[], destination: Blueprint, pl
     joints.set(f.id, t.id);
     t.a = map.get(f.a)!;
     t.b = map.get(f.b) ?? ground;
+    if (plane !== undefined && t.stops && 'min' in t.stops) {
+      const a = src.find(q => q.id === f.a)!;
+      const b = src.find(q => q.id === f.b) ?? null;
+      const seat = hingeSeat(a, b, centre(a));
+      // Reflection reverses the local Z axle. A long-side (X) axle keeps
+      // its direction, and ground decks already reverse with their tilt.
+      if (groundDeckAngle(f, a) === undefined && !('longSide' in seat)) {
+        t.stops = { ...t.stops, min: -t.stops.max, max: -t.stops.min };
+      }
+    }
     if (t.cable) {
       if (plane !== undefined) {
         t.cable.a[0] *= -1;

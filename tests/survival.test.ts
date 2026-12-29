@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TROOP_COST, waveBudget, MIXED_WAVE_LIMIT } from '../src/sim/armies.ts';
+import { TROOP_COST, waveBudget, SURVIVAL_WAVE_LIMIT } from '../src/sim/armies.ts';
 import { run } from './lab.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
@@ -19,7 +19,7 @@ function checkWave(s: Scenario) {
   assert.ok(s.groups.length && s.groups.every(g => g.type && g.count > 0 && Number.isInteger(g.count) && g.t >= 0 && g.t < s.duration));
   const engines = s.engines!;
   assert.ok(engines.length <= 8 && new Set(engines.map(e => e.id)).size === engines.length);
-  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= MIXED_WAVE_LIMIT);
+  assert.ok(count(s) + engines.reduce((sum, e) => sum + e.crew!, 0) <= SURVIVAL_WAVE_LIMIT);
   for (const [i, e] of engines.entries()) {
     assert.ok(Math.abs(e.x) <= 9 && e.hp! > 0 && e.crew! > 0);
     assert.ok(e.z - ENGINE[e.type].dims[2] / 2 > s.build.z1);
@@ -53,7 +53,7 @@ for (const difficulty of ['easy', 'normal', 'hard'] as const) {
   test(difficulty + ' waves 1 to 14 are repeatable and run for five seconds', () => {
     const base = newSurvival(difficulty, 823);
     assert.equal(base.credits, { easy: 360, normal: 280, hard: 210 }[difficulty]);
-    assert.equal(base.stones, 60);
+    assert.equal(survivalScenario(base).stoneSupply, Infinity);
     for (let wave = 1; wave <= 14; wave++) {
       const state = { ...base, wave }, s = survivalScenario(state);
       assert.deepEqual(s, survivalScenario(state));
@@ -125,16 +125,18 @@ test('the first wave gets around a front wall until the player closes the side p
   }
 });
 
-test('building, undo, stone supply and resale across a save', () => {
+test('stone construction, undo and resale use credits alone, including old saves', () => {
   const bp: Blueprint = { ...start.blueprint, pieces: [post(1, 0), { ...post(2, 2), kind: 'stone', id: 'stone-1', y: 0.25 }] };
   assert.equal(spend(start, bp), 270);
   assert.equal(canAfford({ ...start, credits: 9 }, bp), false);
-  assert.match(String(spend({ ...start, stones: 0 }, bp)), /stone/);
+  const legacy = parseSurvival(JSON.stringify({ ...start, stones: 0 }));
+  assert.equal(spend(legacy, bp), 270);
+  assert.equal('stones' in legacy, false);
   const built = purchased(start, bp);
-  assert.equal(built.stones, 59);
+  assert.equal(built.credits, 270);
   assert.deepEqual(purchased(built, start.blueprint), start);
   const old = parseSurvival(JSON.stringify(clear(built)));
-  assert.equal(old.stones, 73);
+  assert.equal('stones' in old, false);
   assert.equal(spend(old, start.blueprint), old.credits + 5);
   const removed = purchased(old, start.blueprint), again = purchased(removed, bp);
   assert.equal(spend(again, start.blueprint), removed.credits);
@@ -186,6 +188,35 @@ test('a real survey carries wounds, wear and broken ties through saving, repairs
 
 const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, id, tick: tickOf(t), observed: '', pos: [0, 0, 0], contacts: [] });
 
+test('Survival keeps every fifth-wave increase and scales the total by difficulty', () => {
+  for (const [wave, budget] of [[4,150], [5,240], [6,260], [9,382], [10,498], [11,511],
+    [15,683], [19,735], [20,908], [21,921], [25,1173], [30,1478], [100,9948]]) {
+    assert.equal(waveBudget(wave, 'normal', false), budget);
+    assert.equal(waveBudget(wave, 'easy', false), Math.round(budget * .75));
+    assert.equal(waveBudget(wave, 'hard', false), Math.round(budget * 1.28));
+  }
+  assert.equal(waveBudget(5, 'normal', true), 97, 'The Long Siege keeps its one-wave surge');
+  assert.equal(waveBudget(6, 'normal', true), 80);
+});
+
+test('only the holding reward compounds through wave 20, and old and new earnings can coexist', () => {
+  const bases = new Map([[1,88], [2,98], [5,131], [10,197], [15,281], [19,364], [20,388], [21,400], [30,510]]);
+  const bonuses = [event('down','footman-1'), event('down','footman-2'), event('wrecked','catapult-1')];
+  let s = start;
+  for (let wave = 1; wave <= 30; wave++) {
+    const base = bases.get(wave);
+    if (base !== undefined) {
+      assert.equal(clear(s).history.at(-1)!.earned, base + 20);
+      if (wave >= 2) assert.equal(clear(s, bonuses).history.at(-1)!.earned, base + 20 + 20);
+    }
+    s = clear(s);
+  }
+  s.history[9].earned = Math.round(1.4 * (58 + 5 * 10)) + 20;
+  assert.deepEqual(parseSurvival(JSON.stringify(s)).history, s.history);
+  s.history[19].earned++;
+  assert.throws(() => parseSurvival(s), /Invalid wave earnings/);
+});
+
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
   assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 20);
@@ -193,7 +224,7 @@ test('earnings count raiders and enemy engines once, the finale allows endless p
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, Math.round(1.4 * (58 + 10 + 4 + 10)));
+  assert.equal(s.history[1].earned, 98 + 20); // wave 2 holding reward, two raiders and one enemy engine
   assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 15; n++) {
     assert.equal(s.won, false);
@@ -244,7 +275,8 @@ test('simulator dials map to real settings and changing the hold time delays an 
   assert.equal(dialsToOptions({ gravity: NaN }).tune.gravity, TUNE.gravity);
   const fight = (capture: number) => {
     const { weather, tune } = dialsToOptions({ capture });
-    const r = run(start.blueprint, { ...survivalScenario(start), weather }, { tune });
+    // Isolate the dial from the capture speed bonus for additional ringers.
+    const r = run(start.blueprint, { ...survivalScenario(start), weather, groups: [{ t: 0, type: 'footman', count: 1 }] }, { tune });
     const end = applyResult(start, { ...r.result!, events: r.events, survey: r.sim.survey() });
     r.sim.free();
     assert.ok(end.over && !end.won);
@@ -345,9 +377,13 @@ test('late Classic and Fantasy records survive a save beyond the old troop and m
     const events: SimEvent[]=[];
     for(const g of sc.groups) for(let i=0;i<g.count;i++) events.push({type:'down',id:g.type+'-'+(i+1),tick:500} as SimEvent);
     for(const e of sc.engines!) events.push({type:'wrecked',id:e.id,tick:500} as SimEvent);
-    const saved = parseSurvival(clear(s,events));
+    const held = applyResult(s, { won: true, reason: 'The bell still stands', tick: tickOf(sc.duration), events, survey: s.blueprint });
+    const saved = parseSurvival(held);
     assert.equal(saved.history[59].down,count(sc));
     assert.equal(saved.history[59].wrecked,sc.engines!.length);
+    assert.equal(saved.history[59].t, sc.duration);
+    held.history[59].t++;
+    assert.throws(() => parseSurvival(held), /Invalid result for wave 60/);
   }
 });
 

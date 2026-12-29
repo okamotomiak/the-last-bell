@@ -68,9 +68,12 @@ export const paths = {
   demolitionist: [['Riveted plate','Stone skin','Mountain born'],['Quick valves','Steady hands','Short fuse'],['Deep voice','Hold of the clan','Powder master']],
   mason: [['Quick repairs','Master joiner','Restorer'],['Bucket line','Fire warden','Fire master'],['Thick gloves','Hard hat','Stone skin']],
 };
-export function effect(kind: Exclude<UnitKind,'villager'>, c: Career, path: number) {
+export const LEADERSHIP = { radius: 5, speed: 5, accuracy: 3 };
+export function effect(kind: Exclude<UnitKind,'villager'>, c: Career, path: number, survival = false) {
   const n = bonus({...c,picks:[...c.picks,path]},path);
   const rate = (pct:number,text:string) => Math.round(pct*n*10)/10 + '% ' + text;
+  if (survival && kind === 'knight' && path === 2)
+    return `Allies within ${LEADERSHIP.radius} m get +${rate(LEADERSHIP.speed,'attack speed')} and +${rate(LEADERSHIP.accuracy,'accuracy')}`;
   const armour = rate(7,'chance to block an incoming hit');
   if (kind === 'mason') return [rate(20,'faster repairs'),rate(25,'more water per splash'),armour][path];
   if (isBow(kind)) return [rate(10,'less aiming error'),rate(5,'shorter reload'),kind === 'archer' || kind === 'longbow' ? '+'+n+' m range' : rate(8,'chance to save a bolt')][path];

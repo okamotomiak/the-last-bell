@@ -17,9 +17,10 @@ export function scoreKey(level: string, army: Army = 'classic', merciless = fals
 // Keep the cost of a crowded yard bounded. Later ranks wait off the field.
 export const RAID_LIMIT = 150;
 export const ENGINE_LIMIT = 8;
-// Allow four ranks in total so wave 100 can spend its full allowance
-// without increasing the number of bodies alive in the simulation.
+// The Long Siege keeps four ranks. Survival needs more reserves for its
+// growing fifth-wave bonuses (12,733 points at wave 100 on Hard).
 export const MIXED_WAVE_LIMIT = 4 * RAID_LIMIT;
+export const SURVIVAL_WAVE_LIMIT = 22 * RAID_LIMIT;
 
 type Level = 'easy' | 'normal' | 'hard';
 type Machine = EngineSpec['type'];
@@ -52,12 +53,17 @@ export function engineCost(type: Machine, village: boolean) {
 // more time to build, with a surge every fifth raid. Army NEVER changes funds.
 // 42 buys the 14 zombies needed for the two simultaneous climbs in Survival.
 const opening = [42, 80, 100, 150, 200, 220, 280, 300, 342, 378];
+function survivalBudget(n: number) {
+  const base = opening[n - 1] ?? 378 + 13 * (n - 10);
+  // Each milestone permanently adds another 40, 80, 120, ... points.
+  const milestones = Math.floor(n / 5);
+  return base + 40 * milestones * (milestones + 1) / 2;
+}
 export function waveBudget(n: number, level: Level, village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
   const base = village
     ? (n <= 15 ? 15 + 13 * (n - 1) : 197 + 17 * (n - 15)) * (n % 5 === 0 ? 1.45 : 1)
-    // The extra allowance at each fifth Survival wave is permanent.
-    : opening[n - 1] ?? 378 + 13 * (n - 10) + 39 * Math.floor((n - 10) / 5);
+    : survivalBudget(n);
   // Even the first Easy raid needs room for a mixed vanguard.
   return Math.max(n >= 3 ? 35 : 15, Math.round(base * scale));
 }
@@ -114,9 +120,10 @@ export class RaidBudget {
   readonly engines: Machine[] = [];
   readonly village: boolean;
   left: number;
-  slots = MIXED_WAVE_LIMIT;
+  slots: number;
   constructor(n: number, level: Level, village: boolean) {
     this.village = village;
+    this.slots = village ? MIXED_WAVE_LIMIT : SURVIVAL_WAVE_LIMIT;
     this.left = waveBudget(n, level, village);
   }
   equip(type: Machine) {

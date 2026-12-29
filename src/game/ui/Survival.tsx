@@ -44,7 +44,7 @@ export function Between() {
       <Scouts of={sv}/>
       {locked && <p className="warning"><Icon n="warn" size={18} /> You left this wave half way. Fight it with the castle as it stands, then build again.</p>}
       {h ? <><p>Wave {h.wave} {h.won ? 'held' : 'lost'}. {s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p><p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits for holding, for raiders and engines stopped{h.lost ? '' : ', and for a whole castle'}.</p></> : <p>Build your first wall. Take your time, the raiders wait until you are ready. Wood goes up fast and tall. Stone is dear and slow, so keep it for where the heavy throws land.</p>}
-      {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?s1(sv.lastReset.credits,'credit')+(sv.lastReset.stones?' and '+sv.lastReset.stones+' stone':''):'Free'}. Intact parts and bolts return free.</p>}
+      {!!sv.lastReset?.count&&<p className="dim">{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits?s1(sv.lastReset.credits,'credit'):'Free'}. Intact parts and bolts return free.</p>}
       <TrapResets survival={sv}/>
       {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair restores all uses. Select a trap to rearm it separately.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">

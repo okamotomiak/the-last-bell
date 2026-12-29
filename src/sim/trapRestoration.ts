@@ -2,7 +2,7 @@
 // Never use the player's current library entry or a shared part name to
 // reconstitute a placed machine. In particular, an intact loose stone is
 // recoverable even when the normal wall survey puts it in the rubble pile.
-import { fasteningCost, fasteningMembers, pieceCost, stoneUnits, type Piece, type Fastening } from './model.ts';
+import { fasteningCost, fasteningMembers, pieceCost, type Piece, type Fastening } from './model.ts';
 import { add, materialPrice, tiePrice, type Price } from './village.ts';
 import { railCost, railProfile } from './rail.ts';
 import { contents, liquid } from './fittings.ts';
@@ -18,7 +18,6 @@ export interface ResetBill {
   refill: string[];
   cuts: number;
   credits: number;
-  stones: number;
   stock: Price;
 }
 export interface RaidPattern extends Pattern {
@@ -64,12 +63,10 @@ function groups(plan: Pattern) {
 function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' | 'cuts' | 'rigs'>): ResetBill {
   const { pieces, fastenings } = group;
   let credits = loss.cuts,
-    stones = 0,
     stock: Price = loss.cuts ? { wood: loss.cuts } : {};
   for (const p of pieces) {
     if (loss.lost.includes(p.id)) {
       credits += pieceCost(p);
-      stones += stoneUnits(p);
       stock = add(stock, materialPrice(p));
     } else if (p.gear && loss.refill.includes(p.id)) {
       const refill = contents(p.gear.kind);
@@ -83,7 +80,7 @@ function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' 
       stock = add(stock, tiePrice(f, pieces));
     }
   const name = [...new Set(pieces.map((p) => p.designName || 'Trap'))].join(' + ');
-  return { ...loss, id: loss.rigs[0], name, credits, stones, stock };
+  return { ...loss, id: loss.rigs[0], name, credits, stock };
 }
 export function assessTraps(plan: RaidPattern, after: Survey): ResetBill[] {
   if (!plan.pieces.length) return [];
@@ -112,15 +109,13 @@ export function assessTraps(plan: RaidPattern, after: Survey): ResetBill[] {
     return price(group, { rigs, lost, ties, refill, cuts });
   });
 }
-export const freeReset = (b: ResetBill) => b.credits === 0 && !b.stones;
 export const resetTotal = (bills: ResetBill[]) =>
   bills.reduce(
     (q, b) => ({
       credits: q.credits + b.credits,
-      stones: q.stones + b.stones,
       stock: add(q.stock, b.stock),
     }),
-    { credits: 0, stones: 0, stock: {} as Price },
+    { credits: 0, stock: {} as Price },
   );
 export function resetPieces(parts: Piece[], pending: ResetBill[]) {
   const offline = new Set(pending.flatMap((q) => q.rigs));

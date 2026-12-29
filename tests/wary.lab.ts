@@ -13,7 +13,7 @@ export const FUNNEL = [
 export const READY = [...FUNNEL.slice(0, -9), ...P(...row('stone', 14, -6.5, .96, 2.6), ...row('stone', 13, -6.02, .96, 2.6), ...row('stone', 14, -6.5, .96, 2.6)), ...U(['archer', -7.9, 1], ['archer', 7.9, 1], ['archer', -7.9, 2.1], ['archer', 7.9, 2.1], ['guard', -1.2, -4.5], ['guard', 1.2, -4.5], ['knight', 0, -4], ['guard', -9.4, 0])];
 export const seedOf = (style, k) => { for (let i = 1; ; i++) if (C.styleOf(i, 2) === style && --k === 0) return i; };
 export function castle(army, wave, seed, graves, style = 'wary', plan = FUNNEL) {
-  let s = { ...S.newSurvival('normal', seedOf(style, seed), army), wave, credits: 1500, stones: 90 }; s = shop(s, plan);
+  let s = { ...S.newSurvival('normal', seedOf(style, seed), army), wave, credits: 1500 }; s = shop(s, plan);
   return { ...s, scouted: C.scout(s.blueprint.pieces, s.blueprint.units), rival: { n: 2 }, intel: { returns: {}, best: 'footman', threat: 'traps', side: 'left', waves: 5, n: 2, ...(graves && { graves }) } };
 }
 if (process.argv[1].endsWith('wary.lab.ts')) {

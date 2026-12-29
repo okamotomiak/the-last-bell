@@ -127,3 +127,35 @@ test('equal budgets learn different counters from previous losses and preserve t
   for(const difficulty of ['easy','normal','hard'] as const)
     for(let i=1;i<100;i++)assert.ok(waveBudget(i+1,difficulty,false)>waveBudget(i,difficulty,false));
 });
+
+test('Survival Leadership boosts nearby allies, with only the strongest active knight counting', () => {
+  const s = newSurvival('normal', 17);
+  for (const [i, kind] of (['archer','guard','knight','knight'] as const).entries()) {
+    s.blueprint.units.push({id:kind+'-'+(i+1), x:i, y:0, z:0, kind, yaw:0});
+  }
+  const sim = new Simulation(RAPIER, s.blueprint, survivalScenario(s));
+  try {
+    const us = sim.units, [archer, guard, leader, other] = us.home;
+    const enemy = us.recruit('footman', 0, 2);
+    const bow = us.combat(archer), sword = us.combat(guard), raider = us.combat(enemy), self = us.combat(leader);
+    leader.x = 5;
+    const near = (value:number, expected:number) => assert.ok(Math.abs(value - expected) < 1e-9, String(value));
+    for (let i = 1; i <= 3; i++) {
+      const text = effect('knight', leader.career!, 2, true);
+      assert.ok(text.includes('+'+5*i+'% attack speed') && text.includes('+'+3*i+'% accuracy') && text.includes('5 m'));
+      leader.career!.picks.push(2);
+      near(bow.time / us.combat(archer).time, 1 + .05*i);
+      near(us.combat(archer).spread / bow.spread, 1 - .03*i);
+      near(us.combat(guard).hit / sword.hit, 1 + .03*i);
+      assert.deepEqual(us.combat(leader), self);
+      assert.deepEqual(us.combat(enemy), raider);
+    }
+    other.career!.picks = [2];
+    near(us.combat(guard).hit / sword.hit, 1.09);
+    leader.x = 5.01;
+    near(us.combat(archer).spread / bow.spread, .97);
+    other.state = 'fallen';
+    assert.deepEqual(us.combat(archer), bow);
+    assert.ok(effect('knight', fresh(), 2, false).includes('less fear'));
+  } finally { sim.free(); }
+});
