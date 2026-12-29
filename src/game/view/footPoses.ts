@@ -56,6 +56,18 @@ const HURL: Rows = [
   [.49, .83, .15, .04, 0, 0, -.1, .06, .1, .06, 0], [.55, .84, .25, .3, 0, 0, -.05, .4, .02, .06, 0], [.62, .74, .34, .68, 0, 0, -.2, .46, 0, .04, 0], [.72, .6, .32, .9, 0, 0, -.45, .46, 0, .02, 0], [.79, .6, .3, .76, 0, 0, -.42, .46, 0, .02, 0], [.87, .7, .16, .36, 0, 0, -.2, .3, .08, .04, 0], [.94, .77, .05, .14, 0, 0, 0, .06, .05, .05, 0], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
 /** How far both arms are up before his trunk, and the elbows' bend, from the moment the stone leaves the hands. */
 const AFTER: Rows = [[0, 2.4, .5], [.55, 2.6, .3], [.62, 2.6, .18], [.67, 2.5, .5], [.73, 2.2, .95], [.8, 1.85, 1.15], [.88, 1.35, 1.1], [.94, .8, .85], [1, .35, .5]];
+/** He bows over the stone and squeezes, and it goes; up over his head with what is left of it; round with his right shoulder back and the left knee up; a long stride, the hips first and the arm last, and right over the front foot after it. */
+const PITCHES: Rows = [
+  [0, .77, .14, -.22, .08, 0, -.05, .24, 0, .03, 0], [.08, .7, .06, .06, .04, 0, .2, .2, 0, .02, 0], [.2, .66, .02, .2, -.04, 0, .3, .18, 0, .02, 0], [.29, .64, .02, .26, 0, 0, .32, .18, 0, .02, 0], [.32, .72, .02, .02, 0, 0, -.05, .16, 0, .03, 0], [.4, .81, -.02, -.26, -.12, 0, -.42, -.02, .03, .05, 0],
+  [.47, .81, -.07, -.18, -.6, .02, -.2, -.12, 0, .1, .16], [.55, .79, -.1, -.02, -1.02, .06, 0, -.14, 0, .22, .36], [.62, .7, .06, .1, -1.1, .1, 0, -.18, 0, .5, .14], [.67, .62, .2, .16, -.72, .02, -.05, -.2, .02, .6, 0], [.72, .61, .3, .44, .12, -.12, -.05, -.12, .06, .6, 0],
+  [.78, .56, .38, .84, .74, -.14, -.2, .1, .14, .6, 0], [.86, .6, .38, .74, .66, -.08, -.15, .36, .08, .58, 0], [.93, .73, .16, .3, .3, 0, 0, .16, .04, .28, .05], [1, .8, 0, .1, 0, 0, .05, -.04, 0, .06, 0]];
+/** The hand that throws is where palm() of irregulars.ts has the pieces, in his own measure. The other one lets go as he turns, points at whom he means and is drawn in. */
+const POINTS: Rows = [[0, .2, 1, .4], [.46, .2, 1.72, .1], [.55, .16, 1.34, .52], [.62, .22, 1.3, .66], [.68, .4, 1.1, .5], [.74, .44, .86, .2], [.86, .4, .62, .3], [1, .36, .5, .16]];
+export function giantPitches(p: number, at: readonly number[]) {
+  const h = stance(PITCHES, p)[0], shakes = .03 * Math.sin(p * 330) * seg(p, .06, .16) * (1 - seg(p, .28, .31)); J[TR] += shakes; J[HP] += shakes;
+  if (p > .55) J[HW] = -.8 * J[TY]; arm(true, .3, .45, .25); arm(false, .3, .45, .25); const free = seg(p, .44, .54), end = 1 - seg(p, .9, 1), squeeze = .175 - .03 * seg(p, .06, .28) - .04 * seg(p, .29, .32);
+  handTo(J, true, H.set(at[0] - squeeze * (1 - free), at[1], at[2]), end, h); const [x, y, z] = rowAt(POINTS, p); handTo(J, false, H.set(mix(at[0] + squeeze, x, free), mix(at[1], y, free), mix(at[2], z, free)), end, h);
+}
 /** Right hand out, up and ahead: back and wide at the height of his ribs, round flat through the chests of whoever stands before him, and on up past the other shoulder. */
 const SWEEP: Rows = [[0, -.36, .5, .16], [.14, -.6, .66, .02], [.3, -.8, 1, -.36], [.39, -.86, 1.08, -.42], [.45, -.94, .86, -.02], [.5, -.66, .64, .52], [.55, -.04, .54, .74], [.61, .42, .54, .68], [.67, .68, .65, .5], [.74, .84, .77, .36], [.82, .74, .74, .4], [.9, .3, .62, .56], [.95, -.1, .54, .4], [1, -.36, .5, .16]];
 const SWAT: Rows = [

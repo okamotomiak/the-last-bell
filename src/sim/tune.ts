@@ -90,6 +90,8 @@ export interface SimEvent {
   steam?: import('./steam.ts').SteamUse;
   /** Who, and their orders from the present one on. */
   queue?: { ids: string[]; legs: import('./line.ts').Leg[] };
+  /** Which way a giant's handful of broken stone flies. */
+  spray?: number;
   /** What a giant does with the log in `other`. */
   club?: 'takes' | 'drops';
   /** What became of a relief knight's lance on the man in `other`; `gone` when he only had the sword left. Before they charged more than once it always broke. */

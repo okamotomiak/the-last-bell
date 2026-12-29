@@ -4,6 +4,7 @@
 import { label, type V3 } from './model.ts';
 import { add, clamp, hash, rot, wrap, yawQ } from './math.ts';
 import { letGo } from './clubs.ts';
+import { unhand } from './irregulars.ts';
 import { begin, HANGS, lies, vast } from './golem.ts';
 import { lost } from './wounds.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -30,7 +31,7 @@ export const bare = (us: Units, u: Person, o: Person) => !!NECK[o.type] && able(
 
 /** He has it by the neck. */
 export function latch(us: Units, u: Person, o: Person) {
-  const S = us.sim; o.mem.climber = null; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; o.mem.neckTurn = null; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); o.mem.stone = o.mem.step = null; }
+  const S = us.sim; o.mem.climber = null; o.mem.rider = u.id; o.mem.rode = S.tick; o.mem.set = o.yaw; o.mem.neckTurn = null; if (o.engine) us.quit(o); if (o.cap > 0) us.letGo(o); us.duels.quit(us, o); if (o.type === 'siegeGiant') { letGo(us, o); unhand(us, o); }
   if (vast(o)) begin(us, o, 'stagger'); else { o.path = []; o.goal = null; }
   S.emit('latch', u.id, `${label(u.id)} hooked on to the back of ${us.name(o)}`, us.at(u), { other: o.id });
 }

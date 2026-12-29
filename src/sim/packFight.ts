@@ -4,6 +4,7 @@
 // Against a troll or a giant it is always to the death: he kills one dog after the other as long as there are two to go on, or they him.
 import { beatAt, BITE, DUEL, fightOf, fit, shoo, spin, spot, well, type BearDuels, type Fight, type Place } from './bearDuel.ts';
 import { letGo } from './clubs.ts';
+import { unhand } from './irregulars.ts';
 import type { Person, Units } from './units.ts';
 import type { V3 } from './model.ts';
 import { hulk } from './roster.ts';
@@ -58,11 +59,11 @@ export class PackFights {
     for (const pack of this.packs.values()) {
       if (seen.has(pack)) continue; seen.add(pack);
       for (const foe of us.list) {
-        const bear = foe.type === 'zombear' || foe.b.animal === 'bear', big = foe.type === 'troll' || foe.type === 'siegeGiant'; if (!bear && (foe.type !== 'warg' && !big || foe.b.animal || foe.side === pack[0].side) || foe.mem.ride || foe.mem.holds || !pack.some(d => d.mem.prey === foe.id || foe.mem.beast === d.id || duels.busy(d) && duels.busy(foe)) || !free(foe)) continue;
+        const bear = foe.type === 'zombear' || foe.b.animal === 'bear', big = foe.type === 'troll' || foe.type === 'siegeGiant'; if (!bear && (foe.type !== 'warg' && !big || foe.b.animal || foe.side === pack[0].side) || foe.mem.ride || foe.mem.holds && foe.mem.step !== 'bear' || !pack.some(d => d.mem.prey === foe.id || foe.mem.beast === d.id || duels.busy(d) && duels.busy(foe)) || !free(foe)) continue;
         const near = pack.filter(d => free(d) && Math.hypot(d.x - foe.x, d.z - foe.z) < FAR && Math.abs(us.feet(d) - us.feet(foe)) < .3 && S.shots.sees(us.at(d), us.at(foe)) && /* not through the rails of its pen */ S.nav.clear(S.nav.node(d.x, d.z, us.feet(d)), S.nav.node(foe.x, foe.z, us.feet(foe)), 1)).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z)).slice(0, 4); if (near.length < 2) continue;
         // Where there is no room for all, as many as there is room for.
         let ring: Ring | undefined; for (; near.length > 1 && !(ring = this.surround(us, foe, near, PACKS[kindOf(foe)])); near.pop()); if (!ring) { for (const p of [...near, foe]) p.mem.split = t + 2 * HZ; continue; }
-        duels.quit(us, foe); foe.mem.baited = 1; if (foe.type === 'siegeGiant') { letGo(us, foe); foe.mem.stone = foe.mem.step = null; } /* the stone he was reaching for, or his club: he fights them with his hands */ this.rings.add(ring); for (const p of [foe, ...near]) { this.on.set(p, ring); if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
+        duels.quit(us, foe); foe.mem.baited = 1; if (foe.type === 'siegeGiant') { letGo(us, foe); unhand(us, foe); } /* the stone he was reaching for, or his club: he fights them with his hands */ this.rings.add(ring); for (const p of [foe, ...near]) { this.on.set(p, ring); if (p.cap > 0) us.letGo(p); p.route = undefined; p.path = []; }
         S.emit('order', near[0].id, `${near.length} war dogs went for ${us.name(foe)}`, us.at(foe), { other: foe.id }); break;
       }
     }
