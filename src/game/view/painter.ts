@@ -65,7 +65,7 @@ import { handsOn } from './bastion.ts';
 import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { RUNS_ON } from './combat.ts';
-import { Duels, faceOpponent } from './duels.ts';
+import { Duels, faceOpponent, shielded } from './duels.ts';
 import { DWARF } from './dwarfBlows.ts';
 import type { Drawn as Struck } from './bigFoes.ts';
 import { RockTransfers } from './rocks.ts';
@@ -347,8 +347,8 @@ export class Painter {
     stride.at(rec!.frames, b.slot, fi, tick, b.type!, seed, buildOf(b.type!, seed, (b.dims[0] + b.dims[1]) * 2 / 1.74), this.ills, w);
   }
   /** How someone faces the enemy in reach. Turns Q to them and moves V. */
-  private onGuard(duels: Duels, slot: number, code: number, flop: number, tick: number) {
-    const r = this.s.rec, d = r && flop < 1 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield || code === ANIM.sweep) ? duels.get(slot) : undefined;
+  private onGuard(duels: Duels, slot: number, code: number, flop: number, tick: number, prog = .5) {
+    const r = this.s.rec, d = r && flop < 1 && (code === ANIM.strike || code === ANIM.move || code === ANIM.shield || code === ANIM.sweep || shielded(r.bodies[slot].type, code, prog)) ? duels.get(slot) : undefined;
     if (!r || !d) return;
     // whoever has a vanguard on their back turns with him up there, and does not turn round to him
     const ride = this.idx && rideOf(this.idx, r.bodies[slot].id, tick); if (ride && tick < ride.to + GOES + 14) return; // and the fight he put up there is over by then
@@ -436,7 +436,7 @@ export class Painter {
       const flop = code === ANIM.crawl || tangled(b.type, code) ? 0 : THREE.MathUtils.clamp((.85 - upy) / .35, 0, 1);
       this.people.logs = logsAt(r, t, fi); this.people.dread = b.animal ? 0 : dread(r, b.id, b.slot, t);
       if (exact || until - t < Math.max(90, rooted)) this.before.prepare(r, this.idx!, t, fi, b.slot, this.peeks ? this.known - t : undefined); else this.before.clear();
-      const duel = this.onGuard(this.before, b.slot, code, flop, t); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t);
+      const duel = this.onGuard(this.before, b.slot, code, flop, t, at[8] - code); if (b.type === 'pikeman') this.flinches(b, duel, code, flop, t);
       const lame = this.hobble(r, b, t, seed, flop, code, at[8] - code);
       const job = b.side !== 'home' ? this.overWall.at(r, this.idx!, b, at, t, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74)) : undefined; this.people.slack = lame && !job ? lame.into : this.overWall.slack; if (job?.landed) climbed = t;
       const turned = b.side !== 'home' && !job && (code === ANIM.move || code === ANIM.carry) && this.rails.hold(b.slot)?.turns[t & 255]; if (turned) Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), turned));
@@ -1445,7 +1445,7 @@ export class Painter {
     if (!span && s.rec && (code === ANIM.carry || code === ANIM.climb)) {
       bar = (code === ANIM.climb ? this.crossing.rail : undefined) ?? this.rails.at(b.slot, V, Q, code === ANIM.carry);
     }
-    const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick) : undefined;
+    const duel = this.idx ? this.onGuard(this.duels, b.slot, code, flop, s.tick, a[8] - Math.floor(a[8] + 1e-3)) : undefined;
     // Keep the planted feet and committed swing plane when several blows
     // land in the same wind-up. Wounds still affect the arm and grip.
     if (!down && !over) this.flinches(b, duel, code, flop, s.tick);

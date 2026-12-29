@@ -301,7 +301,7 @@ function ward(type: string, w: Arms, d: Duel, half: number, k: number, attacking
     toward(meet, clamp(-Math.sin(slant) * Math.cos(pitch) * long, -.36, .12), 1.37 - .05 * give + d.height / k - .28 * small + Math.sin(pitch) * long, z, pitch, slant, .3 * side);
   }
   // Weight goes on to the back leg, then the knees take it. He is where the blow is meant to land, whatever he was about to do himself.
-  if (type === 'guard' && !d.paw && !evade) { if (!hit) guardBlock(F, known ? tick - known.tick : -1, up); return; } // struck, he has flinch() for it
+  if (type === 'guard' && !d.paw && !evade) { if (!hit) guardBlock(F, known ? tick - known.tick : -1, up, d.yields); return; } // struck, he has flinch() for it
   F[OZ] = mix(F[OZ], clamp(F[OZ], 0, .1), d.guard);
   F[HY] += .02 * up + .04 * give; F[OZ] -= .03 * up * (1 - attacking);
   if (d.paw) { // He sets himself low behind it. The paw drives board and arm into his chest, his knees fold and he is shoved back on to the rear boot.

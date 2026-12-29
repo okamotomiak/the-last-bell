@@ -94,6 +94,20 @@ const rider: Keys<typeof BOW[number]> = { ...archer, stance: 0, sway: 0, pull: [
   hx: [0, -.33, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .47, -.17, .552, -.175, .578, -.34, .64, -.33, .73, -.19, .81, -.27, .9, -.31], hy: [0, .3, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .47, .5, .552, .54, .578, .6, .64, .5, .73, .22, .82, -.04, .9, -.06],
   hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .47, .16, .552, .07, .578, -.24, .64, -.16, .73, .26, .82, .2, .9, .16], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .29, .5, .48, 1.65, .555, 1.65, .585, 1.1, .66, .6, .74, .25, .82, .12],
 };
+// A bow as long as he is takes more than two arms. He nocks with the point at the ground, sinks into both knees and bends over the bow, and comes up into it: the left arm
+// pushes while his whole back hauls the string past the jaw to the ear. The last hand's breadth is slow. He stays in it after the loose, sees the arrow off, and only then lets the bow sink.
+const longbow: Keys<typeof BOW[number]> = { ...archer,
+  turn: [0, -.76, .09, -.84, .235, -.78, .31, -.74, .44, -1.3, .54, -1.42, .575, -1.54, .69, -1.46, .86, -.84], nod: [0, .1, .09, .06, .19, .72, .235, .68, .31, .3, .42, .06, .55, 0, .7, -.08, .87, .12],
+  lean: [0, .05, .09, -.02, .2, .18, .31, .34, .44, .02, .54, -.08, .572, -.12, .69, -.03, .87, .05], side: [0, 0, .09, .07, .2, 0, .44, .05, .55, .06, .7, .02, .87, 0],
+  sway: [0, 0, .09, -.03, .235, .08, .315, .13, .45, -.15, .55, -.24, .6, -.14, .71, .05, .9, 0],
+  hipR: [0, .2, .235, .22, .315, .16, .44, .06, .55, 0, .64, .16, .87, .2], kneeR: [0, .14, .235, .16, .315, .44, .44, .5, .55, .66, .64, .3, .87, .14], hipL: [0, -.27, .235, -.32, .315, -.5, .44, -.28, .55, -.25, .64, -.29, .87, -.27], kneeL: [0, .2, .235, .28, .315, .62, .44, .14, .55, .05, .64, .16, .87, .2],
+  x: [0, -.02, .1, .02, .235, -.05, .31, -.04, .44, -.14, .55, -.15, .7, -.14, .87, -.03], y: [0, 1, .1, .95, .235, .98, .305, .95, .46, 1.33, .55, 1.34, .6, 1.33, .7, 1.29, .88, 1.02],
+  z: [0, .49, .1, .5, .235, .47, .31, .53, .44, .58, .54, .595, .57, .63, .68, .65, .75, .62, .88, .5], nose: [0, .42, .1, .5, .235, .42, .305, .5, .45, 0, .555, 0, .57, .03, .67, .2, .77, .5, .88, .42],
+  cant: [0, .62, .1, .74, .235, 1.05, .31, .8, .45, .16, .55, .13, .575, .17, .68, .34, .88, .62], elbow: [0, .25, .08, 1.45, .15, 1, .23, .25, .31, .5, .44, 1.45, .555, 1.5, .62, 1.25, .69, .9, .77, .3, .85, .12],
+  pull: [0, 0, .28, 0, .36, .15, .45, .42, .53, .575, .55, .58, .62, .58, .7, 0],
+  hx: [0, -.37, .07, -.2, .095, -.2, .15, -.33, .19, -.34, .24, -.2, .4, -.19, .552, -.21, .6, -.33, .68, -.29, .76, -.22, .84, -.28, .92, -.31],
+  hy: [0, .5, .07, .665, .095, .67, .15, .85, .19, .7, .24, .4, .4, .42, .55, .47, .6, .6, .68, .56, .76, .26, .85, -.01, .92, -.03], hz: [0, .1, .07, -.19, .095, -.19, .15, -.03, .19, .22, .24, .33, .4, .16, .55, .03, .6, -.1, .68, .02, .76, .25, .85, .17, .92, .16],
+};
 /** The raider bowman does it all from bent knees, over boots that stand where the archer's do, with the bow that much lower. */
 function crouched(from: Float32Array, by: number) {
   const out = from.slice(), n = BOW.length, thigh = .41, shin = .333, col = (name: typeof BOW[number]) => BOW.indexOf(name);
@@ -107,9 +121,13 @@ function crouched(from: Float32Array, by: number) {
   }
   return out;
 }
-export const ARCHER = track(BOW, archer), BOWMAN = crouched(ARCHER, .5), RIDER = track(BOW, rider), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
+export const ARCHER = track(BOW, archer), BOWMAN = crouched(ARCHER, .5), RIDER = track(BOW, rider), LONGBOW = track(BOW, longbow), ORC = track(BOW, orc), SPAN = track(CROSSBOW, crossbow);
 // The steel fights back: the last of the way his back, his head and his knees tremble, until it clicks.
 for (let i = 146; i < 164; i++) { const by = Math.sin((i - 145) / 19 * Math.PI) * Math.sin(i * 1.3); for (const [name, far] of [['side', .012], ['nod', .07], ['kneeR', .05], ['kneeL', .05]] as const) SPAN[i * CROSSBOW.length + CROSSBOW.indexOf(name)] += far * by; }
+// At full draw so heavy a bow shakes him a little.
+for (let i = 92; i < 110; i++) { const by = Math.sin((i - 91) / 19 * Math.PI) * Math.sin(i * 1.9); for (const [name, far] of [['side', .006], ['turn', .012], ['kneeR', .03]] as const) LONGBOW[i * BOW.length + BOW.indexOf(name)] += far * by; }
+/** How far he is laid back for a shot over the heads of others, 0 to 1: he goes up with the draw, stays there to see where the arrow goes, and comes down again. */
+export const laidBack = (p: number) => ease((p - .3) / .2) * (1 - ease((p - .66) / .2));
 /** Between these the bolt is in the hand. */
 export const BOLT = [.88, .956];
 /** On one knee behind his shield he winds the string back and then lays the bolt. Between the first two he winds, and from the third on he has a hand at the bolts. */

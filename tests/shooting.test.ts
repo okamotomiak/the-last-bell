@@ -31,7 +31,7 @@ Object.assign(globalThis, {
 });
 const art = new PeopleArt(), actors = art['actors'], SEED = .3;
 type Kind = Parameters<PeopleArt['draw']>[0];
-for (const kind of ['archer', 'bowman', 'orcbow', 'crossbow', 'villager', 'mason', 'ladder', 'crew'] as Kind[]) { const name = actorName(kind, SEED)!; await actors[name]['load'](name as string); }
+for (const kind of ['archer', 'longbow', 'bowman', 'orcbow', 'crossbow', 'villager', 'mason', 'ladder', 'crew'] as Kind[]) { const name = actorName(kind, SEED)!; await actors[name]['load'](name as string); }
 
 const bone = (kind: Kind, i: number) => { const a = actors[actorName(kind, SEED)!]; return new Matrix4().fromArray(a['poses'].value.image.data as Float32Array, i * 16).multiply(a['binds'][i].clone().invert()); };
 const palm = (kind: Kind, right: boolean) => new Vector3(0, -.255, 0).applyMatrix4(bone(kind, right ? 3 : 7));
@@ -339,5 +339,36 @@ test('A longbowman raises the shaft for a volley while keeping the string in han
     assert.ok(releases);
   } finally {
     art.plunging = false;
+  }
+});
+
+test('a longbowman bends over his great bow and comes up into the draw, pulls further than an archer, and leans back under a high shot', () => {
+  const pose = (kind: Kind, high: boolean) => {
+    const at = new Map<number, { nose: Vector3; hips: Vector3; chest: Vector3; right: Vector3; left: Vector3; drawn: number }>(), far = leaps(); art.plunging = high;
+    try { shots(kind, 204, p => { const [chest, head] = [bone(kind, 0), bone(kind, 1)], right = palm(kind, true), left = palm(kind, false); far.see('right', right); far.see('left', left); if (p !== undefined) at.set(Math.round(p * 204), { nose: on(head, 0, .1, .1), hips: on(chest, 0, 0, 0), chest: on(chest, 0, .45, 0), right, left, drawn: (art['b'].bow.mesh.geometry.getAttribute('iB').array as Float32Array)[2] + 150 }); }); } finally { art.plunging = false; }
+    return { at: (p: number) => at.get(Math.round(p * 204))!, far: far.far };
+  };
+  const flat = pose('longbow', false), high = pose('longbow', true), archer = pose('archer', false), held = LOOSE - .02, span = (s: typeof flat) => s.at(held).drawn;
+  const over = (s: typeof flat, p: number) => { const { nose, hips } = s.at(p); return nose.y - hips.y; };
+  assert.ok(over(flat, held) - over(flat, .3) > .06, `he comes up ${over(flat, held) - over(flat, .3)} m into the draw`); assert.ok(flat.at(.05).hips.y - flat.at(.3).hips.y > .035, `he sinks ${flat.at(.05).hips.y - flat.at(.3).hips.y} m over the bow first`);
+  assert.ok(span(flat) > span(archer) + .02, `he draws the string ${span(flat)} m and an archer ${span(archer)} m`); assert.ok(span(high) > .46, `for a high shot he draws the string only ${span(high)} m`);
+  const tilt = (s: typeof flat) => { const { hips, chest } = s.at(held); return chest.z - hips.z; };
+  assert.ok(tilt(high) < tilt(flat) - .05, `under a high shot his chest is ${tilt(flat) - tilt(high)} m further back`); assert.ok(high.at(held).left.y > flat.at(held).left.y + .15, 'the bow goes up');
+  assert.ok(high.at(LOOSE + .06).left.y > high.at(held).left.y - .12, 'the bow drops the moment the arrow is gone');
+  for (const s of [flat, high]) for (const [n, d] of Object.entries(s.far)) assert.ok(d < .24, `${n} hand jumps ${d} m in a tick`);
+});
+
+test('a mason and the crew of an engine swing a hammer with both soles on the ground and the free hand low', () => {
+  for (const kind of ['mason', 'crew'] as Kind[]) {
+    const walk = newWalk(); let apart = 9, high = 0;
+    for (let t = 0; t < 130; t++) {
+      for (const b of art.all) b.begin(); pen.reset(); const p = t < 60 ? undefined : (t - 60) / 70;
+      art.draw(kind, new Matrix4(), p === undefined ? ANIM.move : ANIM.strike, p ?? 0, 0, walk, t / 60, 1 / 60, SEED, 1, 0, 0, 1, [], t + 1);
+      if (p === undefined || p < .15 || p > .85) continue;
+      const a = actors[actorName(kind, SEED)!], data = a['poses'].value.image.data as Float32Array, foot = [14, 15].map(j => new Matrix4().fromArray(data, j * 16));
+      for (const m of foot) assert.ok(new Vector3().setFromMatrixColumn(m, 1).normalize().y > .93, `${kind} stands on his toes at ${p.toFixed(2)}: ${new Vector3().setFromMatrixColumn(m, 1).normalize().y}`);
+      apart = Math.min(apart, on(bone(kind, 9), 0, -.35, 0).z - on(bone(kind, 5), 0, -.35, 0).z); high = Math.max(high, palm(kind, false).y);
+    }
+    assert.ok(apart > .1, `${kind}: his boots are ${apart} m apart`); assert.ok(high < 1.5, `${kind}: his empty hand goes up to ${high} m`);
   }
 });

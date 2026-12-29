@@ -1,5 +1,5 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
+// what: stand, walk, run, crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
@@ -8,9 +8,9 @@ import { tipped } from '../../sim/horde.ts';
 import { qo } from '../../sim/math.ts';
 import { zombieScene } from './zombieScene.ts';
 
-const HOME = new Set(['archer', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist']);
+const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist']);
 /** How long one act lasts, in ticks. */
-const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, bowman: 165 };
+const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165 };
 
 /** Beasts and giants, as somebody to fight with: how long a blow of theirs lasts, in ticks, and how near they stand to whoever strikes them and to whoever they strike. */
 const BIG: Record<string, [number, number, number]> = { warg: [49, .95, .95], dog: [43, .95, .95], zombear: [62, 1.3, 1.4], troll: [103, 1.12, 1.6], siegeGiant: [92, 1.05, 1.5], golem: [92, 1.13, 1.6] };
@@ -23,13 +23,13 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other, two] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman';
+  const [who, what = 'stand', other, two] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
   const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f);
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
-  else if (what === 'work' || what === 'light') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
+  else if (what === 'work' || what === 'light' || what === 'rain') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'rain') g.notes.push({ id, tick: 0, state: 'shoot', reason: 'Rain of arrows' } as Show['notes'][number]); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
     const giant = who === 'troll', taken = what === 'block' || what === 'hit', foe = other ? other as RaiderType | UnitKind : what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', big = other ? BIG[other] : undefined, club = giant || taken && foe === 'troll', every = giant ? 92 : taken && big ? big[0] : 54, gap = giant ? 1.5 : big ? big[taken ? 2 : 1] : who === 'zombie' ? 1 /* as near as the battle lets them come */ : 1.15, blows = 4, first = 1, by = g.extra.length;
     const swings: Anim = (t, a) => { const u = (t - first) * HZ / every; if (u > 0 && u < blows) a[8] = (club ? ANIM.sweep : ANIM.strike) + Math.min(.98, u % 1); };

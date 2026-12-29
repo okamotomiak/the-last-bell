@@ -135,7 +135,7 @@ function upon(F: Float32Array, name: 'Block' | 'Hit', u: number, by: number, sid
   for (let c = RIGHT; c < WIDE; c++) now[c] += m[c] + ((c - RIGHT) % 4 === 1 ? m[AHEAD] : 0);
 }
 /** The board takes it, the arm gives and the back boot catches him half a step behind. It meets the blow at 30% of the clip. since: ticks since it landed, below 0 before that. up: how far he is braced for it. */
-export function guardBlock(F: Float32Array, since: number, up: number) { upon(F, 'Block', since < 0 ? .3 * up : .3 + .7 * clamp(since / 21, 0, 1), 1, 1, false); }
+export function guardBlock(F: Float32Array, since: number, up: number, by = 1) { upon(F, 'Block', since < 0 ? .3 * up : .3 + .7 * clamp(since / 21, 0, 1), by, 1, false); } // by: below 1 as the next blow takes over from this one
 /** It gets past the board: the struck side goes back, the head after it, and he folds over it. since: ticks since. */
 export function guardHit(F: Float32Array, since: number, hard: number, side: number) { if (since < 30) upon(F, 'Hit', since / 30, Math.min(1.2, hard), side, true); }
 /** The last of it: both legs over boots that stay where the clip has set them down, wherever the fight has carried the hips. */

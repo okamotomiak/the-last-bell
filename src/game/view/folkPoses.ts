@@ -120,11 +120,21 @@ export function raising() {
   return true;
 }
 const WINCH = ['crew.Winch_Crank', 'crew.Winch_Crank', 'crew.Winch_Strain'] as const;
+/** The legs under a blow of someone who is no fighter: left boot ahead, back on to the right knee and then on to the left one. Both soles stay flat. */
+export function braced(p: number, by = 1) {
+  const hit = seg(p, .34, .55) * (1 - seg(p, .58, .83)), wind = seg(p, .02, .34) * (1 - seg(p, .34, .53));
+  J[RH] = mix(J[RH], .08 + .12 * hit - .31 * wind, by); J[RK] = mix(J[RK], .22 + .7 * wind, by); J[LH] = mix(J[LH], -.44 - .29 * hit, by); J[LK] = mix(J[LK], .43 + .54 * hit, by); planted(by);
+}
+/** The clip has both hands on a long hammer. Theirs is short and in the right one, so the other goes out ahead for balance as he winds up and back past his hip as it comes down. */
+function hammers(blow: 'mason.Overhead_Split' | 'mason.Overhead_Swing', p: number) {
+  const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)), up = seg(p, .02, .34) * (1 - seg(p, .38, .56)), x = J[LX], z = J[LZ], e = J[LE]; lay(blow, struck(blow, p), by, 0, 0);
+  J[LX] = mix(x, .15 - 1.15 * up, by); J[LZ] = mix(z, .34 + .12 * up, by); J[LE] = mix(e, -.75 + .2 * up, by); braced(p, by);
+}
 function crew(code: number, p: number, go: number, time: number, seed: number) {
   if (code === ANIM.move && !act.cue) lay('crew.Idle', loop('crew.Idle', time, seed), 1 - go);
   else if (code === ANIM.crank) { const [name] = turns(WINCH, 4, time, seed); lay(name, p, .8); }
   else if (code === ANIM.push) lay('crew.Ram_Push', loop('crew.Ram_Push', time, seed), .8, .8 * (1 - go));
-  else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)); lay('mason.Overhead_Split', struck('mason.Overhead_Split', p), by, by, 0); }
+  else if (code === ANIM.strike) hammers('mason.Overhead_Split', p);
 }
 /** Whoever helps himself to what lies there. */
 function loots(go: number, time: number, seed: number) {
@@ -151,7 +161,7 @@ function mason(code: number, p: number, go: number, time: number, seed: number) 
     else if (cue === 'tap') lay('mason.Mallet_Tap', round(p * 2), 1);
     else if (since < KNEEL) lay('mason.Kneel_Down', once('mason.Kneel_Down', since), 1);
     else { const [rest] = turns([0, 0, 0, 1], 2, time, seed); if (rest) lay('mason.Kneel_Idle', loop('mason.Kneel_Idle', time, seed), 1); else lay('mason.Kneel_Hammer', round(p * 2 + .5), 1); }
-  } else if (code === ANIM.strike) { const by = seg(p, 0, .1) * (1 - seg(p, .86, 1)), blow = seed * 41 % 1 < .5 ? 'mason.Overhead_Split' : 'mason.Overhead_Swing'; lay(blow, struck(blow, p), by, by, 0); }
+  } else if (code === ANIM.strike) hammers(seed * 41 % 1 < .5 ? 'mason.Overhead_Split' : 'mason.Overhead_Swing', p);
   else if (code === ANIM.pull) lay('mason.Pull_Cord', p, seg(p, 0, .15) * .8);
 }
 const CHOPS = ['farmer.Chop_Loop', 'farmer.Chop_1', 'farmer.Chop_Loop', 'farmer.Chop_2'] as const;

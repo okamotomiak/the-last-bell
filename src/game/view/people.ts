@@ -14,7 +14,7 @@ import { flung, lets, struckDown } from './unhorsed.ts';
 import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
-import { act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
+import { braced, act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
@@ -37,7 +37,7 @@ import type { Crossing } from './ladder-grips.ts';
 import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { onStone, sprayed } from './stoneStain.ts';
 import { joint, span } from './engines.ts';
-import type { Duel } from './duels.ts';
+import { shielded, type Duel } from './duels.ts';
 import { carriage, carry } from './carriage.ts';
 import { behind, clear, combat, hunger, mauled, LOW } from './combat.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
@@ -337,11 +337,11 @@ export const HY = 0, TP = 1, TR = 2, TY = 3, HP = 4, RX = 5, RZ = 6, RE = 7, RY 
   GX = 24, GY = 25, GZ = 26, GP = 27, GW = 28, GO = 29, GR = 30, GL = 31, GS = 32, GB = 33, RA = 34, LA = 35, /** how far the elbows are held up and out in front, clear of the chest */ GE = 36,
   /** the shield of someone fighting: where it is above the soles, how it is turned and how far that counts, then how far the whole body has stepped and turned from where they stand */ BX = 37, BY = 38, BZ = 39, BP = 40, BW = 41, BO = 42, OX = 43, OZ = 44, OW = 45, /** how far the hips and boots stand round from the way they face */ ST = 46, /** where on his pike a pikeman's right and left hand are */ PR = 47, PL = 48, /** how far each thigh is turned about the upright and lifted out to its side */ UR = 49, UL = 50, OR = 51, OL = 52, N = 53;
 export const J = new Float32Array(N), /** Hangs a thigh from the hips. */ thigh = (out: THREE.Matrix4, P: ArrayLike<number>, s: number, pelvis: number, splay: number) => joint(out, R0, s * .105, pelvis + .01, 0, P[s < 0 ? RH : LH], P[s < 0 ? UR : UL], s * (.05 + splay) + P[s < 0 ? OR : OL]), ease = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, seg = (p: number, a: number, b: number) => ease((p - a) / (b - a));
-export interface Walk { /** 1 with a crossbowman's shield on his back, 0 with it standing before him, and where it stood when he was last on his feet */ paved: number; stood: THREE.Matrix4; stands: boolean; /** how far the standard is out of its place on the back and in the hand, and where that has it, seen from the chest */ staff: number; held: THREE.Matrix4; /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
+export interface Walk { /** ticks since he left off what he was doing, and that */ rests: number; did: number; /** 1 with a crossbowman's shield on his back, 0 with it standing before him, and where it stood when he was last on his feet */ paved: number; stood: THREE.Matrix4; stands: boolean; /** how far the standard is out of its place on the back and in the hand, and where that has it, seen from the chest */ staff: number; held: THREE.Matrix4; /** 1 with shield and weapon slung on the back, 0 with both in hand, and between on the way */ slung: number; /** How far the shield is held out of the way of the own weapon. */ aside: number; /** How far each ankle, and then each knee, is kept out of a log. */ clear: Float32Array; /** What the hands are busy with, for how many seconds, and how both arms were turned in the last picture. */ task: number; busy: number; arms: Float32Array; /** How far the last shot had got when last drawn. */ shot: number; d: number; tick: number; x: number; z: number; pose: Float32Array; fresh: boolean; code: number;
   /** Recorded stride: where in it, the distance already walked, the eased speed, which recordings and how much of each, how much
       shows in the legs and how much above them. told: the painter reads the first of these from the recording, so they are not to be counted here. */ told?: boolean; phase: number; from: number; pace: number; shares: Float32Array; gait: number; high: number; striding: boolean; sway: number[];
   /** Where each boot stands, when and where the last picture was, which way the walk goes and how far the hips turn with it. yaw: where the recording faced, how far behind the body still is, and whether nothing held it. */ feet: [Foot, Foot]; seen: number; px: number; pz: number; vx: number; vz: number; turned: number; slip: number; short: number; yaw: number; lies: number; gives: number; /** how far each hand is held out with nothing to do beside a load */ spare: [number, number]; along: number; behind: number; /** how fast it is coming round, in radians a tick */ spin: number; /** how far the head is ahead of it, -1 to 1 */ leads: number; /** where a pikeman's pike was, see heft() */ ash?: number[]; /** a shield locked with others: how far, and where and how it is held */ shut: Float32Array; free: boolean; /** how they stood when last seen alive */ stance: Stance }
-export const newWalk = (): Walk => ({ staff: 0, held: new THREE.Matrix4(), slung: 0, paved: 0, stood: new THREE.Matrix4(), stands: false, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0, 0],
+export const newWalk = (): Walk => ({ rests: 99, did: -1, staff: 0, held: new THREE.Matrix4(), slung: 0, paved: 0, stood: new THREE.Matrix4(), stands: false, aside: 0, task: 0, busy: 9, arms: new Float32Array(10), shot: 0, d: 0, tick: -1, x: 0, z: 0, pose: new Float32Array(N), fresh: true, code: -1, phase: 0, from: NaN, pace: 0, shares: newShares(), gait: 0, high: 0, striding: false, sway: [0, 0, 0, 0, 0],
   feet: [newFoot(), newFoot()], seen: 0, px: NaN, pz: 0, vx: 0, vz: 0, turned: 0, slip: 0, short: 1, yaw: 0, lies: 0, gives: 0, spare: [0, 0], along: 0, behind: 0, spin: 0, leads: 0, shut: new Float32Array(6), free: false, stance: newStance(N), clear: new Float32Array(12) });
 /** How an arm that carries something hangs on the march: shoulder, elbow and out to the side. It still swings, but less than a free one. */
 const CARRIED: Partial<Record<UnitKind | RaiderType, [number, number, number]>> = { footman: [.02, -.55, -.18], captain: [.02, -.55, -.18], shield: [-.02, -.86, -.17], guard: [-.35, -1.15, -.22], torch: [-.75, -1.15, -.2],
@@ -403,7 +403,7 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
     }
   } else if (LOOK[type as keyof typeof LOOK]?.bow) {
     if (code === ANIM.shoot) {
-      aim.shoot(J, SHOTS, p, seated ? aim.RIDER : type === 'bowman' ? aim.BOWMAN : type === 'orcbow' ? aim.ORC : aim.ARCHER); stand(p, time, seed); J[GR] = J[GL] = 1;
+      aim.shoot(J, SHOTS, p, seated ? aim.RIDER : type === 'bowman' ? aim.BOWMAN : type === 'orcbow' ? aim.ORC : type === 'longbow' ? aim.LONGBOW : aim.ARCHER); stand(p, time, seed); J[GR] = J[GL] = 1;
       J[GP] -= PI / 2;
     }
   } else if (type === 'villager') {
@@ -520,13 +520,14 @@ function actionPose(type: string, code: number, p: number) {
 let seated = false, /** borne through the air, where a lean is no fall */ borne = false, /** in the mound of the dead, where they lie at any angle and nobody stands on anything */ mounded = false;
 /** Whoever is posed next works at a bench. */
 let busy = false;
+/** A shot over the heads of others. It is not the arms that go up: he leans back from the hips over the rear leg, and bow, arrow and face go along. */
 function raiseBow(prog: number) {
-  // Pivot about the draw hand, keeping the nock at the cheek until release.
-  const a = .74 * seg(prog, .24, .46) * (1 - seg(prog, .58, .78));
-  const z = J[GZ], y = J[GY] - 1.37;
-  J[GY] = 1.37 + y * Math.cos(a) + z * Math.sin(a);
-  J[GZ] = z * Math.cos(a) - y * Math.sin(a);
-  J[GP] -= a; J[HP] -= .65 * a; J[TP] -= .16 * a;
+  const up = aim.laidBack(prog), a = .78 * up, back = .22 * up, sin = Math.sin(a), cos = Math.cos(a);
+  // About the hand that draws, so that the nock stays at the cheek. His shoulders go back and a little down as he leans, and the bow with them, or his arm would not reach and the string come only half way.
+  const y = J[GY] - 1.37, z = J[GZ];
+  J[GY] = 1.37 + y * cos + z * sin - .01 * up; J[GZ] = z * cos - y * sin - 1.2 * Math.sin(back); J[GP] -= a;
+  // His chest is turned away from the mark: to lean back from that is to lean to his right.
+  J[TP] -= .2 * back; J[TR] += back; J[HP] -= .36 * a; J[OZ] += .05 * up;
 }
 
 function setPose(type: string, code: number, p: number, gait: number, stride: number, amp: number, time: number, seed: number, hurt: boolean, flop: number) {
@@ -1406,11 +1407,9 @@ function blows(type: string, code: number, p: number, d: Duel, scale: number, se
   if (type === 'zombie') { hunger(attack ? p : -1, seed, tick, amp, 0, d, scale); if (!d.bite) return; }
   else if (type === 'siegeGiant' && code === ANIM.sweep) return; // has a pole in his hands, see clubwork.ts
   else if (d.ready || code === ANIM.sweep) { combat(type, code === ANIM.sweep, p, d, scale, seed, tick, seg(amp, .3, .8)); if (type === 'guard' && d.foe === 'zombear') spareSpear(d, attack ? p : -1); else if (attack && d.foe === 'zombear') hews(d, p, scale); if (!d.bite && d.ready && FIGHTS.has(type)) return; }
-  if (attack && type === 'sapper') hacks(p);
+  if (type === 'sapper' && (attack || d.begins && code === ANIM.strike)) hacks(p);
   else if (attack && !FIGHTS.has(type)) {
-    const contact = seg(p, .34, .55) * (1 - seg(p, .58, .83)), wind = seg(p, .02, .34) * (1 - seg(p, .34, .53));
-    J[RH] = .08 + .12 * contact - .31 * wind; J[RK] = .22 + .7 * wind;
-    J[LH] = -.44 - .29 * contact; J[LK] = .43 + .54 * contact;
+    const contact = seg(p, .34, .55) * (1 - seg(p, .58, .83)), wind = seg(p, .02, .34) * (1 - seg(p, .34, .53)); braced(p);
     J[TP] = .07 - .31 * wind + .17 * contact; J[TR] -= .14 * wind;
     J[TY] = .32 * wind - .27 * contact; J[HW] = -J[TY] * .87; J[HP] = -.07 * contact;
   }
@@ -1452,6 +1451,8 @@ function fendOff(hand: THREE.Vector3, arm: THREE.Matrix4, nose: THREE.Vector3, t
 }
 /** Whether someone thrown down alive is on his way to the ground, 1, or lies or gets up again, 0. What he holds tips over with him on the way down. */
 const going = (w: Walk, flop: number) => seg(flop - w.lies, 0, .3);
+/** The battle ends a blow as it lands. Fighters carry it through in combat.ts, and those who only defend themselves do so here: else both hands would be back at rest in a single tick. */
+const LASHES = new Set(['crew', 'torch', 'villager', 'mason', 'archer', 'longbow', 'bowman']), finishes = (type: string, code: number, speed: number) => LASHES.has(type) && (code === ANIM.strike || code === ANIM.move && speed < 1);
 const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie']);
 
 /** A bow slung over the shoulder: flat on the back beside the quiver and along it, its upper tip no higher than the head.
@@ -1497,7 +1498,7 @@ const stirs = (type: string, code: number, p: number, quick: boolean, w: Walk) =
 function eager(type: string, code: number, p: number, quick: boolean, w: Walk) {
   const P = w.pose; if (type === 'siegeGiant') return code === ANIM.strike || clubbing(code) ? 26 + 400 * seg(p, .1, .35) : code === ANIM.move ? 6 - 4.6 * seg(P[TY], .15, 1.4) /* the battle breaks his swing off at the end of it, and all that weight starts back slowly */ : code === ANIM.wall || code === ANIM.crank ? 13 + 200 * seg(p, .02, .1) : 13; if (type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof)) return brisk(p);
   if (act.armed === 1 && P[GR] > .1) return 5; // the shock goes through him before his hand opens
-  return struckDown() || type === 'sapper' && code === ANIM.strike && (hacking.on ? p > .1 : p > .36 && p < .72) ? 60 : quick && type !== 'necromancer' ? 26 : treads() < 1 ? 30 - 17 * treads() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 6 + 34 * seg(p, .01, .15) : 9 + 31 * seg(act.since, 2, 18) - 30 * seg(act.since, 2, 18) * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : type === 'stealthGrappler' && code === ANIM.wall && !thrower.up ? 3 + 5 * seg(P[TP], .1, .6) + 400 * seg(P[TP] / J[TP], .88, 1) /* down on her belly in half a second, and then she stays with the ground */ : type === 'stealthGrappler' && code === ANIM.roof ? 2 + 11 * seg(p, 0, .12) + 400 * seg(p, .2, .42) ** 2 /* out of the crawl she gets up while the hook begins to swing */ : type === 'stealthGrappler' && code === ANIM.crank ? 13 + 45 * seg(p, .1, .35) * (1 - seg(p, .8, 1)) : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 - (type === 'stealthGrappler' ? 4 * seg(P[TP], .8, 1.3) : 0) : 13;
+  return struckDown() || type === 'sapper' && code === ANIM.strike && (hacking.on ? p > .1 : p > .36 && p < .72) ? 60 : quick && type !== 'necromancer' ? 26 : treads() < 1 ? 30 - 17 * treads() /* arms that beat the air are fast */ : w.lies ? 18 : type === 'necromancer' ? code === ANIM.wall ? 6 + 34 * seg(p, .01, .15) : 9 + 31 * seg(act.since, 2, 18) - 30 * seg(act.since, 2, 18) * clamp(Math.abs(P[GW]) * 3 + (P[GY] - 1.18) * 5, 0, 1) /* broken off in the middle of ringing, the staff has a way to come back */ : type === 'stealthGrappler' && code === ANIM.wall && !thrower.up ? 3 + 5 * seg(P[TP], .1, .6) + 400 * seg(P[TP] / J[TP], .88, 1) /* down on her belly in half a second, and then she stays with the ground */ : type === 'stealthGrappler' && code === ANIM.roof ? 2 + 11 * seg(p, 0, .12) + 400 * seg(p, .2, .42) ** 2 /* out of the crawl she gets up while the hook begins to swing */ : type === 'stealthGrappler' && code === ANIM.crank ? 13 + 45 * seg(p, .1, .35) * (1 - seg(p, .8, 1)) : code !== ANIM.move ? 13 : type === 'crossbow' ? 13 - 8 * clamp(P[TP], 0, 1) : P[RK] > .6 && P[LK] > .6 ? 7 - (type === 'stealthGrappler' ? 4 * seg(P[TP], .8, 1.3) : 0) : 4 + 9 * seg(w.rests, 0, 9) /* arms gather speed on their way back to rest */;
 }
 function cover(pose: Float32Array) {
   joint(boardTarget, R0, pose[BX], pose[BY], pose[BZ], pose[BP], pose[BW]);
@@ -2040,7 +2041,7 @@ export class PeopleArt {
   stone?: THREE.Matrix4;
   /** Where the shaft in somebody's hands was as they were last drawn. */
   get shaft() { return GM; }
-  private burdened(none: boolean, /** still on the standard as he gets down, see crawling.ts */ lets: boolean) { this.stone = undefined; if (none || this.astride) burden.what = ''; else if (lets) burden.what = 'pole'; return burden.what; }
+  private burdened(none: boolean, /** still on the standard as he gets down, see crawling.ts, or as he goes for his sword */ lets: boolean) { this.stone = undefined; if (none || this.astride) burden.what = ''; else if (lets) burden.what = 'pole'; return burden.what; }
   private fits(what: string, P: Float32Array, K: number, shoulder: number) { if (!burden.wide && what !== 'pole') fitShaft(P[PR], P[PL], K, shoulder); }
   /** Where a hand is on it, into T in the frame of the chest: one each side of a stone, or along a shaft. */
   private onLoad(s: number, P: Float32Array) {
@@ -2105,7 +2106,7 @@ export class PeopleArt {
     if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = w.leads = 0;
     else {
       // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
-      if (flop < .05 && comesRound(type, code, Math.abs(by), fences, ticks)) w.behind -= by;
+      if (flop < .05 && comesRound(type, shielded(type, code, prog) ? ANIM.shield : code, Math.abs(by), fences, ticks)) w.behind -= by;
       const most = (code === ANIM.strike || code === ANIM.shoot) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
       turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : .13);
       if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind * (1 - (this.brawl?.w ?? 0))).premultiply(feet); else w.behind = 0;
@@ -2155,6 +2156,7 @@ export class PeopleArt {
     this.torch = this.brand = null;
     const raise = (code === ANIM.wall || code === ANIM.roof) && !(type in OWN) && type !== 'crossbow' ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     const lock = raise && type === 'shield' ? locked(raise, prog) : null;
+    if (duel?.after !== undefined && finishes(type, code, speed)) { code = ANIM.strike; prog = Math.min(duel.after, .999); }
     if (type === 'warg') { this.beast(feet, code, prog, w, speed, time, seed, flop, ws, tick, duel, fate, owner);
       w.fresh = false; if (tick) w.seen = tick;
       return;
@@ -2180,7 +2182,7 @@ export class PeopleArt {
     const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel ? Math.max(duel.ready, .001) : +!!this.lost; act.slung = w.fresh ? 1 : w.slung; running(w, speed / K); borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K, seed, code), stride, job ? 0 : amp, time, seed, hurt, flop);
     if (!down && this.low) this.low.apply(J);
     if (!down && this.plunging && type === 'longbow' && code === ANIM.shoot) raiseBow(prog);
-    const prone = code === ANIM.crawl, carries = this.burdened(down || !!raise || flop > .01, !!L.banner && prone && w.pose[GR] > .03);
+    const prone = code === ANIM.crawl, carries = this.burdened(down || !!raise || flop > .01, !!L.banner && (prone ? w.pose[GR] > .03 : code === ANIM.move && act.armed > 0 && w.staff === 1 && w.pose[GR] > .15 /* an enemy comes up: his hand opens bit by bit */));
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
     if (!down) stunned(root.elements, w.lies * (1 - this.whirl[1]), seed);
     if (this.whirl[1]) flail(this.whirl[0], this.whirl[1], seed, this.whirl[2]);
@@ -2268,9 +2270,10 @@ export class PeopleArt {
       J[GS] = P[GS];
     }
     const shooter = L.bow || type === 'crossbow';
+    if (w.did !== code) { w.did = code; w.rests = w.fresh ? 99 : 0; } else w.rests += ticks;
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall && prog > .1 || code === ANIM.work || code === ANIM.roof || code === ANIM.shield) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel ? keen(code, prog, duel) : stirs(type, code, prog, quick, w)));
+    const follow = w.fresh || type === 'siegeGiant' && (code === ANIM.wall && prog > .1 || code === ANIM.work || code === ANIM.roof || code === ANIM.shield) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel && !(code === ANIM.move && (LASHES.has(type) || type === 'stealthGrappler')) ? keen(code, prog, duel) : stirs(type, code, prog, quick, w)));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     if (type === 'stealthGrappler') unwind(P);
@@ -2538,7 +2541,7 @@ export class PeopleArt {
       else if (type === 'crossbow' && code !== ANIM.wall && !free && !bar) { O.setFromMatrixPosition(GM); fitShaft(0, 0, K, shoulder, P, code); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, clamp(P[SZ], 0, 1))); }
       else if (type === 'knight' && !lift) fitShaft(0, -.14, K, shoulder);
     }
-    if (led && P[GR] > .3 && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS], duel ? 0 : .12, P[GR]);
+    if (led && P[GR] > .3 && carries !== 'pole' && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS], duel ? 0 : .12, P[GR]);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
     const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar || against ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, follows = !duel && (!L.bow || !!job) && task >= 0, cold = w.task === -2;

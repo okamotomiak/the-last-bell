@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { DWARF } from './dwarfBlows.ts';
+import { locked } from '../../sim/shields.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
 export interface Duel { /** below 1 while a pikeman still comes out of the wall of points, see leaves() */ enters?: number;
@@ -16,7 +17,7 @@ export interface Duel { /** below 1 while a pikeman still comes out of the wall 
   /** ticks since their own last blow went home. The recording ends such a swing on the spot */ since?: number; /** that blow, and how high it cut something off, if it did and that is only just over */ last?: Exchange; cut?: number;
   /** how far that swing would have got by now. It is drawn to its end, or the blade would stop dead in the man it felled */ after?: number;
   /** what comes is the paw of a great beast, with its whole weight behind it */ paw?: boolean;
-  guard: number;
+  guard: number; /** how strongly the next one after that comes at them */ second?: number; /** below 1 while that one takes over from this one */ yields?: number; /** his own blow begins within the next ticks */ begins?: boolean;
   reaction: number;
   /** how much of the last hit he still feels, whatever comes at him next, from which side it was, and how hard */ hurt?: number; from?: number; hard?: number; /** ticks since */ felt?: number;
   facing: number;
@@ -43,6 +44,9 @@ const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
 const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie', ...DWARF]);
 const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
+/** Under fire a shield is braced while he stands and raised while he goes, and at a shuffle he changes between the two four times a second. So both turn to the same
+ *  enemy, or he would spin to the archer and back each time. Only one whose shield is locked with others keeps his place in the block. */
+export const shielded = (type: string | undefined, code: number, prog: number) => code === ANIM.wall && (type === 'guard' || type === 'shield' && !locked(code, prog));
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number; yaw: number; t: number; hp: number; sole: number }
 /** A dog is told apart from the other animals: a man has to stoop to hit one. */
@@ -74,7 +78,7 @@ export class Duels {
       this.pool.set(slot, d);
     }
     d.guard = d.reaction = d.weight = d.focus = d.ready = d.turn = d.back = d.aside = d.away = d.own = d.sin = d.cos = d.sum = d.gap = d.height = d.short = 0;
-    d.incoming = d.swing = d.lands = d.comes = d.after = d.hurt = undefined; d.floored = false;
+    d.incoming = d.swing = d.lands = d.comes = d.after = d.hurt = undefined; d.floored = d.begins = false; d.second = 0; d.yields = 1;
     d.bite = undefined; d.paw = false; d.walls!.fill(9); d.twist = d.flank = 0; d.mob = undefined; d.mobbed = 0;
     this.active.set(slot, d);
     return d;
@@ -107,10 +111,12 @@ export class Duels {
       // Now and then the one who is hit is not the one it was meant for at first. The whole swing goes to the one it hits.
       this.meet(r, ix, tick, fi, e, this.next.get(e.from)?.to ?? e.to, pass, only);
     }
+    // Between a blow that is over and the next one on its way he comes back on guard, or what he does about the first would turn into the second in a single tick.
+    for (const d of this.active.values()) if (d.second && !d.bite && !d.paw) { const k = 1 - (1 - smooth(d.guard - d.second, 0, .3)) * (1 - smooth(d.guard, .65, .9)); d.guard *= k; d.reaction *= k; d.yields = k; }
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; d.short! /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
     for (const [slot, d] of this.active) {
-      d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
+      d.begins = this.soon.has(slot); d.last = this.home.get(slot); d.since = d.last && tick - d.last.tick;
       d.turn = Math.max(d.weight, d.turn) * (1 - (d.mobbed ?? 0) * (1 - d.own)); // held from all sides he cannot spin round to each one that bites
       // Room to swing in: both give way by the same amount, so what they share stays half way between them.
       d.back = Math.min(.17, Math.max(d.away ?? 0, (1.24 - .16 * (DWARF.has(String(r.bodies[slot].type)) ? 1 : d.short!) /* his arms are short */ + (d.foe === 'warg' && DWARF.has(String(r.bodies[slot].type)) ? .3 : 0) /* and its head is half a metre ahead of it */ - d.gap) * .5)) * d.turn;
@@ -161,6 +167,7 @@ export class Duels {
     if (b[8] >= ANIM.down && b[8] < ANIM.down + 1 || strength <= 0) return;
     const target = this.member(to);
     if (felt && !bear && !bite) { const give = smooth(age, 0, 6) * strength; if (give >= (target.hurt ?? 0)) { target.hurt = give; target.from = kind; target.hard = e.bash ? 1.35 : 1; target.felt = age; } }
+    if (e !== target.incoming) target.second = Math.max(target.second ?? 0, Math.min(strength, target.guard));
     if (strength >= target.guard) {
       target.incoming = e; target.theirs = kind;
       target.comes = !ready ? e : this.next.get(e.from)?.to === to ? this.next.get(e.from) : undefined;
@@ -190,7 +197,7 @@ export class Duels {
     for (let i = 0; i < n; i++) {
       const p = all[i];
       if (only >= 0 && p.slot !== only || !FIGHTERS.has(p.type)) continue;
-      if (!ONGUARD.has(p.code) && !DWARF.has(p.type) /* he lets go of it by degrees, see afoot() */) continue;
+      if (!ONGUARD.has(p.code) && !shielded(p.type, p.code, p.t) && !DWARF.has(p.type) /* he lets go of it by degrees, see afoot() */) continue;
       const had = this.active.get(p.slot);
       // Hewing at a wall or a gate, they mind that.
       const mine = this.latest.get(p.slot);
@@ -209,8 +216,8 @@ export class Duels {
         }
         const near = (1 - smooth(gap, 2.7, 4.2)) * q.live;
         // Each keeps to the own half of what lies between. Whoever cannot see to that, crouched or on the way up, is given the room.
-        if (walls < 6 && gap < 1.6 && BOARDS.has(p.type) && BOARDS.has(q.type) && q.code !== ANIM.down) { WALL[walls * 3] = dx / gap; WALL[walls * 3 + 1] = dz / gap; WALL[walls++ * 3 + 2] = ONGUARD.has(q.code) ? gap / 2 : gap - .75; }
-        if (gap < 1.3 && !ONGUARD.has(q.code) && q.code !== ANIM.down && BOARDS.has(q.type)) { const w = (1.3 - gap) / gap; ax -= dx * w; az -= dz * w; }
+        if (walls < 6 && gap < 1.6 && BOARDS.has(p.type) && BOARDS.has(q.type) && q.code !== ANIM.down) { WALL[walls * 3] = dx / gap; WALL[walls * 3 + 1] = dz / gap; WALL[walls++ * 3 + 2] = ONGUARD.has(q.code) || shielded(q.type, q.code, q.t) ? gap / 2 : gap - .75; }
+        if (gap < 1.3 && !ONGUARD.has(q.code) && !shielded(q.type, q.code, q.t) && q.code !== ANIM.down && BOARDS.has(q.type)) { const w = (1.3 - gap) / gap; ax -= dx * w; az -= dz * w; }
         const theirs = this.latest.get(q.slot);
         // The one they are trading blows with counts for more than one who only stands closer.
         let w = Math.exp(-2.6 * gap) * near;
