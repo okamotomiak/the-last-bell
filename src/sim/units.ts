@@ -47,7 +47,7 @@ import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { loaded, scorched } from './demolition.ts';
-import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
+import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
@@ -79,7 +79,9 @@ export interface Person {
   /** The same for a Dornak. */
   deed?: { kind: Deed; start: number; yaw: number; hit: boolean };
   next: number; decide: number; pace: number; face: V3 | null; yaw: number; pose: number; poseT: number;
-  cap: number; stress: number; nerve: number; stamina: number; stuck: number; px: number; pz: number; lean: number; air: number; told: number; lost: number;
+  /** Shared progress in solo seconds, and this tick's contribution after checking reach. */
+  cap: number; ringRate?: number;
+  stress: number; nerve: number; stamina: number; stuck: number; px: number; pz: number; lean: number; air: number; told: number; lost: number;
   /** A fixed standing place that may move, such as a spot behind a ram. While set and near, they walk straight to it. */
   seat: V3 | null;
   /** Engine they work, if any. */
@@ -477,6 +479,14 @@ export class Units {
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.ranks.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); this.saps.before(); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
+  /** Arms and legs keep the dead from rolling on. The engine does not know that, and the battle goes on as it has it; what is recorded of one who lies flat leaves the rolling out. Whoever goes over an edge is let go again. */
+  private lie(u: Person) {
+    const b = u.b, S = this.sim; if (u.type === 'zombie' || u.type === 'golem' || u.type === 'dornak' || S.tick - u.since < 12) return;
+    const q = b.rb.rotation(), lv = b.rb.linvel(), flat = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) < .3 && Math.abs(lv.y) < .5 && !this.bears.held(u) && u.y - u.r < S.floor(u.x, u.z, u.y - u.r + .3) + .15, at = b.rolled;
+    if (!flat) { if (at) { at.w = 0; at.x *= .97; at.z *= .97; } return; }
+    const k = b.rolled ??= { x: 0, z: 0, w: 0 }, w = b.rb.angvel(), x = -w.z * u.r, z = w.x * u.r, l = Math.hypot(x, z); k.w = Math.min(1, k.w + 1 / 14); if (l < 1e-3) return;
+    const by = Math.max(0, Math.min(l, (lv.x * x + lv.z * z) / l)) * k.w / HZ / l; k.x += x * by; k.z += z * by;
+  }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -498,10 +508,11 @@ export class Units {
     const S = this.sim; this.feel();this.bears.check(this);this.packs.meet(this,p=>this.bears.busy(p)||this.skies.busy(p),this.duels);this.packs.step(this);this.duels.meet(this,p=>this.bears.busy(p)||this.packs.takes(p,this.sim.tick));this.duels.step(this);this.skies.meet(this);this.skies.step(this);
     checkTeams(this);
     for (const u of this.list) {
+      u.ringRate = 0;
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
       if (u.state === 'down' || u.state === 'fallen') fells(this, u);
-      if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
+      if (u.state === 'down') { this.lie(u); if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
@@ -523,6 +534,7 @@ export class Units {
       if (S.tick >= u.next && !u.mem.ride) { if (u.state !== 'capture' && u.state !== 'hesitate' && (u.plannedAt < 0 || !u.path.length || S.tick - u.plannedAt > 150 || (u.plannedAt < S.navChangedAt && (S.tick - u.plannedAt > 50 || this.cut(u))))) this.plan(u); u.next = S.tick + u.decide; }
       this.show(u);
     }
+    if (!S.result) this.ringBells();
   }
   /** A big shield (bearers, guards; a footman's small round one stays at his side) under fire is held at the shooter: braced standing, raised on the move, or tipped over a friend's shield against archers up high, so a close group makes a roof. */
   private cover(u: Person) {
@@ -746,7 +758,11 @@ export class Units {
       u.yaw += clamp(turn, -.085, .085);
       sp *= Math.max(0, Math.cos(turn));
     }
-    let gx = wx * sp + ax, gz = wz * sp + az; if ((S.moats.any || u.side === 'home' && S.s.moats /* a river takes the castle's own too */) && feet < 0.6 && u.mem.job !== 'wade' && u.type !== 'dornak') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
+    let gx = wx * sp + ax, gz = wz * sp + az;
+    // Crowd avoidance can steer a whole column off a ford even with a dry
+    // route. Steer along the bank while walking, never rescue a shove into it.
+    const bank = S.s.moats && (u.side === 'home' || (u.mem.job === 'go' && here >= 0 && n.height[here] >= 0));
+    if ((S.moats.any || bank) && feet < 0.6 && u.mem.job !== 'wade' && u.type !== 'dornak') [gx, gz] = S.moats.shy(p.x, p.z, gx, gz);
     let ix = (gx - lv.x) * u.mass * 0.35, iz = (gz - lv.z) * u.mass * 0.35; const m = Math.hypot(ix, iz), cap = (vast(u) ? 4 * u.mass : mountish ? 9 * u.mass : u.type === 'zombear' ? 3500 : u.size ? 900 : 620) / HZ * (S.realm ? 1 - S.weather.rain * 0.26 : 1); if (m > cap) { ix *= cap / m; iz *= cap / m; }
     rb.applyImpulse({ x: ix, y: 0, z: iz }, true); if (hop && lv.y < 1.2) rb.setLinvel({ x: rb.linvel().x, y: 1.9, z: rb.linvel().z }, true);
     if (n.tall && lv.y < -2.2 && here >= 0 && feet < n.height[here] + 0.5 && u.path.length) rb.setLinvel({ x: rb.linvel().x, y: -2.2, z: rb.linvel().z }, true); // step by step down the stairs, not a fall
@@ -849,7 +865,10 @@ export class Units {
     S.later(() => {
       this.fling(u, velocity, mass); u.mem.swept = by;
       if (mass > u.mass * 0.4) this.testudos.bowl(u, velocity, by);
-      const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
+      // a handful of broken stone from a siege giant: one wound a throw, however many pieces find him, and none through a shield held towards them
+      const bit = shard(o), again = bit && u.mem.stoned === o.parent && S.tick - Number(u.mem.stonedAt) < 2 * HZ; if (bit && !again) { u.mem.stoned = o.parent; u.mem.stonedAt = S.tick; }
+      const guarded = bit && !!SHIELDS[u.type] && (k => !!k && Math.abs(wrap(Math.atan2(k.x - u.x, k.z - u.z) - u.yaw)) < 1)(this.find(o.parent!));
+      const struck = bit ? +!(again || guarded) : hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
       if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity, false, force);
       else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity, false, force);
       if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);
@@ -1197,7 +1216,11 @@ export class Units {
   private waver(u: Person) { if (!u.mem.ride) shaken(u, this.sim.tick); }
   letGo(u: Person) {
     if (u.cap > 0) this.sim.emit('capture-lost', u.id, label(u.id) + ' let go of the bell', this.at(u), { inferred: 'Lost their nerve' });
-    u.cap = 0;
+    u.cap = u.ringRate = u.b.load = 0;
+    if (u.state === 'capture') {
+      if (u.pose === ANIM.capture) u.pose = 0;
+      this.note(u, 'seek', 'Let go of the bell');
+    }
   }
   /** A defender cut down puts heart into the raiders who see it. */
   private hearten(p: V3, radius: number, amount: number) { for (const o of this.list) if (o.side === 'raid' && !o.b.gone && dist(this.at(o), p) < radius) o.stress = Math.max(0, o.stress - amount); }
@@ -1231,8 +1254,8 @@ export class Units {
     if (u.type === 'zombear') rb.setAngularDamping(3); // short and round, it would roll away and never get up
     if (u.climb && u.type === 'zombear') { const y = (u.climb.link as ClawLink).yaw; if (by && S.body(by) && !this.find(by)) { u.mem.badX = u.x; u.mem.badZ = u.z; } /* something loose hangs there: it tries another place first */ rb.setLinvel({ x: -Math.sin(y) * .9, y: 0, z: -Math.cos(y) * .9 }, true); } // clear of the wall
     u.climb = null; u.crawl = undefined; u.leap = undefined; u.sweep = undefined; u.mem.job = ''; u.face = null;
-    if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { other: by ?? undefined, inferred: why });
-    u.cap = 0; u.since = S.tick; this.fright(u, this.calm(u), 'fall'); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
+    if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} let go of the bell`, p, { other: by ?? undefined, inferred: why });
+    u.cap = u.ringRate = u.b.load = 0; u.since = S.tick; this.fright(u, this.calm(u), 'fall'); u.seat = null; u.path = []; u.ok = false; u.pose = 0; u.hold = 0; rb.lockRotations(false, true); u.b.col.setFriction(0.8); u.b.col.setCollisionGroups(THIN); u.mem.thin = 0; const lv = rb.linvel();
     rb.applyTorqueImpulse({ x: u.mass * (0.35 + lv.z * 0.1), y: 0, z: -u.mass * (0.1 * u.lean + lv.x * 0.1) }, true);
     if (!dead) S.emit('fall', u.id, `${label(u.id)} went down`, p, { other: by ?? undefined, inferred: why, contacts: S.touching(u.b) }); this.note(u, 'fallen', why); this.scare(p, 3, 0.35, 'others', u);
   }
@@ -1314,15 +1337,51 @@ export class Units {
       // a guard in the ring contests it: in older yards nobody can hold the bell within arm's reach of one; where defenders need posts, the hold only goes at a third of the speed
       if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) { if (S.s.posts) guarded = true; else reach = false; }
     }
-    // one pair of hands is enough: while somebody holds the bell the rest see to whoever is near
-    const held = reach && this.list.find(o => o !== u && o.cap > u.cap && o.state === 'capture' && this.objective(o) === B); if (held && prey(this, u)) { if (u.state === 'capture') { u.cap = 0; u.pose = 0; u.next = S.tick; this.note(u, 'seek', `Covering ${label(held.id)} at the bell`); } return; }
-    if (reach && !S.result) {
-      if (u.cap === 0) { S.emit('capture-start', u.id, `${label(u.id)} reached the bell`, p); this.note(u, 'capture', 'Holding the bell'); u.pose = ANIM.capture; }
-      u.cap += (guarded || u.type === 'golem' ? 1 / 3 : 1) / HZ;
+    if (reach && !S.result && !S.bellLost) {
+      // New arrivals who are needed in a fight cover the ringer instead.
+      if (!u.cap && this.list.some(o => o !== u && o.state === 'capture' && this.objective(o) === B) && prey(this, u)) return;
+      this.note(u, 'capture', 'Ringing the bell');
+      u.pose = ANIM.capture;
+      u.ringRate = guarded || u.type === 'golem' ? 1 / 3 : 1;
     } else if (u.cap > 0 && !S.result) {
-      const why = inRing ? 'Someone or something got in the way' : 'Left the marked ring'; if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} lost the bell after ${u.cap.toFixed(1)} s`, p, { inferred: why }); u.cap = 0; u.pose = 0; this.note(u, 'seek', why);
+      const why = inRing ? 'Someone or something got in the way' : 'Left the marked ring';
+      if (u.cap > 0.25) S.emit('capture-lost', u.id, `${label(u.id)} let go of the bell`, p, { inferred: why });
+      u.cap = 0; u.pose = 0; this.note(u, 'seek', why);
     }
   }
+
+  // Resolve after everyone has acted. A grab can be interrupted by a later
+  // attack in the same tick. Only a continuing ringer carries progress over.
+  private ringBells() {
+    const S = this.sim;
+    let west = 0, east = 0, westRate = 0, eastRate = 0;
+    for (const u of this.list) {
+      if (!u.ringRate && !u.cap) continue;
+      if (!u.ringRate || u.state !== 'capture' || u.pose !== ANIM.capture || u.b.gone) {
+        if (u.cap) this.letGo(u);
+        u.b.load = 0;
+        continue;
+      }
+      if (!u.cap) S.emit('capture-start', u.id, `${label(u.id)} started ringing the bell`, this.at(u));
+      if (this.objective(u) === S.s.watchBell) {
+        east = Math.max(east, u.cap);
+        eastRate += u.ringRate;
+      } else {
+        west = Math.max(west, u.cap);
+        westRate += u.ringRate;
+      }
+      this.ringers.push(u);
+    }
+    const limit = S.T.capture;
+    west += Math.min(westRate, limit) / HZ;
+    east += Math.min(eastRate, limit) / HZ;
+    for (const u of this.ringers) {
+      u.cap = Math.min(limit, this.objective(u) === S.s.watchBell ? east : west);
+      u.b.load = u.cap / limit;
+    }
+    this.ringers.length = 0;
+  }
+  private readonly ringers: Person[] = [];
   capturedBy(): Body | null { return this.list.find(u => u.cap >= this.sim.T.capture - 1e-6)?.b ?? null; }
   /** The tick the next raiders are due, or have been due since. Infinity once everybody has come. */
   nextArrival(): number {

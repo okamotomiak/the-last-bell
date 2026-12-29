@@ -52,22 +52,47 @@ export function choosePassage(W: War, size: number, x: number, z: number, here: 
 }
 
 export function tryCrawl(us: Units, W: War, u: Person) {
-  if (!W.passages[u.size]?.length || !infantry.has(u.type) || u.act || u.seat || us.ladders.of(u)) return false;
-  const n = us.sim.nav;
-  const best = choosePassage(W, u.size, u.x, u.z, W.at(u), u.mem.job === 'under' ? Number(u.mem.entrance) : undefined);
-  if (!best) return false;
+  const last = u.mem.job === 'under' ? Number(u.mem.entrance) : undefined;
+  if ((!W.passages[u.size]?.length && last === undefined) || !infantry.has(u.type) || u.act || u.seat || us.ladders.of(u)) return false;
+  const n = us.sim.nav, t = us.sim.tick;
+  const best = choosePassage(W, u.size, u.x, u.z, W.at(u), last);
+  if (!best) {
+    // A swinging beam may lose clearance for a few surveys. Stay put
+    // briefly, but never start a crawl on an out-of-date passage.
+    if (last === undefined) return false;
+    u.mem.gapLost ??= t;
+    if (t - Number(u.mem.gapLost) >= .8 * HZ) return false;
+    W.job(u, 'under', 'seek', 'Waiting for the opening to clear');
+    us.root(u, 6);
+    return true;
+  }
   const { a, b } = best, x = n.x(a), z = n.z(a);
+  u.mem.gapLost = null;
   u.mem.entrance = a;
   u.face = null;
-  if (Math.hypot(u.x - x, u.z - z) > .32 || Math.abs(us.feet(u) - n.base[a]) > .12) {
+  const d = Math.hypot(u.x - x, u.z - z);
+  // Leave space for the previous crawler to tip down and move through.
+  // Hold for the whole decision interval, including the last step in.
+  const occupied = (o: Person) => {
+    if (!o.crawl) return false;
+    const length = u.r + o.r + u.hh + o.hh;
+    const across = n.x(b) === x ? Math.abs(o.x - x) : Math.abs(o.z - z);
+    // Parallel crawlers need shoulder clearance, not a full body length.
+    const separation = Math.hypot(o.x - u.x, o.z - u.z);
+    const parallel = n.x(b) === x ? n.z(o.crawl.b) === n.z(b) : n.x(o.crawl.b) === n.x(b);
+    if (parallel && across > u.r + o.r + .15) return separation < u.r + o.r + .2;
+    return Math.min(Math.hypot(o.x - x, o.z - z), separation) < length;
+  };
+  if (d < 1.5 && (u.hold || us.list.some(occupied))) {
+    W.job(u, 'under', 'seek', 'Waiting to crawl through');
+    u.face = [n.x(b), u.y, n.z(b)];
+    us.root(u, 6);
+    return true;
+  }
+  if (d > .32 || Math.abs(us.feet(u) - n.base[a]) > .12) {
     const why = 'Heading for a low opening';
     W.job(u, 'under', 'seek', why);
     us.go(u, { x, z, r: .12, why }, { links: false, shun: true });
-    return true;
-  }
-  if (u.hold || us.list.some(o => o.crawl && Math.hypot(o.x - u.x, o.z - u.z) < u.r + o.r + u.hh + o.hh)) {
-    W.job(u, 'under', 'seek', 'Waiting to crawl through');
-    us.root(u, 3);
     return true;
   }
   us.go(u, null);

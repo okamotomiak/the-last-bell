@@ -27,7 +27,7 @@ import { RELOAD } from '../../sim/spanning.ts';
 import { FOLK } from '../../sim/units.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { LIFE } from '../../sim/smoke.ts';
-import { CALLS } from '../../sim/survival.ts';
+import { CALLS, SNARE_REARM_COST } from '../../sim/survival.ts';
 import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, trainingPrice, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
@@ -419,7 +419,7 @@ piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   steps: [lay('Snare'), 'It is small, so put it in a gap or right in front of something they want.', 'Make sure an archer or a guard can reach that spot.'],
   good: ['A single dangerous raider, such as a captain', 'The cheapest trap there is', 'Gaps one person wide'],
   bad: ['Nobody nearby to use the time', 'Groups. The rest keep walking'],
-  uses: { label: 'Used once', note: 'One raider, then the loop is spent. Rearming in Survival costs 3 credits.', own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
+  uses: { label: 'Used once', note: `One raider, then the loop is spent. Rearming in Survival costs ${price(SNARE_REARM_COST)}.`, own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
   know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
 });
 piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 hit every 1.2 s'], ['Unlit', '1 raider in 3 slips']], {
@@ -822,7 +822,7 @@ raider('dornak', [['Army', 'Classic'], ['Height', 'The platform rail is twice a 
 });
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
-  how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
+  how: [`Footmen look for any way in and take it. A lone footman takes ${TUNE.capture} seconds to ring the bell, or ${HOLD} in The Long Siege. Two ringing together take half the time, three take a third, down to one second. Raiders busy fighting cannot help. Stop every ringer to reset their progress.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
   steps: ['They run for the bell by the safest short way.', 'They push through gaps and shove your people aside.', 'They pick up work that is free, such as a ladder or an empty place at an engine.'],
   good: ['Any gap as wide as a person', 'A gate you left open', 'The moment a wall comes down'],
   bad: ['A closed wall and a guard at the bell', 'Caltrops, pits and log rolls', 'Archers, when the way is long'], also: ['guard', 'caltrops', 'captain'],
@@ -928,10 +928,10 @@ raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', '
 });
 raider('siegeGiant', [['Army', 'Fantasy'], ['Throws', 'Whatever stone is lying about'], ['Club', 'Any fallen post or beam']], {
   what: 'A mountain of a man who tidies up your rubble by throwing it at you.',
-  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do. Heavy blows can split the timber in its hands, especially if it is thin or already cracked. When two or more of your people stand close, one sweep of it sends them all flying.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.', 'When it goes down it can come down on your people. A wall of pikes is open there until they are back on their feet.'],
-  steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.'],
-  good: ['A field full of broken wall', 'Tall walls with no braces'],
-  bad: ['Hurt it while it lifts. It drops the stone', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time', 'A dwarven vanguard on his cables', 'A demolitionist’s barrel, if it does not see it in time to throw it back'], also: ['catapult', 'brace', 'troll', 'dog'],
+  how: ['It looks for loose stones on the field. It squats, hugs one to its chest, stands up and hurls it at the nearest wall.', 'Where three or more of your people stand close together, it may crush the stone in its hands instead and throw the pieces at them. They knock people down and wound them, but hardly mark a wall. A shield held towards it keeps the wound off.', 'About one in three arrives with a stone already in its arms.', 'If a fallen post or beam lies nearer, it picks that up instead and keeps it as a club. The club breaks a wall about twice as fast as its fists do. Heavy blows can split the timber in its hands, especially if it is thin or already cracked. When two or more of your people stand close, one sweep of it sends them all flying.', 'With nothing to pick up it walks to the wall and uses its fists.', 'A pack of war dogs can pull it down. Two manage it about one time in five, four about half the time.', 'When it goes down it can come down on your people. A wall of pikes is open there until they are back on their feet.'],
+  steps: ['It walks to a fallen stone.', 'It lifts in stages: knees, lap, chest, and up.', 'The stone flies like one from a catapult.', 'If it squeezes the stone until it cracks, turns side on and lifts a knee, the pieces are coming at your people.'],
+  good: ['A field full of broken wall', 'Tall walls with no braces', 'People standing shoulder to shoulder'],
+  bad: ['Hurt it while it lifts. It drops the stone. Once it is crushing one, only a harder hit will do', 'Spread your people out, or keep them behind a parapet', 'Clear the rubble and fallen timber between waves', 'Fire. It drops a club that burns', 'Ballista bolts and mangonel stones', 'A pack of four war dogs, about half the time', 'A dwarven vanguard on his cables', 'A demolitionist’s barrel, if it does not see it in time to throw it back'], also: ['catapult', 'brace', 'troll', 'dog'],
   know: { text: 'The basalt columns of the Giant’s Causeway in Northern Ireland fit together so neatly that people said a giant, Finn McCool, had built them.', source: 'Wikipedia, Giant', url: 'https://en.wikipedia.org/wiki/Giant' },
 });
 raider('necromancer', [['Army', 'Fantasy'], ['Raises', 'Each of the fallen once']], {

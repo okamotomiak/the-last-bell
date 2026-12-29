@@ -15,7 +15,7 @@ export const TUNE = {
   woodStrength: 1, stoneStrength: 1, // simulator multipliers on the limits above
   rope: { k: 1.6e5, limit: 13000 }, iron: { k: 2.6e5, limit: 30000 }, mortar: { k: 9e5, limit: 16000 }, frame: { k: 3.2e5, limit: 42000 },
   fastenStrength: 1,
-  sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, crush: 600, capture: 3,
+  sustained: 0.6, sustainedTicks: 45, mortarShock: 1100, bellHook: 900, balance: 2.4, crush: 600, capture: 8,
   stoneFriction: 0.8, woodFriction: 0.75,
   raiderSpeed: 2.3, nerve: 1, fireRate: 1, arrowPower: 1, chopRate: 1, /** how fast raiders close by wear out the castle's fighters, 0 for never */ tiring: 1,
 };
@@ -90,6 +90,8 @@ export interface SimEvent {
   steam?: import('./steam.ts').SteamUse;
   /** Who, and their orders from the present one on. */
   queue?: { ids: string[]; legs: import('./line.ts').Leg[] };
+  /** Which way a giant's handful of broken stone flies. */
+  spray?: number;
   /** What a giant does with the log in `other`. */
   club?: 'takes' | 'drops';
   /** What became of a relief knight's lance on the man in `other`; `gone` when he only had the sword left. Before they charged more than once it always broke. */

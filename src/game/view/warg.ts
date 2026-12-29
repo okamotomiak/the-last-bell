@@ -1,3 +1,4 @@
+import { kicks, lasts, lingers, rowAt, slack, slid, type Dying } from './wargDeath.ts';
 import * as THREE from 'three';
 import type { Wound } from '../../sim/wounds.ts';
 import { ANIM, HZ } from '../../sim/tune.ts';
@@ -73,20 +74,33 @@ const tau = Math.PI * 2;
 // The rig faces +Z. Its right paws are at -X, front pair first.
 const paws = ['armR', 'armL', 'legR', 'legL'] as const;
 
+const seg0 = THREE.MathUtils.smoothstep, THICKNESS: Record<string, number> = { ribs: .2, chest: .2, loin: .17, hips: .17, neck1: .16, neck2: .13, head: .11, muzzle: .055, jaw: .04, bite: .02, ear_L: .02, ear_R: .02, elbow_L: .05, elbow_R: .05, wrist_L: .035, wrist_R: .035, stifle_L: .07, stifle_R: .07, hock_L: .035, hock_R: .035, paw_L: .04, paw_R: .04, hindpaw_L: .035, hindpaw_R: .035 };
+/** Whatever of it is lowest lies on the ground: none of it goes in, and once it is down none of it hangs above. */
+function grounds(rig: NonNullable<ActorBatch['beast']>, feet: THREE.Matrix4, lies: number) {
+  let low = Infinity; for (const n in THICKNESS) { const v = goal.copy(rig.at[rig.id[n]]).applyMatrix4(feet); low = Math.min(low, v.y - THICKNESS[n]); } low -= base; feet.elements[13] -= low < 0 ? low : low * lies;
+}
+let base = 0;
+const stands = new THREE.Matrix4(), OPEN: Record<string, string> = { armR: 'shoulder_R', armL: 'shoulder_L', legR: 'hip_R', legL: 'hip_L', head: 'neck2' };
+/** Where the warg drawn last is open, by the part that was struck. */
+export const openAt = (rig: NonNullable<ActorBatch['beast']>, part: string, out: THREE.Vector3) => out.copy(rig.at[rig.id[OPEN[part] ?? 'ribs']]).applyMatrix4(stands);
 // The stride follows distance travelled. Offset the hind pair from the
 // forelegs, fold them towards the belly in flight and reach before landing.
 export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: number,
-  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch, bite?: Bite, /** how much too near it stands to what it bites */ near = 0, /** knocked over but alive: how far it has gone down on its side, 0 to 1 */ spill = 0, /** strides so far, and whether all it does is wait for a way in */ phased = 0, waits = false) {
-  const rig = actor?.beast;
+  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch, bite?: Bite, /** how much too near it stands to what it bites */ near = 0, /** knocked over but alive: how far it has gone down on its side, 0 to 1 */ spill = 0, /** strides so far, and whether all it does is wait for a way in */ phased = 0, waits = false, /** how it dies, where the battle shows by what */ dies?: Dying) {
+  const rig = actor?.beast; base = feet.elements[13];
   const fallen = code === ANIM.down, sunk = fallen ? p : .8 * spill;
-  const fold = smooth(sunk, 0, .42);
-  const roll = fallen ? smooth(sunk, .19, .79) : smooth(sunk, .02, .7);
-  const rest = smooth(sunk, .43, 1.06);
-  const direction = seed < .5 ? -1 : 1;
-  const sag = fallen ? .31 * fold + .17 * roll : .47 * (1 - Math.cos(1.56 * roll)), centre = .727 - sag;
-  if (sunk) {
+  const k0 = fallen && rig ? dies : undefined, row = k0 && rowAt(k0), lie = k0 ? slack(k0) : 0, last = k0 && lasts(k0);
+  const fold = row ? 0 : smooth(sunk, 0, .42);
+  const roll = row ? row[1] / 1.56 : fallen ? smooth(sunk, .19, .79) : smooth(sunk, .02, .7);
+  const rest = row ? 0 : smooth(sunk, .43, 1.06);
+  const direction = k0?.way ?? (seed < .5 ? -1 : 1);
+  const sag = row ? row[2] : fallen ? .31 * fold + .17 * roll : .47 * (1 - Math.cos(1.56 * roll)), centre = .727 - sag;
+  if (k0) { // it goes over its paws, not about its own middle, and where it goes the battle has mostly moved it already
+    const over = .42 * Math.sin(Math.min(1.56, row![1])); joint(rolled, feet, -direction * Math.max(0, over + direction * k0.aside), 0, slid(k0), 0, -direction * row![4]); feet = rolled;
+  }
+  if (sunk || row) {
     // Roll around the ribcage, keeping its underside on the recorded floor.
-    const angle = direction * (1.56 * roll + .1 * Math.sin(Math.PI * rest));
+    const angle = direction * ((last?.heave ?? 0) + 1.56 * roll + .1 * Math.sin(Math.PI * rest));
     joint(rolled, feet, 0, centre, 0, 0, 0, angle);
     joint(rolled, rolled, 0, -centre, 0);
     feet = rolled;
@@ -106,16 +120,18 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   const phase = (fallen ? 0 : distance / 2.14) + seed, beat = phase * tau;
   const spring = leap && !rig ? Math.sin(p * Math.PI) : 0;
   // Gather, spring with the paws planted, snap at .55 when the blow lands, then back.
-  const strike = code === ANIM.strike && !down, wind = strike ? smooth(p, 0, .26) * (1 - smooth(p, .34, .5)) : 0, lunge = strike ? smooth(p, .36, .55) * (1 - smooth(p, .66, .97)) : 0;
+  const left = k0 ? lingers(k0) : 0; if (k0 && k0.bit >= 0 && left) p = k0.bit; const strike = code === ANIM.strike && !down || !!k0 && k0.bit >= 0 && left > 0;
+  let wind = strike ? smooth(p, 0, .26) * (1 - smooth(p, .34, .5)) : 0, lunge = strike ? smooth(p, .36, .55) * (1 - smooth(p, .66, .97)) : 0;
+  if (k0) { wind *= left; lunge *= left; }
   let k = bite?.reach ?? 0; const carry = bite?.carry ?? 0, shake = bite?.shake ?? 0;
   if (bite) goal.copy(bite.at).applyMatrix4(inverse.copy(feet).invert());
   if (bite) k *= smooth(goal.z / (Math.hypot(goal.x, goal.z) || 1), .25, .7); // it cannot bite behind itself
   // it sits back against the weight, more with every jerk, and is thrown back when it comes away
   const pull = bite ? k * bite.haul * clamp((.75 - goal.y) / .2, 0, 1) * (.09 + .07 * Math.abs(shake)) + .34 * bite.yank : 0, grip = bite ? k * bite.haul : 0;
-  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * (.55 * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) + .45 * lunge) : 0), clamp(goal.z - (rig ? .76 : .98), -.75, .6), k) - pull, rear = k * clamp(goal.y - .92, 0, .55);
+  const stoop = k * clamp(.85 - goal.y, 0, .8), ahead = (row ? row[5] : 0) + THREE.MathUtils.lerp(.4 * lunge - .17 * wind - (strike ? near * (.55 * smooth(p, 0, .2) * (1 - smooth(p, .72, .97)) + .45 * lunge) : 0), clamp(goal.z - (rig ? .76 : .98), -.75, .6), k) - pull, rear = k * clamp(goal.y - .92, 0, .55);
   const breath = fallen || rig ? 0 : Math.sin(time * 3.6 + seed * 9);
-  const h = fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .13 * grip;
-  const pitch = fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .05 * crawl * Math.sin(creep * tau) + .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop - 1.15 * rear - .1 * grip - .22 * (bite?.yank ?? 0);
+  const h = row ? .727 - row[2] - .08 * wind : fallen ? centre : .727 + run * .052 * Math.cos(beat) + .012 * breath - .08 * wind - .2 * stoop - .11 * crawl * (1 - roll) - sag + .4 * rear - .13 * grip;
+  const pitch = row ? row[3] + .13 * wind - .07 * lunge : fallen ? .22 * Math.sin(fold * Math.PI) : leap ? -.41 * Math.cos(p * Math.PI) : .05 * crawl * Math.sin(creep * tau) + .108 * run * Math.sin(beat) + .13 * wind - .07 * lunge + .3 * stoop - 1.15 * rear - .1 * grip - .22 * (bite?.yank ?? 0);
   joint(body, feet, .1 * shake * k, h, ahead, pitch, .04 * run * Math.sin(beat) + .16 * shake * k, .13 * shake * k + .05 * crawl * Math.cos(creep * tau) + (injured < 0 ? 0 : injured % 2 ? .08 : -.08));
   if (!rig) parts.barrel.put(body);
   joint(limb, body, 0, .04, -.51, -.33 + .26 * spring + .14 * Math.sin(beat) + .31 * rest, .2 * breath + direction * .38 * rest);
@@ -157,7 +173,12 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
     const footY = sunk ? .052 + .09 * tuck - (.32 + side * .06) * rest + crawl * raise * (1 - roll) : down ? .052 + crawl * raise : leap ? .06 + .1 * spring + (front ? 1 - p : p) * .09 : .052 + lift + dug;
     const hipZ = z + ahead, footZ = z + (leap || fallen ? 0 : (ahead + pull) * (front ? .7 : .12) + .1 * grip + slip) + (leap ? dz - .12 * sign * spring : dz + sign * .06) + crawl * (1 - roll) * .63 * back + kick + sign * (.32 * tuck - .16 * rest) + .095 * side * rest;
     const toes = leap ? .45 : lift * 1.35 + (front ? 1.1 * rear : 0);
-    if (rig) { ask.paws[i * 3] = footY - .052; ask.paws[i * 3 + 1] = footZ - z - sign * .06; ask.paws[i * 3 + 2] = toes; continue; }
+    if (k0) {
+      // Folded under it as it goes down, then slack: the upper pair sinks onto the lower one.
+      const f = row![front ? 10 : 11], kick = kicks(k0, i), above = side * direction > 0 ? 1 : 0, own = k0.seed * 9 + i * 2.3; ask.paws[i * 3] = -.85 * row![2] * smooth(roll, .35, .95) + .3 * f * Math.min(1, row![2] / .3) * (1 - .55 * lie) - lie * (.02 + .05 * Math.sin(own)) + kick.y;
+      ask.paws[i * 3 + 1] = (front ? .12 : .1) * f * (1 - lie) + (front ? .14 * Math.sin(own) + .02 : .1 * Math.sin(own) - .05) * lie + kick.z; ask.paws[i * 3 + 2] = lift * 1.35 + (front ? .9 * f : .5 * f); ask.aside[i] = -direction * lie * (above ? .2 : -.01); continue;
+    }
+    ask.aside[i] = 0; if (rig) { ask.paws[i * 3] = footY - .052; ask.paws[i * 3 + 1] = footZ - z - sign * .06; ask.paws[i * 3 + 2] = toes; continue; }
     const dy = y - footY, stride = footZ - hipZ, len = Math.max(.001, Math.hypot(dy, stride));
     const flex = Math.sqrt(Math.max(.003, .405 ** 2 - len * len * .25));
     const bend = sign * flex;
@@ -172,10 +193,11 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   }
   if (!rig) return;
   // Its own body does all of that, standing, running or in the air as its clips have it.
-  ask.phase = phased + seed; ask.speed = down ? 0 : speed; ask.time = tick ? tick / HZ : time; ask.seed = seed; ask.leap = leap ? p : -1; ask.waits = waits && !bite && !strike && !down; ask.dead = fallen ? 1 : 0;
+  ask.phase = phased + seed; ask.speed = k0 ? k0.speed : down ? 0 : speed; ask.time = tick ? tick / HZ : time; ask.seed = seed; ask.leap = leap ? p : -1; ask.waits = waits && !bite && !strike && !down; ask.slack = k0 ? smooth(k0.n, 1, 14) : 0; ask.dead = k0 ? 1 - left : fallen ? 1 : 0;
   inverse.copy(feet).invert(); if (leap) ask.trunk.makeRotationX(pitch * .5); else ask.trunk.multiplyMatrices(inverse, body).multiply(unmoved);
   ask.nod = (leap ? .5 * Math.sin(p * Math.PI) : 0) - .07 * lunge - pitch * .45 * +!leap + .58 * fold - .22 * rest - .3 * carry; ask.look = -direction * .14 * rest + .62 * shake * carry; ask.tilt = .3 * shake * carry; ask.gape = gape * .5; ask.grasp = Math.max(k, carry); ask.neck = .56 - NECK * grip;
+  if (row) { ask.nod = row[6] - .07 * lunge; ask.look = direction * (row[7] + last!.lift); ask.tilt = direction * row[8]; ask.gape = .5 * Math.max(gape * left, row[9] + last!.gape); }
   ask.reach = bite ? k : 0; ask.thick = !!bite?.thick; if (bite) { ask.at.copy(goal.copy(bite.at).applyMatrix4(inverse)); ask.hold.setFromRotationMatrix(inverse).multiply(q1); }
-  rig.act(ask); for (let i = 0; i < rig.at.length; i++) actor!.set(i, rig.joint(i, feet, limb), i);
-  maw.compose(rig.bite, rig.head, one).premultiply(feet); if (carry) joint(maw, maw, 0, 0, -.07 * carry); // what it carries lies back in the corners of its mouth
+  rig.act(ask); if (k0) grounds(rig, feet, seg0(k0.n, 5, k0.lands)); for (let i = 0; i < rig.at.length; i++) actor!.set(i, rig.joint(i, feet, limb), i);
+  stands.copy(feet); maw.compose(rig.bite, rig.head, one).premultiply(feet); if (carry) joint(maw, maw, 0, 0, -.07 * carry); // what it carries lies back in the corners of its mouth
 }

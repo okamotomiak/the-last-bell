@@ -4,8 +4,8 @@ import { raidPaths } from '../src/sim/raidPaths.ts';
 import { Simulation, RAPIER, D, yard } from './people.lab.ts';
 import { stage } from './reinforce.lab.ts';
 
-function gate(height = 1.25, trap?: 'caltrops' | 'snare') {
-  const g = stage(trap ? D('timber', [[trap, 0, 0]]) : null, [], { terrain: [
+function gate(height = 1.25, trap?: 'caltrops' | 'snare', objective = true) {
+  const g = stage(trap ? D('timber', [[trap, 0, 0]]) : null, [], { objective, terrain: [
     { c: [-6, 2, 0], h: [4.7, 2, .45] },
     { c: [6, 2, 0], h: [4.7, 2, .45] },
   ] });
@@ -130,4 +130,54 @@ for (const kind of ['axeman', 'orc'] as const) {
 test('a footman beside an axeman still crawls', t => {
   const g = gate(); t.after(g.free); const a = g.us.recruit('axeman', .6, 5), f = g.us.recruit('footman', -.6, 5); let crawled = false;
   g.step(900, () => { crawled ||= !!f.crawl; assert.ok(!a.crawl); return f.z < -2; }); assert.ok(crawled, `${f.mem.job} ${f.reason}`);
+});
+
+test('brief dips of a hanging beam do not send a raider back to regroup', t => {
+  const g = gate();
+  t.after(g.free);
+  const u = g.us.recruit('footman', 0, 7);
+  g.step(60, () => u.mem.job === 'under');
+  assert.equal(u.mem.job, 'under');
+  for (const y of [.85, 1.25, .85, 1.25, .85]) {
+    g.beam.rb.setTranslation({ x: 0, y, z: 0 }, true);
+    g.step(24);
+    assert.equal(!!g.us.war.passages[0].length, y > 1);
+    assert.equal(u.mem.job, 'under');
+    assert.ok(!u.crawl);
+  }
+  g.beam.rb.setTranslation({ x: 0, y: 1.25, z: 0 }, true);
+  g.step(650, () => u.z < -2);
+  assert.ok(u.z < -2 && !u.crawl, g.told());
+});
+
+test('a raider gives up a crawl route if the gap stays closed', t => {
+  const g = gate();
+  t.after(g.free);
+  const u = g.us.recruit('footman', 0, 6);
+  g.step(60, () => u.mem.job === 'under');
+  assert.equal(u.mem.job, 'under');
+  g.beam.rb.setTranslation({ x: 0, y: .85, z: 0 }, true);
+  g.step(90);
+  assert.notEqual(u.mem.job, 'under');
+  assert.ok(!u.crawl && u.z > 0);
+});
+
+test('a crowd queues for low passages without surging back and forth', t => {
+  // Keep the test running after the first few men reach the bell.
+  const g = gate(1.25, undefined, false);
+  t.after(g.free);
+  const men = Array.from({ length: 13 }, (_, i) => g.us.recruit('footman', (i % 5 - 2) * .82, 4 + Math.floor(i / 5) * 1.2));
+  const closest = men.map(u => u.z);
+  let parallel = false;
+  g.step(2400, () => {
+    if (men.filter(u => u.crawl && Math.abs(u.z) < 1).length > 1) parallel = true;
+    men.forEach((u, i) => {
+      if (u.z < 0) return;
+      closest[i] = Math.min(closest[i], u.z);
+      assert.ok(u.z - closest[i] < .75, u.id + ' doubled back at ' + g.s.tick);
+    });
+    return men.every(u => u.z < -2);
+  });
+  assert.ok(parallel);
+  assert.ok(men.every(u => u.z < -2 && !u.crawl), g.told());
 });

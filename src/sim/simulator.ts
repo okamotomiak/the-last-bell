@@ -29,7 +29,7 @@ export const DIALS: Dial[] = [
   dial('Crowd', 'tiring', 'Tiring', '×', 0, 4, 0.1, 'Raise this to wear your soldiers out sooner when raiders are close. At 0 they never tire from fighting.'),
   dial('Crowd', 'chopRate', 'Chopping rate', '×', 0.1, 4, 0.1, 'Raise this to let axemen cut through timber faster.'),
   dial('Crowd', 'arrowPower', 'Arrow power', '×', 0.1, 3, 0.1, 'Sets the power of a bow shot.'),
-  dial('Crowd', 'capture', 'Time to hold the bell', 's', 0.5, 15, 0.5, 'A raider must hold the bell for this long without interruption.'),
+  dial('Crowd', 'capture', 'Time to hold the bell', 's', 1, 15, 0.5, 'Time for one raider. Ringing together speeds capture up to a minimum of one second.'),
 ];
 
 type Values = Record<string, number>;

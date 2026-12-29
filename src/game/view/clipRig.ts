@@ -4,6 +4,7 @@ import * as T from 'three';
 import { ANIM } from '../../sim/tune.ts';
 import { weigh, type State } from './mountRig.ts';
 import { drape, slim, type Flesh } from './wings.ts';
+import { RUNS, sinking, thick, type Sinking } from './horseDeath.ts';
 import { bereft } from './unhorsed.ts';
 import { AHEAD, jaw } from './jaws.ts';
 import { Steady, type Then } from './steadies.ts';
@@ -64,6 +65,7 @@ const LEAD = [['_FL', -.02], ['_FR', .06], ['_HL', -.02], ['_HR', .04]] as const
 export const tilts = (s: State) => -.36 * Math.tanh(s.turn * (.045 + .055 * Math.abs(s.v)) / .36);
 /** Strides a second. A horse that turns on the spot steps round, and does not go round like a figure on a plate. */
 export const paces = (v: number, turn: number, bay: boolean) => Math.abs(v) / horseStride(collects(v, turn), bay) / (1 - SHORT * wheels(turn)) + min(1.5, Math.abs(turn) * .8) * (1 - seg(Math.abs(v), .3, 1.2));
+const back3 = new T.Vector3(), LIMBS = [['shoulder', 'elbow', 'knee', 'fetlock', 'hoof', '_FL'], ['shoulder', 'elbow', 'knee', 'fetlock', 'hoof', '_FR'], ['hip', 'stifle', 'hock', 'fetlock', 'hoof', '_HL'], ['hip', 'stifle', 'hock', 'fetlock', 'hoof', '_HR']].map(l => l.slice(0, 5).map(j => j + l[5]));
 const LEGS = ['shoulder_FL', 'shoulder_FR', 'hip_HL', 'hip_HR'];
 /** The warhorse and the bay horse, each on its own clips. */
 export class HorseRig extends Clips {
@@ -96,7 +98,7 @@ export class HorseRig extends Clips {
     this.clear(); const v = Math.abs(s.v), dead = seg(s.dead, 0, .18), live = 1 - dead, run = max(seg(v, .08, .5), .7 * seg(Math.abs(s.turn), .25, .9)) * live, w = shares(collects(v, s.turn)), wheel = wheels(s.turn) * live; this.short = SHORT * wheel;
     // It loses its rider: the head flies up, the forehand comes off the ground a little, and it steps away from him. The steps are its own walk, on the spot.
     const lost = bereft.t < 0 ? 9 : bereft.t, off = bereft.left ? -1 : 1, fright = live * seg(lost, 0, .16) * (1 - seg(lost, .45, 1.5)), stand = live * (1 - run), shies = stand * (seg(lost, .12, .3) * (1 - seg(lost, .95, 1.2)) + seg(lost, 2.4, 2.7) * (1 - seg(lost, 3.7, 4))), go = max(run, shies); this.stands = live > .99 && go < .02; this.aside = stand * off * .5 * seg(lost, .15, 1.1) * (1 - seg(lost, 2.4, 3.9));
-    this.add('Idle', time / this.clips.Idle.seconds + seed, live - go); w.forEach((w, i) => this.add(GAITS[i][0], s.gait + (shies > run ? lost * 1.2 : 0) + GAITS[i][2], w * go)); this.add('Horse_Falls', s.dead / this.clips.Horse_Falls.seconds + .06, dead);
+    this.add('Idle', time / this.clips.Idle.seconds + seed, live - go); w.forEach((w, i) => this.add(GAITS[i][0], s.gait + (shies > run ? lost * 1.2 : 0) + GAITS[i][2], w * go)); const sinks = dead && s.ran < RUNS ? sinking(s.dead, seed) : undefined; if (sinks) this.add('Idle', seed, dead); else this.add('Horse_Falls', s.dead / this.clips.Horse_Falls.seconds + .06, dead);
     for (const r of this.q) r.normalize(); for (const [limb, by] of LEAD) this.apart(limb, 'Gallop', s.gait + GAITS[3][2] + by, w[3] * go); const bend = clamp(s.turn * .24, -.5, .5) * live, look = clamp(s.turn * .28, -.6, .6) * live, pull = live * run * max(seg(-s.rush, .1, .8), wheel), push = live * run * seg(s.rush, .1, .8); this.swing('neck1', Y, bend + look * .4); this.swing('neck2', Y, look * .4); this.turn('head', Y, look * .2);
     // The whole back bends round the inside leg: the forehand goes ahead into the turn, the quarters come round after it and the tail swings out behind.
     const curl = clamp(s.turn * .1, -.24, .24) * live; if (Math.abs(curl) > .004) { this.swing('chest', Y, curl); this.swing('hips', Y, -curl); this.swing('tail2', Y, -curl * .8); this.swing('tail3', Y, -curl * .8); }
@@ -107,10 +109,29 @@ export class HorseRig extends Clips {
     if (fright * stand > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, -.13 * fright * stand)); }
     // Pulling up it sits down on its haunches with its head up, gathering speed it stretches out.
     if (pull + push > .01) { this.q[hub].premultiply(q.setFromAxisAngle(X, .05 * push - .1 * pull)); this.swing('neck1', X, .14 * push - .3 * pull); this.turn('head', X, .16 * pull); }
+    if (sinks) { this.sinks(sinks); return; }
     this.place(live); if (this.hold()) this.place(live);
     this.nose = 2 * Math.atan2(this.q[hub].x, this.q[hub].w);
     // No hoof under the ground, whatever the length of the leg.
     let sunk = 0; if (live > .5) for (const i of this.hoof) sunk = max(sunk, this.low - .02 - this.at[i].y); for (let i = 0; i < this.at.length; i++) { this.at[i].y += sunk; this.at[i].applyQuaternion(lean); this.q[i].premultiply(tip); }
+  }
+  private thick = Object.keys(this.id).map(j => [thick(j, 0), thick(j, 1)]);
+  /** Turns a joint, and all that hangs on it, about where that joint is. */
+  private about(j: number, by: T.Quaternion) { const on = this.parents.map(() => false), from = v.copy(this.at[j]); for (let i = j; i < on.length; i++) if (i === j || on[this.parents[i]]) { on[i] = true; this.at[i].sub(from).applyQuaternion(by).add(from); this.q[i].premultiply(by); } }
+  /** What of a limb would be in the ground is lifted out of it, from where the limb begins. */
+  private lifts(root: string, joints: readonly string[], lies: number) {
+    const r = this.id[root]; for (let k = 0; k < 2; k++) { let most = 0; for (const j of joints) { const i = this.id[j]; if (i === undefined) continue; const need = mix(this.thick[i][0], this.thick[i][1], lies) - this.at[i].y; if (need <= .001) continue; const d = mid.copy(this.at[i]).sub(this.at[r]), long = d.length(), a = Math.asin(clamp((d.y + need) / long, -1, 1)) - Math.asin(clamp(d.y / long, -1, 1)); if (a > most) { most = a; back3.set(-d.z, 0, d.x).normalize(); } } if (!most) return; this.about(r, q.setFromAxisAngle(back3, most)); }
+  }
+  /** Killed where it stands: its legs fold, and whatever is lowest at either end, hoof, knee or belly, carries it. */
+  private sinks(k: Sinking) {
+    LIMBS.forEach((leg, n) => { leg.forEach((j, i) => { if (i < 4) this.swing(j, X, k.legs[n][i]); }); const up = Math.sign(k.roll) * (n % 2 ? -1 : 1) > 0; this.swing(leg[0], Z, -Math.sign(k.roll) * k.hang * (up ? 1 : .3)); });
+    this.swing('neck1', X, k.neck); this.swing('neck1', Y, -Math.sign(k.roll) * k.droop); this.turn('head', X, k.head); this.swing('tail2', Z, -Math.sign(k.roll) * k.hang * 1.4); this.swing('tail2', X, k.tail);
+    this.place(1); tip.setFromAxisAngle(Z, k.roll); mid.copy(this.at[this.hub]); for (let i = 0; i < this.at.length; i++) { this.at[i].sub(mid).applyQuaternion(tip).add(mid); this.q[i].premultiply(tip); }
+    const low = (ends: readonly number[], legs: boolean) => { let y = 9; for (const i of ends) if (legs || TRUNK.includes(i)) y = min(y, this.at[i].y - mix(this.thick[i][0], this.thick[i][1], k.lies)); return y; }, TRUNK = [this.hub, this.id.chest, this.id.hips], rests = (ends: readonly number[]) => mix(low(ends, true), low(ends, false), k.lies), fore = [this.id.chest, ...LIMBS[0], ...LIMBS[1]].map(j => typeof j === 'string' ? this.id[j] : j), hind = [this.id.hips, ...LIMBS[2], ...LIMBS[3]].map(j => typeof j === 'string' ? this.id[j] : j);
+    // the end that sinks tips the whole horse, but a leg that still stands stays upright under it
+    for (let n = 0; n < 5; n++) { const by = clamp((rests(fore) - rests(hind)) / 1.2, -.6, .6); this.about(0, q.setFromAxisAngle(X, by)); LIMBS.forEach((leg, i) => { if (k.stands[i] > .01) this.about(this.id[leg[0]], q.setFromAxisAngle(X, -by * k.stands[i])); }); }
+    const y = min(rests(fore), rests(hind), low([this.hub], true)), x = Math.sign(k.roll) * .22 * k.lies; for (const a of this.at) { a.y -= y; a.x -= x; }
+    LIMBS.forEach(leg => this.lifts(leg[0], leg.slice(1), k.lies)); this.lifts('neck1', ['neck2', 'head'], k.lies); this.lifts('tail2', ['tail3', 'tail4', 'tail5'], k.lies); this.nose = 2 * Math.atan2(this.q[this.hub].x, this.q[this.hub].w) * (1 - k.lies);
   }
   /** Where the rider's soles belong, `y` above the ground when it stands. */
   seat(out: T.Matrix4, y: number) { const i = this.hub, r = this.rest[i]; return out.compose(this.at[i], this.q[i], size).multiply(back.makeTranslation(-r.x, y - r.y, this.own)); }

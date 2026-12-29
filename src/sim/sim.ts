@@ -68,6 +68,7 @@ export interface Body extends BodyMeta {
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
   /** A log in a giant's hands: in nobody's way until he drops it. */ held?: boolean;
+  /** The dead are round to the engine and roll on over level ground. How far one has rolled since it lay down, which the recording leaves out, and how much of it is held back by now. */ rolled?: { x: number; z: number; w: number };
   rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number; /** Weight borne from below and from above, N. Lines pull on their own. */ press: [number, number]; hung: [number, number];
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
@@ -134,6 +135,7 @@ export class Simulation {
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
   private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
+  bellReachedAt = -1;
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
 
@@ -253,6 +255,10 @@ export class Simulation {
       const from = label(key), to = pieceLabel(key,part);
       observed = observed.replaceAll(from,to);
       if (inferred) inferred = inferred.replaceAll(from,to);
+    }
+    if (type === 'capture-start' && this.s.objective) {
+      this.bellReachedAt = this.tick;
+      this.forceFrame = true;
     }
     this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra, ...(inferred && {inferred}) });
     if ((this.s.goal || this.s.must) && TELLING.has(type)) this.telling.push(this.out.events.at(-1)!);
@@ -1543,7 +1549,7 @@ export class Simulation {
       this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
     };
     if (s.objective) {
-      const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} held the bell for ${this.T.capture} seconds`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
+      const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} captured the bell`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
       if (this.bellLost) return done(false, this.bellLost);
       if (this.watch && s.watchBell && this.watch.rb.translation().y < s.watchBell[1] + s.markY) return done(false, 'The east bell fell', this.watch.id);
       if (this.bell.rb.translation().y < s.bell[1] + s.markY) { this.emit('bell-fell', 'bell', 'Bell dropped below the marked height', this.pos(this.bell)); return done(false, 'The bell dropped below the marked height'); }
@@ -1641,7 +1647,7 @@ export class Simulation {
       const p = b.rb.translation(), q = b.rb.rotation(), own = isPiece(b);
       // The highest pose, a crawl, does not fit in 16 bits either: cut off there it would read as a vault.
       widen(Math.max(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) * QP, b.kind === 'unit' ? Math.round(b.aux * QS * .5) : 0));
-      xf[o] = Math.round(p.x * QP); xf[o + 1] = Math.round(p.y * QP); xf[o + 2] = Math.round(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
+      xf[o] = Math.round((p.x - (b.rolled?.x ?? 0)) * QP); xf[o + 1] = Math.round(p.y * QP); xf[o + 2] = Math.round((p.z - (b.rolled?.z ?? 0)) * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = (b.kind === 'unit' ? Math.round : c)((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };

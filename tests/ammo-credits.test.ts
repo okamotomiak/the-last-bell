@@ -51,3 +51,22 @@ test('A credit or a wood buys twenty shared standard arrows', t => {
   assert.equal(survival.supply!.spent, 1);
   assert.equal(long.realm!.s.stock.wood, 0);
 });
+
+test('One credit or resource buys a full pack of each special ammunition', t => {
+  const state = newSurvival('normal', 13), village = newVillage('normal', 17);
+  const survival = new Simulation(RAPIER, state.blueprint, survivalScenario({ ...state, credits: 4 }));
+  const long = new Simulation(RAPIER, village.blueprint, longScenario(village.village));
+  t.after(() => { survival.free(); long.free(); });
+  const stock = long.realm!.s.stock;
+  stock.wood = 3;
+  stock.stone = 1;
+  for (const [kind, qty] of [['fire', 6], ['bolts', 12], ['heavy', 4], ['stones', 4]] as const) {
+    for (const sim of [survival, long]) {
+      for (let i = 0; i < qty; i++) assert.ok(spendShot(sim, kind, 'unit-1'));
+      assert.equal((sim.supply ?? sim.realm!.s).rounds?.[kind], 0);
+    }
+  }
+  assert.equal(survival.supply!.spent, 4);
+  assert.equal(stock.wood, 0);
+  assert.equal(stock.stone, 0);
+});

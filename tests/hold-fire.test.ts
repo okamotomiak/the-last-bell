@@ -23,7 +23,7 @@ for (const [kind, ammo] of [['archer', 'arrows'], ['crossbow', 'bolts'], ['arche
     assert.equal(g.s.orders.target, enemy.id);
     assert.ok(g.step(4 * HZ, fired), g.told());
     assert.ok(g.s.supply!.rounds[ammo]);
-    assert.equal(g.s.supply!.spent, ammo === 'fire' ? 2 : 1);
+    assert.equal(g.s.supply!.spent, 1);
   });
 }
 

@@ -478,8 +478,11 @@ export function bespeak(s: SurvivalState, who: Call): SurvivalState | string {
   return balance({ ...s, calls: had ? rest : { ...rest, [who]: 1 } }, s.credits + (had ? price : -price));
 }
 
+export const SNARE_REARM_COST = 1;
 /** Never dearer than selling the worn piece and buying a new one. */
-const mend = (p: Piece) => Math.ceil(Math.min(p.wear ?? 0, 0.5) * pieceValue(p));
+const mend = (p: Piece) => p.kind === 'snare' && p.wear
+  ? SNARE_REARM_COST
+  : Math.ceil(Math.min(p.wear ?? 0, 0.5) * pieceValue(p));
 function repairs(s: SurvivalState, id?: string | null) {
   const pieces = s.blueprint.pieces.filter(p => !p.inactive && (!id || p.id === id) && p.wear);
   const ties = missingTies(s.blueprint, s.loose ?? [], s.map).filter(f => !id || f.id === id || fasteningMembers(f).includes(id));

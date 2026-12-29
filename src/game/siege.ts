@@ -1,3 +1,4 @@
+import { gearIssue, pruneCords, type Cord } from '../sim/fittings.ts';
 import { chapter } from '../sim/campaign.ts';
 import { campaignYard, type Journey } from './campaign/journey.ts';
 // The siege a player sets up in Sandbox and Simulator, and reading saved or shared designs of any age. Pure, no store.
@@ -173,7 +174,21 @@ export function moveTo(x: Siege, location: Location): Siege {
 /** Keeps whatever still fits a yard and drops the rest. */
 export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blueprint>, s: Scenario): Blueprint {
   const head = { version: 2 as const, scenario: s.id, scenarioVersion: s.version, seed: s.seed }, pieces: Piece[] = s.fixed ? s.starter.pieces.filter(p => p.fixed) : [], units: Unit[] = [], map = { [s.id]: s };
-  const alone = (p: Piece | null, u?: unknown) => { try { return parseBlueprint({ ...head, pieces: p ? (p.mounted ? [...pieces, p] : [p]) : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map); } catch { return null; } };
+  // A trigger can precede its target, and cables are fitted after all the
+  // pieces. Validate the hardware now and resolve its cords at the end.
+  const pending = new Map<Piece, Cord[]>();
+  const alone = (p: Piece | null, u?: unknown) => {
+    try {
+      const cords = p?.gear?.cords;
+      if (p && cords?.length) {
+        if (gearIssue(p)) return null;
+        p = { ...p, gear: { ...p.gear!, cords: [] } };
+      }
+      const parsed = parseBlueprint({ ...head, pieces: p ? (p.mounted ? [...pieces, p] : [p]) : [], fastenings: [], units: u ? [{ ...(u as Unit) }] : [] }, map);
+      if (cords?.length) pending.set(parsed.pieces.at(-1)!, cords);
+      return parsed;
+    } catch { return null; }
+  };
   const candidates = (Array.isArray(raw.pieces) ? raw.pieces : []).slice(0, 1200);
   // Validate supports first, then each dependent assembly together. A single
   // floating deck or boulder fails validation when read in isolation.
@@ -196,8 +211,13 @@ export function fit(raw: Pick<Blueprint, 'pieces' | 'fastenings'> & Partial<Blue
     if (f.cable) return !cableError(f, pieces);
     const a = kind.get(f.a), b = f.b === 'ground' ? undefined : kind.get(f.b), k = pairKey(f.a, f.b); if (seen.has(k) || (b && isWood(a) !== isWood(b)) || !fastenKinds(a, b).includes(f.kind)) return false; seen.add(k); return true;
   }).map(f => ({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.hinge && {hinge:true as const}), ...(f.pivot && {pivot:true as const}), ...(f.cable && {cable:f.cable}), ...(f.rig && f.kind === 'rope' && {rig: f.rig}) }));
-  const bp = { ...head, pieces, units, rubble: [], fastenings: pruneFastenings(pieces, ties, s.terrain) };
-  try { return parseBlueprint(bp, map); } catch { return { ...bp, fastenings: lockedCastle(s) ? s.starter.fastenings : [] }; }
+  for (const [p, cords] of pending) p.gear!.cords = structuredClone(cords);
+  const fastenings = pruneFastenings(pieces, ties, s.terrain);
+  const bp = { ...head, pieces: pruneCords(pieces, fastenings), units, rubble: [], fastenings };
+  try { return parseBlueprint(bp, map); } catch {
+    const remaining = lockedCastle(s) ? s.starter.fastenings : [];
+    return { ...bp, pieces: pruneCords(bp.pieces, remaining), fastenings: remaining };
+  }
 }
 /** Challenges that are gone. Their castles open in the sandbox. */
 export const RETIRED: Record<string, string> = { bell: 'The Bell Yard' };

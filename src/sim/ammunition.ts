@@ -1,9 +1,9 @@
 import type { Simulation } from './sim.ts';
 
 export const PACKS = {
-  arrows: [20,1,'wood','Arrows'], bolts: [6,1,'wood','Crossbow bolts'],
-  fire: [6,2,'wood','Fire arrows'], heavy: [2,1,'wood','Ballista bolts'],
-  stones: [2,1,'stone','Siege stones'],
+  arrows: [20,1,'wood','Arrows'], bolts: [12,1,'wood','Crossbow bolts'],
+  fire: [6,1,'wood','Fire arrows'], heavy: [4,1,'wood','Ballista bolts'],
+  stones: [4,1,'stone','Siege stones'],
 } as const;
 type Shot = keyof typeof PACKS;
 export type Quiver = Partial<Record<Shot, number>>;
@@ -28,14 +28,14 @@ export function spendShot(s: Simulation, kind: Shot, id: string, recover = false
       const current = v ?? bank!;
       if (current.empty !== kind) {
         current.empty = kind;
-        s.emit('order',id,label+' out · need '+price+' '+(v ? good : 'credits'),s.s.bell);
+        s.emit('order',id,label+' out · need '+price+' '+(v ? good : price === 1 ? 'credit' : 'credits'),s.s.bell);
       }
       return false;
     }
     if (v) v.stock[good] -= price;
     else { bank!.credits -= price; bank!.spent += price; }
     rounds[kind] = size;
-    s.emit('order',id,label+' +'+size+' · −'+price+' '+(v ? good : 'credits'),s.s.bell,{power:price,other:'ammo'});
+    s.emit('order',id,label+' +'+size+' · −'+price+' '+(v ? good : price === 1 ? 'credit' : 'credits'),s.s.bell,{power:price,other:'ammo'});
   }
   const current = v ?? bank!;
   if (current.empty === kind) delete current.empty;

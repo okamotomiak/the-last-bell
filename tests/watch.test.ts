@@ -23,11 +23,13 @@ function field(x = 6, z = 1, pole = true, height = 2.4) {
   return bp;
 }
 const ground = { march: true as const, terrain: [] };
+/** One who has not brought a stone of his own, which one in three does. */
+const giant = (g: ReturnType<typeof stage>, x: number, z: number) => { const o = g.us.recruit('siegeGiant', x, z); o.mem.dealt = 1; return o; };
 
 test('without orders he swings behind a moving giant, attacks, winches back to the boards and attacks again from above', () => {
   const g = stage(field(), [['vanguard', 4, -1]], ground);
   try {
-    const u = g.us.home[0], post = [...u.home], o = g.us.recruit('siegeGiant', 0, 2);
+    const u = g.us.home[0], post = [...u.home], o = giant(g, 0, 2);
     o.yaw = Math.PI;
     const facing = () => Math.cos(Math.atan2(u.x - o.x, u.z - o.z) - o.yaw);
     assert.ok(facing() > .3);
@@ -53,7 +55,7 @@ test('without orders he swings behind a moving giant, attacks, winches back to t
 test('a partner holds its face while the other swings round the field pole, then fires from behind', () => {
   const g = stage(field(), [['vanguard', 4, -1], ['vanguard', 0, -3]], ground);
   try {
-    const [lead, front] = g.us.home, o = g.us.recruit('siegeGiant', 0, 2);
+    const [lead, front] = g.us.home, o = giant(g, 0, 2);
     o.yaw = Math.PI;
     const facing = () => Math.cos(Math.atan2(lead.x - o.x, lead.z - o.z) - o.yaw);
     assert.ok(facing() > .5);
@@ -79,7 +81,7 @@ test('when the giant moves during the swing he keeps a clear rear position long 
   bp.pieces.find(p => p.id === 'post-6')!.z = 5.0625;
   const g = stage(bp, [['vanguard', 6.25, -1.2, 2.84]], ground);
   try {
-    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 2.25, 7.75);
+    const u = g.us.home[0], o = giant(g, 2.25, 7.75);
     o.yaw = Math.atan2(-o.x, -10 - o.z);
     assert.ok(g.step(9 * HZ, () => g.log.some(e => e.steam?.swing) && !u.mem.step && g.us.feet(u) < .1), g.told());
     const cost = steamCost(strikeDistance(g.us, u, o)) + retreatReserve(g.us, u, o);
@@ -98,7 +100,7 @@ test('jumping from a high deck to a nearly level pole he reels in on the descent
   pole.x = 6; pole.z = 3;
   const g = stage(bp, [['vanguard', 5, -2, 4.04]], ground);
   try {
-    const u = g.us.home[0], hp = u.hp, o = g.us.recruit('siegeGiant', 0, 6);
+    const u = g.us.home[0], hp = u.hp, o = giant(g, 0, 6);
     o.yaw = Math.PI;
     assert.ok(g.step(8 * HZ, () => u.mem.step === 'glide'), g.told());
     assert.ok(Number(u.mem.late) > 0);
@@ -114,7 +116,7 @@ test('jumping from a high deck to a nearly level pole he reels in on the descent
 test('a dwarf on a platform waits for the return fare even if he can already afford a shot', () => {
   const g = stage(field(4, -1, false), [['vanguard', 4, -1, 2.84]], ground);
   try {
-    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 2);
+    const u = g.us.home[0], o = giant(g, 0, 2);
     u.mem.steam = steamCost(strikeDistance(g.us, u, o)) + 3;
     u.mem.steamTick = g.s.tick;
     g.step(HZ);
@@ -179,7 +181,7 @@ test('he slows before catching an open platform and clears its lip without strik
 test('a dwarf with steam for a swing but not the whole raid takes shelter first', () => {
   const g = stage(field(), [['vanguard', 4, -1]], ground);
   try {
-    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 2);
+    const u = g.us.home[0], o = giant(g, 0, 2);
     o.yaw = Math.PI;
     u.mem.steam = 58;
     u.mem.steamTick = g.s.tick;
@@ -191,7 +193,7 @@ test('a dwarf with steam for a swing but not the whole raid takes shelter first'
 for (const missing of ['giant', 'pole', 'platform']) test('the ' + missing + ' disappears during a flank cast and no steam is wasted', () => {
   const g = stage(field(), [['vanguard', 4, -1]], ground);
   try {
-    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 2);
+    const u = g.us.home[0], o = giant(g, 0, 2);
     o.yaw = Math.PI;
     assert.ok(g.step(HZ, () => g.log.some(e => e.type === 'cable')), g.told());
     assert.equal(u.mem.step, 'hitch');
@@ -206,7 +208,7 @@ for (const missing of ['giant', 'pole', 'platform']) test('the ' + missing + ' d
 test('a march while he lines up a flank takes precedence over the pole and the giant', () => {
   const g = stage(field(), [['vanguard', 4, -1]], ground);
   try {
-    const u = g.us.home[0], o = g.us.recruit('siegeGiant', 0, 2);
+    const u = g.us.home[0], o = giant(g, 0, 2);
     o.yaw = Math.PI;
     assert.ok(g.step(HZ, () => u.mem.step === 'hitch'), g.told());
     g.s.command({ type: 'move', ids: [u.id], x: 7, y: 0, z: -5 });
@@ -222,7 +224,7 @@ test('taking over an automatic flank in midair can burst around a side tree to t
   });
   try {
     const u = g.us.home[0];
-    g.us.recruit('siegeGiant', 0, 2).yaw = Math.PI;
+    giant(g, 0, 2).yaw = Math.PI;
     assert.ok(g.step(4 * HZ, () => u.mem.step === 'glide' && g.us.feet(u) > 1.85), g.told());
     g.s.command({ type: 'move', ids: [u.id], x: 14, y: 0, z: 7 });
     let last = u.b.rb.linvel(), peak = 0;
