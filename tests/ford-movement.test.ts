@@ -52,3 +52,24 @@ test('raiders waiting for crowded ladders stay near their place in line', t => {
   assert.ok(queued > HZ);
   assert.ok(men.every(u => u.z < 8));
 });
+
+test('ladder crews bypass their catapult and bridge the ford', t => {
+  const save = newSurvival('normal', 1, 'classic', false, 'ford');
+  const s = new Simulation(RAPIER, save.blueprint, {
+    ...survivalScenario(save), groups: [], repel: false,
+    engines: [{ id: 'catapult-1', type: 'catapult', x: 0, z: 16, yaw: 180 }],
+  });
+  t.after(() => s.free());
+  for (let i = 0; i < 100; i++) s.step();
+  assert.ok(s.nav.onEngine(s.nav.cell(0, 16)));
+  for (let i = 0; i < 6; i++) s.units.recruit('ladder', i - 2.5, 19);
+  let crossed = false;
+  for (let i = 0; i < 10 * HZ; i++) {
+    s.step();
+    for (const l of s.units.ladders.list) {
+      if (l.spot) assert.ok(l.spot.flat, l.id + ' aimed at a wall in an empty yard at tick ' + s.tick);
+      if (l.link?.crossing) crossed = true;
+    }
+  }
+  assert.ok(crossed, 'the crew laid a ladder across the water');
+});
