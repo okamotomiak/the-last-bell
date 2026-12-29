@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react';
 import {
   MAX_SLACK,
+  groundDeckAngle,
+  type JointStops,
   FASTEN_COST,
   pieceCost,
   sizeOf,
@@ -162,6 +164,61 @@ export function NumberStep({
     </div>
   );
 }
+function RotationStops({ tie, part, change }: {
+  tie: Fastening;
+  part: Piece;
+  change: (stops?: JointStops) => void;
+}) {
+  const start = groundDeckAngle(tie, part);
+  const stops: JointStops = tie.stops ?? (tie.pivot
+    ? { axes: [90, 90, 90], free: true }
+    : { min: start === undefined ? -90 : 0, max: 90 });
+  const free = !!stops.free;
+  function toggle() {
+    if (!free) return change({ ...stops, free: true });
+    // The player may have changed the starting pose while the stops were off.
+    change('axes' in stops ? { axes: stops.axes } : {
+      min: Math.min(stops.min, start ?? 0), max: Math.max(stops.max, start ?? 0),
+    });
+  }
+  return (
+    <div className="bench-stops">
+      <div className="bench-row">
+        <label className="bench-check">
+          <input type="checkbox" checked={free} onChange={toggle} />
+          Free rotation
+        </label>
+        {tie.stops && <button type="button" className="btn" onClick={() => change()}>Reset stops</button>}
+      </div>
+      {free ? (
+        <small>{tie.pivot ? 'Turns on all three axes.' : 'Swings around the axle without stops.'} Solid objects still block motion.</small>
+      ) : 'axes' in stops ? (
+        <>
+          {/* The bench labels world up as Z and depth as Y. */}
+          {[0, 2, 1].map((axis, i) => (
+            <NumberStep key={axis} label={'XYZ'[i] + ' limit'} value={stops.axes[axis]} min={0} max={180} unit="°" step={5}
+              change={n => {
+                const axes: V3 = [...stops.axes];
+                axes[axis] = n;
+                change({ axes });
+              }} />
+          ))}
+          <small>Each angle applies both ways on {pieceLabel(part.id, part)}’s local axes. Set 0° to lock an axis or 180° to let it spin.</small>
+        </>
+      ) : (
+        <>
+          <NumberStep label="Lower stop" value={stops.min} min={start === undefined ? -180 : 0}
+            max={Math.min(start ?? 0, stops.max - 1)} step={5} unit="°" change={min => change({ ...stops, min })} />
+          <NumberStep label="Upper stop" value={stops.max} min={Math.max(start ?? 0, stops.min + 1)}
+            max={180} step={5} unit="°" change={max => change({ ...stops, max })} />
+          <small>{start === undefined ? 'Angles count from the starting pose. Negative and positive swing opposite ways.'
+            : '0° is flat, 90° upright, 180° flat on the other side. Keep the start angle between the stops.'}</small>
+        </>
+      )}
+    </div>
+  );
+}
+
 const StoneShape = ({ round, set }: { round: boolean; set: (round: boolean) => void }) => (
   <div className="bench-row" role="group" aria-label="Stone shape">
     <button type="button" className="btn" aria-pressed={!round} onClick={() => round && set(false)}>Squared</button>
@@ -914,21 +971,27 @@ export function Selection({
             const value = jointValue(j.tie);
             const hint = jointHint(value, j.b === 'ground');
             return (
-              <label key={j.a + j.b} className="bench-joint" data-label={target} aria-description={hint}>
-                {target}
-                <select
-                  aria-label={'Joint to ' + target}
-                  aria-description={hint}
-                  value={value}
-                  onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
-                >
-                  {jointOptions(j.stone).map((key) => (
-                    <option key={key} value={key} title={jointHint(key, j.b === 'ground')}>
-                      {jointHelp[key].name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div key={j.a + j.b} role="group" aria-label={'Connection to ' + target}>
+                <label className="bench-joint" data-label={target} aria-description={hint}>
+                  {target}
+                  <select
+                    aria-label={'Joint to ' + target}
+                    aria-description={hint}
+                    value={value}
+                    onChange={(e) => edit(join(bp, j, e.target.value as JointChoice), p.id)}
+                  >
+                    {jointOptions(j.stone).map((key) => (
+                      <option key={key} value={key} title={jointHint(key, j.b === 'ground')}>
+                        {jointHelp[key].name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {(j.tie?.hinge || j.tie?.pivot) && (
+                  <RotationStops tie={j.tie} part={bp.pieces.find(q => q.id === j.tie!.a)!}
+                    change={stops => edit({ ...bp, fastenings: bp.fastenings.map(f => f === j.tie ? { ...f, stops } : f) }, p.id)} />
+                )}
+              </div>
             );
           })}
           {contacts.some(j=>j.b==='ground') && <small className="ground-tip">

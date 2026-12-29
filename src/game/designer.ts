@@ -229,7 +229,7 @@ export function joints(bp: Blueprint) {
     .map((c) => {
       const tie = bp.fastenings.find((f) => !f.cable && pairKey(f.a, f.b) === pairKey(c.a, c.b));
       const p = tie?.hinge ? hingeSeat(bp.pieces.find(q => q.id === tie.a)!,
-        bp.pieces.find(q => q.id === tie.b) ?? null, c.p).at : c.p;
+        bp.pieces.find(q => q.id === tie.b) ?? null, c.p, tie.stops).at : c.p;
       return { ...c, p, tie, stone: isStone(kinds.get(c.a)) };
     });
 }

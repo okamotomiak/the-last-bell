@@ -272,7 +272,7 @@ test('it goes round the end of a wall with room for its flanks', () => {
 });
 
 test('it does not walk off a deck after a kill', () => {
-  let c: SurvivalState = { ...newSurvival('normal', 22, 'zombies'), wave: 12, stones: 400 }; c.credits = 2040; c = shop(c, PLANS.decks); const s = new Simulation(RAPIER, c.blueprint, survivalScenario(c), {}); let kills = 0, falls = 0;
+  let c: SurvivalState = { ...newSurvival('normal', 22, 'zombies'), wave: 12 }; c.credits = 2040; c = shop(c, PLANS.decks); const s = new Simulation(RAPIER, c.blueprint, survivalScenario(c), {}); let kills = 0, falls = 0;
   try { while (!s.ended && s.tick < 1400) s.step(); for (const e of s.drain().events) { if (e.type === 'down' && /Mauled/.test(e.inferred ?? '')) kills++; if (e.type === 'fall' && e.id.startsWith('zombear') && /Lost footing/.test(e.inferred ?? '')) falls++; } assert.ok(kills > 0, `${kills} kills`); assert.equal(falls, 0); }
   finally { s.free(); }
 });

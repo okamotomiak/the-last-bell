@@ -103,7 +103,10 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
   const {via, more, ...rest} = c;
   return {...rest, ...(path.length>0 && { via: path[0] }), ...(path.length>1 && {more:path.slice(1)})};
 }
-export interface Fastening { hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
+// Degrees. Ground decks measure up from flat, other hinges from the starting
+// pose. Swivels bound each local axis symmetrically. Keep settings while free.
+export type JointStops = ({ min: number; max: number } | { axes: V3 }) & { free?: true };
+export interface Fastening { stops?: JointStops; hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
 export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
@@ -873,7 +876,30 @@ export function deckFoot(p: Piece): V3 {
   const [length, thickness] = sizeOf(p);
   return [(p.roll ?? 0) < 0 ? length / 2 : -length / 2, -thickness / 2, 0];
 }
+export function groundDeckAngle(f: Fastening, part?: Piece) {
+  return f.hinge && f.b === 'ground' && part?.kind === 'plank' && !part.gear ? Math.abs(part.roll ?? 0) : undefined;
+}
+export function stopError(f: Fastening, part?: Piece) {
+  const stops = f.stops;
+  if (stops === undefined) return null;
+  if (!stops || typeof stops !== 'object' || Array.isArray(stops) || (stops.free !== undefined && stops.free !== true))
+    return 'Invalid joint stops';
+  if ('axes' in stops) {
+    return f.pivot && !('min' in stops || 'max' in stops) && Array.isArray(stops.axes) && stops.axes.length === 3 &&
+      [...stops.axes].every(n => Number.isFinite(n) && n >= 0 && n <= 180) ? null : 'Invalid swivel stops';
+  }
+  const angle = groundDeckAngle(f, part);
+  if (!f.hinge || !Number.isFinite(stops.min) || !Number.isFinite(stops.max) ||
+      stops.min < (angle === undefined ? -180 : 0) || stops.max > 180 || stops.min >= stops.max)
+    return 'Invalid hinge stops';
+  return !stops.free && (stops.min > (angle ?? 0) || stops.max < (angle ?? 0))
+    ? 'Keep the start angle between the hinge stops' : null;
+}
 function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
+  if (f.stops !== undefined) {
+    const issue = stopError(f, pieces.find(p => p.id === f.a));
+    if (issue) return issue;
+  }
   if (!f.hinge || f.b !== 'ground') return null;
   const part = pieces.find(p => p.id === f.a);
   if (!part || part.kind !== 'plank' || part.gear) return null;
@@ -991,7 +1017,7 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       if (f.b !== 'ground' || f.kind !== 'rope') fail('Suspended loads need a release rope');
     } else if (!fastenKinds(ids.get(f.a), ids.get(f.b)).includes(f.kind)) fail('That fastening does not suit those pieces');
     seen.add(k);
-    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(f.hinge && {hinge:true}), ...(rig && { rig }) });
+    fastenings.push({ id: f.id, a: f.a, b: f.b, kind: f.kind, ...(f.pivot && {pivot:true}), ...(f.hinge && {hinge:true}), ...(f.stops && { stops: structuredClone(f.stops) }), ...(rig && { rig }) });
   }
   const units: Unit[] = [];
   if (b.units !== undefined && (!Array.isArray(b.units) || b.units.length > blueprintUnitLimit(s))) fail('Bad defender list');

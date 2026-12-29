@@ -1,7 +1,7 @@
 // A plain, sensible player for balancing survival: keeps a shopping list, repairs, clears rubble, rebuilds what fell, buys the next thing on the list.
 // node --experimental-strip-types tests/survival.lab.ts normal 1 [seeds] [plan]
 import { run } from './lab.ts';
-import { autoFasten, isStone, nextId, placementError, restY, surfaceAt, unitError, type Blueprint, type FastenKind, type Piece, type Unit } from '../src/sim/model.ts';
+import { autoFasten, nextId, placementError, restY, surfaceAt, unitError, type Blueprint, type FastenKind, type Piece, type Unit } from '../src/sim/model.ts';
 import { row, range, type Put, type PutUnit } from '../src/sim/layout.ts';
 import type { Army } from '../src/sim/armies.ts';
 import type { Command } from '../src/sim/tune.ts';
@@ -48,7 +48,7 @@ export function shop(s: SurvivalState, list: Item[]): SurvivalState {
       const [kind, x, z, yaw = 0] = it.put, k = kind as Piece['kind'], ghost: Piece = { id: 'plan', kind: k, x, y: 0, z, yaw }; ghost.y = restY(ghost, planned, sc.terrain); planned = [...planned, { ...ghost, id: `plan-${planned.length}` }];
       if (bp.pieces.some(p => p.kind === k && near(p, x, z, ghost.y))) continue;
       const p: Piece = { id: nextId(k, bp.pieces), kind: k, x, y: 0, z, yaw }; p.y = restY(p, bp.pieces, sc.terrain); if (Math.abs(p.y - ghost.y) > 0.3 || placementError(p, bp.pieces, sc, bp.rubble)) continue;
-      if (isStone(k) && s.stones < 1) continue; const pieces = [...bp.pieces, p];
+      const pieces = [...bp.pieces, p];
       after = { ...bp, pieces, fastenings: [...bp.fastenings, ...autoFasten([p.id], pieces, bp.fastenings, sc.terrain, it.tie).map((f, i) => ({ ...f, id: `w${s.wave}-${p.id}-${i}` }))] };
     } else {
       const [kind, x, z] = it.unit!, y = surfaceAt(x, z, bp.pieces, sc.terrain); if (bp.units.filter(u => u.kind === kind).length >= list.slice(0, list.indexOf(it) + 1).filter(o => o.unit?.[0] === kind).length) continue;

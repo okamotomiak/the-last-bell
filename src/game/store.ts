@@ -547,10 +547,10 @@ export const useGame = create<State>((set, get) => {
     resetTrap: id=>{
       const s=get(); if(!s.sv||s.phase!=='build'||s.sid!=='survival')return;
       if(s.locked)return s.say(LOCKED);
-      const restored=fundTrap(s.sv,id);if(restored===s.sv)return s.say('Check credits and spare stone');
+      const restored=fundTrap(s.sv,id);if(restored===s.sv)return s.say('Check your available credits');
       const sv=settle(restored);remember({sv,bp:sv.blueprint,sel:null});s.say('Trap restored');
     },
-    restore: () => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(rebuild(s.sv)); if (sv.blueprint === s.sv.blueprint) return s.say('Nothing left to rebuild that you can afford'); remember({ sv, bp: sv.blueprint }); if (sv.broken) s.say(`${sv.broken.pieces.length} could not go back: not enough credits or stone, or something is in the way`); },
+    restore: () => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(rebuild(s.sv)); if (sv.blueprint === s.sv.blueprint) return s.say('Nothing left to rebuild that you can afford'); remember({ sv, bp: sv.blueprint }); if (sv.broken) s.say(`${sv.broken.pieces.length} could not go back. Check your credits and clear any obstructions`); },
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
     keepDraft: (i, name) => { const s = get(), d = [...s.drafts]; d[i] = { name: name.trim().slice(0, 40) || `${modeOf(s.sid) === 'challenge' ? 'Draft' : 'Map'} ${i + 1}`, at: Date.now(), bp: s.bp, ...(modeOf(s.sid) === 'challenge' ? {} : { siege: s.siege }) }; s.setDrafts(d); s.say(`${d[i].name} is saved`); },

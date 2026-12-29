@@ -10,7 +10,7 @@ import type { Supply } from './ammunition.ts';
 import type { RaiderType as RaidKind } from './model.ts';
 import { animal } from './fittings.ts';
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
-import { hingeSeat } from './hinge.ts';
+import { barrelLift, hingeSeat, wideSwing } from './hinge.ts';
 import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
 import { mortarBond, loadBond, seatBond, type Bond } from './mortarBond.ts';
 import { PinLoad } from './pinLoad.ts';
@@ -88,7 +88,7 @@ interface Retainer {
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { stops?: Fastening['stops']; bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
@@ -427,6 +427,8 @@ export class Simulation {
       const mass = S.mass! * riseShare(p), shape = this.R.ColliderDesc.convexHull(new Float32Array(gable(dims).flat()))!.setMass(mass).setFriction(this.grip(this.T.woodFriction));
       const roof = this.make(p.id, null, 'board', dims, at, q, false, { ...o, mass, shape, slate: p.slate }); this.roofs.push(roof); return roof;
     }
+    if (p.kind === 'plank' && p.roll && this.bp.fastenings.some(f => f.a === p.id && f.hinge && f.b === 'ground' && wideSwing(f.stops)))
+      at[1] += barrelLift(p);
     const body = this.make(p.id, null, shapeOfPart(p) as BodyKind, dims, at, q, false, S.mass ? { ...o, mass: S.mass * riseShare(p) } : { ...o, round: p.round, rim: p.rim, slate: p.slate });
     if (p.cut) lookAhead(body);
     if (p.cut && body.kind === 'board') {
@@ -723,13 +725,18 @@ export class Simulation {
     if (f.hinge && f.kind === 'iron') {
       const first = part!;
       const second = this.bp.pieces.find(p => p.id === f.b) ?? null;
-      const seat = hingeSeat(first, second, at);
-      return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame);
+      const seat = hingeSeat(first, second, at, f.stops);
+      if (stock && stock.kind === 'plank' && !stock.gear && wideSwing(f.stops)) seat.at[1] += barrelLift(stock);
+      // Stops describe the leaf relative to its support, regardless of selection order.
+      const limits = f.stops;
+      const stops = seat.leaf === second && limits && 'min' in limits
+        ? { ...limits, min: -limits.max, max: -limits.min } : limits;
+      return this.link(f.id, b, a, seat.at, 'iron', undefined, true, seat.frame, stops);
     }
     // Rapier solves the three spring axes in sequence. Turn those axes with
     // the workshop piece so placing the rig diagonally cannot increase flex.
     const frame = part?.assembly && !f.pivot ? yawQ(part.yaw * Math.PI / 180) : undefined;
-    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot, frame);
+    const l = this.link(f.id, b, a, at, f.kind, undefined, f.kind === 'iron' && !!f.pivot, frame, f.stops);
     // A light shield on boards that posts bear down on: the joint shows several times the turn of the boards, which is no load on the shield.
     if (b && f.kind !== 'mortar' && this.bp.pieces.some(p => p.kind === 'merlon' && p.cut && p.y - p.cut[1] / 2 > 2.6 && (p.id === f.a || p.id === f.b))) l.limit *= 2;
     // Clamped by one edge, a leaning board has half the grip: a light one stands, a loaded ramp wants a prop.
@@ -747,7 +754,7 @@ export class Simulation {
   }
   /** Half the height a body covers as it was first placed. */
   private reach(b: Body) { const q = qa(b.rb.rotation()), h = b.kind === 'log' ? [b.dims[0], b.dims[1] / 2, b.dims[0]] : b.dims.map(x => x / 2); return [[1, 0, 0], [0, 1, 0], [0, 0, 1]].reduce((s, a, i) => s + Math.abs(rot(q, a as V3)[1]) * h[i], 0); }
-  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false, frame?: Q4): Link {
+  link(id: string, a: Body | null, b: Body, at: V3, kind: Link['kind'], cable?: Cable, pivot = false, frame?: Q4, stops?: Fastening['stops']): Link {
     const pose = (o: Body | null): [V3, Q4] => (o ? [this.pos(o), this.rotation(o)] : [[0, 0, 0], [0, 0, 0, 1]]), [ta, qA] = pose(a), [tb, qB] = pose(b);
     const t = kind === 'hook' ? { k: 0, limit: this.T.bellHook } : { k: this.T[kind].k, limit: this.T[kind].limit * (kind === 'frame' ? 1 : this.T.fastenStrength) };
     const l: Link = { id, a, b, pa: cable?.b.local ?? rot(qinv(qA), sub(at, ta)), pb: cable?.a.local ?? rot(qinv(qB), sub(at, tb)), fa: qinv(qA), fb: qinv(qB), k: t.k, limit: t.limit, over: 0, kind };
@@ -755,11 +762,15 @@ export class Simulation {
     // A pin shares a point but applies no aligning torque. Two pins on
     // different supports define an axle without prescribing what rotates.
     if (pivot) { l.k = 0; l.pivot = true; this.pins ??= new PinLoad() }
+    if (stops) l.stops = stops;
     if (pivot && frame) {
       // The axle bears on two iron cheeks. Both share the pin reaction.
       l.limit *= 2;
       l.hinge = true;
     }
+    // Bounded ball joints turn about the first part's local axes, even
+    // when the whole plan has been rotated for placement in the yard.
+    if (stops && 'axes' in stops && !stops.free) frame = qB;
     if (frame) {
       l.fa = qmul(l.fa, frame);
       l.fb = qmul(l.fb, frame);
@@ -830,25 +841,39 @@ export class Simulation {
       pin.setLocalFrame1(v(l.pa), qo(l.fa));
       pin.setLocalFrame2(v(l.pb), qo(l.fb));
       // Avoid a second contact constraint fighting the axle at the seam.
-      // A quarter turn each way keeps the leaf from folding through its post.
       const raw = (pin as unknown as { rawSet: RawJoints }).rawSet;
       const deck = !l.a && this.bp.pieces.find(p => p.id === l.b.id && p.kind === 'plank' && !p.gear);
-      const right = Math.PI / 2;
-      if (deck) {
-        // The stop is vertical in the yard, not 90° beyond the saved pose.
-        // Bearing drag only. Zero stiffness leaves the angle entirely load-driven.
-        const angle = (deck.roll ?? 0) * Math.PI / 180;
-        raw.jointSetLimits(pin.handle, 3, (angle < 0 ? -right : 0) - angle, (angle < 0 ? 0 : right) - angle);
-        raw.jointConfigureMotorPosition(pin.handle, 3, 0, 0, 5.5);
-      } else raw.jointSetLimits(pin.handle, 3, -right, right);
+      const degrees = Math.PI / 180;
+      if (!l.stops?.free) {
+        const { min, max } = l.stops && 'min' in l.stops ? l.stops : { min: deck ? 0 : -90, max: 90 };
+        // A raised deck starts partway through its arc. Negative tilt lifts
+        // the opposite end and reverses the sense of both stops.
+        const start = deck ? deck.roll ?? 0 : 0;
+        const [lo, hi] = start < 0 ? [-max, -min] : [min, max];
+        raw.jointSetLimits(pin.handle, 3, (lo - start) * degrees, (hi - start) * degrees);
+      }
+      // Bearing drag only. Zero stiffness leaves the angle load-driven.
+      if (deck) raw.jointConfigureMotorPosition(pin.handle, 3, 0, 0, 5.5);
       pin.setContactsEnabled(!l.a);
       l.joint = pin;
       return;
     }
-    const j = this.w.createImpulseJoint(this.R.JointData.spherical(v(l.pa), v(l.pb)), l.a ? l.a.rb : this.ground, l.b.rb, true);
+    const axes = l.pivot && l.stops && 'axes' in l.stops && !l.stops.free ? l.stops.axes : undefined;
+    // Lock a zero-width axis directly. Two coincident stops can fight each
+    // other and tear a spinning post free as it passes a quarter turn.
+    const mask = this.R.JointAxesMask;
+    const locks = axes?.reduce((bits, angle, i) => angle === 0 ? bits | (mask.AngX << i) : bits, 0);
+    const joint = locks
+      ? this.R.JointData.generic(v(l.pa), v(l.pb), v([1,0,0]), mask.LinX | mask.LinY | mask.LinZ | locks)
+      : this.R.JointData.spherical(v(l.pa), v(l.pb));
+    const j = this.w.createImpulseJoint(joint, l.a ? l.a.rb : this.ground, l.b.rb, true);
     // Rapier 0.21 hands ball joints back under the wrong wrapper class, so motors are set on the raw joint set.
     const raw = (j as unknown as { rawSet: RawJoints }).rawSet;
     j.setLocalFrame1(v(l.pa), qo(l.fa)); j.setLocalFrame2(v(l.pb), qo(l.fb)); j.setContactsEnabled(!!l.pivot);
+    axes?.forEach((angle, i) => {
+      const limit = angle * Math.PI / 180;
+      if (angle > 0 && angle < 180) raw.jointSetLimits(j.handle, 3 + i, -limit, limit);
+    });
     if (l.k) for (const ax of [3, 4, 5]) { raw.jointConfigureMotorModel(j.handle, ax, 1); raw.jointConfigureMotorPosition(j.handle, ax, 0, l.k, l.k * 0.04); }
     l.joint = j;
   }

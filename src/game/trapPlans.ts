@@ -1,7 +1,7 @@
 import { mechanismLock } from '../sim/unlocks.ts';
 import { buildKind, canLift, cordIssue, remapGear } from '../sim/fittings.ts';
 import {
-  lockedCastle,
+  lockedCastle, stopError,
   wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, nextSet, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
   type Blueprint, type Fastening, type Piece, type Scenario,
@@ -55,6 +55,7 @@ export function validTrapPlan(plan: TrapPlan) {
     if (!f || !ids.has(f.a) || (f.b !== 'ground' && !ids.has(f.b)) || !Object.hasOwn(FASTEN_COST, f.kind)) return false;
     if (f.hinge !== undefined && (f.hinge !== true || f.kind !== 'iron' || f.pivot || f.cable || f.rig)) return false;
     if (f.pivot !== undefined && (f.pivot !== true || f.kind !== 'iron' || f.cable || f.rig)) return false;
+    if (stopError(f, ids.get(f.a))) return false;
     if (ids.get(f.a)?.cargo || ids.get(f.b)?.cargo) return false;
     if (payoutError(f) || (f.cable && cableError(f, plan.pieces))) return false;
     const r = f.rig;
@@ -214,6 +215,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     const tie: Fastening = { id, a: timber.id, b: f.b === 'ground' ? 'ground' : ids.get(f.b)!, kind: f.kind };
     if (f.pivot) tie.pivot = true;
     if (f.hinge) tie.hinge = true;
+    if (f.stops) tie.stops = structuredClone(f.stops);
     if (f.cable) {
       // Attachment points are in each part's local frame, so yaw has already
       // rotated them. Only their parent identifiers change.
