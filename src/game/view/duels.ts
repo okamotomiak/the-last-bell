@@ -111,8 +111,8 @@ export class Duels {
       // Now and then the one who is hit is not the one it was meant for at first. The whole swing goes to the one it hits.
       this.meet(r, ix, tick, fi, e, this.next.get(e.from)?.to ?? e.to, pass, only);
     }
-    // Between a blow that is over and the next one on its way he comes back on guard, or what he does about the first would turn into the second in a single tick.
-    for (const d of this.active.values()) if (d.second && !d.bite && !d.paw) { const k = 1 - (1 - smooth(d.guard - d.second, 0, .3)) * (1 - smooth(d.guard, .65, .9)); d.guard *= k; d.reaction *= k; d.yields = k; }
+    // Between a blow that is over and the next one on its way whoever has a shield comes back on guard, or what he does about the first would turn into the second in a single tick.
+    for (const [slot, d] of this.active) if (d.second && !d.bite && !d.paw && BOARDS.has(r.bodies[slot].type ?? '')) { const k = 1 - (1 - smooth(d.guard - d.second, 0, .3)) * (1 - smooth(d.guard, .65, .9)); d.guard *= k; d.reaction *= k; d.yields = k; }
     for (const d of this.active.values()) { d.facing = Math.atan2(d.sin, d.cos); d.gap /= d.sum || 1; d.height /= d.sum || 1; d.short! /= d.sum || 1; }
     this.stand(r, ix, tick, fi, only);
     for (const [slot, d] of this.active) {
