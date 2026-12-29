@@ -66,7 +66,7 @@ const OTHER: Record<string, [string, string]> = { fled: ['Ran away', 'footman'],
 /** The name and the portrait of something that stopped raiders. */
 export function stopper(k: string, one = false): { name: string; face: string } {
   const s = PLURAL[k] ?? ((Object.hasOwn(UNIT_SPEC, k) ? UNIT_SPEC[k as Fighter]?.name : isKind(k) ? SPEC[k].name : entryOf(k).name) || k);
-  return { name: OTHER[k]?.[0] ?? (PLURAL[k] || one ? s : `${s}s`), face: OTHER[k]?.[1] ?? k };
+  return { name: OTHER[k]?.[0] ?? (PLURAL[k] || one ? s : s.endsWith('man') ? s.replace(/man$/, 'men') : `${s}s`), face: OTHER[k]?.[1] ?? k };
 }
 /** What brought the raiders down, the best first. Everyone who carries a weapon is listed, also those who stopped nobody. */
 export function stoppers(r: Recording): Bar[] {

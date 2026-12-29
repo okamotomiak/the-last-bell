@@ -78,12 +78,12 @@ export function stoppedBy(a: Line, b: Line): { key: string; a: number; b: number
   return [...new Set([...B.keys(), ...A.keys()])].map(key => ({ key, a: A.get(key) ?? 0, b: B.get(key) ?? 0 })).sort((x, y) => Math.max(y.a, y.b) - Math.max(x.a, x.b) || y.b - x.b);
 }
 
-const PLURAL: Record<string, string> = { Footman: 'Footmen', Bowman: 'Bowmen', Pikeman: 'Pikemen', Oil: 'Oil', Crew: 'Crew' };
+const PLURAL: Record<string, string> = { Oil: 'Oil', Crew: 'Crew' };
 /** The name and the portrait of something in a castle. */
 export function part(key: string, n = 1): { name: string; face: string; gear?: true } {
   const [group, kind] = key.includes(':') ? key.split(':') : ['', key];
   const one = group === 'tie' ? { rope: 'Rope', iron: 'Iron fastening', mortar: 'Mortar joint' }[kind] ?? 'Fastening' : group === 'gear' ? fittings[kind as Fitting]?.label ?? 'Device' : (Object.hasOwn(UNIT_SPEC, kind) ? UNIT_SPEC[kind as Fighter].name : isKind(kind) ? SPEC[kind].name : kind);
-  return { name: n === 1 ? one : PLURAL[one] ?? (one.endsWith('s') ? one : `${one}s`), face: group === 'tie' ? 'fasten' : kind, ...(group === 'gear' && { gear: true as const }) };
+  return { name: n === 1 ? one : PLURAL[one] ?? (one.endsWith('s') ? one : one.endsWith('man') ? one.replace(/man$/, 'men') : `${one}s`), face: group === 'tie' ? 'fasten' : kind, ...(group === 'gear' && { gear: true as const }) };
 }
 export interface Change { /** more or fewer of something, the biggest change first */ parts: { key: string; by: number }[]; /** the same pieces and people in another place, or cut or set differently. Null when a castle is no longer known */ moved: number | null; altered: number | null }
 const flat = (x: unknown): string => JSON.stringify(x, (_, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => a < b ? -1 : 1)) : v);
