@@ -7,6 +7,8 @@ import { J, HY, TP, TR, TY, RX, RY, RZ, RE, LX, LE, GL, GP, GR, GW, GX, GY, GZ, 
 import { special } from '../src/game/view/reinforcePoses.ts';
 import { club } from '../src/game/view/clubwork.ts';
 import { CLUBS } from '../src/sim/clubs.ts';
+import { palm, PITCH } from '../src/sim/irregulars.ts';
+import { RH, RK, LH, LK } from '../src/game/view/people.ts';
 
 const act = (code: number, p: number, amp = 0) => { J.fill(0); special('siegeGiant', code, p, 0, amp, 1, .3); };
 /** Where the right hand is above the soles, in metres. */
@@ -45,4 +47,10 @@ test('the sweep comes round level from behind his right side to his left, at the
   Object.assign(club, { on: true, len: 1, rad: .085, since: 999 }); act(CLUBS.sweep, .4); assert.ok(pole().x < -1.5 && pole().z < 0, 'wound up'); let was = -9;
   for (let p = .47; p < .64; p += .01) { act(CLUBS.sweep, p); const e = pole(); assert.ok(e.y > .8 && e.y < 2 && J[GL] > .9, `${e.y} m up at ${p.toFixed(2)}`); assert.ok(e.x > was, 'one way all along'); was = e.x; }
   act(CLUBS.sweep, .55); assert.ok(pole().z > 2.4 && Math.abs(pole().x) < 1, `ahead of him as it counts: ${pole().toArray().map(x => x.toFixed(1))}`); act(CLUBS.sweep, .7); assert.ok(pole().x > 1.5, 'and through'); club.on = false;
+});
+test('he crushes a stone with both hands, winds up on one leg with his right side back, and the pieces leave a hand that is where the battle has them', () => {
+  const legs = () => [[RH, RK], [LH, LK]].map(([a, b]) => .107 + .41 * Math.cos(J[a]) + .333 * Math.cos(J[a] + J[b])), at = (p: number) => { act(ANIM.shield, p); J[HY] = Math.max(...legs()) - .84; return hand(); }; // the hips are as high as the longer leg
+  for (let p = 0; p < PITCH.goes; p += .02) { const h = at(p), q = new T.Vector3(...palm(p)); assert.ok(h.distanceTo(q) < .46, `${h.distanceTo(q).toFixed(2)} m off at ${p.toFixed(2)}`); }
+  at(.55); assert.ok(J[TY] < -.9 && legs()[0] - legs()[1] > .2, 'turned away, the left foot off the ground'); assert.ok(at(.64).z < -.4, 'the arm comes last'); const go = at(PITCH.goes); assert.ok(go.z > .8 && go.y > 3.3, `lets go at ${go.toArray().map(x => x.toFixed(1))}`); assert.ok(at(.8).y < 2 && J[TP] > .6, 'and right over after it');
+  let was: number[] | undefined; for (let p = 0; p < 1; p += .01) { act(ANIM.shield, p); const now = [J[TP], J[TR], J[TY], J[RH], J[RK], J[LH], J[LK], J[OZ]]; if (was) now.forEach((x, i) => assert.ok(Math.abs(x - was![i]) < .35, `${i} jumps at ${p.toFixed(2)}`)); was = now; }
 });

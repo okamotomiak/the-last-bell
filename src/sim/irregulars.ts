@@ -25,9 +25,11 @@ export const DOES = { crawl: ANIM.wall, cast: ANIM.roof, rope: ANIM.work, knife:
 export const TAKES = { cast: 84, knife: 66, alight: 48, fuse: 60, lift: 130, hurl: 76, pitch: 176, ring: 170, cut: 50 } as const;
 /** The giant's other throw. How far into it the stone gives way between his hands and when the pieces leave them, how many there are and what each weighs at most, in kg:
  *  enough to knock a man over, too little to hurt a wall, or to be worth picking up again. He throws at `knot` people or more who stand close together. Walking with a stone at his chest he is `bears` into his stride. */
-export const PITCH = { cracks: .3, goes: .72, pieces: 7, mass: 24, knot: 3, near: 5, far: 22, pace: 17, /** so much harm while he is at it, and he drops it: an arrow is 1 */ stops: 3, bears: .8, /** how many giants in a hundred come with a stone in their arms */ brings: 33 } as const;
+export const PITCH = { cracks: .3, goes: .72, pieces: 7, mass: 24, knot: 3, near: 5, far: 22, /** with a stone he brought he comes this close first */ walks: 14, pace: 17, /** so much harm while he is at it, and he drops it: an arrow is 1 */ stops: 3, bears: .8, /** how many giants in a hundred come with a stone in their arms */ brings: 33 } as const;
 /** Where his right hand is in it, in metres: across him (to his right is less than 0), up from his soles and ahead. The pieces go where the hand goes, so the picture reads the same rows. */
 const PALM: readonly (readonly [number, number, number, number])[] = [[0, 0, 2.35, .9], [.3, 0, 2.35, .9], [.4, -.12, 4.15, .3], [.46, -.12, 4.2, .15], [.55, -.35, 2.75, .55], [.62, -1.15, 2.2, -.75], [.68, -1.3, 3.45, -.6], [.72, -.62, 4, 1.05], [.79, .5, 1.75, 1.75], [.87, .35, 1.35, 1.35], [1, -.62, 1.7, .3]];
+/** Ticks from when the stone breaks until the last of it is on its way. */
+export const IN_FIST = Math.ceil((PITCH.goes - PITCH.cracks) * TAKES.pitch) + 4;
 export function palm(p: number): V3 { let k = 0; while (k < PALM.length - 2 && p > PALM[k + 1][0]) k++; const a = PALM[k], b = PALM[k + 1], u = clamp((p - a[0]) / (b[0] - a[0]), 0, 1), e = p > .62 && p < .79 ? u : u * u * (3 - 2 * u); return [mix(a[1], b[1], e), mix(a[2], b[2], e), mix(a[3], b[3], e)]; }
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
@@ -632,7 +634,7 @@ function pitches(us: Units, u: Person, b: Body | undefined): boolean {
     const o = knot(us, u), to: V3 = o ? [o.x, o.y, o.z] : [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - hand[0], to[2] - hand[2]), near = us.list.filter(q => q.side !== u.side && able(q) && far(q, { x: to[0], z: to[2] }) < 2.4);
     bits.forEach((q, i) => { // a fan as wide as the knot is: each piece at one of them, and none quite where it was meant to go
       const [a, up] = beside(i), r = (n: number) => S.rand(S.tick + u.i * 7, i * 5 + n) - .5, f = near[i % Math.max(near.length, 1)] ?? { x: to[0], y: to[1], z: to[2] }, at: V3 = [hand[0] + a * c, hand[1] + up, hand[2] - a * s];
-      q.rb.setTranslation(v(at), true); free(q, Number(m.groups), ballistic(at, [f.x + r(1) * 1.3 + a * c, f.y + r(2) * .8, f.z + r(3) * 1.3 - a * s], Math.max(.35, d / PITCH.pace), S.T.gravity)); q.rb.setAngvel({ x: r(4) * 16, y: r(1) * 16, z: r(2) * 16 }, true); });
+      q.rb.setTranslation(v(at), true); free(q, Number(m.groups), ballistic(at, [f.x + r(1) * 1.7 + a * c, f.y + r(2) * .8, f.z + r(3) * 1.7 - a * s], Math.max(.35, d / PITCH.pace) * (1 + .3 * r(5)), S.T.gravity)); q.rb.setAngvel({ x: r(4) * 16, y: r(1) * 16, z: r(2) * 16 }, true); });
     if (bits.length) S.emit('fired', u.id, `${label(u.id)} threw a handful of broken stone`, hand, { other: bits[0].id, spray: Math.atan2(to[0] - hand[0], to[2] - hand[2]) }); m.holds = 0; m.pieces = null;
   } else bits.forEach((q, i) => { const [a, up] = beside(i), w = .5; q.rb.setTranslation({ x: hand[0] + a * w * c, y: hand[1] + up * w, z: hand[2] - a * w * s }, true); q.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); });
   if (k >= TAKES.pitch) { m.step = null; m.scour = S.tick + 50; } return true;
@@ -648,7 +650,7 @@ export function quarry(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem, s = m.step, b = m.stone ? S.body(m.stone as string) : undefined;
   if (m.stone && (!b || b.gone)) { m.holds = 0; m.stone = m.step = null; } if (u.state === 'retreat') { unhand(us, u); return false; }
   if (s === 'pitch') return pitches(us, u, b);
-  if (s === 'bear' && b) { const to = knot(us, u) ? null : target(us, u); if (to === null ? !knot(us, u) : Math.hypot(to[0] - u.x, to[2] - u.z) > 11 && m.job !== 'chop') { if (us.foe(u, 2.1, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u); return false; } step(us, u, 'aim'); }
+  if (s === 'bear' && b) { if (us.foe(u, 2.1, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u); if ((t + u.i) % 10) return false; const near = knot(us, u), to: V3 | null = near ? [near.x, near.y, near.z] : target(us, u); /* he is seen to come with it first, and does not throw from the edge of the field */ if (!to || Math.hypot(to[0] - u.x, to[2] - u.z) > (near ? PITCH.walks : 11) && m.job !== 'chop') return false; step(us, u, 'aim'); }
   if (s === 'lift' && b) {
     const k = deed(us, u, DOES.lift, TAKES.lift), p = k / TAKES.lift; busy(u); us.root(u); u.face = null; us.note(u, 'breach', `Lifting ${label(b.id)}`);
     if (!m.holds && p >= .3) { if (!loose(us, b)) { m.stone = m.step = null; return true; } m.holds = 1; m.groups = b.col.collisionGroups(); b.col.setCollisionGroups(0); b.rb.setGravityScale(0, true); b.rb.setEnabledRotations?.(true, true, true, true); }

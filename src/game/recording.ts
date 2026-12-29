@@ -1,6 +1,7 @@
 import {bowAt,type Bow} from '../sim/timber.ts';
 import { offshore, waterline } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
+import { IN_FIST } from '../sim/irregulars.ts';
 import { stoneBox, stones } from '../sim/ashlar.ts';
 import { bays, permanent, remaining } from '../sim/masonry.ts';
 import type { Mood, Wind, Wound } from '../sim/wounds.ts';
@@ -621,6 +622,7 @@ export class Index {
           continue;
         }
       }
+      if (m.parent?.startsWith('siegeGiant') && b.tick < m.born + IN_FIST) continue; // swung about in his hand it hits nothing
       const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
       if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));

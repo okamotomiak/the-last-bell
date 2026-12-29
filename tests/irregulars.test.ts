@@ -112,6 +112,13 @@ test('about one siege giant in three comes with a stone in his arms, walks with 
   } finally { g.free(); }
 });
 
+test('one who brings a stone is seen to walk with it before he throws', () => {
+  const g = stage(null, [-1, 0, 1].map((x): Man => ['guard', x, -9])); try {
+    const u = empty(g.us.recruit('siegeGiant', 0, 11)), b = g.s.boulder([0, 2.4, 11], [0, 0, 0], 180, 'raid'); Object.assign(u.mem, { stone: b.id, holds: 1, groups: b.col.collisionGroups(), step: 'bear' }); b.col.setCollisionGroups(0); b.rb.setGravityScale(0, true); u.nerve = 999;
+    assert.ok(g.step(2400, () => g.log.some(e => e.type === 'fired' && e.id === u.id)), g.told()); assert.ok(Math.hypot(u.x, u.z + 9) < PITCH.walks + 1.5, `threw from ${Math.hypot(u.x, u.z + 9)}`);
+  } finally { g.free(); }
+});
+
 test('the necromancer raises the fallen of both sides once each, and an interrupted ring raises nobody', () => {
   const g = stage(null, [['guard', 0, 4]]); try {
     const dead: Person[] = [g.us.home[0], g.us.recruit('footman', 1, 4.5)]; for (const o of dead) g.us.hurt(o, 9, 'x', 'Test', 'cut');
