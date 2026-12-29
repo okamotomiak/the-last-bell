@@ -1,4 +1,5 @@
 import { struggle } from './bearPose.ts';
+import { BEAR as HOLD } from '../../sim/bearCombat.ts';
 import { clings, dogPose, LINGER, REST, type DogPose } from './dogPose.ts';
 import * as T from 'three';
 import { ANIM, HZ, QS, STRIDE, type BodyMeta, type Exchange, type Frame } from '../../sim/tune.ts';
@@ -310,6 +311,7 @@ export class AnimalMotion {
         move(i, by * (1 - w), .05);
         if (i < 2) shift[i][3] = .8 * push * fade; // the forepaw it leans on stays low
       }
+      if (!(gone & 12) && (action.result !== 'windup' || phase > 0)) this.plant(r!, b, rig, travel, action, tick, t, active * fade);
       // The hind paws walk up behind the pinned body and back again on release.
       const off = action.bear === 'release' || action.bear === 'rescue' ? elapsed : -1;
       for (let i = 2; i < 4; i++) {
@@ -379,6 +381,23 @@ export class AnimalMotion {
     }
   }
 
+  /** At the end of its rush it plants both hind paws under where it pulls up, one after the other, and stays on them for the blow.
+   *  Turning hard it would leave the one on the inside behind and sink on that side, so that one goes first. */
+  private plant(r: Recording, b: BodyMeta, rig: BeastRig, travel: Steps, e: Exchange, tick: number, spent: number, active: number) {
+    const begun = e.result === 'windup' ? e.tick : (e.start ?? e.tick) - .55 * HOLD.rush; if (!pose(r, b.slot, begun, frameAt(r, begun), self) || !pose(r, e.to, begun, frameAt(r, begun), other)) return;
+    const first = delta(yaw(self), Math.atan2(other[0] - self[0], other[2] - self[2])) < 0 ? 3 : 2;
+    for (let i = 2; i < 4; i++) {
+      const later = i === first ? 0 : 1, on = begun + 7 + 7 * later, down = on + 8, q = travel.paw[i], v = shift[i], w = s(tick, on, down) * (1 - s(spent, 5 * later, 10 + 5 * later)) * active; if (!w) continue;
+      if (!this.spotUnder(r, b, rig, e, i, Math.min(tick, down))) return;
+      const dx = point.x - q.x - v[0], dz = point.z - q.z - v[2]; v[0] += dx * w; v[2] += dz * w; v[1] = v[1] * (1 - w) + 4 * w * (1 - w) * Math.min(.1, Math.hypot(dx, dz) * .5); v[3] = Math.max(v[3], w);
+    }
+  }
+  /** Where a hind paw belongs under a bear that has pulled up in front of him, as things stand at that tick. */
+  private spotUnder(r: Recording, b: BodyMeta, rig: BeastRig, e: Exchange, i: number, at: number) {
+    const fi = frameAt(r, at); if (!pose(r, b.slot, at, fi, self) || !pose(r, e.to, at, fi, other)) return false;
+    const dx = other[0] - self[0], dz = other[2] - self[2], gap = Math.hypot(dx, dz) || 1, sin = dx / gap, cos = dz / gap, h = rig.home[i], along = h.z + clamp(gap - STAND, -.72, .08) + (i === 2 ? .12 : -.04);
+    point.set(self[0] + sin * along + cos * h.x, 0, self[2] + cos * along - sin * h.x); return true;
+  }
   /** Its weight is on both hind paws from the top of its rise until the blow is spent. While it crouches they step up side by side under where its hips will be then, one after the other, and only step round again after it. */
   private rooted(r: Recording, b: BodyMeta, rig: BeastRig, travel: Steps, tick: number, phase: number, beat: number, foe: number, skin: number, active: number) {
     const at = Math.max(r.frames[0].tick, tick - (phase - SET) * beat), fi = frameAt(r, at); if (foe < 0 || !pose(r, b.slot, at, fi, self) || !pose(r, foe, at, fi, other)) return;

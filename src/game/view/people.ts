@@ -2629,7 +2629,7 @@ export class PeopleArt {
         if (taking) { const t = seg(held, 0, 1); turnArm(M1, t); bend = mix(bend, solvedBend, t); }
         if (landed) bend = stays(M1, lain, bend, mix(1, w.gait ** 3, landed ** 2));
       }
-      if (r && L.right && L.right !== 'hammer' && (!bar || !follows) && w.slung && w.slung < 1 && !fate && !(L.banner && (down || flop > .01))) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
+      if (r && L.right && L.right !== 'hammer' && (!bar && !grasp || !follows) && w.slung && w.slung < 1 && !fate && !(L.banner && (down || flop > .01))) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if ((follows || L.bow) && !caught) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
       if (!sleeve) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone, into ? 3 : 1);
