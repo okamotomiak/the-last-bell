@@ -246,7 +246,7 @@ function trample(us: Units, u: Person) {
     if (o === u || o.b.gone || o.mem.ride || o.mem.hidden || o.state === 'down' || o.climb || Math.abs(o.x - u.x) > 3.4 || Math.abs(o.z - u.z) > 3.4 || Math.abs(us.feet(o) - feet) > .8) continue;
     const [a, f] = local(u, o.x, o.z), wide = f > 1.3 ? .55 : 1.05; if (f < -2.1 || f > 2.4 || Math.abs(a) > wide + o.r) continue;
     const side = Math.sign(a) || o.lean, k = (wide + o.r - Math.abs(a)) * 5, foe = o.side !== u.side;
-    if (o.state !== 'fallen') { const out = o.vx * c * side - o.vz * s * side, j = Math.min(.5, Math.max(0, Math.min(2.4, 1 + k) - out)) * o.mass; o.b.rb.applyImpulse({ x: c * side * j, y: 0, z: -s * side * j }, true); }
+    if (o.state !== 'fallen') { const out = o.vx * c * side - o.vz * s * side, j = Math.min(.5, Math.max(0, Math.min(2.4, 1 + k) - out)) * o.mass, [x, z] = foe || !S.moats.any ? [c * side, -s * side] : S.moats.shy(o.x, o.z, c * side, -s * side); /* but never one of its own into the water */ o.b.rb.applyImpulse({ x: x * j, y: 0, z: z * j }, true); }
     if (!foe || pace < .35 || f < .2 || f > 2 || t < Number(o.mem.trod ?? 0) || !standing(o)) continue;
     o.mem.trod = t + 2 * HZ; us.hurt(o, 1, u.id, 'Trampled by the Dornak', 'blow', undefined, [s, 0, c]); if (o.hp > 0) us.topple(o, 'Trampled by the Dornak', u.id);
   }

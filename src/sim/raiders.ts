@@ -253,7 +253,7 @@ export class War {
   /** The nearest walkable cell with no danger on it. */
   private refuge(u: Person, r = 6): number {
     const n = this.sim.nav, s = n.cell(u.x, u.z), comp = this.at(u), k = Math.ceil(r / CELL); let best = -1, bd = 1e9; if (s < 0) return -1;
-    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || this.comp[c] !== comp || this.hot[c] > 1) continue; const d = Math.hypot(di, dj) + Math.max(0, WALL_GAP - this.wall[c]) * 6; if (d < bd) { bd = d; best = c; } }
+    for (let dj = -k; dj <= k; dj++) for (let di = -k; di <= k; di++) { const i = (s % n.w) + di, j = ((s / n.w) | 0) + dj, c = j * n.w + i; if (i < 0 || j < 0 || i >= n.w || j >= n.d || !this.comp[c] || comp && this.comp[c] !== comp /* half over the edge of the water he stands on no ground at all: any will do */ || this.hot[c] > 1) continue; const d = Math.hypot(di, dj) + Math.max(0, WALL_GAP - this.wall[c]) * 6; if (d < bd) { bd = d; best = c; } }
     return best;
   }
 
