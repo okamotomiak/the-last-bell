@@ -5,7 +5,7 @@ import { MOAT, label, type V3 } from './model.ts';
 import type { Harm, Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
-import { CELL } from './nav.ts';
+import { CELL, COLOSSUS } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, arr, clamp, hash, len, mul, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { breakable, knock, partAt, smash, standing } from './golem.ts';
@@ -259,6 +259,17 @@ function foot(S: Units['sim'], b: Body, feet: number, way: V3[]): Body {
   if (!way.length || way.some(p => low(b, p) < Infinity)) return b;
   let best = b, far = 3; for (const o of S.bodies) if (breakable(o)) for (const p of way) { const d = low(o, p); if (d < far) { far = d; best = o; } } return best;
 }
+/** The nearest thing that really holds up a piece over its head, and open ground on its own side to ram it from. Rubble beneath and stumps hanging from the floor do not: what does stands on the ground and reaches up to it, a beam's height short at most. */
+function prop(us: Units, u: Person, over: Body, feet: number, from: V3): [Body, number] | null {
+  const S = us.sim, n = S.nav, R = REACH - .4, under = nearest(S, over, from)[1] - .5;
+  const holds = (o: Body) => { if (o === over || !breakable(o)) return false; const p = S.pos(o); return nearest(S, o, [p[0], -1e3, p[2]])[1] < feet + .6 && nearest(S, o, [p[0], 1e3, p[2]])[1] > under; };
+  const posts = S.bodies.filter(holds).map(o => { const q = nearest(S, o, from); return { o, q, d: Math.hypot(q[0] - u.x, q[2] - u.z) }; }).filter(p => p.d < 9).sort((a, b) => a.d - b.d);
+  for (const { o, q } of posts) for (let k = 0; k < 11; k++) { // straight before it, then further and further round to either side
+    const a = Math.atan2(u.x - q[0], u.z - q[2]) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .26, c = n.cell(q[0] + Math.sin(a) * R, q[2] + Math.cos(a) * R);
+    if (c >= 0 && !n.blocked[u.size][c] && n.height[c] <= Math.max(feet, 0) + .6) return [o, c];
+  }
+  return null;
+}
 /** Goes for whatever keeps it from a place, along the way a wrecker would choose. False when there is nothing it could break. */
 function press(us: Units, u: Person, x: number, z: number, r: number, gentle = false): boolean {
   const S = us.sim, t = S.tick, n = S.nav, m = u.mem, feet = us.feet(u), from: V3 = [u.x, feet + 1.1, u.z];
@@ -287,7 +298,7 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
     m.job = 'ford'; m.piece = null; m.look = 0;
     us.go(u, { x: n.x(c), z: n.z(c), r: .3, why: 'Wading through the water' }, opt); us.note(u, 'seek', m.wade ? 'Wading through the water' : 'Making for the water'); return true;
   }
-  const b = foot(S, first, feet, w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
+  let b = foot(S, first, feet, w.cells.filter(shut).slice(0, 12).map(c => [n.x(c), feet + 1.1, n.z(c)] as V3));
   const near = reach(b) ?? (m.piece === b.id && u.goal && us.arrived(u, .1) ? reach(b, REACH + .5) : null); if (near) { go(b, near); return true; }
   // it needs its own length to strike, so it stops well short
   const seen = (o: Body, c: number) => { const q = nearest(S, o, [n.x(c), feet + 1.1, n.z(c)]); return { off: Math.hypot(q[0] - n.x(c), q[2] - n.z(c)), over: q[1] - feet >= 2.6 }; }, off = (c: number) => seen(b, c).off;
@@ -298,7 +309,10 @@ function press(us: Units, u: Person, x: number, z: number, r: number, gentle = f
     const roofed = (c: number) => S.bodies.some(o => { if (!breakable(o)) return false; const q = seen(o, c); return q.over && q.off < .1; });
     for (i = Math.max(0, i); i + 1 < w.cells.length && off(w.cells[i]) > REACH - .1 && off(w.cells[i + 1]) < off(w.cells[i]) && open(w.cells[i + 1]) && !roofed(w.cells[i]);) i++;
   }
-  const c = w.cells[Math.max(0, i)]; m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, opt);
+  let c = w.cells[Math.max(0, i)];
+  // Where its way does not lead within reach of that, it goes round to something that does hold the floor up, rather than wait before rubble for ever.
+  if (b !== first && off(c) > REACH + .3) { const p = prop(us, u, first, feet, from); if (p) [b, c] = p; }
+  m.job = 'breach'; m.piece = b.id; us.go(u, { x: n.x(c), z: n.z(c), r: .2, why: `Going for ${label(b.id)}` }, opt);
   if (Math.hypot(n.x(c) - u.x, n.z(c) - u.z) < 2.2) u.face = nearest(S, b, from); // a step or two to the side, its eyes on the wall
   us.note(u, 'breach', `Making for ${label(b.id)}`); return true;
 }
@@ -331,6 +345,12 @@ function inside(us: Units, u: Person, far: number): boolean {
   // clear of that place, of where its last blow landed and of the one furthest in: a floor takes blows from front to back, and the last of them may have gone to the side
   const by = (x: number, z: number, r: number) => [[m.gx, m.gz], [m.hx, m.hz], [m.ix, m.iz]].some(p => Math.hypot(x - Number(p[0] ?? 1e3), z - Number(p[1])) < r);
   if (by(u.x, u.z, 2.1)) return false;
+  // nor under what is left of a floor, from its brow to its hind legs
+  const feet = us.feet(u), sin = Math.sin(u.yaw), cos = Math.cos(u.yaw);
+  for (const f of [2, 1, 0, -1, -1.75]) {
+    const p: V3 = [u.x + sin * f, feet + 1.1, u.z + cos * f];
+    if (us.sim.bodies.some(b => { if (!breakable(b)) return false; const q = nearest(us.sim, b, p), up = q[1] - feet; return up >= 2.6 && up < COLOSSUS && Math.hypot(q[0] - p[0], q[2] - p[2]) < .5; })) return false;
+  }
   for (let i = u.pi; i < u.path.length; i++) { const x = n.x(u.path[i]), z = n.z(u.path[i]); if (Math.hypot(x - B[0], z - B[2]) > 2.7 && (W[u.path[i] % n.n] < 1.5 || by(x, z, 1.5))) return false; }
   return true;
 }
