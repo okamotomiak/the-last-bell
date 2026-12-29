@@ -479,6 +479,14 @@ export class Units {
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.ranks.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); this.saps.before(); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
+  /** Arms and legs keep the dead from rolling on. The engine does not know that, and the battle goes on as it has it; what is recorded of one who lies flat leaves the rolling out. Whoever goes over an edge is let go again. */
+  private lie(u: Person) {
+    const b = u.b, S = this.sim; if (u.type === 'zombie' || u.type === 'golem' || u.type === 'dornak' || S.tick - u.since < 12) return;
+    const q = b.rb.rotation(), lv = b.rb.linvel(), flat = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) < .3 && Math.abs(lv.y) < .5 && !this.bears.held(u) && u.y - u.r < S.floor(u.x, u.z, u.y - u.r + .3) + .15, at = b.rolled;
+    if (!flat) { if (at) { at.w = 0; at.x *= .97; at.z *= .97; } return; }
+    const k = b.rolled ??= { x: 0, z: 0, w: 0 }, w = b.rb.angvel(), x = -w.z * u.r, z = w.x * u.r, l = Math.hypot(x, z); k.w = Math.min(1, k.w + 1 / 14); if (l < 1e-3) return;
+    const by = Math.max(0, Math.min(l, (lv.x * x + lv.z * z) / l)) * k.w / HZ / l; k.x += x * by; k.z += z * by;
+  }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -504,7 +512,7 @@ export class Units {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
       if (u.state === 'down' || u.state === 'fallen') fells(this, u);
-      if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
+      if (u.state === 'down') { this.lie(u); if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);

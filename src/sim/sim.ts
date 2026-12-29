@@ -68,6 +68,7 @@ export interface Body extends BodyMeta {
   /** The first owner survives fragment splitting and save/load. */
   origin?:string; salvaged?:boolean;
   /** A log in a giant's hands: in nobody's way until he drops it. */ held?: boolean;
+  /** The dead are round to the engine and roll on over level ground. How far one has rolled since it lay down, which the recording leaves out, and how much of it is held back by now. */ rolled?: { x: number; z: number; w: number };
   rb: RB; col: RAPIER.Collider; home: V3; up0: V3; shifted: boolean; load: number; crush: number; /** Weight borne from below and from above, N. Lines pull on their own. */ press: [number, number]; hung: [number, number];
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
@@ -1639,15 +1640,16 @@ export class Simulation {
       const b = this.bodies[i], o = i * STRIDE;
       if (b.gone) {
         if (prev && i < prev.n && prev.xf.length) {
-          if (prev.xf.BYTES_PER_ELEMENT > 2) widen(Math.max(Math.abs(prev.xf[o]),Math.abs(prev.xf[o+1]),Math.abs(prev.xf[o+2])));
+          if (prev.xf.BYTES_PER_ELEMENT > 2) widen(Math.max(Math.abs(prev.xf[o]),Math.abs(prev.xf[o+1]),Math.abs(prev.xf[o+2]),prev.xf[o+8]));
           xf.set(prev.xf.subarray(o, o + STRIDE), o);
         }
         continue;
       }
       const p = b.rb.translation(), q = b.rb.rotation(), own = isPiece(b);
-      widen(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) * QP);
-      xf[o] = Math.round(p.x * QP); xf[o + 1] = Math.round(p.y * QP); xf[o + 2] = Math.round(p.z * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
-      xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = c((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
+      // The highest pose, a crawl, does not fit in 16 bits either: cut off there it would read as a vault.
+      widen(Math.max(Math.max(Math.abs(p.x), Math.abs(p.y), Math.abs(p.z)) * QP, b.kind === 'unit' ? Math.round(b.aux * QS * .5) : 0));
+      xf[o] = Math.round((p.x - (b.rolled?.x ?? 0)) * QP); xf[o + 1] = Math.round(p.y * QP); xf[o + 2] = Math.round((p.z - (b.rolled?.z ?? 0)) * QP); xf[o + 3] = c(q.x * QQ); xf[o + 4] = c(q.y * QQ); xf[o + 5] = c(q.z * QQ); xf[o + 6] = c(q.w * QQ);
+      xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = (b.kind === 'unit' ? Math.round : c)((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };
     for(const b of this.bodies)if(!b.gone&&b.timber) {

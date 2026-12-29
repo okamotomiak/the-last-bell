@@ -65,7 +65,7 @@ const FALLING = [.2, .36, .42], WIDE = [.27, .24, .38], FLUNG = [.45, .34, .3], 
 const OVER = 66, ROLLS = 80, AHEAD = .24, ASIDE = .55, CATCH = 45, /** no fall from a ladder takes longer */ FALL = 90;
 
 /** Clawing their way up the dead have their knees drawn up. So much lower they are, or the boots would tread on air. */
-const TUCKED = .32;
+const TUCKED = .32, /** and what the bent legs take off besides */ BENT = .37, SINKS = 28;
 /** How high the hands are lifted on the way from one place to the next. */
 const STEP = [0, 0];
 const row = new Float32Array(COLS), CRAWL = new Float32Array(COLS), HANDS = [new THREE.Vector3(), new THREE.Vector3()];
@@ -203,7 +203,7 @@ export class OverWall {
     let w = this.ways.get(e); if (w === null) return;
     const climbing = Math.floor(a[8] + 1e-3) === ANIM.climb;
     if (!w) {
-      if (!climbing) return;
+      if (!climbing) { if (down && b.type === 'zombie') this.drops(r, b, tick, V, K); return; }
       if (!e.other?.startsWith('ladder') && !idx.carts.some(c => c.id === e.other)) {
         // The dead come off the heap and on to the top when they stop climbing. That is seen just before.
         const t = this.crests(r, b, tick); if (t === undefined) { if (b.type !== 'zombie') return; V.y -= TUCKED * K * seg(tick - e.tick, 0, 12); return this.claw(tick - e.tick, tick, seed, r, b, V, Q); }
@@ -211,7 +211,8 @@ export class OverWall {
       } else { if (tick < e.tick + 9) return; w = this.find(r, idx, b, e, e.tick + 9, seed, K); }
       this.ways.set(e, w); if (!w) return;
     }
-    if (w.kind === 'heap') return down ? undefined : this.tumble(w, r, b, tick, V, Q, seed, K, this.foot(b, a));
+    if (w.kind === 'heap' && down) return void this.hangs(w, r, b, tick, V, Q, seed, K);
+    if (w.kind === 'heap') return this.tumble(w, r, b, tick, V, Q, seed, K, this.foot(b, a));
     if (climbing) return this.over(w, r, b, tick, V, Q, seed, K, true, this.foot(b, a));
     // Shot down, or the ladder went: from where he was drawn into the fall, not from where the battle had him.
     let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < FALL && codeOf(r, i, b.slot) !== ANIM.climb) i--;
@@ -396,6 +397,18 @@ export class OverWall {
       m[right ? RF : LF] = .1 - .2 * u; m[right ? RD : LD] = .68 - .24 * up; (right ? o.right : o.left).set((right ? -1 : 1) * (.2 + .06 * up), HIP + .18 + .16 * u + .05 * up, .6 + .12 * u);
     }
     return o;
+  }
+  /** Struck down in the heap he sinks from where he was drawn, bent low, and does not first stand up out of it. */
+  private drops(r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, K: number) {
+    let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < SINKS && codeOf(r, i, b.slot) !== ANIM.climb) i--;
+    const k = 1 - ease((tick - r.frames[i].tick) / SINKS); if (k > 0) { V.y -= (TUCKED + BENT) * K * k; this.slack = k; }
+  }
+  /** And struck down on the edge, or on his way over it, he falls from where he hung. */
+  private hangs(w: Way, r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number) {
+    let i = frameAt(r, tick); while (i > 0 && tick - r.frames[i].tick < SINKS && codeOf(r, i, b.slot) === ANIM.down) i--;
+    const f = r.frames[i], k = 1 - ease((tick - f.tick) / SINKS); if (k <= 0 || f.tick <= w.e.tick || codeOf(r, i, b.slot) === ANIM.down || !pose(r, b.slot, f.tick, i, this.rec)) return;
+    const half = b.dims[0] + b.dims[1]; this.wasTurned.set(this.rec[3], this.rec[4], this.rec[5], this.rec[6]); this.from.set(0, -half, 0).applyQuaternion(this.wasTurned); this.from.x += this.rec[0]; this.from.y += this.rec[1]; this.from.z += this.rec[2]; this.was.copy(this.from);
+    if (!this.tumble(w, r, b, f.tick, this.was, this.wasTurned, seed, K, this.foot(b, this.rec))) return; V.addScaledVector(this.was.sub(this.from), k); this.slack = k;
   }
   /** The dead haul themselves on to the edge on their bellies and go over it head first. The battle lets them fall by themselves. */
   private tumble(w: Way, r: Recording, b: BodyMeta, tick: number, V: THREE.Vector3, Q: THREE.Quaternion, seed: number, K: number, foot: number): OverPose | undefined {

@@ -80,7 +80,7 @@ Raiders have morale to break. The castle's people have nowhere to run, so they h
 ### Raider thinking (the owner asked for this explicitly)
 A raider with no way in must do something sensible, never idle at the foot of a wall in a fire lane.
 1. If a route exists, go. Weigh danger as well as distance.
-2. If not: those who can make a way do it. Axemen choose the wooden piece that opens the cheapest route (chop time + walking + danger). Ladder carriers choose a wall they can top with somewhere to get down behind. Rams go for gates, then wood.
+2. If not: those who can make a way do it. Axemen choose the wooden piece that opens the cheapest route (chop time + walking + danger). Ladder carriers choose a wall they can top with somewhere to get down behind. Rams go for gates, then wood. Men on foot crawl under a beam or trap that leaves them at least 64 cm (`crawling.ts`, drawn by `view/crawling.ts`). Axemen and orcs would rather cut a way through, and crawl only where there is nothing an axe can cut (`hews` in `raiders.ts`).
 3. Everyone else **musters**: close enough to exploit the breach (3 to 8 m from the planned breach), but out of the lanes their own engines are about to hit, out of archer sight where possible (behind rocks, towers, shields, rubble), spread out, and never under a leaning wall. They rush when the way opens.
 4. They know their own engines: each loaded engine publishes its lane and target. They keep 2.5 m clear and step aside for incoming stones.
 5. Sprung traps are remembered by everyone and avoided. Fire is avoided.
