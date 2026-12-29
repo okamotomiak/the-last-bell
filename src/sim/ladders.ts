@@ -74,6 +74,18 @@ export class Ladders {
     l.b.rb.setNextKinematicRotation(qo(this.lay(s.dx, s.dz, th)));
   }
 
+  /** A parked engine can look like a short wall in the height map. Check
+   * the whole climbing lane, including both rails and the far landing. */
+  private overEngine(s: Spot) {
+    const S = this.sim;
+    if (s.flat || !S.engines.list.length) return false;
+    const [x, y, z] = s.foot, end = s.via[3], length = Math.hypot(end[0] - x, end[2] - z);
+    return !!S.w.intersectionWithShape(
+      { x: (x + end[0]) / 2, y: y + s.h / 2, z: (z + end[2]) / 2 },
+      qo(yawQ(Math.atan2(s.dx, s.dz))), new S.R.Cuboid(LADDER.width / 2, s.h / 2, length / 2),
+      undefined, undefined, undefined, undefined, c => !c.isSensor() && S.bodyOf(c)?.kind === 'engine');
+  }
+
   /** The walk ends at the first safe cell. The rails can extend well past it.
    * Check both ends and the full width, including the space needed to lower it. */
   private bridgeClear(l: Ladder, s: Spot, foot = s.foot) {
@@ -115,7 +127,7 @@ export class Ladders {
         const cur = rot(S.rotation(l.b), [0, 1, 0]), k = 0.12; dx = cur[0] * (1 - k) + dx * k; dz = cur[2] * (1 - k) + dz * k; const m = Math.hypot(dx, dz) || 1, q = this.lay(dx / m, dz / m, 0); l.b.rb.setNextKinematicTranslation(v(at.p)); l.b.rb.setNextKinematicRotation({ x: q[0], y: q[1], z: q[2], w: q[3] });
       } else if (l.state === 'raising') {
         const s = l.spot!;
-        if (s.flat && !this.bridgeClear(l, s)) { this.drop(l); continue; }
+        if (s.flat ? !this.bridgeClear(l, s) : this.overEngine(s)) { this.drop(l); continue; }
         l.k += 1 / HZ / (men.length > 1 ? 2.5 : 4); const e = Math.min(1, l.k), k = e * e * (3 - 2 * e), from = s.flat ? 1.75 : Math.PI - 0.05; this.pose(l, from + (s.th - from) * k);
         // one just taken over a wall is walked up: the second man comes in beside the first, who holds the foot, and puts his hands to it
         // Both stand clear of the rails, one to each side: it swings up between them and not through them.
@@ -279,6 +291,7 @@ export class Ladders {
     for (const b of S.bodies) if (b.kind === 'boulder' && !b.gone) { const p = S.pos(b), q = b.rb.linvel(); if (Math.hypot(q.x, q.y, q.z) < 3) continue; const a = S.pos(l.b), ax = rot(S.rotation(l.b), [0, 1, 0]), k = Math.max(-l.b.dims[1] / 2, Math.min(l.b.dims[1] / 2, (p[0] - a[0]) * ax[0] + (p[1] - a[1]) * ax[1] + (p[2] - a[2]) * ax[2])); if (dist(p, add(a, mul(ax, k))) < b.dims[0] + 0.25) return this.smash(l, `Struck by ${label(b.id)}`, b.id); }
     if (t % 12) return;
     if (s.flat && !this.bridgeClear(l, s)) return this.fall(l, 'The crossing was blocked', null, 1);
+    if (this.overEngine(s)) return this.fall(l, 'A siege engine blocked the ladder', null, 1);
     if (!s.flat) { const hx = s.foot[0] + s.dx * (s.D + 0.12), hz = s.foot[2] + s.dz * (s.D + 0.12); let h = -9; for (let i = -1; i <= 1; i++) for (let k = 0; k < 2; k++) { const c = n.cell(hx + s.dz * i * CELL + s.dx * k * 0.2, hz - s.dx * i * CELL + s.dz * k * 0.2); if (c >= 0) h = Math.max(h, n.height[c]); } if (h < top[1] - 0.4) return this.fall(l, 'The wall under it went', null, 1); }
     // a post that gives a finger's breadth under somebody's weight closes the spot right behind it: they come down a step further in, and nobody is dropped for that
     if (!s.flat && n.blocked[1][s.b]) for (const d of [CELL, 2 * CELL]) { const y = s.via[3][1], c = n.cell(n.x(s.b) + s.dx * d, n.z(s.b) + s.dz * d); if (c < 0 || Math.abs(n.height[c] - y) >= STEP) break; if (n.blocked[1][c]) continue; s.b = c; s.via = [s.via[0], s.via[1], s.via[2], [n.x(c), n.height[c], n.z(c)]]; if (l.link) { this.unlink(l); this.join(l); } break; }
@@ -332,6 +345,8 @@ export class Ladders {
     }
     const lead = l.men[0] === u.id;
     if (!lead) { const a = this.us.find(l.men[0])!, b = this.heel(l) ?? l.trail.find(p => Math.hypot(p[0] - a.x, p[2] - a.z) > l.b.dims[1] * 0.45) ?? l.trail[l.trail.length - 1]; W.job(u, 'ladder', 'ladder', `Carrying ${label(l.id)} with ${label(a.id)}`); if (b && Math.hypot(b[0] - u.x, b[2] - u.z) > 0.4) this.us.go(u, { x: b[0], z: b[2], r: 0.2, why: 'Carrying' }, {}); else this.us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Carrying' }, {}); return true; }
+    // A rolling engine may have entered the lane since the last survey.
+    if (l.spot && this.overEngine(l.spot)) { l.spot = null; l.looked = -999; }
     // A wall behind this one needs ladders too. Up to two go up here, never more than half, and the others are taken over.
     const mine = W.at(u), dead = (q: Spot) => !q.flat && !W.open[1][q.b] && W.comp[q.a] === mine;
     if (!open && (!l.spot || dead(l.spot))) {
@@ -367,11 +382,11 @@ export class Ladders {
       if (taken.some(t => Math.hypot(t.foot[0] - x, t.foot[2] - z) < 1.3)) continue;
       for (let e = 0; e < 8; e++) {
         const dx = [1, 0, -1, 0, 0.7071, 0.7071, -0.7071, -0.7071][e], dz = [0, 1, 0, -1, 0.7071, -0.7071, 0.7071, -0.7071][e]; if ((dx * bx + dz * bz) / bl < -0.2) continue;
-        let D = -1, far = 0, h = 0, water = -1, land = -1; const low: [number, number][] = [], tall = (d: number) => { let t = h; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0) t = Math.max(t, n.height[q] - h0); } return t; };
+        let D = -1, far = 0, h = 0, water = -1, land = -1; const low: [number, number][] = [], tall = (d: number) => { let t = h; for (const k of [-1, 0, 1]) { const q = n.cell(x + dx * d - dz * k * CELL, z + dz * d + dx * k * CELL); if (q >= 0 && !n.onEngine(q)) t = Math.max(t, n.height[q] - h0); } return t; };
         // something much taller stands behind a low front: it leans on that, over the front
         const up = (d: number) => { const t = tall(d); if (h && t > h + 0.4) { low.push([D, h]); D = d - 0.125; } h = t; };
         for (let d = CELL; d < 5.4; d += CELL) {
-          const m = n.cell(x + dx * d, z + dz * d); if (m < 0) break; const H = n.height[m]; if (H < -0.3) { if (D >= 0) break; if (water < 0) { if (d > 0.8) break; water = d; } if (d - water > MOAT_MAX) break; continue; }
+          const m = n.cell(x + dx * d, z + dz * d); if (m < 0 || n.onEngine(m)) break; const H = n.height[m]; if (H < -0.3) { if (D >= 0) break; if (water < 0) { if (d > 0.8) break; water = d; } if (d - water > MOAT_MAX) break; continue; }
           if (S.s.fixed && D >= 0 && H > h0 + STEP && H < h0 + h - 0.3 && !n.blocked[1][m]) { land = m; break; } // over the battlement onto the wall walk
           if (H > h0 + STEP) { if (water >= 0) break; if (D < 0) D = d - 0.125; far = d + 0.125; if (d - (low[0]?.[0] ?? D) > 2.2) break; up(d); if (h > this.top) break; continue; }
           if (D >= 0 && n.blocked[1][m] && d - (low[0]?.[0] ?? D) <= 2.2 && tall(d) > h + 0.4) { up(d); far = d + 0.125; if (h > this.top) break; continue; } // between two posts: too narrow for shoulders, so over their tops
@@ -387,7 +402,7 @@ export class Ladders {
     }
     out.sort((p, q) => p.cost - q.cost); // only the best few are worth looking along the top of the wall for
     const round = (s: Spot) => { const r = n.path(s.foot[0], s.foot[2], s.via[3][0], s.via[3][2], 0.4, 1, 7, { fear: 0, links: false }); return !r.ok || r.cost > Math.hypot(s.via[3][0] - s.foot[0], s.via[3][2] - s.foot[2]) / CELL + ROUND; };
-    return out.slice(0, wet ? 48 : 8).find(s => (!open || round(s)) && (s.flat ? this.fitBridge(me, s) : (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25]))))) ?? null;
+    return out.slice(0, wet ? 48 : 8).find(s => !this.overEngine(s) && (!open || round(s)) && (s.flat ? this.fitBridge(me, s) : (S.shots.sees(add(s.via[1], [0, 0.9, 0]), add(s.via[2], [0, 0.9, 0])) && S.shots.sees(add(s.foot, [-s.dx * 0.2, 1.2, -s.dz * 0.2]), add(s.via[1], [-s.dx * 0.25, 0.9, -s.dz * 0.25]))))) ?? null;
   }
   /** The narrowest place on the way in that is open. They keep out of the crowd and the fight there. */
   private hole(u: Person): [number, number] | null {
