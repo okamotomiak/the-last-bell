@@ -17,6 +17,9 @@ const GIANT = 3.55; export const COLOSSUS = 4.8; // what a troll and a golem nee
 const DEEP = -.3;
 /** Two stones set side by side leave a seam of a couple of centimetres. A line of cells in it would read as open ground at the foot of the wall, so it is closed where both are this near. */
 const SEAM = .015;
+/** How far from the face of a spiked thing its points still catch somebody who walks past. */
+const POINTS = .2;
+interface Point { lo: number; hi: number; id: number; up: boolean }
 /** c centre, ax three unit axes, h half extents */
 export interface Solid {
   c: V3;
@@ -26,6 +29,8 @@ export interface Solid {
   moving: boolean;
   /** Extra clearance below the collider for downward spikes. */
   teeth?: number;
+  /** Spikes that somebody walking would meet: 1 on a side, 2 on top as well or instead. */
+  sharp?: 1 | 2;
   fixed: boolean;
   rail?: 'runner' | 'foot';
   /** Stone, or something that lies about: see SCALE. */
@@ -53,6 +58,8 @@ export interface PathOptions {
   y0?: number; y1?: number; /** whoever goes has stood on one spot for a while */ parked?: boolean;
   /** Keeps off the ground raiders refuse to cross. */
   shun?: boolean;
+  /** They know where the points are and step over low spiked things: your own people. */
+  nimble?: boolean;
   /** Danger map to weigh instead of the raiders' one. */
   map?: Float32Array;
   /** A place so crowded that they would have to wait: what a step onto each of its cells costs on top. */
@@ -86,6 +93,12 @@ export class Nav {
   links: NavLink[] = [];
   /** 1 on ground a wary raid refuses to walk onto, open or not. Defenders and giants take no notice. */ shun: Uint8Array | null = null;
   /** For each size, 1 where the rock along the sides and the back of the yard leaves no room to stand. And 1 on every cell with a moat or a river in it or beside it. */ private bank: Uint8Array[]; private shore: Uint8Array; /** 1 on the treads of stone stairs. */ private steep: Uint8Array;
+  /** For the first three sizes, 1 where nothing but spikes shuts a cell: without them it could be stepped over. A golem does not mind them. */
+  readonly thorn: Uint8Array[];
+  /** Low spiked things that anyone can hack apart. Those that are also a wall somewhere are left to the axes. */
+  readonly thorns = new Set<string>();
+  /** Raiders have found no other way, and take the points for what they are. */
+  heedless = false;
   /** Dry ground with room for a prone capsule but not a standing one. */
   readonly gaps = [new Set<number>(), new Set<number>()];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
@@ -98,6 +111,7 @@ export class Nav {
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * LEVELS).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * LEVELS).fill(v);
     this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.slyDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
+    this.thorn = [0, 1, 2].map(() => new Uint8Array(n * LEVELS));
     this.owner = i(-1); this.lastBlockTick = i2(-1); this.lastBlocker = i2(-1); this.from = i2(); this.stamp = i2(); this.closed = i2();
     this.spans = Array.from({ length: n }, () => []); this.shore = new Uint8Array(n); this.steep = new Uint8Array(n);
     // The three rock boundaries have colliders just outside the grid. A
@@ -230,10 +244,14 @@ export class Nav {
       }
     }
     const levels = Math.max(floors, this.levels); this.levels = floors;
+    const keen = this.heedless ? [] : all.filter(s => s.sharp), points = new Map<number, Point[]>(), walls = new Set<string>(); this.thorns.clear();
+    /** The points that someone standing at y in a cell would meet: beside them, or under their feet. */
+    const pricks = (c: number, y: number, room: number) => points.get(c)?.find(s => s.lo <= y + room && (s.hi > y + 0.05 || (s.up && s.hi >= y - 0.05)));
     for (let k = 0; k < (this.colossi ? 4 : this.giants ? 3 : 2); k++) {
       if (k === 2 && !this.giants) continue;
       if (k !== 2) fill(RADII[k]); const room = k === 3 ? COLOSSUS : k === 2 ? GIANT : HEADROOM;
-      const bl = this.blocked[k], gaps = this.gaps[k];
+      const bl = this.blocked[k], gaps = this.gaps[k], thorn = this.thorn[k]; thorn?.fill(0); points.clear();
+      if (thorn) for (const s of keen) this.raster(s, RADII[k] + POINTS, (c, lo, hi) => { const p = { lo, hi, id: this.index.get(s.id)!, up: s.sharp === 2 }, l = points.get(c); if (l) l.push(p); else points.set(c, [p]); });
       const next = gaps && new Set<number>();
       for (let c = 0; c < this.n; c++) {
         const h = this.height[c];
@@ -276,6 +294,10 @@ export class Nav {
             if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
           }
         }
+        if (keen.length && thorn) {
+          const s = b ? undefined : pricks(c, h, room); if (b && who >= 0) walls.add(this.names[who]);
+          if (s) { b = thorn[c] = 1; who = s.id; if (s.hi <= this.base[c] + STEP) this.thorns.add(this.names[who]); }
+        }
         if (b !== bl[c]) {
           changed = true;
           bl[c] = b;
@@ -290,6 +312,7 @@ export class Nav {
         for (let a = c + this.n; a < levels * this.n; a += this.n) {
           const y = this.height[a]; let shut = y === NONE || this.bank[k][c] || this.stuff[this.top[a]] >= ENGINE ? 1 : 0;
           if (!shut) for (const s of this.spans[c]) if ((s.rail !== 'runner' || k >= 2) && s.lo <= y + room && s.hi >= y + 0.05 && (s.hi > y + (s.low && k < 2 ? SCALE : STEP) || s.mv)) { shut = 1; (k === 3 ? this.wide : this.lastBlocker)[a] = s.id; break; }
+          const s = shut || !points.size || y === NONE ? undefined : pricks(c, y, room); if (s) { shut = thorn[a] = 1; this.lastBlocker[a] = s.id; }
           if (shut !== bl[a]) { changed = true; bl[a] = shut; }
         }
       }
@@ -298,6 +321,7 @@ export class Nav {
         this.gaps[k] = next;
       }
     }
+    for (const id of walls) this.thorns.delete(id);
     return changed;
   }
   /** Fills the seams between stones and between the boards of a floor, for the walking height alone. */
@@ -318,8 +342,10 @@ export class Nav {
   }
   /** Whether someone of size k gets from one height to the other: a step, or over a stone. */
   mounts(a: number, b: number, k: number) { const d = this.height[a] - this.height[b]; return d <= STEP && d >= -STEP || k < 2 && d <= SCALE && d >= -SCALE && !!this.low[d > 0 ? a : b]; }
-  passable(a: number, b: number, k: number) {
-    return !this.blocked[k][b] && this.mounts(a, b, k);
+  /** Whether a cell keeps out someone of size k. */
+  shut(c: number, k: number, nimble = false) { return !!this.blocked[k][c] && !(nimble && this.thorn[k]?.[c]); }
+  passable(a: number, b: number, k: number, nimble = false) {
+    return !this.shut(b, k, nimble) && this.mounts(a, b, k);
   }
 
   /** Where the bell can be reached from, for small and for large people. raiders.ts keeps it fresh. */
@@ -328,10 +354,10 @@ export class Nav {
   steps: Uint16Array[] | null = null; get great() { return this.n > 45000; }
   /** A* towards goal(x,z) radius. If unreachable, returns the path to the closest reachable cell with ok=false. */
   path(sx: number, sz: number, gx: number, gz: number, gr: number, size: number, seed: number, opt: PathOptions = {}): PathResult {
-    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own, wade } = opt, no = opt.shun && size < 3 ? this.shun : null;
+    const { through, fear = 1, links = true, map = this.danger, y0, y1, crush, own, wade, nimble } = opt, no = opt.shun && size < 3 ? this.shun : null;
     let s = y0 === undefined ? this.cell(sx, sz) : this.stand(sx, sz, y0, opt.parked);
     if (s < 0) return { cells: [], ok: false, cost: Infinity, breach: [] };
-    if (this.blocked[size][s] && !through) s = this.nearestFree(s, size);
+    if (this.shut(s, size, nimble) && !through) s = this.nearestFree(s, size);
     const blocker = size === 3 ? this.wide : this.lastBlocker;
     const toll = (c: number) => (through && this.blocked[size][c] ? (this.height[c] < DEEP ? wade?.(c) ?? Infinity : blocker[c] >= 0 ? through(this.names[blocker[c]]) : wade && this.brink(c) ? .1 : Infinity) : 0);
     // the top of a wall counts as the wall: going "through" it costs what its own piece costs
@@ -415,11 +441,11 @@ export class Nav {
           const mb = nj * this.w + ni, m = this.lift(c, mb);
           if (this.closed[m] === run || no && no[mb] && !no[c % this.n]) continue;
           let t = 0;
-          if (!this.passable(c, m, size) || tc) {
+          if (!this.passable(c, m, size, nimble) || tc) {
             if (!through || (di && dj)) continue;
             t = toll(m) || rise(c, m);
             if (t === Infinity || (!t && !tc && this.height[c] <= this.height[m] + STEP)) continue;
-          } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size) || !this.passable(c, this.lift(c, nj * this.w + i), size))) continue;
+          } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size, nimble) || !this.passable(c, this.lift(c, nj * this.w + i), size, nimble))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
           relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (crush?.cells.has(mb) ? crush.each : 0) + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);

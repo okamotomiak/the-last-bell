@@ -559,7 +559,7 @@ export class Units {
   root(u: Person, ticks = 2) { u.hold = Math.max(u.hold, ticks); }
   arrived(u: Person, slack = 0.4) { const p = this.at(u); return !!u.goal && Math.hypot(p[0] - u.goal.x, p[2] - u.goal.z) < u.goal.r + slack && (u.goal.y === undefined || !this.sim.nav.tall || Math.abs(this.feet(u) - u.goal.y) < HEADROOM); }
   private linkStep(u: Person, k: number): NavLink | null { const a = u.path[k], b = u.path[k + 1]; if (b === undefined) return null; const n = this.sim.nav; return Math.abs((a % n.w) - (b % n.w)) > 1 || Math.abs(Math.floor((a % n.n) / n.w) - Math.floor((b % n.n) / n.w)) > 1 ? (n.links.find(l => l.a === a && l.b === b) ?? null) : null; }
-  private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
+  private broken(u: Person, i: number) { const n = this.sim.nav, own = u.side === 'home'; return n.shut(u.path[i], u.size, own) || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size, own) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
     if (u.type === 'zombear') return; // finds its own way, walls included
@@ -569,7 +569,7 @@ export class Units {
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
     const crush = toBell && u.side === 'raid' ? this.war.widening.crush(u) : null;
-    const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', nimble: u.side === 'home', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     // A shove can leave the old route intact but across a wall. Its
     // remaining cost assumes the next step is still within reach.
