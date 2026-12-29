@@ -8,6 +8,7 @@ import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OL, OR, OX, OZ, RA, RE, RH, 
 
 type Rows = readonly (readonly number[])[];
 const M = new Float32Array(40), PI = Math.PI, UPPER = .27, FORE = .255;
+export { M as row };
 /** What a row says at u from 0 to 1, in M. */
 function moment(rows: Rows, u: number) { const x = Math.min(Math.max(u, 0), 1) * (rows.length - 1), i = Math.min(Math.floor(x), rows.length - 2), f = x - i; rows[i].forEach((v, n) => { M[n] = mix(v, rows[i + 1][n], f) / 100; }); return M; }
 
@@ -26,7 +27,7 @@ function bend(a: number, b: number, fold: number) {
   A.copy(D).multiplyScalar(-c).addScaledVector(W, -h).normalize(); W.addScaledVector(A, -W.dot(A)).normalize().multiplyScalar(-fold); E.setFromRotationMatrix(B.makeBasis(X.crossVectors(A, W), A, W)); return PI - Math.acos(Math.min(1, Math.max(-1, (a * a + b * b - l * l) / (2 * a * b))));
 }
 /** The hands and the ankles where M has them and the limbs bent to that. up and ahead: where the point is that M counts from, seen from the spot she is on. */
-function places(up: number, ahead: number) {
+export function places(up: number, ahead: number) {
   J[OX] = M[0]; J[HY] = M[1] + up - HIP; J[OZ] = M[2] + ahead; J[TP] = M[3]; J[TY] = M[4]; J[TR] = M[5]; J[HP] = M[6]; J[HW] = M[7];
   INV.copy(joint(CHEST, NONE.identity(), M[0], M[1], M[2], M[3], M[4], M[5])).invert();
   for (const right of [true, false]) {

@@ -1,9 +1,11 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
+// what: stand, walk, run, crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
 import { bodyShape } from '../../sim/roster.ts';
+import { tipped } from '../../sim/horde.ts';
+import { qo } from '../../sim/math.ts';
 import { zombieScene } from './zombieScene.ts';
 
 const HOME = new Set(['archer', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist']);
@@ -26,6 +28,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
+  else if (what === 'crawl') crawler(g, type, side, x0, z0);
   else if (what === 'work' || what === 'light') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
     const giant = who === 'troll', taken = what === 'block' || what === 'hit', foe = other ? other as RaiderType | UnitKind : what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', big = other ? BIG[other] : undefined, club = giant || taken && foe === 'troll', every = giant ? 92 : taken && big ? big[0] : 54, gap = giant ? 1.5 : big ? big[taken ? 2 : 1] : who === 'zombie' ? 1 /* as near as the battle lets them come */ : 1.15, blows = 4, first = 1, by = g.extra.length;
@@ -36,4 +39,14 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** Gets down, crawls under a beam and gets up again as src/sim/crawling.ts has it: .48 s to tip over, .92 m a second along the ground, and .48 s to get up. */
+function crawler(g: Show, type: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number) {
+  const { r, hh } = bodyShape(type), DOWN = .48, WAY = 2.4, long = WAY / .92, low = 2 * r + .1;
+  g.put('post', x0 - 1.05, z0) /* one is enough here, the other would hide him */; g.put('beam', x0, z0, 0, { y: low + .15 });
+  g.body('unit', type, side, [r, hh, r], [x0, r + hh, z0 - WAY / 2], 0, (t, a) => {
+    const u = t - 1, end = DOWN + long; if (u < 0) { a[2] -= Math.max(0, -.4 - u) * 1.6; return; } if (u >= end + DOWN) { a[2] += WAY + Math.max(0, u - end - DOWN - .1) * 1.6; return; }
+    const phase = Math.min(1, u / DOWN, (end + DOWN - u) / DOWN), k = phase * phase * (3 - 2 * phase), pitch = k * Math.PI / 2, q = qo(tipped(0, pitch));
+    a[1] = r + hh * Math.cos(pitch); a[2] += Math.min(WAY, Math.max(0, u - DOWN) * .92); a[3] = q.x; a[4] = q.y; a[5] = q.z; a[6] = q.w; a[8] = ANIM.crawl + k * .99;
+  });
 }

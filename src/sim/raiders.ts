@@ -369,7 +369,7 @@ function think(us: Units, W: War, u: Person) {
   if (u.type === 'sapper' && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (open && W.filling.think(u, true)) return;
-  if (!open && tryCrawl(us, W, u)) return;
+  if (!open && (hews(us, W, u) || tryCrawl(us, W, u))) return;
   if (W.widening.think(u, open)) return;
   if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
@@ -502,6 +502,12 @@ function chop(us: Units, W: War, u: Person): boolean {
   b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.at(u); if (W.laneAt(n.x(c), n.z(c))) return false;
   const was = u.mem.job; u.mem.job = 'chop'; u.mem.piece = b.id; const s = W.beside(u, b, [n.x(c), 0, n.z(c)], k => W.comp[k] === comp || (u.size === 0 && !W.comp[k])); if (s < 0) { u.mem.job = was; return false; }
   u.mem.chose = t; us.go(u, { x: n.x(s), z: n.z(s), r: 0.15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, the quickest way in`); return true;
+}
+
+/** Where the others crawl under something, whoever has an axe would rather cut the way open. He crawls too if there is nothing there an axe can cut. */
+function hews(us: Units, W: War, u: Person): boolean {
+  if (u.type !== 'axeman' && u.type !== 'orc' || !W.passages[u.size]?.length) return false;
+  return chop(us, W, u) || u.mem.job === 'muster' && us.sim.tick < Number(u.mem.retry ?? 0); // it burns, or a stone is on its way to it: he waits for that and does not go beneath it
 }
 
 /** Shield bearers put themselves between the archers and whoever needs it most. */
