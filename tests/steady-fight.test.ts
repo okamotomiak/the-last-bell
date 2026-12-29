@@ -144,3 +144,20 @@ test('an orc whose kick is broken off keeps his height until the boot is down ag
   await watch(r, (s, t) => { if (old && t > from + 25 && t < from + 60) drop = Math.max(drop, ...[0, 1, 2].map(i => old!.at[i].y - s.at[i].y)); old = s; });
   assert.ok(drop < .06, `he sinks by ${drop} m in a tick`);
 });
+
+/** The most a hand moves in one tick, seen from his own feet: he stands still here. */
+async function quickest(type: 'archer' | 'axeman', side: 'raid' | 'home', code: (t: number) => number, from: number, to: number) {
+  const r = battle([{ type, side, at: t => [0, 0, 0, code(t)] }]); let old: Seen | undefined, most = 0;
+  await watch(r, (s, t) => { if (old && t > from && t < to) most = Math.max(most, old.at[0].distanceTo(s.at[0]), old.at[1].distanceTo(s.at[1])); old = s; });
+  return most;
+}
+
+test('an archer ducks and stands up to shoot again without his hands jumping to the bow', async () => {
+  const most = await quickest('archer', 'home', t => t < 60 ? ANIM.move : t < 100 ? ANIM.cower + .7 : ANIM.shoot + Math.min(.6, .25 + (t - 100) / 120), 56, 130);
+  assert.ok(most < .32, `a hand goes ${most} m in a tick`);
+});
+
+test('an axeman at a gate keeps the haft when he begins to hew', async () => {
+  const most = await quickest('axeman', 'raid', t => (t % 80) < 50 ? ANIM.move : ANIM.strike + Math.min(.3, (t % 80 - 50) / 60), 100, 230);
+  assert.ok(most < .3, `a hand goes ${most} m in a tick`);
+});
