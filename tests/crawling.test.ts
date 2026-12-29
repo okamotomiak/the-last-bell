@@ -114,6 +114,24 @@ test('a snared raider stays low and finishes crawling after release', t => {
   assert.ok(!u.crawl && u.z < -2, g.told());
 });
 
+for (const kind of ['axeman', 'orc'] as const) {
+  test(`an ${kind} cuts the beam down instead of crawling below it`, t => {
+    const g = gate(); t.after(g.free); const u = g.us.recruit(kind, 0, 5); let crawled = false; g.beam.rb.setBodyType(g.s.R.RigidBodyType.Fixed, true);
+    g.step(3000, () => { crawled ||= !!u.crawl; return g.beam.gone || g.beam.wear >= 1 || u.z < -2; });
+    assert.ok(!crawled, 'he never got down'); assert.ok(g.beam.gone || g.beam.wear > .5, `wear ${g.beam.wear.toFixed(2)}, ${u.mem.job} ${u.reason}, z ${u.z.toFixed(2)}\n${g.told()}`);
+  });
+  test(`an ${kind} crawls below what no axe can cut`, t => {
+    const g = stage(null, [], { terrain: [{ c: [-6, 2, 0], h: [4.7, 2, .45] }, { c: [6, 2, 0], h: [4.7, 2, .45] }] }); t.after(g.free);
+    g.s.make('stone-1', null, 'stone', [2.58, .5, .7], [0, 1.25, 0], [0, 0, 0, 1], false, { mass: 900, type: 'stone' }).rb.setBodyType(g.s.R.RigidBodyType.Fixed, true);
+    const u = g.us.recruit(kind, 0, 5); let crawled = false; g.step(1200, () => { crawled ||= !!u.crawl; return u.z < -2; });
+    assert.ok(crawled && u.z < -2, `${u.mem.job} ${u.reason}, z ${u.z.toFixed(2)}`);
+  });
+}
+test('a footman beside an axeman still crawls', t => {
+  const g = gate(); t.after(g.free); const a = g.us.recruit('axeman', .6, 5), f = g.us.recruit('footman', -.6, 5); let crawled = false;
+  g.step(900, () => { crawled ||= !!f.crawl; assert.ok(!a.crawl); return f.z < -2; }); assert.ok(crawled, `${f.mem.job} ${f.reason}`);
+});
+
 test('brief dips of a hanging beam do not send a raider back to regroup', t => {
   const g = gate();
   t.after(g.free);
