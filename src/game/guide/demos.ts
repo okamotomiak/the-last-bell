@@ -156,6 +156,7 @@ const make: Record<string, Make> = {
   bear: { ...tried('bear'), end: 16, eye: [5.6, 4.4, 6.4], at: [0, 0.8, 0], near: [[2.8, 3, -3.4], [0, 0.6, -1]], key: { type: 'hurt', id: /^footman/ } },
   dog: { trap: EXAMPLES.dog.plan, raid: [['troll', 1]], from: 6, wide: .2, end: 24, eye: [5.6, 4.2, 6.6], at: [0, .8, .6], near: [[2.7, 2.9, -2.6], [0, .4, -2]], key: { type: 'hurt', id: /^troll/, words: /dog/i } },
   // ---- your people ----
+  longbow: { units: [['longbow', -1.2, -5], ['longbow', 0, -5], ['longbow', 1.2, -5]], raid: [['footman', 10]], from: 16, wide: 2, end: 14, eye: [21, 8, -7], at: [0, 2, 3.5], near: [[3.6, 1.7, -2.6], [0, 1.35, -5], 2], key: { type: 'hurt', id: /^footman/ } },
   archer: { puts: deck(), units: [['archer', 0, 0.3]], raid: [['footman', 2]], from: 8, end: 9, eye: [4.5, 4.2, -5.5], at: [0, 2, 2], near: [[2.2, 4.2, 3], [0, 3.4, 0.3]], key: { type: 'hurt', id: /^footman/ } },
   guard: { puts: [...row('post', 2, -1.9, 0.775, 0), ...row('post', 2, 1.125, 0.775, 0)], units: [['guard', 0, -0.6]], raid: [['footman', 2]], from: 5, yard: pass(2.3), end: 11, eye: [3.4, 2.8, 4.6], at: [0, 0.9, 0], near: [[1.7, 1.6, 2.4], [0, 0.95, -0.6]], key: { type: 'down', id: /^footman/ } },
   mason: { puts: row('post', 5, -1.55, 0.775, 0), worn: { 'post-3': 0.6 }, units: [['mason', 0.8, -2.4]], end: 12, eye: [3.4, 2.6, -4.4], at: [0, 1, 0], near: [[1.9, 1.6, -3.6], [0.2, 0.9, -0.6], 1.5], key: { type: 'repair' } },

@@ -25,7 +25,7 @@ function blows(r: Recording, slot: number) {
 /** Ticks after a blow until he turns to the next one, and how long that takes him, if there is so much time. */
 const AFTER = 6, ROUND = 36;
 /** Who does so. */
-export const swats = (b: BodyMeta) => b.type === 'archer' || b.type === 'crossbow';
+export const swats = (b: BodyMeta) => b.type === 'archer' || b.type === 'longbow' || b.type === 'crossbow';
 /** Changes the way he faces in `a`: at every blow and every shot it is where that goes. In between he keeps to it, then comes round once, with steps, to where the next one goes. */
 export function faces(r: Recording, b: BodyMeta, tick: number, a: Float32Array) {
   if (!swats(b) || b.slot < 0 || !fights(a) || !r.bodies.some(o => o?.type === 'batSwarm' && o.side !== b.side)) return;

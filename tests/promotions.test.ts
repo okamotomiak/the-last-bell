@@ -32,7 +32,7 @@ test('kill credit is once per defeat, sharing a recent assist and preserving pro
     const next=applyResult(s,{won:true,reason:'Held',tick:100,events:[],survey:sim.survey()});
     const read=parseSurvival(JSON.parse(JSON.stringify(next)));
     assert.equal(read.credits,s.credits+next.history[0].earned-1);
-    assert.equal(read.rounds?.arrows,11);
+    assert.equal(read.rounds?.arrows,19);
     assert.deepEqual(read.blueprint.units[0].career,a.career);
     assert.equal(read.intel?.threat,'arrows');
   } finally {sim.free();}

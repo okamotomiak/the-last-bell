@@ -9,12 +9,12 @@ export const survivalUnlocks = [
   ['ballista',4], ['cart',4],
   ['knight',5], ['smokePot',5],
   ['pikeman',6], ['bow',6],
-  ['mangonel',7],
+  ['mangonel',7], ['longbow',7],
   ['volley',8], ['bear',8],
   ['griffinKnight',9], ['crossbow',10], ['vanguard',11],
   ['demolitionist',12], ['powderKeg',12],
 ] as const satisfies readonly (readonly [Kind | UnitKind | Fitting, number])[];
-export const survivalOnlyUnits: UnitKind[] = ['pikeman','knight','griffinKnight','crossbow','vanguard','demolitionist'];
+export const survivalOnlyUnits: UnitKind[] = ['pikeman','knight','longbow','griffinKnight','crossbow','vanguard','demolitionist'];
 export const unlockAfter = (kind:string) => survivalUnlocks.find(([k])=>k===kind)?.[1] ?? 0;
 export const unlockName = (kind:typeof survivalUnlocks[number][0]) =>
   kind === 'bow' ? 'Fixed crossbow' : kind in fittings ? fittings[kind as Fitting].label :

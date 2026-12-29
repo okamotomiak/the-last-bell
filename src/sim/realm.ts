@@ -10,7 +10,7 @@ import { add as plus, axisQ, dist, mul, qinv, qmul, rot, sub, v } from './math.t
 import { rebuildBatches, throwsFire } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
 import { call, saved, type Call } from './saddle.ts';
-import { lockedCastle, raidBodies, bodiesWith, GARRISON, rolls, cleanRig, knotAt } from './model.ts';
+import { hireCount, lockedCastle, raidBodies, bodiesWith, GARRISON, rolls, cleanRig, knotAt } from './model.ts';
 import { cableFor } from './cablePhysics.ts';
 import { isPiece, isWooden, type Body, type Simulation } from './sim.ts';
 import { able, type Person } from './units.ts';
@@ -22,7 +22,7 @@ import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
 import { chief, decoys, FEINT, feints, scout, shunned } from './commander.ts';
 import { promote } from './veterans.ts';
-import { add, HOUSE_UPGRADE, houseRoom, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
+import { add, HOUSE_UPGRADE, houseRoom, trainingPrice, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
 /** Its own parts fall into and out of a broken building, which is a solid block to everything else. */
@@ -140,7 +140,10 @@ export class Realm {
     else if (c.type === 'hands') { const p = this.places.get(c.id); if (p) s.sites[c.id].want = Math.max(0, Math.min(SITE[p.kind].hands, Math.round(c.want))); this.assign(); }
     else if (c.type === 'train') {
       const p = this.places.get(c.id), q = p && (s.sites[c.id].queue ??= []), lock = lockOf(c.kind, s.known); if (S.result) return; if (!q || p.kind !== 'barracks' || !ARMS[c.kind]) return this.no('Build a barracks first'); if (lock) return this.no(`${lock.name} has to be worked out first`);
-      if (stageOf(p.b.wear)) return this.no(`${label(c.id)} needs repairs first`); if (q.length >= LINE) return this.no(`${LINE} are waiting here already`); if (this.pay(PRICE[c.kind])) q.push(c.kind);
+      if (stageOf(p.b.wear)) return this.no(`${label(c.id)} needs repairs first`);
+      const count = hireCount(c.kind);
+      if (q.length + count > LINE) return this.no(count === 2 ? 'A longbow pair needs two places in the queue' : `${LINE} are waiting here already`);
+      if (this.pay(trainingPrice(c.kind))) for (let i = 0; i < count; i++) q.push(c.kind);
     } else if (c.type === 'untrain') { const site = s.sites[c.id], k = site?.queue?.[c.at]; if (k) { site.queue!.splice(c.at, 1); if (!c.at) delete site.left; this.refund(PRICE[k]); } }
     else if (c.type === 'flag') { const site = s.sites[c.id], n = S.nav, at = standing(S.units, c.x, c.y, c.z), here: V3 = [c.x, c.y, c.z]; if (this.places.get(c.id)?.kind !== 'barracks') return; if (at < 0) return S.emit('noway', 'bell', 'Nobody can stand there', here); site.flag = [+n.x(at).toFixed(2), +n.height[at].toFixed(2), +n.z(at).toFixed(2)]; S.emit('moved', c.id, 'New soldiers gather here', site.flag); }
     else if (c.type === 'call') { if (s.next > 5) { s.next = 5; S.emit('order', 'bell', 'Order: let them come', S.s.bell); } }

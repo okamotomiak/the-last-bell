@@ -55,3 +55,28 @@ test('the draft takes from the trade with plenty, not the last woodcutter', () =
   run(s, 12); const at = (k: string) => s.realm!.villagers.filter(u => u.mem.site === k).length, idle = s.realm!.villagers.length - 3; assert.equal(at('quarry-1'), 2);
   for (let i = 0; i <= idle; i++) order(s); run(s, 30 * (idle + 1)); assert.equal(army(s).filter(u => u.type === 'archer').length, idle + 1); assert.equal(at('lumber-1'), 1, 'wood goes on'); assert.equal(at('quarry-1'), 1); s.free();
 });
+
+test('Longbow pairs reserve two places and pay once, with individual refunds', t => {
+  const s = yard(n => n.village.known.push('fletching'));
+  t.after(() => s.free());
+  const pair = () => s.command({ type: 'train', id: 'barracks-1', kind: 'longbow' });
+  const hall = site(s), stock = s.realm!.s.stock;
+  hall.queue = Array(LINE - 1).fill('guard');
+  pair();
+  assert.equal(hall.queue.length, LINE - 1);
+  assert.equal(stock.wood, 200);
+  hall.queue = [];
+  pair();
+  assert.deepEqual(hall.queue, ['longbow', 'longbow']);
+  assert.equal(stock.wood, 184);
+  assert.equal(stock.food, 180);
+  s.command({ type: 'untrain', id: 'barracks-1', at: 1 });
+  assert.equal(stock.wood, 192);
+  assert.equal(stock.food, 190);
+  s.command({ type: 'untrain', id: 'barracks-1', at: 0 });
+  assert.equal(stock.wood, 200);
+  assert.equal(stock.food, 200);
+  pair();
+  run(s, 55);
+  assert.equal(army(s).filter(u => u.type === 'longbow').length, 2);
+});

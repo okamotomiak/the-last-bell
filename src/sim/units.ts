@@ -1,3 +1,4 @@
+import { joinDraw, plungingShot } from './longbow.ts';
 import { bodyCost, RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
@@ -865,8 +866,10 @@ export class Units {
     this.hurt(u, Math.max(0, harm) * (isLimb(part) && u.type === 'golem' ? .5 : 1) + (off ? 3 : 0), by, how, kind, part, dir, off);
     if (off) maim(this, u, part, dir, force, by);
   }
-  arrow(b: Body, dir: V3, by: string, how: string, at?: V3) {
+  arrow(b: Body, dir: V3, by: string, how: string, at?: V3, plunge = false) {
     const u = this.byBody.get(b); if (!u || u.state === 'down') return; // shields are tested before this, in the flight (shots.ts)
+    // A spent shaft has less chance of finding a way through plate.
+    if (plunge && isPlated(u.type) && this.sim.rand(this.sim.tick + u.i, 321) >= .25) return;
     const man = this.find(by)?.type === 'crossbow', bolt = man||this.sim.shots.bolted(by), cart = bolt && this.sim.engines.find(by)?.type === 'volley', hits = man && u.type !== 'golem' ? 3 : 2; // the small crossbow in a trap hits softer, and bark blunts either (golem.ts soak)
     if (u.type === 'dornak' && at) return pricked(this, u, at, bolt ? hits : 1, by, bolt ? 'Hit by a crossbow bolt' : how, bolt ? 'bolt' : 'arrow', dir); if (bolt) { // straight through a shield
       this.hurt(u, hits, by, 'Hit by a crossbow bolt', 'bolt', undefined, dir);
@@ -913,7 +916,9 @@ export class Units {
     let k = u.mem.swung === t - 1 ? (t - (u.mem.swing as number)) % was : 0;
     if (k === 0) {
       if (this.hesitates(u, effect.hesitate)) return;
-      u.mem.swing = t;
+      if (u.type === 'longbow' && pose === ANIM.shoot && u.mem.plunge && u.mem.swung !== t - 1)
+        k = joinDraw(this, u, every);
+      u.mem.swing = t - k;
       if (u.mem.bootTarget) u.mem.bootTarget = null;
     } else if (was !== every) {
       // Preserve the side of contact when a wound or morale changes the pace.
@@ -966,12 +971,17 @@ export class Units {
   pace(f: Person, a: number, b: number): V3 { const k = judged(a, b); return [f.vx * k, 0, f.vz * k]; }
   /** Draws a bow on a point and lets go. When that is a person on the move, `f` says who, and the archer allows for the pace they seem to go at.
    * spread is the aiming error in radians. Returns false when out of range. */
-  loose(u: Person, to: V3, f: Person | null, spread: number, fire = false): boolean {
+  loose(u: Person, to: V3, f: Person | null, spread: number, fire = false, plunge = false): boolean {
     if (u.side === 'home' && this.sim.orders.holdFire) return false;
     if (this.sim.shots.shrouded(this.eye(u), to)) return false;
-    if (f) to = aimed(this, u, f, to);
+    if (f && !plunge) to = aimed(this, u, f, to);
     const S = this.sim, from = this.eye(u), w = S.weather.wind; let vel0: V3 | null = null, t = dist(from, to) / ARROW.speed; const vel: V3 = f ? this.pace(f, S.rand(S.tick * 31 + u.i, 11), S.rand(S.tick * 31 + u.i, 12)) : [0, 0, 0], g = (k: number) => (S.rand(S.tick * 31 + u.i, k) + S.rand(S.tick * 31 + u.i, k + 1) + S.rand(S.tick * 31 + u.i, k + 2) - 1.5) * 2;
-    for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
+    spread *= this.combat(u).spread; if (f) spread += evade(this, f); if (dazed(this, u)) spread += .22;
+    if (plunge) {
+      const radius = Math.max(.65, dist(from, to) * spread * 1.65);
+      vel0 = plungingShot(S, from, to, vel, f?.id ?? String(u.mem.mark), [g(1) * radius, 0, g(5) * radius]);
+      if (!vel0) return false;
+    } else for (let i = 0; i < 3; i++) { const k = 0.35 * ARROW.wind * t * t, q: V3 = [to[0] + vel[0] * t - w[0] * k, to[1], to[2] + vel[2] * t - w[1] * k]; vel0 = S.shots.solve(from, q); if (!vel0) return false; t = Math.hypot(q[0] - from[0], q[2] - from[2]) / Math.max(1, Math.hypot(vel0[0], vel0[2])); }
     if (u.side === 'home') {
       const bolt = u.type === 'crossbow';
       const saved = bolt && S.rand(S.tick,u.i+997) < .08*bonus(u.career,2);
@@ -980,7 +990,11 @@ export class Units {
       }
       if (u.career) u.career.shots++;
     }
-    spread *= this.combat(u).spread; if (f) spread += evade(this, f); if (dazed(this, u)) spread += .22;
+    if (plunge) {
+      S.shots.loose(u.id, u.side, from, vel0!, fire, true);
+      S.shots.alert(u.side, from, to);
+      return true;
+    }
     const h = Math.hypot(vel0![0], vel0![2]), a = g(1) * spread, b = g(5) * spread, c = vel0!, out: V3 = [c[0] * Math.cos(a) - c[2] * Math.sin(a), c[1] + h * b, c[2] * Math.cos(a) + c[0] * Math.sin(a)];
     S.shots.loose(u.id, u.side, from, mul(out, ARROW.speed / len(out)), fire); S.shots.alert(u.side, from, to); return true; // whoever it is meant for sees it coming
   }
