@@ -8,7 +8,7 @@ import { club, clubs, shoulders as bearsClub } from './clubwork.ts';
 import { REST } from './grappler-data.ts';
 import { act, moment } from './folkPoses.ts';
 import { crawls, flings } from './grapplePoses.ts';
-import { alights, flips, giantLoads, giantSwats, lights, shelters, thrower } from './footPoses.ts';
+import { alights, flips, giantLoads, giantPitches, giantSwats, lights, shelters, thrower } from './footPoses.ts';
 import { tolls } from './necromancer.ts';
 import { hauls } from './ropework.ts';
 import { casts, springs, waits } from './knifework.ts';
@@ -25,6 +25,7 @@ import { BRACE, HOLD, LEVEL, MARCH, PORT, STAND, THRUST } from './pike-data.ts';
 
 import { depth, ENTER, FILLING, SAP } from '../../sim/sapping.ts';
 import { bodyShape } from '../../sim/roster.ts';
+import { palm } from '../../sim/irregulars.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
@@ -251,8 +252,8 @@ function giant(code: number, p: number, gait: number, amp: number, time: number,
   if (code === ANIM.push) { // bent low behind the stone siege tower, a hand on its corner post and one on the grate: he heaves at it, and once it rolls his legs drive it on
     J[HY] = 0; giantAct(STRAIN, (time / 3.2 + seed) % 1); const u = gait / (2 * Math.PI); return giantAct(SHOVE, u - Math.floor(u), seg(amp, .04, .3));
   }
-  const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike; if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
-  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); if (club.on) bearsClub(gait, amp, time); return; }
+  const K = 2.36, lifting = code === ANIM.wall, hurling = code === ANIM.roof, blow = code === ANIM.strike, bears = code === ANIM.move && p > .7; if (code === ANIM.shield) return giantPitches(p, palm(p).map(x => x / K)); if (!lifting && !hurling && !blow && code !== ANIM.work && code !== ANIM.move) return;
+  J[HY] = 0; giantAct(IDLE, (time / 4 + seed) % 1, 1 - seg(amp, 0, .4)); if (code === ANIM.move) { hangs(gait + .5, seg(amp, 0, .4)); if (club.on) bearsClub(gait, amp, time); if (bears) { J[TP] -= .2; grip(-J[OX], 2.35 / K, 1 / K - J[OZ], 0); } return; }
   if (blow) return giantSwats(p);
   const u = hurling ? p : 0, at = lifting ? p : 1; giantLoads(hurling || lifting ? p : 1, hurling, time + seed * 9, +!(hurling || lifting));
   const lap = seg(at, .3, .6), chest = seg(at, .62, .92), up = seg(u, 0, .42), out = seg(u, .42, .55), hold = lifting ? seg(p, .1, .26) : 1 - clamp((u - .59) / .08, 0, 1), after = clamp((u - .54) / .1, 0, 1), under = .09 * seg(u, .2, .42); // the palms are behind and under it as it goes, and go out after it

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { D, posts, stones } from './people.lab.ts';
 import { stage as open, type Man } from './reinforce.lab.ts';
-import { burden, burst, LEAPS, TAKES } from '../src/sim/irregulars.ts';
+import { burden, burst, LEAPS, PITCH, shard, TAKES } from '../src/sim/irregulars.ts';
 import { armed as armedWith, clubImpact, CLUBS, SMASH } from '../src/sim/clubs.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import type { Blueprint } from '../src/sim/model.ts';
@@ -59,18 +59,56 @@ test('a goblin killed on the way does not blow up', () => {
   const h = stage(null, [['guard', 0, 0]]); try { const u = h.us.recruit('powderGoblin', 0, 9); assert.ok(h.step(600, () => u.mem.step === 'fuse')); h.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.notEqual(u.mem.step, 'fuse'); assert.equal(u.state, 'fallen'); assert.equal(h.log.filter(e => e.type === 'blast').length, 0); } finally { h.free(); }
 });
 
+/** One that has come without a stone in his arms. */
+const empty = (u: Person) => { u.mem.dealt = 1; return u; };
 /** A wall with loose stones in front of it. */
 const rubble = (g: ReturnType<typeof top>, at: [number, number][]) => at.map(([x, z]) => g.s.boulder([x, .4, z], [0, 0, 0], 180, 'raid'));
 test('without rubble a siege giant has nothing to throw; with it, it lifts one and hurls it at the wall', () => {
   const g = top(); try {
-    const u = g.us.recruit('siegeGiant', 0, 9); g.step(200); assert.ok(!u.mem.stone); const [b] = rubble(g, [[.5, 6.5]]); let high = 0; assert.ok(g.step(2400, () => { if (u.mem.holds) high = Math.max(high, g.s.pos(b)[1]); return g.log.some(e => e.type === 'fired' && e.id === u.id); }), g.told()); assert.ok(high > 2, `lifted ${high}`); assert.ok(!u.mem.holds);
+    const u = empty(g.us.recruit('siegeGiant', 0, 9)); g.step(200); assert.ok(!u.mem.stone); const [b] = rubble(g, [[.5, 6.5]]); let high = 0; assert.ok(g.step(2400, () => { if (u.mem.holds) high = Math.max(high, g.s.pos(b)[1]); return g.log.some(e => e.type === 'fired' && e.id === u.id); }), g.told()); assert.ok(high > 2, `lifted ${high}`); assert.ok(!u.mem.holds);
     const z = g.s.pos(b)[2]; g.step(60); assert.ok(g.s.pos(b)[2] < z - 2, 'on its way to the wall');
   } finally { g.free(); }
 });
 test('a hit makes it drop the stone from where it is, and it can try again; two giants never want the same one', () => {
   const g = top(); try {
-    const u = g.us.recruit('siegeGiant', 0, 9), [b] = rubble(g, [[.5, 6.5]]); assert.ok(g.step(1500, () => u.mem.step === 'lift' && u.poseT > .7), g.told()); const y = g.s.pos(b)[1]; assert.ok(y > .7); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.ok(!u.mem.holds && !u.mem.stone); g.step(60); assert.ok(g.s.pos(b)[1] < y - .2); assert.ok(g.step(1500, () => u.mem.step === 'lift'), g.told());
-    const o = g.us.recruit('siegeGiant', 2, 8); let twice = 0; g.step(900, () => { if (o.mem.stone && o.mem.stone === u.mem.stone) twice++; return false; }); assert.equal(twice, 0);
+    const u = empty(g.us.recruit('siegeGiant', 0, 9)), [b] = rubble(g, [[.5, 6.5]]); assert.ok(g.step(1500, () => u.mem.step === 'lift' && u.poseT > .7), g.told()); const y = g.s.pos(b)[1]; assert.ok(y > .7); g.us.hurt(u, 1, 'x', 'Test', 'arrow'); assert.ok(!u.mem.holds && !u.mem.stone); g.step(60); assert.ok(g.s.pos(b)[1] < y - .2); assert.ok(g.step(1500, () => u.mem.step === 'lift'), g.told());
+    const o = empty(g.us.recruit('siegeGiant', 2, 8)); let twice = 0; g.step(900, () => { if (o.mem.stone && o.mem.stone === u.mem.stone) twice++; return false; }); assert.equal(twice, 0);
+  } finally { g.free(); }
+});
+
+/** So many standing close together, with a giant and a stone for him before them. */
+const huddle = (n: number, kind: Man[0] = 'guard', at = 9, bp: Blueprint | null = null) => { const g = stage(bp, Array.from({ length: n }, (_, i): Man => [kind, (i % 3 - 1) * .9, -3 - Math.floor(i / 3) * .9])), u = empty(g.us.recruit('siegeGiant', 0, at)); u.hp = u.maxHp = 200; u.nerve = 999; rubble(g, [[.4, at - 2]]); return { ...g, u, threw: (what: RegExp) => g.log.filter(e => e.type === 'fired' && e.id === u.id && what.test(e.observed)).length }; };
+const BITS = /broken stone/;
+test('at three who stand together a siege giant crushes his stone and throws the pieces: they are knocked about and hurt, and nobody dies of it', () => {
+  for (const kind of ['guard', 'archer'] as const) { const g = huddle(6, kind), men = g.us.home.map(o => o.hp); try {
+    assert.ok(g.step(1500, () => g.u.mem.step === 'pitch'), g.told()); const whole = g.s.body(g.u.mem.stone as string)!, m = whole.rb.mass(); assert.ok(g.step(TAKES.pitch, () => !!g.u.mem.pieces), g.told()); assert.ok(whole.gone);
+    const bits = String(g.u.mem.pieces).split(' ').map(id => g.s.body(id)!); assert.equal(bits.length, PITCH.pieces); assert.ok(bits.every(b => shard(b) && b.rb.mass() < 25) && bits.reduce((a, b) => a + b.rb.mass(), 0) < m + 1, 'no more of it than there was');
+    assert.ok(g.step(TAKES.pitch, () => g.threw(BITS) > 0), g.told()); const was = g.us.home.map(o => o.hp); g.step(80); const hurt = g.us.home.filter((o, i) => o.hp < was[i]); assert.ok(hurt.length > 0, g.told()); assert.ok(g.us.home.every((o, i) => was[i] - o.hp <= 1 && (men[i] !== was[i] || o.hp > 0)), 'one wound at the most');
+  } finally { g.free(); } }
+});
+test('he does not throw at two, nor where one of his own stands', () => {
+  const two = huddle(2), own = huddle(4); try {
+    two.step(900); assert.equal(two.threw(BITS), 0); const o = own.us.recruit('shield', .3, -3.4); own.step(900, () => { o.hp = o.maxHp; return !own.us.list.includes(o) || o.state === 'down' || o.state === 'retreat'; }); assert.equal(own.threw(BITS), 0, own.told());
+  } finally { two.free(); own.free(); }
+});
+test('with a wall before him every other stone still goes at the wall, whole, and the pieces do it no harm', () => {
+  const g = huddle(6, 'guard', 11, D('timber', stones(3, 0), 'mortar') as Blueprint); try {
+    for (const o of g.us.home) o.b.rb.setTranslation({ x: o.x, y: o.y + 2.5, z: o.z }, true); rubble(g, [[2, 10], [-2, 10], [3, 11]]); const worn = () => g.s.bodies.filter(b => b.kind === 'stone').reduce((a, b) => a + b.wear, 0);
+    let after = -1, was = 0, bits = 0; g.step(3600, () => { for (const o of g.us.home) o.hp = o.maxHp; g.u.hp = g.u.maxHp; const n = g.threw(BITS); if (n > bits) { bits = n; after = g.s.tick; was = worn(); } if (after > 0 && g.s.tick === after + 60) assert.ok(worn() - was < .05, `${worn() - was} worn by the pieces`); return bits > 0 && g.threw(/threw (?!a handful)/) > 0; });
+    assert.ok(g.threw(/threw (?!a handful)/) > 0, g.told());
+  } finally { g.free(); }
+});
+test('an arrow does not stop him throwing, harder harm does, and then the pieces fall where he is', () => {
+  const g = huddle(5); try {
+    assert.ok(g.step(1500, () => !!g.u.mem.pieces), g.told()); const bits = String(g.u.mem.pieces).split(' ').map(id => g.s.body(id)!); g.us.hurt(g.u, 1, 'x', 'Test', 'arrow'); assert.ok(g.u.mem.pieces); g.us.hurt(g.u, 2, 'x', 'Test', 'cut'); assert.ok(!g.u.mem.pieces && !g.u.mem.holds && g.u.mem.step !== 'pitch');
+    g.step(90); for (const b of bits) { const p = g.s.pos(b); assert.ok(p[1] < 1 && Math.hypot(p[0] - g.u.x, p[2] - g.u.z) < 6, `${p}`); } assert.equal(g.threw(BITS), 0);
+  } finally { g.free(); }
+});
+test('about one siege giant in three comes with a stone in his arms, walks with it, and drops it when he dies', () => {
+  let with_ = 0, n = 0; const g = stage(null); try {
+    for (let i = 0; i < 40; i++) g.us.recruit('siegeGiant', (i % 8 - 4) * 2.2, 9 + Math.floor(i / 8) * 2.2); g.step(1); const all = g.us.list.filter(o => o.type === 'siegeGiant'); n = all.length; with_ = all.filter(o => o.mem.step === 'bear' && o.mem.holds).length;
+    assert.ok(n >= 20 && with_ / n > .15 && with_ / n < .55, `${with_} of ${n}`); const u = all.find(o => o.mem.step === 'bear')!, b = g.s.body(u.mem.stone as string)!, z = u.z; u.nerve = 999; for (const o of all) if (o !== u) g.us.hurt(o, 99, 'x', 'Test', 'cut'); g.us.hurt(u, 1, 'x', 'Test', 'arrow');
+    g.step(120); assert.ok(u.mem.holds && Math.hypot(u.x - 0, u.z - z) > .5, 'he walks, and keeps hold of it'); const p = g.s.pos(b); assert.ok(p[1] > 1.8 && Math.hypot(p[0] - u.x, p[2] - u.z) < 1.3); g.us.hurt(u, 99, 'x', 'Test', 'cut'); g.step(120); assert.ok(!b.gone && g.s.pos(b)[1] < 1 && !u.mem.holds);
   } finally { g.free(); }
 });
 
@@ -117,13 +155,13 @@ test('a keg throws loose stones, only cracks a mortared wall at first, and nothi
 const fallen = (g: ReturnType<typeof stage>, x: number, z: number) => { const b = g.s.bodies.filter(b => b.kind === 'log' && !b.frame).at(-1)!; for (const l of [...g.s.links]) if (l.a === b || l.b === b) g.s.release(l, 'x', 0, 'Test'); b.rb.setRotation({ x: 0, y: 0, z: Math.SQRT1_2, w: Math.SQRT1_2 }, true); b.rb.setTranslation({ x, y: .3, z }, true); b.shifted = true; g.step(90); return b; };
 test('with nothing to pick up a siege giant beats on the wall with its fists until some of it gives', () => {
   const g = stage(D('timber', stones(3), 'mortar') as Blueprint); try {
-    const u = g.us.recruit('siegeGiant', 0, 2); let fists = 0; assert.ok(g.step(1500, () => { if (u.pose === CLUBS.pound) fists++; return g.s.bodies.some(b => b.kind === 'stone' && b.wear > 0); }), g.told()); assert.ok(fists > 20 && !u.mem.armed); assert.ok(g.log.some(e => e.type === 'chop' && e.id === u.id));
+    const u = empty(g.us.recruit('siegeGiant', 0, 2)); let fists = 0; assert.ok(g.step(1500, () => { if (u.pose === CLUBS.pound) fists++; return g.s.bodies.some(b => b.kind === 'stone' && b.wear > 0); }), g.told()); assert.ok(fists > 20 && !u.mem.armed); assert.ok(g.log.some(e => e.type === 'chop' && e.id === u.id));
   } finally { g.free(); }
 });
 test('a siege giant takes up a fallen post, breaks the wall faster with it, and lets it lie where it dies', () => {
   const worn = (armed: boolean) => {
     const g = stage(D('timber', [...stones(3), ['post', 2.5, 7]] as Put[], 'mortar') as Blueprint); try {
-      const b = armed ? fallen(g, .6, 4.5) : undefined, u = g.us.recruit('siegeGiant', 0, armed ? 6.5 : 2); if (!armed) g.s.remove(g.s.bodies.filter(b => b.kind === 'log' && !b.frame).at(-1)!);
+      const b = armed ? fallen(g, .6, 4.5) : undefined, u = empty(g.us.recruit('siegeGiant', 0, armed ? 6.5 : 2)); if (!armed) g.s.remove(g.s.bodies.filter(b => b.kind === 'log' && !b.frame).at(-1)!);
       if (b) { assert.ok(g.step(900, () => armedWith(u)), g.told()); assert.ok(b.held && g.s.pos(b)[1] < 4); }
       const blow = armed ? CLUBS.breach : CLUBS.pound; assert.ok(g.step(1500, () => u.pose === blow), g.told()); const t = g.s.tick; assert.ok(g.step(2400, () => g.log.some(e => /^stone/.test(e.id) && (e.type === 'fracture' || e.type === 'split'))), g.told()); const took = g.s.tick - t;
       if (b) { assert.ok(g.s.pos(b)[1] > 1, 'off the ground'); g.us.hurt(u, 99, 'x', 'Test', 'arrow'); g.step(120); assert.ok(!b.held && !b.gone && g.s.pos(b)[1] < 1.2, 'on the ground again'); assert.deepEqual(g.log.filter(e => e.club).map(e => e.club), ['takes', 'drops']); }

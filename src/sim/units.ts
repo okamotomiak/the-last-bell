@@ -46,7 +46,7 @@ import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { loaded, scorched } from './demolition.ts';
-import { awaited, irregularsBefore, jarred, unseen } from './irregulars.ts';
+import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
@@ -848,7 +848,10 @@ export class Units {
     S.later(() => {
       this.fling(u, velocity, mass); u.mem.swept = by;
       if (mass > u.mass * 0.4) this.testudos.bowl(u, velocity, by);
-      const struck = hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
+      // a handful of broken stone from a siege giant: one wound a throw, however many pieces find him, and none through a shield held towards them
+      const bit = shard(o), again = bit && u.mem.stoned === o.parent && S.tick - Number(u.mem.stonedAt) < 2 * HZ; if (bit && !again) { u.mem.stoned = o.parent; u.mem.stonedAt = S.tick; }
+      const guarded = bit && !!SHIELDS[u.type] && (k => !!k && Math.abs(wrap(Math.atan2(k.x - u.x, k.z - u.z) - u.yaw)) < 1)(this.find(o.parent!));
+      const struck = bit ? +!(again || guarded) : hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
       if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity, false, force);
       else if (struck) this.hurt(u, struck, by, `Struck by ${label(by)}`, 'blow', undefined, velocity, false, force);
       if (u.state !== 'down' && u.state !== 'fallen' && u.state !== 'recovering') this.topple(u, `Knocked over by ${label(by)}`, by);

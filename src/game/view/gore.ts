@@ -124,9 +124,9 @@ const shaken = (t: number): Cue[] => [[t + 6, 'thrash', 0.55], ...[0, 1, 2, 3].m
 /** When a stump pumps, in ticks after it came to be one, and how hard: three quick ones, and then slower and slower, but far enough apart to be counted. */
 export const BEATS = [[8, 1], [20, 1], [33, 1], [48, .85], [70, .64], [96, .45]] as const;
 const pumps = (from: number) => BEATS.map(([at, w], j): Cue => [from + at, 'sever', (j ? 0.34 : 0.2) * w, (j ? 1.45 : 1.75) + 0.1 * (j % 2)]);
-type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> | undefined;
-/** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone. */
-const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !why.startsWith('Cut by');
+type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> & Partial<Pick<BodyMeta, 'dims'>> | undefined;
+/** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone, nor what a siege giant throws by the handful. */
+const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !(by.kind === 'boulder' && (by.dims?.[0] ?? 1) < .17) && !why.startsWith('Cut by');
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
 export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard', 'demolitionist']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.

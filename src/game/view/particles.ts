@@ -455,7 +455,11 @@ export class Particles {
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;
-      case 'fired': this.dust([p[0], Math.max(0.15, p[1] - 1), p[2]], s, k, 8, cDUST, 1.3, 0.55, 0.28); break;
+      case 'fired': if (e.spray !== undefined) { // grit and a gust of dust go along with the stones, and the ground jumps under his foot
+          const x = Math.sin(e.spray), z = Math.cos(e.spray), y = Math.max(.1, p[1] - 3.8), far = 3.4 * (1 - Math.exp(-3.2 * s)), n = this.reduced ? 2 : 6;
+          for (let i = 0; i < n; i++) { const u = (i + 1) / n, a = far * u; this.dust([p[0] + x * a, Math.max(y + .3, p[1] - .5 * far * u * u), p[2] + z * a], s, k + i, 4, cSTONE, .35 + .5 * u, .5, .5, .1, 1.1); }
+          this.chips(p, s, k, this.reduced ? 5 : 22, cSTONE, 2.4, .05, x * 7, -.6, z * 7); this.dust([p[0], y, p[2]], s, k + 9, 14, cDUST, 1.5, .7, .6, .45, 1.3); break; }
+        this.dust([p[0], Math.max(0.15, p[1] - 1), p[2]], s, k, 8, cDUST, 1.3, 0.55, 0.28); break;
     }
   }
   /** Half a tonne of wyvern on the ground: dust all round it, no cold light. */
@@ -482,7 +486,7 @@ export class Particles {
   trodden(steps: readonly (readonly number[])[], tick: number) { for (const p of steps) { const s = (tick - p[3]) / HZ, k = Math.round(p[3] * 7 + p[0] * 31); if (s < 0 || s > 1.2) continue; this.dust(p, s, k, 16, cDUST, 1.25, .75, .7, .45, 1.2); this.chips([p[0], p[1] + .05, p[2]], s, k, this.reduced ? 2 : 9, cCLOD, 1.9, .045); } }
   /** What his hand sweeps up with the men, and what the stone and his foot throw up as he hurls. */
   private sweeps(b: BodyMeta, r: Recording, tick: number) {
-    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, swat = code === ANIM.strike; if (!swat && code !== ANIM.roof) return;
+    const q = this.buf; if (tick < b.born || tick >= b.died || !pose(r, b.slot, tick, frameAt(r, tick), q)) return; const code = Math.floor(q[8] + 1e-3), p = q[8] - code, swat = code === ANIM.strike; if (code === ANIM.shield && p > .06 && p < .31) { const age = (p - .06) * 176 / HZ, yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])); for (let i = 0; i < (this.reduced ? 1 : 4); i++) { const s = age - .17 * i; this.chips([q[0] + Math.sin(yaw) * .95, q[1] + .1, q[2] + Math.cos(yaw) * .95], s, Math.round(tick - s * HZ) + i, 5, cSTONE, .7, .035); } return; } if (!swat && code !== ANIM.roof) return;
     const s = (p - (swat ? .5 : .57)) * (swat ? 104 : 76) / HZ; if (s < 0 || s > 1.2) return; const at = Math.round(tick - s * HZ), yaw = Math.atan2(2 * (q[3] * q[5] + q[6] * q[4]), 1 - 2 * (q[3] * q[3] + q[4] * q[4])), n = this.reduced ? 4 : 14, y = Math.max(.06, q[1] - 2);
     for (let i = 0; i < n; i++) { const late = s - .012 * i; if (late < 0) continue; const w = yaw + (swat ? .9 - 1.9 * i / n : (hash(at, i) - .5) * 5), d = (swat ? 1.9 : .8) + .5 * hash(at, i + 20) + .9 * (1 - Math.exp(-3 * late)); this.dust([q[0] + Math.sin(w) * d, y, q[2] + Math.cos(w) * d], late, at + i, 1, cDUST, .5, .7, .55, .5, 1.1); }
     if (swat) this.chips([q[0] + Math.sin(yaw) * 2, y + .1, q[2] + Math.cos(yaw) * 2], s, at, this.reduced ? 3 : 14, cDUST, 3.5, .05);
