@@ -320,9 +320,23 @@ const steady = (sc: Scenario) => { const key = JSON.stringify({ ...sc, starter: 
 /** Rubble, wear and lost decks can leave people standing on air after a wave. */
 const settle = (sv: SurvivalState): SurvivalState => ({ ...sv, blueprint: seat(sv.blueprint, survivalScenario(sv)) });
 /** Reads a saved siege. One damaged piece must not cost the whole siege. */
-function readSurvival(raw: unknown): SurvivalState | null {
+export function readSurvival(raw: unknown): SurvivalState | null {
   try { return parseSurvival(raw); } catch { /* try again with whatever still fits */ }
-  try { const s = raw as SurvivalState, sc = survivalScenario(s), { rubble } = s.blueprint; return parseSurvival({ ...s, carried: [], loose: [], blueprint: { ...fit(s.blueprint, sc), rubble } }); } catch { return null; }
+  try {
+    const s: SurvivalState = typeof raw === 'string' ? JSON.parse(raw) : raw as SurvivalState;
+    const bp = s.blueprint, ties = Array.isArray(bp.fastenings) ? bp.fastenings : [];
+    // A trigger can still name a snapped cable awaiting repairs. Include
+    // those cables for validation, then put them back on the repair list.
+    const active = new Set(ties.map(f => f?.id));
+    const loose = Array.isArray(s.loose) ? s.loose.filter(f => f && !active.has(f.id)) : [];
+    const fitted = fit({ ...bp, fastenings: [...ties, ...loose] }, survivalScenario(s));
+    const ids = new Set(fitted.pieces.map(p => p.id));
+    const carried = Array.isArray(s.carried) ? [...new Set(s.carried.filter(id => ids.has(id)))] : [];
+    return parseSurvival({
+      ...s, carried, loose: fitted.fastenings.filter(f => !active.has(f.id)),
+      blueprint: { ...fitted, fastenings: fitted.fastenings.filter(f => active.has(f.id)), rubble: bp.rubble },
+    });
+  } catch { return null; }
 }
 
 /** Finger first device. */

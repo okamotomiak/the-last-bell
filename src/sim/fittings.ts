@@ -229,15 +229,16 @@ export function gearIssue(p: Piece) {
   }
   return;
 }
+function connected(c: Cord, pieces: Piece[], ties: Fastening[]) {
+  if (c.line) return ties.some(f => f.id === c.to && f.cable);
+  const other = pieces.find(q => q.id === c.to)?.gear;
+  return other && !vessel(other.kind) && !animal(other.kind) && !triggers(other.kind);
+}
 export function cordIssue(pieces: Piece[], ties: Fastening[]) {
   for (const p of pieces) {
     const bad = gearIssue(p);
     if (bad) return bad;
-    for (const c of p.gear?.cords ?? []) {
-      const other = pieces.find((q) => q.id === c.to)?.gear;
-      if (c.line ? !ties.some((f) => f.id === c.to && f.cable) : !other || vessel(other.kind) || animal(other.kind) || triggers(other.kind))
-        return 'Reconnect the loose trigger cord';
-    }
+    if (p.gear?.cords?.some(c => !connected(c, pieces, ties))) return 'Reconnect the loose trigger cord';
   }
 }
 export function remapGear(
@@ -260,9 +261,7 @@ export function pruneCords(pieces: Piece[], ties: Fastening[]) {
   return pieces.map((p) => {
     const g = p.gear;
     if (!g?.cords?.length) return p;
-    const cords = g.cords.filter((c) =>
-      c.line ? ties.some((f) => f.id === c.to && f.cable) : pieces.some((q) => q.id === c.to && q.gear),
-    );
+    const cords = g.cords.filter(c => connected(c, pieces, ties));
     return cords.length === g.cords.length ? p : { ...p, gear: { ...g, cords } };
   });
 }
