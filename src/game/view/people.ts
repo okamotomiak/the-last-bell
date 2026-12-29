@@ -1359,6 +1359,11 @@ function fitShaft(right: number, left: number | undefined, scale: number, should
   }
 }
 
+/** Brings what is held by its shaft into reach of both hands, as far as the left one has got to it. */
+function onShaft(right: number, left: number, scale: number, shoulder: number, both: number, sword: boolean) {
+  O.setFromMatrixPosition(GM); if (sword) fitShaft(0, -.14, scale, shoulder); else fitShaft(right, left, scale, shoulder);
+  if (both < 1) GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, 1 - both));
+}
 /** Hauling on the rope of the bell. Returns where the hands hold it. */
 function ringing(tick: number, seed: number, feet: THREE.Matrix4, K: number) {
   const pull = heaveAt(tick, seed);
@@ -1392,7 +1397,10 @@ const hewing = (type: string, code: number) => type === 'axeman' && code === ANI
 function inHand(type: string, scale: number, shoulder: number, left: number, slid: number, free = 0, /** how firmly it is held: a sword that is only just being taken up again does not leap to its place */ grip = 1, w?: Walk, tick = 0) {
   const x = GM.elements[12], y = GM.elements[13], z = GM.elements[14], by = seg(grip, .3, .9);
   const axe = usesShaft(type), right = axe ? haft(type)[0] : 0, other = !left ? 0 : axe ? haft(type)[1] : -.14;
-  for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid, free); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); }
+  const fit = (other: number) => { for (let i = 0; i < 6; i++) { clear(GM.elements, PV.elements, type, scale, other, slid, free); if (type !== 'guard') fitShaft(right, other || undefined, scale, shoulder); } };
+  if (left > 0 && left < 1) { // the other hand is on its way to it, and pulls it into its own reach only as it gets there
+    fit(0); V3.setFromMatrixPosition(GM); GM.setPosition(x, y, z); fit(other); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(V3, 1 - left));
+  } else fit(other);
   if (w && type === 'guard') {
     // His fist goes past the shoulder now on this side of it and now on that: what holds it off there changes sides bit by bit.
     V3.set(GM.elements[12] - x, GM.elements[13] - y, GM.elements[14] - z).divideScalar(scale); const { off } = w, far = V3.sub(off).length(), since = Math.abs(tick - w.offAt), most = .05 * since;
@@ -2530,9 +2538,10 @@ export class PeopleArt {
       GM.setPosition(V1.set(-shoulder - (sack ? .119 : .042), sack ? .669 : .638, 0).applyMatrix4(PV));
     }
     let slide = 0;
-    if (led && P[GL] > .4) {
+    const shafted = !carries && (usesShaft(type) || type === 'knight'), both = shafted ? seg(P[GL], .08, .92) : +(P[GL] > .4);
+    if (led && both) {
       if (carries) this.fits(carries, P, K, shoulder);
-      else if (usesShaft(type)) fitShaft(haft(type)[0], haft(type)[1], K, shoulder);
+      else if (shafted) { if (type !== 'knight' || !lift) onShaft(haft(type)[0], haft(type)[1], K, shoulder, both, type === 'knight'); }
       else if (type === 'villager' && (code === ANIM.work || code === ANIM.strike)) {
         // Slide the forward hand down the mattock as it swings past the
         // chest. The butt must clear the smock even when leaning forward.
@@ -2546,9 +2555,8 @@ export class PeopleArt {
         }
       }
       else if (type === 'crossbow' && code !== ANIM.wall && !free && !bar) { O.setFromMatrixPosition(GM); fitShaft(0, 0, K, shoulder, P, code); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, clamp(P[SZ], 0, 1))); }
-      else if (type === 'knight' && !lift) fitShaft(0, -.14, K, shoulder);
     }
-    if (led && P[GR] > .3 && carries !== 'pole' && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, P[GL] > .4 ? 1 : 0, P[GS], duel ? 0 : .12, P[GR], w, tick);
+    if (led && P[GR] > .3 && carries !== 'pole' && (duel || code === ANIM.sweep || hewing(type, code))) inHand(type, K, shoulder, both, P[GS], duel ? 0 : .12, P[GR], w, tick);
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
     const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? L.right ? 1 : 0 : bar || against ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, rope = 2 + ANIM.capture, quits = task !== rope && (w.task === rope || w.rope && w.busy < TAKE), follows = (!duel || quits) && (!L.bow || !!job) && task >= 0, cold = w.task === -2;
