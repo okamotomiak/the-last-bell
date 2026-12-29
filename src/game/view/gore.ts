@@ -208,7 +208,7 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
   } else if (w.how === 'blow' && by?.kind === 'unit') {
     if (w.part === 'head') f.neck = t; else if (limb && !big && r(1) < 0.25) f.off = limb;
     snap(0.12);
-  } else if (w.how === 'cut' && !/throwing knife/.test(why) || w.how === 'bolt') {
+  } else if (w.how === 'cut' && !/throwing knife|by a lance/.test(why) /* a point goes in, it takes nothing off */ || w.how === 'bolt') {
     const ballista = w.how === 'bolt' && by?.kind === 'engine' && by.type !== 'volley'; // the volley cart's are no bigger than a crossbow's
     if (w.part === 'body') { if (!big && r(1) < (ballista ? 0.6 : CLEAVES.has(by?.type ?? '') ? 0.45 : 0)) f.half = true; if (ballista) f.driven = true; }
     else if (why.startsWith('Beheaded by')) f.off = 'head'; else if (w.part !== 'shield') { if (r(1) < (ballista ? 0.85 : !big ? limb?.startsWith('arm') && w.how === 'cut' ? .8 /* a blade through an arm seldom only breaks it */ : 0.7 : CLEAVES.has(by?.type ?? '') ? .5 : 0)) f.off = w.part; else if (limb) f.broken[limb] = t; }

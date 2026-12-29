@@ -21,6 +21,7 @@ import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, 
 import { giantAct } from './reinforcePoses.ts';
 import { REELS } from './giantFall.ts';
 import { drops } from './zombiePoses.ts';
+import { riddenOf, STRIKES as THROWN } from './ridden.ts';
 import { downAt, falling, shotOf, sooner, sprawls, struck, type Shot } from './shot.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -322,6 +323,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
   let all = rests.get(r); if (!all) rests.set(r, all = new Map());
   const shot = shotOf(r, id); let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
+  if (riddenOf(r, r.bodies[slot])) return k.at = down + THROWN;
   if (hulk(r.bodies[slot].type) && pulledDown(ix, slot, down)) return k.at = down + FLAT;
   if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];

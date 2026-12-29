@@ -37,6 +37,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
 import { near, shotOf } from './shot.ts';
+import { STRIKES as THROWN, lags, outBy, riddenOf, struckAt } from './ridden.ts';
 import { sole, stainHeight } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
@@ -194,6 +195,7 @@ const MOUTHS = new WeakMap<object, Map<number, [number, number, number]>>();
 /** Where the battle has a body, or where it is drawn if that is somewhere else. */
 const pose = (r: Recording, slot: number, tick: number, fi: number, out: Float32Array) => recorded(r, slot, tick, fi, out) && (LAIDS.get(r)?.get(slot)?.(tick, out), true);
 const stooped = (f: Fate, p: number[]) => { if (f.swung && !f.flung && f.at && !f.seat) { p[0] += Math.sin(f.at[3]) * .24; p[1] -= .14; p[2] += Math.cos(f.at[3]) * .24; } return p; };
+const PATH = new Float32Array(POSE);
 export class Particles {
   mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
@@ -761,7 +763,10 @@ export class Particles {
         const at = lyingAt(r, slot, Math.min(tick, b.died - 1, w.tick + 280)), p = this.buf;
         if (pose(r, slot, at, frameAt(r, at), p)) {
           const shot = shotOf(r, w.id); if (shot) { const at = { x: p[0], z: p[2] }; if (shot.over) near(shot, at); p[0] = at.x + Math.sin(shot.way) * shot.lies; p[2] = at.z + Math.cos(shot.way) * shot.lies; } // knocked over backwards he lies further back
-          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? floorUnder(r, tick, p[0], p[2], fate.at![1] + .35) /* crouching the battle may have him 20 cm in the ground */ : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung ? Math.max(0, age - 70) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
+          const rode = riddenOf(r, b); if (rode) { p[0] += rode.x; p[2] += rode.z;
+            // the point went through him: he leaves a streak where he skids, thick at first
+            if (!dry(fateAt(r, w.id, tick), w)) for (let i = 0; i < 9; i++) { const on = THROWN + 1 + i * (rode.rolls ? 6 : 4); if (age < on || !pose(r, slot, w.tick + lags(on), frameAt(r, w.tick + Math.floor(lags(on))), PATH)) break; const off = .3 * (hash(k, 40 + i) - .5); mark(PATH[0] + rode.x + off * Math.cos(rode.way), rode.floor, PATH[2] + rode.z - off * Math.sin(rode.way), (.34 - .02 * i) * (.6 + .7 * hash(k, 50 + i)), .85 * fade, hash(k, 60 + i), i % 2 === 0); } }
+          const fate = fateAt(r, w.id, tick), hit = fate?.fell && tick >= fate.landed! ? fate.landed : undefined /* from a height it all comes out where and when he hits the ground */, base = hit === undefined ? fate?.seat ? floorUnder(r, tick, p[0], p[2], fate.at![1] + .35) /* crouching the battle may have him 20 cm in the ground */ : sole(p, b.dims) : fate!.fell![1], wood = !!fate?.falls && !fate.aside, u = wood ? Math.min(1, Math.max(0, squeezed(fate!, tick) * HZ) / 190) : Math.min(1, (hit === undefined ? fate?.flung || rode ? Math.max(0, age - 44) /* nothing under him while he is in the air */ : age - 14 : fate?.flung ? tick - hit + 2 /* it spreads from where he strikes, it is not there already */ : tick - hit + 30) / (fate?.flung || rode ? 75 : fate?.maul && fate.off ? 100 : 190)), flat = fate?.flat ? 1.7 : fate && (parted(fate) || fate.flung) ? 1.35 : 1;
           if (!dry(fate, w) && !fate?.seat /* all of it comes out of his neck */) mark(p[0], base, p[2], flat * (.3 + .5 * hash(k, 2)) * Math.max(wood ? .2 * Math.min(1, (age - 14) / 90) : 0, 1 - (1 - u) ** 3), .92 * fade, hash(k, 3), true);
           // A heavy blow throws most of it the way it was going.
           const face = splashed(fate, w, p), far = w.how !== 'arrow';
@@ -828,6 +833,10 @@ export class Particles {
   }
   /** Limbs lost by those who fight on. */
   private losses(r: Recording, tick: number) {
+    // where somebody a horseman threw strikes the ground, and all along the way he skids on it
+    for (const w of r.wounds ?? []) { if (w.tick > tick) break; if (!w.last || tick - w.tick > 130 || !w.by.startsWith('reliefCavalry')) continue; const slot = indexOf(r).slot.get(w.id), b = r.bodies[slot ?? -1], rode = b && riddenOf(r, b); if (!rode) continue;
+      const since = tick - w.tick; if (!dry(fateAt(r, w.id, tick), w)) for (let t = 1; t < THROWN; t += 3) { const age = since - t; if (age < 0 || age > 60 || !pose(r, slot!, w.tick + t, frameAt(r, w.tick + t), this.buf)) continue; this.chips([this.buf[0] + rode.x * outBy(t), this.buf[1] + .15 - .5 * (t / THROWN) ** 2, this.buf[2] + rode.z * outBy(t)], age / HZ, w.tick * 31 + slot! + 700 + t, t < 3 ? 16 : 5, cBLOOD, t < 3 ? 1.6 : .7, .032, Math.sin(rode.way) * 1.6, .6, Math.cos(rode.way) * 1.6); }
+      for (const [on, n, fast, size] of struckAt(rode)) { const age = tick - w.tick - on, p = age >= 0 && age < 46 ? this.buf : undefined; if (!p || !pose(r, slot!, w.tick + on, frameAt(r, w.tick + on), p)) continue; const low = [p[0] + rode.x, rode.floor + .06, p[2] + rode.z], key = w.tick * 31 + slot! + 900 + on; this.dust(low, age / HZ + .04, key, n, cDUST, fast, size, .55, .12, .8); if (n > 6) this.chips(low, age / HZ, key + 1, this.reduced ? 4 : 14, cDUST, 2.6, .055, Math.sin(rode.way) * 1.6, 1, Math.cos(rode.way) * 1.6); } }
     for (const w of r.wounds ?? []) { if (w.tick > tick) break; if (!w.off || w.old || w.last || tick - w.tick > 6 * HZ) continue; const f = tornOff(r, w.id, tick).find(l => l.wound === w), slot = indexOf(r).slot.get(w.id); if (f && slot !== undefined) this.gush(r, f, slot, w.id + f.off, tick); }
   }
   /** Where the teeth were as a drop left them at `t`: where they were seen, or about there after a jump. */

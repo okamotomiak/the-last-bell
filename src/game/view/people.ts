@@ -53,6 +53,7 @@ import type { Loss } from './creatureLimbs.ts';
 import { leftFist } from './trollLame.ts';
 import { stoops } from './lowcut.ts';
 import { flies, hews, spareSpear, stumbles } from './mauled.ts';
+import { hurled, lands, type Ridden } from './ridden.ts';
 import type { Roof } from './crush.ts';
 import { atWork, gripped, works } from './crewWork.ts';
 import { hauls, heavily, palm } from './hauling.ts';
@@ -2119,12 +2120,13 @@ export class PeopleArt {
     return gait;
   }
   /** Apart from draw() as well: what an arrow or a blade has made of him is let down onto the ground, and jumps off it once more. */
-  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.012 /* thin as they are */ : .015 : undefined, this.shot?.over); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
+  private lays(prog: number, root: THREE.Matrix4, P: ArrayLike<number>, pelvis: number, floor: number, K: number, t: number, soles: number, held: Fate | undefined, tick: number) { if (this.ridden) { lands(this.ridden, root, P, pelvis, floor, K); return 0; } const by = settle(root, P, pelvis, floor, K, t, soles, held, tick, this.shot ? this.shot.dead ? -.012 /* thin as they are */ : .015 : undefined, this.shot?.over); if (this.shot) root.elements[13] += bounces(this.shot, prog); return by; }
   /** His hand opens. */
-  private opens(L: (typeof look)[string], K: number) { const lets = this.shot?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); }
+  private opens(L: (typeof look)[string], K: number, slung: number) { const lets = (this.shot ?? this.ridden)?.lets; if (lets && this.tick >= lets.tick && !this.lost && (L.right || L.bow)) this.letGo(L.bow ? HL : HR, lets, K, 71, 0, long(L), 0); if (this.ridden && L.shield && !slung && this.tick >= this.ridden.lets.tick) this.letGo(SH, this.ridden.lets, K, 33, PI / 2, 0, 1); }
   /** On his back a round shield leans on his arm with the outer rim in the grass: level, it would hang in the air beside him. */
   private leans(feet: THREE.Matrix4, face: number) { V2.setFromMatrixColumn(feet, 0).setY(0); if (V2.lengthSq() > 1e-4) V1.addScaledVector(V2.normalize(), .1 * face).normalize(); }
   plunging = false;
+  /** How a horseman sent whoever is drawn flying. */ ridden?: Ridden;
   /** What an arrow did to whoever is drawn, before they go down from it. */ shot?: import('./shot.ts').Shot;
   /** How he sinks down with his last breath. Apart from draw(), which has to stay small. */
   private dies(fate: Fate | undefined, root: THREE.Matrix4, type: RaiderType | UnitKind, prog: number, seed: number, tick: number, apart: boolean, floor: number | undefined, squash: number, skull: 'gone' | 'neck' | undefined) {
@@ -2166,10 +2168,10 @@ export class PeopleArt {
     // Someone thrown down alive lies on the ground too, hands and weapon with him.
     const landed = down ? collapse(type, prog, root, seed) : lie(w, seg(flop, .3, 1), ticks, feet.elements), shoves = grip ? 1 - grip.fade : 1;
     const skull = !fate ? undefined : fate.burst || fate.off === 'head' ? 'gone' : fate.neck !== undefined && this.last?.part === 'head' ? 'neck' : undefined;
-    if (down && this.mauled !== undefined) flies(this.mauled, seed);
+    if (down && this.ridden) hurled(this.ridden); else if (down && this.mauled !== undefined) flies(this.mauled, seed);
     else if (down && !fate?.flung && squash < 1 && !halved && (!m || apart || tick > m.from + WRING)) this.dies(fate, root, type, prog, seed, tick, apart, floor, squash, skull);
     if (this.slump) sprawl(this.slump, seed * 997);
-    if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || this.mauled !== undefined, root.elements[9] / scale, this.shot?.over);
+    if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || !!this.ridden || this.mauled !== undefined, root.elements[9] / scale, this.shot?.over);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield, this.shot?.over);
     if (down && this.low) this.low.apply(J);
     this.splay = down ? this.keg ? flung(fate?.flung || m || squash ? 0 : 1) : thrownDown(prog, seed) : this.astride ? .44 : legsOut(type, code, prog);
@@ -2466,7 +2468,7 @@ export class PeopleArt {
     if (hurt && this.keg) { this.put('wrap', M1, null); if (hp < 0.4) this.put('sash', PV, null); }
     const tower = L.shield === 'tower', depth = tower ? TOWER_DEPTH : GRIP_DEPTH;
     const swung = gait ? gait.swing * w.high : 0;
-    const holding = L.shield && w.slung < 1 && lost !== 'armL' && !fate;
+    const holding = L.shield && w.slung < 1 && lost !== 'armL' && !fate && !(down && this.ridden && tick >= this.ridden.lets.tick);
     if (L.shield) {
       boardAt(w, P, tower, code === ANIM.move, raise, lock, swung, secs, anew);
       if (landed && floor !== undefined && holding) {
@@ -2675,7 +2677,7 @@ export class PeopleArt {
     if (carries) this.lugs(carries, type, seed, w, K, j); else if (type === 'villager') this.tools(code, prog, seed, P, led && P[GL] > .4);
     if ((down || landed) && floor !== undefined && (L.right || L.bow)) layFlat(L.bow ? HL : HR, feet, floor, down ? landed : landed + landed * (1 - landed) * going(w, flop), (L.right === 'spear' || L.right === 'longsword' ? 1.35 : .83) * K, (L.right === 'spear' || L.right === 'longsword' ? .8 : L.bow ? .72 : .21) * K, (type === 'troll' ? .155 : .07) * K, down ? undefined : w.along);
     if (fate && (apart || (m && tick >= m.from))) this.disarmed(L, fate, K, w.slung);
-    if (down && !fate) this.opens(L, K);
+    if (down && !fate) this.opens(L, K, w.slung);
     const lying = this.maimed.find(l => l.off === 'armR'); if (lying && !fate) this.letGo(HR, lying, K, 71, 0, 0, 0); // its club goes with the arm
     const inGrip = led && P[GR] > (duel || down || type === 'guard' ? .001 : .4) && !free;
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {
