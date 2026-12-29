@@ -19,6 +19,7 @@ import type { Survey } from './sim.ts';
 import type { Call } from './saddle.ts';
 import { timeOf, type SimEvent } from './tune.ts';
 import { readEnds } from './tears.ts';
+import { featPoints, readFeats, type FeatId, type Feats } from './feats.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface SurvivalState {
@@ -30,6 +31,7 @@ export interface SurvivalState {
   /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
+  /** achievements of this siege, each with the wave that earned it */ feats?: Feats;
   history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
@@ -271,7 +273,7 @@ export function preview(s: SurvivalState) {
 
 function balance(s: SurvivalState, credits: number): SurvivalState {
   credits = +credits.toFixed(8);
-  const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, 0);
+  const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, featPoints(s.feats));
   return { ...s, credits, score };
 }
 
@@ -339,6 +341,14 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     over: !won, won: s.won || (won && s.wave === LAST_WAVE), ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? []), s.map) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
+}
+
+/** Books what the last wave achieved. Each counts once in a siege. */
+export function award(s: SurvivalState, ids: Iterable<FeatId>): SurvivalState {
+  const wave = s.history.at(-1)?.wave, feats = { ...s.feats }; if (!wave) return s;
+  for (const id of ids) feats[id] ??= wave;
+  if (!Object.keys(feats).length) return s;
+  const next = balance({ ...s, feats }, s.credits); return { ...next, best: Math.max(s.best, next.score) };
 }
 
 export function fundTrap(s:SurvivalState,id:string):SurvivalState {
@@ -635,7 +645,8 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)?{count:reset.count,credits:reset.credits}:undefined;
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
+  const feats = readFeats(s.feats, history.length);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
-  return { ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
+  return { ...(feats && { feats }), ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
 }

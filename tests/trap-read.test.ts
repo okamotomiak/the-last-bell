@@ -37,6 +37,11 @@ test('a deck that comes down on purpose is a trap at work, and so is what become
   assert(trapEvents(worked).some(e => e.type === 'fracture'), 'the log keeps it, under traps'); assert(marksOf(worked).some(e => cause(e) === 'meant'));
 });
 
+test('the trap behind a blow is the one the review credits', () => {
+  const { runs, whose } = trapRead(worked), raid = new Set(worked.bodies.filter(b => b?.side === 'raid').map(b => b.id)), n = new Set(worked.events.filter(e => e.type === 'down' && raid.has(e.id) && whose(e.other ?? '') === runs[0].key).map(e => e.id));
+  assert.equal(n.size, runs[0].downed); assert.equal(whose('guard-1'), undefined);
+});
+
 test('a deck too heavy for itself came down too soon, and the review says so', () => {
   const { runs, cause } = trapRead(fell), d = debrief(fell), l = d.lessons.find(x => x.key === 'early');
   assert.equal(runs[0].state, 'early'); assert.equal(cause(runs[0].at!), 'early'); assert(knockedDown(fell).size > 0);

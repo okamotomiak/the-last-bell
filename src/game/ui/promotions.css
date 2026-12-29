@@ -29,6 +29,9 @@
 .wave-path summary{color:#ffce7e;cursor:pointer;min-height:44px;padding-block:10px}
 .wave-path>div{display:flex;gap:7px;align-items:center;min-height:32px}
 .wave-path>div b{margin-left:auto}
+.feats>div{padding-block:4px}
+.feats>div small{display:block}
+.feats>div b{white-space:nowrap}
 .dock .tile.wave-lock{cursor:help}
 .dock .tile.wave-lock .icon{filter:grayscale(.8);opacity:.65}
 .dock .tile.wave-lock i{color:#eee1c1;background:#303841;white-space:nowrap}

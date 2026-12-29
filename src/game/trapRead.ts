@@ -1,5 +1,5 @@
 // Which breaks were meant. A trap that lets go, and what becomes of its load after that, is a trap at work and not a castle coming down. Pure.
-import { isWreck, type Blueprint } from '../sim/model.ts';
+import { isTrap, isWreck, type Blueprint } from '../sim/model.ts';
 import { letGo, usedUp } from '../sim/trapWork.ts';
 import { HZ, type SimEvent } from '../sim/tune.ts';
 import { isFailure, rootId, type Recording } from './recording.ts';
@@ -15,7 +15,7 @@ const broken = (e: SimEvent) => (isFailure(e) && e.type !== 'shift') || e.type =
 /** The spill of a cask is named after the cask. */
 const partOf = (id: string) => rootId(id.replace(/^slick-/, ''));
 
-export interface TrapRead { cause: (e: SimEvent) => Cause | null; /** the pieces a trap has used up, and since when */ spent: Map<string, number>; runs: TrapRun[] }
+export interface TrapRead { cause: (e: SimEvent) => Cause | null; /** the pieces a trap has used up, and since when */ spent: Map<string, number>; runs: TrapRun[]; /** the trap behind a blow, if it was one */ whose: (by: string) => string | undefined }
 const reads = new WeakMap<Recording, { n: number; bp: Blueprint; read: TrapRead }>();
 export function trapRead(r: Recording): TrapRead {
   const was = reads.get(r); if (was && was.n === r.events.length && was.bp === r.blueprint) return was.read;
@@ -29,6 +29,7 @@ export function trapRead(r: Recording): TrapRead {
     return e.type === 'shift' ? null : ids.some(id => hung.has(id)) ? 'early' : 'broke';
   }, hung = new Set(list.flatMap(m => m.loads.flatMap(l => [...l.pieces])));
   const shots = new Map(r.bodies.filter(b => b?.parent).map(b => [b.id, b.parent!])), owner = new Map(list.flatMap((m, i) => [...m.pieces].map(id => [id, i] as const)));
+  const single = new Set(r.blueprint.pieces.filter(p => isTrap(p.kind)).map(p => p.id)), whose = (by: string) => { const id = partOf(shots.get(by) ?? by), i = owner.get(id); return i !== undefined ? list[i].key : single.has(id) ? id : undefined; };
   const set = () => list.map(() => new Set<string>()), downed = set(), hurt = set(), wrecked = set(), early: (SimEvent | undefined)[] = list.map(() => undefined);
   for (const e of r.events) {
     if (e.tick > end) break;
@@ -40,7 +41,7 @@ export function trapRead(r: Recording): TrapRead {
     const soon = early[i] && (!off[i] || early[i]!.tick < off[i]!.tick - HZ) ? early[i] : undefined, at = soon ?? off[i];
     return { key: m.key, name: m.name, state: soon ? 'early' : at ? 'off' : 'idle', at, downed: downed[i].size, hurt: [...hurt[i]].filter(id => !downed[i].has(id) && !wrecked[i].has(id)).length, wrecked: wrecked[i].size };
   });
-  const read = { cause, spent, runs }; reads.set(r, { n: r.events.length, bp: r.blueprint, read }); return read;
+  const read = { cause, spent, runs, whose }; reads.set(r, { n: r.events.length, bp: r.blueprint, read }); return read;
 }
 /** Breaks nobody planned, a trap that came down too soon among them. The wreck of an enemy engine is not one. */
 export const realBreak = (r: Recording) => { const { cause } = trapRead(r); return (e: SimEvent) => { const c = cause(e); return c === 'early' || c === 'broke'; }; };
