@@ -1,10 +1,11 @@
 // The third star of a challenge. Holding the bell and spending little are the same everywhere, this one is the yard's own.
-import { type Blueprint, type Kind, type UnitKind } from './model.ts';
+import { type Blueprint, type Box, type Kind, type UnitKind } from './model.ts';
+import { usedUp } from './trapWork.ts';
 import { timeOf, type SimEvent } from './tune.ts';
 
 export type Goal =
   | { type: 'frame' }
-  /** no more than n of your pieces split, snap or burn */
+  /** no more than n of your pieces split, snap or burn. What a trap has used up is not lost, it did its work */
   | { type: 'whole'; n: number }
   | { type: 'pieces'; n: number; many: string }
   | { type: 'down'; n: number }
@@ -16,7 +17,7 @@ export type Goal =
   | { type: 'within'; s: number }
   | { type: 'without'; kind: Kind | UnitKind; many: string };
 /** What the goals look at, so the simulation keeps nothing else. */
-export const TELLING = new Set<SimEvent['type']>(['split', 'fracture', 'burnt', 'down', 'wrecked', 'trap', 'hurt']);
+export const TELLING = new Set<SimEvent['type']>(['split', 'fracture', 'burnt', 'down', 'wrecked', 'trap', 'hurt', /* and what shows that a trap went off */ 'release', 'order', 'fired', 'splash']);
 /** Somebody burned in oil that was laid or spilled. That is oil at work as much as a slip is. */
 const burned = (e: SimEvent) => (e.type === 'hurt' || e.type === 'down') && /^(oil|slick)-/.test(e.other ?? '');
 
@@ -41,13 +42,13 @@ export const fellShort = (reason = '') => reason.startsWith('The bell stands, bu
 /** What winning takes, in one line. */
 export const taskText = (must?: Goal) => must ? `Hold the bell and ${goalText(must)[0].toLowerCase()}${goalText(must).slice(1)}` : 'Hold the bell';
 /** Only asked once the bell was held. `now` is what the player sees beside the goal afterwards. */
-export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEvent[], tick: number, frameIntact: boolean): { got: boolean; now?: string } {
+export function goalOf(g: Goal = { type: 'frame' }, bp: Blueprint, events: SimEvent[], tick: number, frameIntact: boolean, terrain: Box[] = []): { got: boolean; now?: string } {
   const mine = new Set([...bp.pieces, ...bp.units].map(x => x.id)), own = (id: string) => mine.has(id) || mine.has(/^[a-zA-Z]+-\d+/.exec(id)?.[0] ?? id);
   const n = (type: SimEvent['type'][], ours: boolean, who = (e: SimEvent) => e.id) => new Set(events.filter(e => e.tick <= tick && type.includes(e.type) && own(who(e)) === ours).map(who)).size;
   const most = (v: number, max: number) => ({ got: v <= max, now: String(v) }), least = (v: number, min: number) => ({ got: v >= min, now: String(v) });
   switch (g.type) {
     case 'frame': return { got: frameIntact };
-    case 'whole': return most(n(['split', 'fracture', 'burnt'], true), g.n);
+    case 'whole': { const { spent } = usedUp(bp, terrain, events), root = (id: string) => /^[a-zA-Z]+-\d+/.exec(id)?.[0] ?? id; return most(new Set(events.filter(e => e.tick <= tick && ['split', 'fracture', 'burnt'].includes(e.type) && own(e.id) && e.tick < (spent.get(root(e.id)) ?? Infinity)).map(e => e.id)).size, g.n); }
     case 'pieces': return most(bp.pieces.filter(p => !p.fixed).length, g.n);
     case 'down': return least(n(['down'], false), g.n);
     case 'wreck': return least(n(['wrecked'], false), g.n);

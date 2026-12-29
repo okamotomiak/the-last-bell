@@ -10,7 +10,8 @@ import type { Army } from '../sim/armies.ts';
 import type { Intel } from '../sim/scouting.ts';
 import { chief, noticed, shunned, styleOf, type Castle, type Sight, type Style } from '../sim/commander.ts';
 import { humanName } from './names.ts';
-import { alive, capLeader, firstFailure, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
+import { alive, capLeader, firstMove, frameAt, headTick, isFailure, noteAt, placeAt, rootId, since, type Recording } from './recording.ts';
+import { realBreak, trapRead } from './trapRead.ts';
 
 export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<Fighter, Who> = {
@@ -167,9 +168,10 @@ export function foesToWatch(r: Recording, tick: number): string[] {
  * injury alone is never evidence that the trap struck somebody. */
 export function trapEvents(r: Recording) {
   const parts = new Set(r.blueprint.pieces.filter(p => p.gear || p.assembly || p.sling).map(p => p.id));
-  const end = (r.result?.tick ?? Infinity) + 2;
+  const end = (r.result?.tick ?? Infinity) + 2, { cause } = trapRead(r);
   return r.events.filter(e => {
     if (e.tick > end || e.type === 'spawn') return false;
+    const why = cause(e); if (why && why !== 'broke') return true;
     if (e.device || e.rack || e.rope === 'paid' || e.type === 'trap') return true;
     if (e.type === 'hurt' || e.type === 'down' || e.type === 'fall') return !!e.other && parts.has(rootId(e.other));
     return (isFailure(e) || e.type === 'ignite' || e.type === 'burnt' || e.type === 'doused') &&
@@ -180,7 +182,7 @@ const MARKED: EvType[] = ['ignite', 'capture-start', 'split', 'fracture', 'relea
 /** The big events on the timeline. Marks closer than a finger share one place, and the weightiest shows. */
 export function marksOf(r: Recording) {
   const span = ((r.ended ? headTick(r) : tickOf(r.scenario.duration)) - (r.frames[0]?.tick ?? 0)) / 45, out: SimEvent[] = [];
-  const weight = (e: SimEvent) => e.device === 'jam' ? 5 : e.device || e.rope === 'paid' ? 3 : WEIGHT[e.type] ?? 0;
+  const { cause } = trapRead(r), weight = (e: SimEvent) => cause(e) === 'spent' ? 1 : cause(e) === 'meant' ? 3 : e.device === 'jam' ? 5 : e.device || e.rope === 'paid' ? 3 : WEIGHT[e.type] ?? 0;
   for (const e of r.events) {
     if (!MARKED.includes(e.type) && !e.device && e.rope !== 'paid') continue;
     const p = out.at(-1);
@@ -226,7 +228,6 @@ function idle(r: Recording, tick: number, still: number, sport: boolean): boolea
 // ---- after ----
 export interface Step { tick: number; id: string; pos: V3; /** seen in the recording */ text: string; /** worked out from what touched what */ why?: string; icon: SimEvent['type'] }
 const step = (e: SimEvent, text = e.observed, why = e.inferred): Step => ({ tick: e.tick, id: e.id, pos: e.pos, text, why, icon: e.type });
-const broke = (e: SimEvent) => (isFailure(e) && e.type !== 'shift') || e.type === 'burnt';
 /** Walks back from one break through what it touched to where the trouble began. */
 function rootOf(list: SimEvent[], e: SimEvent): SimEvent {
   let at = e; for (let i = list.indexOf(e) - 1; i >= 0; i--) { const p = list[i]; if (at.tick - p.tick > 8 * HZ) break; const ids = [at.id, at.other, ...at.contacts].filter(x => x && x !== 'ground').map(x => rootId(x!)), mine = [p.id, p.other, ...p.contacts].filter(x => x && x !== 'ground').map(x => rootId(x!)); if (ids.some(x => mine.includes(x)) || Math.hypot(p.pos[0] - at.pos[0], p.pos[1] - at.pos[1], p.pos[2] - at.pos[2]) < 1.3) at = p; }
@@ -234,7 +235,7 @@ function rootOf(list: SimEvent[], e: SimEvent): SimEvent {
 }
 /** First failure that led to the loss, then each thing it opened the way for, ending with the bell. */
 export function whyFell(r: Recording): Step[] {
-  const res = r.result; if (!res || res.won) return []; const ev = r.events.filter(e => e.tick <= res.tick), bad = ev.filter(broke), end = ev.findLast(e => e.type === 'lose'), cap = ev.findLast(e => e.type === 'captured'), out: Step[] = [];
+  const res = r.result; if (!res || res.won) return []; const ev = r.events.filter(e => e.tick <= res.tick), bad = ev.filter(realBreak(r)), end = ev.findLast(e => e.type === 'lose'), cap = ev.findLast(e => e.type === 'captured'), out: Step[] = [];
   if (cap) {
     const who = label(cap.id), start = ev.findLast(e => e.type === 'capture-start' && e.id === cap.id), until = start?.tick ?? cap.tick, b = r.bodies.find(x => x?.id === cap.id), home = new Map(r.blueprint.pieces.map(p => [p.id, p]));
     const climb = ev.findLast(e => e.type === 'climb' && e.id === cap.id && e.tick <= until); let hole: SimEvent | null = null, near = 1.5, crossed = 0;
@@ -250,10 +251,12 @@ export function whyFell(r: Recording): Step[] {
   }
   return out.sort((a, b) => a.tick - b.tick);
 }
-export const firsts = (r: Recording) => { const f = firstFailure(r), m = firstMove(r); return { broke: f && step(f), moved: m && m !== f ? step(m) : null }; };
+/** The first thing that broke and was not meant to. A trap at work does not count. */
+export const firstBreak = (r: Recording) => { const mine = realBreak(r); return r.events.find(e => e.type !== 'burnt' && mine(e)) ?? firstMove(r, e => trapRead(r).cause(e) === 'spent'); };
+export const firsts = (r: Recording) => { const { cause } = trapRead(r), f = firstBreak(r), o = r.events.find(e => cause(e) === 'broke'), m = firstMove(r); return { broke: f && step(f), /** apart from a trap that came down too soon */ other: o ? step(o) : null, moved: m && m !== f ? step(m) : null }; };
 /** What each star asked for and whether this run gave it. */
 export function starsOf(r: Recording): { got: boolean; text: string }[] {
-  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact);
+  const s = r.scenario, won = !!r.result?.won, paid = cost(r.blueprint), third = goalOf(s.goal, r.blueprint, r.events, r.result?.tick ?? 0, !!r.result?.frameIntact, s.terrain);
   return [{ got: won, text: taskText(s.must) }, { got: won && paid <= s.thrift, text: `Spend ${s.thrift} credits or less, you spent ${paid}` }, { got: won && third.got, text: goalText(s.goal) + (won && third.now ? `, this time ${third.now}` : '') }];
 }
 /** How far the piece that moved most ended up from where it was built. */

@@ -21,7 +21,8 @@ import { summarizeEvents } from '../../sim/simulator.ts';
 import { treatment } from '../trials.ts';
 import { kegs, MANY, squadOf } from '../squad.ts';
 import { clockAt, coarse, keep, modeOf, order, player, small, useGame } from '../store.ts';
-import { about, clock, isDown, raidersAt, trapEvents } from '../story.ts';
+import { about, clock, firstBreak, isDown, raidersAt, trapEvents } from '../story.ts';
+import { noteOn, trapRead } from '../trapRead.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
 import { level, grade } from '../../sim/veterans.ts';
 import { Stamina, windOfBand } from './Bands.tsx';
@@ -46,7 +47,7 @@ function SandboxCredits({ r }: { r: Recording }) {
     </dl>
   </section>;
 }
-const CASTLE = (e: SimEvent) => !!e.masonry || isFailure(e) || ['impact', 'bell-fell', 'burnt', 'ignite', 'doused', 'breach', 'repair', 'gate', 'docked', 'chop', 'mine'].includes(e.type), RAID = (r: Recording) => { const raid = new Set(r.bodies.filter(b => b?.side === 'raid').map(b => b.id)); return (e: SimEvent) => raid.has(e.id); };
+const CASTLE = (r: Recording) => { const { cause } = trapRead(r); return (e: SimEvent) => !['meant', 'spent'].includes(cause(e)!) && (!!e.masonry || isFailure(e) || ['impact', 'bell-fell', 'burnt', 'ignite', 'doused', 'breach', 'repair', 'gate', 'docked', 'chop', 'mine'].includes(e.type)); }, RAID = (r: Recording) => { const raid = new Set(r.bodies.filter(b => b?.side === 'raid').map(b => b.id)); return (e: SimEvent) => raid.has(e.id); };
 type Filter = 'traps' | 'castle' | 'raiders' | 'plans' | 'all' | 'picked';
 /** Everything that was written down, for whoever wants to look something up. */
 function Log({ r }: { r: Recording }) {
@@ -57,7 +58,7 @@ function Log({ r }: { r: Recording }) {
   const c = player.cursor, root = sel && rootId(sel), kind = (f === 'picked' && !sel) || (f === 'traps' && !traps.length) ? initial : f;
   const list = useMemo(() => {
     if (kind === 'traps') return traps;
-    const test = kind === 'castle' ? CASTLE : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true :
+    const test = kind === 'castle' ? CASTLE(r) : kind === 'raiders' ? RAID(r) : kind === 'all' ? () => true :
       (e: SimEvent) => e.id === sel || rootId(e.id) === root || e.other === sel;
     const end = r.result?.tick ?? Infinity;
     return r.events.filter(e => e.type !== 'spawn' && !((e.type === 'mine' || e.type === 'skid' || e.type === 'cable') && !e.observed) && e.tick <= end + 2 && test(e));
@@ -66,7 +67,7 @@ function Log({ r }: { r: Recording }) {
   return (
     <>
       <div className="event-filters"><Seg<Filter> label="Show events" value={kind} of={[['castle', 'Castle'], ...(traps.length ? [['traps', 'Traps'] as const] : []), ['raiders', 'Raiders'], ['plans', 'Plans'], ['all', 'All'], ...(sel ? [['picked', 'Selected'] as const] : [])]} go={setF} /></div>
-      {kind === 'plans' ? <Minds r={r} /> : <><ol className="events">{list.slice(0, more * 150).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} title={e.contacts.length ? `In contact: ${e.contacts.map(label).join(', ')}` : undefined} onClick={() => jump(e)}><Icon n={eventIcon(e)} size={18} className={toneOf(e)} /><span>{namesIn(e.observed, r)}</span><i className="num">{when(e.tick)}</i></button></li>)}{!list.length && <li className="dim">Nothing here.</li>}</ol>
+      {kind === 'plans' ? <Minds r={r} /> : <><ol className="events">{list.slice(0, more * 150).map((e, i) => <li key={i}><button type="button" className="step" data-late={e.tick > c} title={e.contacts.length ? `In contact: ${e.contacts.map(label).join(', ')}` : undefined} onClick={() => jump(e)}><Icon n={eventIcon(e, r)} size={18} className={toneOf(e, trapRead(r).cause(e))} /><span>{namesIn(e.observed, r)}{noteOn(trapRead(r).cause(e)) && <small>{noteOn(trapRead(r).cause(e))}</small>}</span><i className="num">{when(e.tick)}</i></button></li>)}{!list.length && <li className="dim">Nothing here.</li>}</ol>
       {list.length > more * 150 && <button type="button" className="btn" onClick={() => setMore(more + 1)}>Show more</button>}</>}
     </>
   );
@@ -79,7 +80,7 @@ function Minds({ r }: { r: Recording }) {
 }
 function Runs({ r }: { r: Recording }) {
   const { runs, best, log, watch, note, sid, set } = usePick('runs', 'best', 'log', 'watch', 'note', 'sid', 'set'), others = runs.filter(x => x !== r && x.scenario.id === r.scenario.id), [pick, setPick] = useState(0), other = others[others.length - 1 - pick] ?? others.at(-1), say = (x: Recording) => `${x.n ? `Run ${x.n}` : 'Earlier run'}${x === best ? ', best' : ''}`;
-  const m = modeOf(sid), a = other && summarize(other), b = summarize(r), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
+  const m = modeOf(sid), a = other && summarize(other, firstBreak(other)), b = summarize(r, firstBreak(r)), d = other ? diff(other.blueprint, r.blueprint) : [], ea = other && summarizeEvents(other.events), eb = summarizeEvents(r.events), rows: [string, string, string][] = a && ea ? [...(other.rules || r.rules ? [['Rules', other.rules ?? 'Usual rules', r.rules ?? 'Usual rules'] as [string, string, string]] : []), ...(!r.scenario.objective && !other.scenario.objective ? [] : [['Bell held', a.won ? 'Yes' : 'No', b.won ? 'Yes' : 'No'] as [string, string, string]]), ['People down', `${ea.down}`, `${eb.down}`], ['Pieces broken', `${ea.split + ea.burnt}`, `${eb.split + eb.burnt}`], ['Cost', `${a.cost}`, `${b.cost}`], ['First break', a.firstFail === null ? 'None' : clock(a.firstFail), b.firstFail === null ? 'None' : clock(b.firstFail)], ['Lasted', clock(a.survived), clock(b.survived)]] : [];
   return (
     <>
       <Progress r={r} />
@@ -153,7 +154,7 @@ export function Picked({ children }: { children?: ReactNode }) {
   if(g&&b&&alive(b,c))line=fitting?.inactive?'Awaiting restoration':evt?.observed??(motion?.used?'Spent this raid':'Ready');
   else if (rack) line = status?.observed ?? (empty ? 'Logs released' : b.cord !== undefined ? 'Wall rack ready. A guard or mason must reach the pull cord.' : 'Trip line armed. You can also send a guard or mason.');
   else if (person) { const n = noteAt(r, sel, c); line = isDown(r, sel, c) ? (killer ? <span>Killed by {sourceName(killer)}</span> : 'Out of the fight') : (b.animal || b.type === 'dornak') && n ? n.reason : n ? (b.type === 'villager' && n.state === 'guard' ? n.reason : DOING[n.state] ?? n.reason) : 'Not in the yard yet'; why = n && !isDown(r, sel, c) && n.reason !== line ? n.reason : undefined; if (why && typeof line === 'string' && why.startsWith(line)) { line = why; why = undefined; } }
-  else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`; }
+  else { const broke = past.find(e => rootId(e.id) === root && ((isFailure(e) && e.type !== 'shift') || e.type === 'burnt' || e.type === 'wrecked')), parts = r.bodies.filter(x => x && rootId(x.id) === root && alive(x, c)).length, e = broke ?? past.findLast(x => x.inferred && rootId(x.id) === root); line = b?.kind === 'building' && !broke ? about(b.type!)!.line : broke ? { release: 'The wood is whole, the fastening gave way', split: `Wood split, now in ${parts} parts`, fracture: `Stone broken, now in ${parts} parts`, burnt: 'Burnt through', wrecked: 'Wrecked' }[broke.type as string] ?? broke.observed : b?.kind === 'boulder' ? 'A thrown stone' : past.findLast(x => (x.type === 'ignite' || x.type === 'doused') && rootId(x.id) === root)?.type === 'ignite' ? 'On fire' : past.some(x => x.type === 'shift') ? 'Whole, but moved' : 'Whole and in place'; why = (broke && noteOn(trapRead(r).cause(broke))) ?? (e?.inferred && `${broke ? 'Likely cause: ' : ''}${e.inferred}`); }
   return (
     <aside className="panel inspect picked vellum" data-away={away} aria-label="Selected">
       <header>{b?.animal ? <img src={'/ui/icons/shop-'+b.animal+'.webp'} width={36} height={36} alt="" /> : g ? <img src={fittingPicture(g.kind)} width={28} height={28} alt="" /> : <UnitIcon size={28} n={person ? (b!.type ?? 'guard') : root.replace(/^frame-|-\d+$/g, '')} />}<b className={name ? 'folk-name' : undefined}>{name ?? pieceLabel(sel,fitting??r.blueprint.pieces.find(p=>p.id===sel))}</b>{phase === 'run' && <B n="eye" label="Look closer" k="focus" go={focusSelected} />}{person && <B n="film" label="Follow this one" k="follow" go={() => shoot('follow')} />}<B n="close" label="Close" go={() => { if (tight && card) return flip('card'); const back = phase === 'run' ? useGame.getState().squad.find(i => i !== sel && r.bodies.some(x => x?.id === i && alive(x, c))) : undefined; set({ sel: tight ? back ?? null : null, isolate: false }); }} /></header>
