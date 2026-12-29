@@ -115,7 +115,7 @@ test('equal budgets learn different counters from previous losses and preserve t
   for(const army of ['classic','fantasy'] as const){
     const wave=(intel:typeof arrows)=>waveOf(17,25,'normal',army,intel).people;
     assert.ok(wave(arrows).shield!>wave(blades).shield!);
-    assert.ok(wave(blades).bowman!>wave(arrows).bowman!);
+    const bow=army==='fantasy'?'orcbow':'bowman';assert.ok(wave(blades)[bow]!>wave(arrows)[bow]!);
     assert.deepEqual(wave(arrows),wave(arrows));
   }
   const s={...newSurvival('normal',17,'zombies'),wave:15};

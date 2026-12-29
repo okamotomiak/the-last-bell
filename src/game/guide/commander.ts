@@ -22,7 +22,7 @@ export const topicOf = (id: string) => TOPICS.find(t => t.id === id) ?? null;
 
 /** One of them, and several. */
 export const NAMES: Partial<Record<Asset, readonly [string, string]>> = {
-  footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], captain: ['Captain', 'Captains'], torch: ['Torchbearer', 'Torchbearers'],
+  footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], orcbow: ['Orc archer', 'Orc archers'], captain: ['Captain', 'Captains'], torch: ['Torchbearer', 'Torchbearers'],
   sapper: ['Sapper', 'Sappers'], stealthGrappler: ['Grappler', 'Grapplers'], mountedArcher: ['Mounted archer', 'Mounted archers'], batSwarm: ['Bat swarm', 'Bat swarms'], dornak: ['Dornak', 'Dornaks'],
   orc: ['Orc', 'Orcs'], warg: ['Warg', 'Wargs'], troll: ['Troll', 'Trolls'], golem: ['Forest golem', 'Forest golems'], powderGoblin: ['Powder goblin', 'Powder goblins'], harpy: ['Harpy', 'Harpies'], necromancer: ['Necromancer', 'Necromancers'], siegeGiant: ['Siege giant', 'Siege giants'], wyvern: ['Wyvern', 'Wyverns'],
   catapult: ['Catapult', 'Catapults'], ballista: ['Ballista', 'Ballistas'], volley: ['Volley cart', 'Volley carts'], ram: ['Ram', 'Rams'], trebuchet: ['Trebuchet', 'Trebuchets'], tower: ['Siege tower', 'Siege towers'], bastion: ['Stone siege tower', 'Stone siege towers'],
@@ -56,7 +56,7 @@ export interface Raid {
   scores: Score[]; /** the one who trusts two weighs pairs from wave 8 */ pairs?: { a: Asset; b: Asset; fit: number }[];
   flank: { k: Asset; side: string }[]; feint?: { side: string; men: { k: Asset; n: number }[] };
 }
-const RANKS: Asset[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orc', 'warg', 'captain'];
+const RANKS: Asset[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orcbow', 'orc', 'warg', 'captain'];
 const count = (s: SurvivalState) => { const sc = survivalScenario(s), n = new Map<Asset, number>(); for (const g of sc.groups) n.set(g.type!, (n.get(g.type!) ?? 0) + g.count); for (const e of sc.engines ?? []) n.set(e.type, (n.get(e.type) ?? 0) + 1); return { sc, n }; };
 
 /** Who comes, and why: a Survival wave on Normal, led by a commander of this kind. */
@@ -82,14 +82,14 @@ export function plan(p: Plan): Raid {
 /** How well a raider does against a castle for its price, before anybody's taste or memory. */
 export const fitOf = (c: Castle, k: Asset) => values({ n: 9, army: 'classic', seed: 1, chief: 1, castle: c, ranks: {}, special: [] })(k) / (STYLE[styleOf(1, 1)].likes[k] ?? 1) / 1.05;
 export const FITS: { name: string; of: Asset[] }[] = [
-  { name: 'Foot soldiers', of: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orc', 'warg'] }, { name: 'Specialists and beasts', of: ['sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern'] }, { name: 'Engines', of: ['catapult', 'ballista', 'volley', 'ram', 'trebuchet', 'tower', 'bastion'] },
+  { name: 'Foot soldiers', of: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orcbow', 'orc', 'warg'] }, { name: 'Specialists and beasts', of: ['sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern'] }, { name: 'Engines', of: ['catapult', 'ballista', 'volley', 'ram', 'trebuchet', 'tower', 'bastion'] },
 ];
 export interface Leader { style: Style; name: string; face: Asset; /** as the word from the road puts it */ heard: string; what: string; likes: Asset[]; answer: string }
 export const LEADERS: Leader[] = [
   { style: 'engineer', name: 'The Engineer', face: 'captain', heard: 'would rather break a wall than climb it', what: `Spends ${Math.round(100 * (STYLE.engineer.engines - 1))}% more on engines, and likes people who dig and blast.`, likes: ['sapper', 'powderGoblin', 'siegeGiant', 'shield'], answer: 'Keep a ballista or a mangonel for the engines, and a second line behind the wall.' },
   { style: 'rider', name: 'The Rider', face: 'mountedArcher', heard: 'strikes fast and likes a way round', what: `Spends ${Math.round(100 * (1 - STYLE.rider.engines))}% less on engines. In Survival, fast raiders are sent to your weaker side.`, likes: ['mountedArcher', 'warg', 'stealthGrappler', 'harpy'], answer: 'Make both sides about as strong, and leave no wall without somebody watching it.' },
   { style: 'butcher', name: 'The Butcher', face: 'orc', heard: 'believes in numbers', what: `Spends ${Math.round(100 * (1 - STYLE.butcher.engines))}% less on engines and more on the crowd.`, likes: ['footman', 'axeman', 'orc', 'ram'], answer: 'Caltrops, log rolls and stones do most where people stand close together.' },
-  { style: 'pair', name: 'The Matchmaker', face: 'troll', heard: 'puts all their faith in two kinds of fighter', what: `From wave ${DUO_FROM}, nine tenths of the money goes on two kinds of raider that cover for each other. After a clear loss they bring another pair.`, likes: ['shield', 'axeman', 'troll', 'bowman'], answer: 'Find out which half protects the other, and take that one down first.' },
+  { style: 'pair', name: 'The Matchmaker', face: 'troll', heard: 'puts all their faith in two kinds of fighter', what: `From wave ${DUO_FROM}, nine tenths of the money goes on two kinds of raider that cover for each other. After a clear loss they bring another pair.`, likes: ['shield', 'axeman', 'troll', 'orcbow'], answer: 'Find out which half protects the other, and take that one down first.' },
   { style: 'wary', name: 'The Wary One', face: 'ladder', heard: 'never forgets where their people died', what: 'After two raids that died in one place, nobody goes there again, even if it stands wide open. They make another way in.', likes: ['ladder', 'axeman', 'sapper', 'orc'], answer: 'Do not live off one trapped gap. Watch the walls beside it as well.' },
   { style: 'trickster', name: 'The Trickster', face: 'stealthGrappler', heard: 'likes you to look the wrong way', what: 'A loud attack comes first, where raids got furthest before. The real one comes 26 seconds later from the other side.', likes: ['ladder', 'axeman', 'mountedArcher', 'warg'], answer: 'Hold a few fighters back on the quiet side for the first 26 seconds.' },
 ];

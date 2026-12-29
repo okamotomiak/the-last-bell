@@ -790,7 +790,7 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
 });
 raider('orcbow', [['Army', 'Fantasy']], {
   what: 'An orc with a bow. It hangs back and picks off your people who have no cover.',
-  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
+  how: ['Orc archers join Fantasy in wave four.', 'Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
   steps: ['It stops 7 to 17 metres away.', 'It shoots your archers first.', 'When the way to the bell is open it comes too.'],
   good: ['Archers on a bare pile of stones', 'A deck with no shields'],
   bad: ['Tall cover along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
@@ -852,7 +852,7 @@ raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great ca
   bad: ['A guard on the wall, who pushes the ladder off', 'Archers while he is carrying or climbing', 'A wall too high for the ladder'], also: ['ladder', 'guard', 'stone'],
   know: { text: 'One night in March 1314, about thirty men climbed the north face of Edinburgh’s castle rock and went over the wall on rope ladders. Their guide knew the way because he used to slip out to meet his sweetheart.', source: 'Edinburgh Castle', url: 'https://blog.edinburghcastle.scot/750-years-of-robert-the-bruce/' },
 });
-raider('bowman', [], {
+raider('bowman', [['Army', 'Classic']], {
   what: 'A raider who stays back and shoots at your people.',
   how: ['He stops well back, at a spot from which he can see one of your people. Once the way in opens, he looks for a reachable wall or platform with a clear shot. He prefers exposed targets and shoots at knights when nobody else is in sight.', 'He has little health and does not like a close fight. Left alone, he slowly empties your walls.'],
   steps: ['He finds a spot 7 to 17 metres away.', 'He shoots again and again, at your archers first.', 'When the way to the bell is open he comes too.'],

@@ -51,7 +51,7 @@ test('zombies stay exclusive and mixed fantasy ranks scale through endless waves
           for (const k of ['warg', 'orc', 'troll'] as const) assert.equal(!!people[k], here(k), `${k} in wave ${wave}`);
           if (wave >= 5) {
             const room = waveBudget(wave,d,people === village.people) - (people.golem ?? 0)*40;
-            if (room >= 49) assert.ok(people.shield && people.bowman);
+            if (room >= 49) assert.ok(people.shield && people.orcbow && !people.bowman);
           }
         }
       }

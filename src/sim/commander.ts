@@ -46,10 +46,12 @@ export function traits(c?: Castle) {
   return { walls, open: 1 - walls, wood: walls * c.wood / all, stone: walls * c.stone / all, high: walls * upTo(c.high - 1.4, 2), gate: c.gates ? 1 : 0, traps: upTo(c.traps, 6), bows: upTo(1.4 * c.bows / men, 1), blades: upTo(1.4 * c.blades / men, 1), engines: upTo(c.engines, 3), crowd: upTo(c.crowd - 2, 4) };
 }
 type Traits = NonNullable<ReturnType<typeof traits>>;
+/** An orc archer hunts the same people as a bowman. */
+const shooter = (t: Traits) => .5 + 1.5 * t.blades + .4 * t.walls;
 /** How well each of them does against such a castle for their price. Set from 460 test raids, see tests/worth.lab.ts. About 1 is ordinary.
  *  The plans tried there have no gates and no walls above 3 m, so what rams and towers gain from those is a guess. */
 const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
-  footman: t => .5 + 1.6 * t.open + .6 * t.traps, axeman: t => .4 + 1.3 * t.wood + 1.7 * t.stone + .7 * t.open, shield: t => .3 + 1.2 * t.bows, ladder: t => .3 + 1.4 * t.wood * (1 - .4 * t.high) + .4 * t.open, bowman: t => .5 + 1.5 * t.blades + .4 * t.walls, torch: t => .2 + 1.6 * t.wood,
+  footman: t => .5 + 1.6 * t.open + .6 * t.traps, axeman: t => .4 + 1.3 * t.wood + 1.7 * t.stone + .7 * t.open, shield: t => .3 + 1.2 * t.bows, ladder: t => .3 + 1.4 * t.wood * (1 - .4 * t.high) + .4 * t.open, bowman: shooter, orcbow: shooter, torch: t => .2 + 1.6 * t.wood,
   orc: t => .4 + .5 * t.wood + 1.7 * t.stone + .9 * t.open, warg: t => .4 + 1.4 * t.open + .8 * t.traps, troll: t => .6 + 1.2 * t.wood + .9 * t.blades + .4 * t.stone,
   batSwarm: t => .2 + 1.1 * t.crowd + .3 * t.bows, sapper: t => .2 + 1 * t.wood + 1.5 * t.stone + .3 * t.high, stealthGrappler: t => .3 + .5 * t.walls + 1.1 * t.high, mountedArcher: t => .3 + 1.4 * t.blades + .4 * t.wood,
   powderGoblin: t => .5 + 2 * t.wood + .8 * t.stone + .7 * t.gate, harpy: t => .6 + .9 * t.bows + .6 * t.open, necromancer: t => .3 + .8 * t.blades, siegeGiant: t => .2 + .9 * t.stone + .5 * t.blades, wyvern: t => .4 + 2.2 * t.engines + .4 * t.open,
@@ -58,7 +60,7 @@ const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
 /** Who answers what stopped the last raid. */
 const COUNTER = {
   classic: { arrows: 'shield', blades: 'bowman', traps: 'footman', walls: 'ladder' },
-  fantasy: { arrows: 'shield', blades: 'bowman', traps: 'warg', walls: 'orc' },
+  fantasy: { arrows: 'shield', blades: 'orcbow', traps: 'warg', walls: 'orc' },
 } as const;
 export const counter = (threat: Intel['threat'], army: Army): RaiderType => army === 'zombies' ? 'zombie' : COUNTER[army][threat];
 
@@ -66,10 +68,10 @@ export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary' | 'tricks
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
   engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2, bastion: 1.3 } },
-  rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3 } },
+  rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3, orcbow: 1.3 } },
   butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },
-  wary: { engines: 1, likes: { ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2 } },
+  wary: { engines: 1, likes: { ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2, orcbow: 1.2 } },
   trickster: { engines: .8, likes: { footman: 1.3, ladder: 1.4, axeman: 1.4, orc: 1.3, warg: 1.3, mountedArcher: 1.4, stealthGrappler: 1.3 } },
 };
 /** The n-th to lead this siege. No two in a row are alike. */
@@ -92,7 +94,7 @@ export const feints = (o: { army: Army; seed: number; chief: number; intel?: Int
 export function decoys(people: Partial<Record<RaiderType, number>>): Partial<Record<RaiderType, number>> {
   const men = (Object.entries(people) as [RaiderType, number][]).filter(e => e[1] > 0), out: Partial<Record<RaiderType, number>> = {};
   let purse = FEINT.share * men.reduce((s, [k, n]) => s + n * TROOP_COST[k], 0);
-  for (const [k, n] of men.filter(([k]) => ['footman', 'shield', 'bowman', 'warg', 'torch'].includes(k)).sort((a, b) => TROOP_COST[a[0]] - TROOP_COST[b[0]])) {
+  for (const [k, n] of men.filter(([k]) => ['footman', 'shield', 'bowman', 'orcbow', 'warg', 'torch'].includes(k)).sort((a, b) => TROOP_COST[a[0]] - TROOP_COST[b[0]])) {
     const m = Math.min(Math.ceil(n * .75), Math.floor(purse / TROOP_COST[k])); if (m > 0) { out[k] = m; purse -= m * TROOP_COST[k]; }
   }
   return out;
@@ -112,7 +114,7 @@ export const DUOS: Record<'classic' | 'fantasy', Duo[]> = {
     { a: 'sapper', b: 'footman', share: .4, most: 12, fit: t => .6 + .9 * t.open + .7 * t.stone },
   ],
   fantasy: [
-    { a: 'troll', b: 'bowman', share: .64, most: 20, fit: t => .6 + .8 * t.open + 1.2 * t.wood + .4 * t.stone },
+    { a: 'troll', b: 'orcbow', share: .64, most: 20, fit: t => .6 + .8 * t.open + 1.2 * t.wood + .4 * t.stone },
     { a: 'warg', b: 'harpy', share: .55, most: 80, fit: t => .3 + 1.3 * t.open + .3 * t.wood + .2 * t.bows },
   ],
 };
