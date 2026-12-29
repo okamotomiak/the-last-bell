@@ -24,3 +24,13 @@ for (const [place, count, seed] of [['frost', 6, 1], ['narrows', 6, 1], ['lanter
     }
     assert.ok(bears(sim).length > 0 && bears(sim).every(u => Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) < 8), 'whoever lives is at the bell');
   });
+test('a bear wedged between two teeth of a battlement gets out, though the foot of its next wall is within arm\'s reach', () => {
+  const { sim } = siege('frost', 1, 1); try {
+    while (!bears(sim).length) sim.step(); const u = bears(sim)[0], at = [-15.7, -1.85];
+    // nobody left to hunt: its way goes up the high wall just behind the teeth
+    for (const o of sim.units.list) if (o.side === 'home') sim.units.hurt(o, 99, u.id, 'Mauled', 'cut');
+    u.climb = null; u.route = undefined; u.path = []; u.mem.scan = 0; u.b.rb.setTranslation({ x: at[0], y: 4.93 + u.hh + u.r, z: at[1] }, true); u.b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    let t = 0; do { sim.step(); t++; } while (t < 14 * 60 && Math.hypot(u.x - at[0], u.z - at[1]) < 1.5);
+    assert.ok(t < 14 * 60, `still there after 14 s, ${u.state}: ${u.reason}`); assert.ok(u.hp > 0);
+  } finally { sim.free(); }
+});
