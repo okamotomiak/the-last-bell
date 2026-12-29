@@ -1401,11 +1401,12 @@ function inHand(type: string, scale: number, shoulder: number, left: number, sli
   if (left > 0 && left < 1) { // the other hand is on its way to it, and pulls it into its own reach only as it gets there
     fit(0); V3.setFromMatrixPosition(GM); GM.setPosition(x, y, z); fit(other); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(V3, 1 - left));
   } else fit(other);
-  if (w && type === 'guard') {
-    // His fist goes past the shoulder now on this side of it and now on that: what holds it off there changes sides bit by bit.
+  if (w) {
+    // A fist goes past the shoulder, or a haft past the head, now on this side of it and now on that: what holds it off there changes sides bit by bit.
     V3.set(GM.elements[12] - x, GM.elements[13] - y, GM.elements[14] - z).divideScalar(scale); const { off } = w, far = V3.sub(off).length(), since = Math.abs(tick - w.offAt), most = .05 * since;
     if (since < 6 && far > most) V3.multiplyScalar(most / far); off.add(V3); w.offAt = tick;
     GM.elements[12] = x + off.x * scale; GM.elements[13] = y + off.y * scale; GM.elements[14] = z + off.z * scale;
+    if (type !== 'guard') { if (left > 0 && left < 1) { O.setFromMatrixPosition(GM); fitShaft(right, other || undefined, scale, shoulder); GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, 1 - left)); } fitShaft(right, left < 1 ? undefined : other || undefined, scale, shoulder); }
   }
   if (by < 1) { GM.elements[12] = mix(x, GM.elements[12], by); GM.elements[13] = mix(y, GM.elements[13], by); GM.elements[14] = mix(z, GM.elements[14], by); }
 }
