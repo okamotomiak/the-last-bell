@@ -203,9 +203,9 @@ add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide
   know: all.find(e => e.id === 'plank')!.know,
 });
 add('build', 'arch', 'Arch', 'arch', [['Cost', price(ARCH.n * SPEC.wedge.cost)], ['Weight', kg(ARCH.n * weight('wedge'))], ['Opening', `${m(ARCH.inner * 2)} wide`], ['Stones', String(ARCH.n)]], {
-  what: 'Seven arch stones in a half circle. It makes an opening in a stone wall and carries what is built on top.',
+  what: 'A stone arch on level feet. Raise it on piers or join several arches into a vaulted roof.',
   how: ['Weight on an arch does not bend it. Each stone passes the push to the next, round the curve and down into the two feet.', 'In the demo the arch carries a great stone, then a 120 kg boulder lands on that. Nothing moves. A hard hit from the side is another matter.'],
-  steps: ['Find level ground, or two piers of the same height.', 'Pick Arch and point at the middle of the opening. All seven stones go in at once, with mortar.', 'Put stone against the feet so they cannot slide apart, then build on top.'],
+  steps: ['Find level ground, or two piers of the same height.', 'Choose the opening width and pier height, then aim at the middle. Each ring uses seven mortared stones.', 'Choose Vaulted roof and set the depth to shelter troops from falling shots. Keep the ends clear for access. A heavy hit can break the stones or bring a pier down.'],
   good: ['A doorway in a stone wall', 'Holding up a high stone walk', 'A gap your guard can fill alone'],
   bad: ['Boulders that strike it side on', 'Feet with nothing beside them', 'It is an open door. Somebody has to hold it'], also: ['wedge', 'block', 'guard'],
   know: { text: 'The Zhaozhou Bridge in China crosses its river in a single 37 metre stone arch. Li Chun finished it in the year 605, and it is still there.', source: 'American Society of Civil Engineers', url: 'https://www.asce.org/about-civil-engineering/history-and-heritage/historic-landmarks/zhaozhou-bridge' },
@@ -230,8 +230,8 @@ knot('iron', 'Iron', [['Joins', 'Wood to wood or ground']], {
   know: { text: 'When the Roman army left its fort at Inchtuthil in Scotland, it buried about 875,000 iron nails in a pit, seven tonnes of them, rather than carry them home.', source: 'Australian National University Classics Museum', url: 'https://slll.cass.anu.edu.au/classics-museum/catalogue/objects/five-roman-nails-201214' },
 });
 knot('mortar', 'Mortar', [['Joins', 'Stone to stone or ground']], {
-  what: 'Glue for stone. It makes many small blocks behave like one big one.',
-  how: ['A dry wall loses its top stones first, because nothing holds them down. Mortar lets those stones hang on to the ones below.', 'It is stiff and it does not stretch. A sharp, heavy blow cracks the joint at once, and a wall that is all one lump can tip as one lump.'],
+  what: 'Mortar binds stones together and spreads the load across their joints.',
+  how: ['Mortar holds best when the stones press together. A hard blow can crack a joint at once. A steady pull can tear it open over time.', 'An intact row can carry part of a damaged vault. If the stones hang by their edges, watch for more to fall.'],
   steps: ['Choose Mortar before you place new stone, next to the Turn button. The Arch tool always uses it.', 'Or select a stone and switch “Set” to Mortar. The button shows the cost.', 'Or pick Fasten [({fasten})|] and [click|tap] a joint between two stones.'],
   good: ['The top course of any wall', 'Tall, thin walls', 'Rainy yards, where dry stone slips'],
   bad: ['Trebuchet stones, which crack it', 'It cannot join stone to wood'], also: ['stone', 'arch', 'trebuchet'],

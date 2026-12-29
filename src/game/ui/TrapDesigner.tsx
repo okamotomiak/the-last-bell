@@ -6,6 +6,7 @@ import { useMemo, useCallback, useEffect, useRef, useState, type ReactNode } fro
 import { meaning, typing, onControl } from '../keys.ts';
 import { brushPart, shiftParts, tiltPart, turnPart, mirror, pasteParts, type PartClipboard, type Change } from '../workshopEdits.ts';
 import type { Grip } from './partHandles.ts';
+import { ArchControls } from './ArchControls.tsx';
 import { canTilt, cost, pieceLabel, sizeOf, type Blueprint, type Piece, type V3 } from '../../sim/model.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { mechanismLock, unlockAfter } from '../../sim/unlocks.ts';
@@ -176,6 +177,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const after = useRef<() => void>(() => {});
   const [tool, pick] = useState<Tool>('select'),
     [pending, setPending] = useState<Pending>({});
+  const lastMaterial = useRef<Tool>(defaults.stock);
   const [brush, configure] = useState<Brush>(defaults),
     [snap, latch] = useState(true),
     [autoJoin, setAutoJoin] = useState(true);
@@ -208,7 +210,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     testing = !!film || test.busy;
   const finished = !!film && film.end >= testLimit;
   const [mechanisms, switchRack] = useState(!!request.aside?.mechanisms);
-  const stock = parts.some((k) => k === tool);
+  const stock = tool === 'arch' || parts.some((k) => k === tool);
   const part = bp.pieces.find((p) => p.id === selected);
   const ids = part ? [part.id, ...(group ?? []).filter((id) => id !== part.id && bp.pieces.some((p) => p.id === id))] : [];
   const reflection = mirrorAt !== undefined && ids.length && !testing ? mirror(bp, ids, mirrorAt) : undefined;
@@ -310,8 +312,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const cue = coach?.focus; useEffect(() => { if (palette || adjust) fold(false); }, [cue, palette, adjust]);
   const tabName = stock ? (tool === 'post' ? 'Post height' : 'Settings') : rope ? lineName(rope.id) : part ? 'Adjust' : 'Inspect';
   useEffect(() => {
-    if (rack.current) rack.current.scrollTop = 0;
-  }, [details, selected, tool, testing, progress]);
+    const panel = rack.current;
+    if (!panel) return;
+    // On a tall screen the settings sit below the entire tool palette.
+    const paletteVisible = panel.querySelector<HTMLElement>('.bench-parts')?.offsetHeight;
+    panel.scrollTop = tool === 'arch' && details && paletteVisible ? panel.scrollHeight : 0;
+  }, [details, selected, tool, testing, progress, brush.arch?.depth]);
   function changeView(v: Viewpoint) {
     chooseArea(false);
     if (v !== view.view) {
@@ -348,7 +354,13 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   function activate(t: Tool, id?: string) {
     chooseArea(false);
     const f = id ?? (t === 'wire' || t === 'pulley' ? rope?.id : undefined);
-    if (parts.some((k) => k === t)) switchRack(mechanismParts.some(k => k === t));
+    if (t === 'arch' || parts.some(k => k === t)) {
+      lastMaterial.current = t;
+      switchRack(mechanismParts.some(k => k === t));
+      const stock = t === 'arch' ? 'wedge' : t as Stock;
+      configure({ ...brush, stock, tilt: t === brush.stock ? brush.tilt : undefined,
+        lean: t === brush.stock ? brush.lean : undefined, lift: 0 });
+    }
     pick(t);
     markLimit(undefined);
     reflectAt(undefined);
@@ -357,8 +369,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     message('');
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
-    inspect(t === 'select' && !!next);
-    if (parts.some((k) => k === t)) configure({ ...brush, stock: t as Stock, tilt: t === brush.stock ? brush.tilt : undefined, lean: t === brush.stock ? brush.lean : undefined, lift: 0 });
+    inspect(t === 'arch' || (t === 'select' && !!next));
     if (t === 'entry' || (t === 'wire' && f)) changeView('Top');
   }
   function placeMark() {
@@ -397,7 +408,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       bp.pieces.some((p) => p.id === id) &&
       bp.fastenings.some((f) => !f.cable && (f.a === id || f.b === id) && !remaining.some((n) => n.id === f.id));
     const tidy = next.pieces.some((p) => p.gear?.cords?.length) ? { ...next, pieces: pruneCords(next.pieces, next.fastenings) } : next;
-    set({ bp: tidy, progress: fromList ? progress + 1 : 0, selected: id, group: id && ids.includes(id) ? ids : undefined });
+    set({ bp: tidy, progress: fromList ? progress + 1 : 0, selected: id, group: tool === 'arch' && id && !fromList ? tidy.pieces.slice(bp.pieces.length).map(p => p.id)
+      : id && ids.includes(id) ? ids : undefined });
     markLimit(undefined);
     reflectAt(undefined);
     if (freed) warn('A joint came loose. Use Join to fasten touching parts again, or Undo.');
@@ -507,6 +519,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     remember(plan ? { plan, bp: next } : undefined);
     message('');
     pick('select');
+    lastMaterial.current = defaults.stock;
     configure(defaults);
     setPending({});
     camera(viewpoint(initialView));
@@ -695,7 +708,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         stone: 'stone',
         fasten: 'joint',
         erase: 'erase',
-        last: brush.stock,
+        last: lastMaterial.current,
       };
       if (k === 'escape') cancel();
       else if (e.metaKey || e.ctrlKey) {
@@ -723,7 +736,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       } else if (action === 'tilt') {
         const tilt = (roll: number) => Math.max(-90, Math.min(90, roll + (e.shiftKey ? -5 : 5)));
         if (stock && tool === 'brace') configure({ ...brush, manual: true, roll: tilt(brush.roll) });
-        else if (stock && canTilt(brushPart(bp, brush))) configure({ ...brush, tilt: tilt(brush.tilt ?? 0) });
+        else if (tool === 'wedge' || (stock && tool !== 'arch' && canTilt(brushPart(bp, brush)))) configure({ ...brush, tilt: tilt(brush.tilt ?? 0) });
         else if (!stock && part && canTilt(part)) apply(tiltPart(bp, part, tilt(part.roll ?? 0)), part.id);
       } else if (action === 'remove' && selected) remove(selected);
       else if (action === 'copy' && part && !part.tree) copy(part);
@@ -740,6 +753,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const tips: Partial<Record<Tool, string>> = {
     post: assist && !brush.cuts?.post && (view.view === 'Front' || view.view === 'Side')
       ? (coarse() ? 'Tap' : 'Click') + ' below a raised deck to fit a post, or above to stack it.' : frameHint,
+    arch: 'Set width and pier height in Settings. Pick Vaulted roof for a covered passage.',
     plank: frameHint, sawn: frameHint, merlon: frameHint,
     select: rope
       ? 'Drag a gold knot to reattach it. Move red stakes in Top view.'
@@ -805,8 +819,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     show(undefined);
   };
   const toolButton = (t: Tool) => {
-    const after = unlockAfter(t);
-    const idea = supplies && lockOf(t, supplies.known);
+    const kind = t === 'arch' ? 'wedge' : t;
+    const after = unlockAfter(kind);
+    const idea = supplies && lockOf(kind, supplies.known);
     const requirement = wave && wave <= after ? 'After wave ' + after : idea ? 'Needs ' + idea.name : undefined;
     return <ToolChoice key={t} requirement={lesson ? undefined : requirement} t={t} mark={coach?.focus === t} tool={tool} choose={() => { activate(t); if (t !== 'select') fold(true); }} />;
   };
@@ -1229,7 +1244,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </div>
             {mechanisms && !lesson && <button type="button" className="btn bench-guide" onClick={readGuide}><Icon n="book" size={18} />How these work</button>}
             <div className="bench-parts" data-pairs={mechanisms || undefined}>
-              {(mechanisms ? devices : timberParts).map(toolButton)}
+              {(mechanisms ? devices : timberParts).map(t => t === 'wedge' ? [toolButton('arch'), toolButton(t)] : toolButton(t))}
             </div>
             {mechanisms && <><h2>Wild animals</h2><div className="bench-parts" data-pairs>{toolButton('dog')}{toolButton('bear')}</div>
               <small className="animal-note">Keep them penned. They attack either side.</small></>}
@@ -1367,7 +1382,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </div>
             </div>
           )}
-          {stock ? (
+          {tool === 'arch' ? (
+            <div className="bench-stack">
+              <ArchControls size={brush.arch} change={arch => configure({ ...brush, arch })} />
+              <button className="btn" onClick={() => configure({ ...brush, yaw: (brush.yaw + 90) % 360 })}>
+                <BuildIcon n="turn" size={22} /> Turn · {brush.yaw}°
+              </button>
+              <small>Both feet need level ground or matching supports. Use Join to change the mortar.</small>
+            </div>
+          ) : stock ? (
             <StockControls
               footKind={binding}
               brush={brush}

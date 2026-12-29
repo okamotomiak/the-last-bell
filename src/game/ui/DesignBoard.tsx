@@ -31,6 +31,7 @@ import {
 } from '../../sim/model.ts';
 import {
   bench,
+  benchArch,
   blank,
   centre,
   groupAt,
@@ -102,8 +103,8 @@ function ropeSpot(pt: XY, lines: DrawnLine[], snap: boolean, skip?: string) {
 // Join tags stand clear of the join, so its hardware stays in view.
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
-  'signal' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
-export type Brush = StockBrush;
+  'signal' | 'arch' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
+export type Brush = StockBrush & { arch?: import('../../sim/model.ts').ArchSize };
 export type Pending = { knot?: Hold; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
 export type DesignBoardProps = {
@@ -331,7 +332,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const cordTarget = !film && tool==='signal' && cursor ? frame.signalHit(cursor,bp.pieces,!!timber) : undefined;
   const spikeOn = !film && tool === 'spikes' && cursor ? hit(cursor, bp.pieces) : undefined;
   const control = !!film;
-  const stockTool = parts.some((k) => k === tool);
+  const stockTool = tool === 'arch' || parts.some((k) => k === tool);
   const jointsAt = useMemo(() => joints(bp).map((j) => ({ ...j, at: screen(j.p) })), [frame, bp]);
   const wireMode = tool === 'wire' && focus;
   const lineTool = tool === 'rope' || tool === 'chain';
@@ -440,7 +441,18 @@ export function DesignBoard(props: DesignBoardProps) {
     const height = part?.kind === 'post' ? fixed(sizeOf(part)[1]) + ' m · ' : '';
     return (done ? 'Joined to ' : 'Join to ') + target + ' · ' + jointHelp[props.autoJoin!].name + ' · ' + height + price;
   }
-  function place(p: Piece) {
+  function archAt(pt: XY) {
+    const [x, , z] = world(pt, axis === 1 ? 0 : plane);
+    const grid = (n: number) => snap ? Math.round(n * 4) / 4 : +n.toFixed(2);
+    return benchArch(bp, grid(x), grid(z), brush.yaw, brush.lift, brush.arch);
+  }
+  function place(pt: XY) {
+    if (tool === 'arch') {
+      const arch = archAt(pt);
+      if (edit(arch.bp, arch.stones[0].id)) pointAt(undefined);
+      return;
+    }
+    const p = getPiece(pt)!;
     const next = propose(p);
     if (!edit(next.bp, p.id)) return;
     if (next.marks.length && typeof next.bp !== 'string') props.message(connection(next.marks, next.bp, p, true));
@@ -480,16 +492,15 @@ export function DesignBoard(props: DesignBoardProps) {
   };
   const display = moving?.bp ?? doing?.change.bp ?? bp;
   const limit = moving?.limit ?? doing?.change.limit ?? props.limit;
-  const ghost = props.guide ? props.guide.preview :
-    cursor && !showAll && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit
-      ? fitting
-        ? typeof brace === 'object'
-          ? brace
-          : undefined
-        : getPiece(cursor)
-      : undefined;
-  const placement = ghost && propose(ghost);
-  const proposal = placement?.bp;
+  const previewing = cursor && !showAll && !film && (!drag || drag.button === 0) && stockTool && !drag?.orbit;
+  const arch = !props.guide && previewing && tool === 'arch' ? archAt(cursor) : undefined;
+  const ghost = props.guide ? props.guide.preview : arch ? arch.stones[0] :
+    previewing ? fitting ? typeof brace === 'object' ? brace : undefined : getPiece(cursor) : undefined;
+  const ghosts = arch?.stones ?? (ghost ? [ghost] : []);
+  const placement = !arch && ghost ? propose(ghost) : undefined;
+  const proposal = arch && typeof arch.bp !== 'string' ? outsideError(bp, arch.bp, yard) ?? arch.bp : arch?.bp ?? placement?.bp;
+  const archCost = arch && proposal && typeof proposal !== 'string'
+    ? { pieces: arch.stones, fastenings: proposal.fastenings.slice(bp.fastenings.length) } : undefined;
   const marks = placement?.marks ?? moving?.marks ?? [];
   const joined = proposal && typeof proposal !== 'string' ? proposal : moving?.bp;
   // An existing mismatch belongs to the supports, not every new cursor position.
@@ -530,8 +541,7 @@ export function DesignBoard(props: DesignBoardProps) {
       back: { x: 0, y: 1 },
     };
     if (key === 'Enter' && !film && stockTool && !fitting) {
-      const p = getPiece(mouse)!;
-      place(p);
+      place(mouse);
       return true;
     }
     const d = dir[key];
@@ -807,8 +817,7 @@ export function DesignBoard(props: DesignBoardProps) {
       return;
     }
     if (stockTool) {
-      const p = getPiece(pt)!;
-      place(p);
+      place(pt);
       return;
     }
     if ((tool === 'wire' && !focus) || (tool === 'pulley' && !focus)) {
@@ -907,6 +916,7 @@ export function DesignBoard(props: DesignBoardProps) {
             {typeof proposal === 'string'
               ? proposal
               : yardError ? 'Yard · ' + yardError
+              : archCost ? archCost.pieces.length + ' stones · ' + (props.village ? priceText(priceOf(archCost)) : cost(archCost) + ' credits')
               : fitting
                 ? sizeOf(ghost)[0].toFixed(2) + ' m · ' + (pieceCost(ghost) + 2 * FASTEN_COST.iron) + ' credits with iron'
                 : centre(ghost).map(fixed).join('  ·  ') + ' m'}
@@ -946,14 +956,14 @@ export function DesignBoard(props: DesignBoardProps) {
           bp={(ghost?.gear?.drop || ghost?.gear?.endHeight || ghost?.gear?.sections) && proposal && typeof proposal !== 'string'
             ? {...display,pieces:proposal.pieces.slice(0,-1)} : display}
           routes={moving || doing ? linesAt(display, null, 0, undefined, yard) : routes}
-          ghost={ghost}
+          ghosts={ghosts}
           moving={editingSocket}
           selected={selected}
           film={film}
           invalid={invalid}
         />
         <svg className="design-overlay" aria-hidden="true">
-          {!film && [...display.pieces,...(ghost?[ghost]:[])].map(p=>{
+          {!film && [...display.pieces,...ghosts].map(p=>{
             if(p.gear?.kind!=='bow'||(view.view==='Front'&&p.yaw%180===0))return null;
             const dip=Math.tan(boltAngle(p.gear));
             const at=(x:number,z:number)=>screen(add(centre(p),rot(pieceQ(p),[x,.43-dip*z-.00425*(z-.5)**2,z])));
@@ -1069,7 +1079,7 @@ export function DesignBoard(props: DesignBoardProps) {
           {!showAll && yard?.conflict?.map(i => (
             <polygon key={'level-'+i} className="part-rim invalid yard-level" points={frame.outline(display.pieces[i])} />
           ))}
-          {ghost && <polygon className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(ghost)} />}
+          {ghosts.map(p => <polygon key={p.id} className={'part-rim' + (invalid ? ' invalid' : '')} points={frame.outline(p)} />)}
           {!invalid && marks.map(({at, host}) => {
             const {x, y} = screen(at);
             return (

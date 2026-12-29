@@ -214,6 +214,8 @@ export interface Scenario {
 export type Mat = 'wood' | 'stone' | 'engine' | 'trap' | 'house';
 interface Spec { size: V3; cost: number; name: string; pitch: number; mat: Mat; shape: 'log' | 'board' | 'stone' | 'wedge' | 'gate' | 'bridge' | 'stairs' | 'engine' | 'trap' | 'building'; blurb: string; mass?: number }
 /** Seven arch stones make a half circle: 1.25 m inside radius, 0.5 m thick. */
+export type ArchSize = { width: number; pier: number; depth: number };
+export const ARCH_SIZE: ArchSize = { width: 2.5, pier: 0, depth: 0.5 };
 export const ARCH = { n: 7, inner: 1.25, thick: 0.5, outerChord: 0.799, taper: 0.714 };
 export const POST_HEIGHTS = [2.4, 3.6, 4.8] as const;
 export const SPEC: Record<Kind, Spec> = {
@@ -396,6 +398,15 @@ export function cutError(p: Sizing) {
   const d = p.cut;
   if (p.round !== undefined && (p.round !== true || (p.kind !== 'stone' && p.kind !== 'block') || !d || d[0] !== d[1] || d[1] !== d[2])) return 'Invalid round stone';
   if (d === undefined) return null;
+  // The seven voussoirs scale together in the arch plane. Keeping their taper
+  // fixed makes the faces meet at every span. Each ring is half a metre deep.
+  if (p.kind === 'wedge') {
+    if (!Array.isArray(d) || d.length !== 3 || !d.every(Number.isFinite)) return 'Invalid arch stone dimensions';
+    const scale = d[1] / ARCH.thick;
+    return d[2] === ARCH_SIZE.depth &&
+      scale >= .8 && scale <= 2 && Math.abs(d[0] - SPEC.wedge.size[0] * scale) < 1e-6
+      ? null : 'Invalid arch stone dimensions';
+  }
   if (!cutKinds.some(k=>k===p.kind) || p.postHeight !== undefined || p.tree || p.sling || p.cargo ||
       !Array.isArray(d) || d.length !== 3 || !d.every(n=>Number.isFinite(n) && n >= .05) ||
       !Number.isSafeInteger(Math.ceil(d[0]*d[1]*d[2]*10000))) return 'Invalid custom dimensions';
@@ -723,7 +734,7 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
   if (ring(p.gear?.kind)) return p.y - h[1] < -0.02 ? 'Below the ground' : s.terrain.some(t => t.as !== 'tree' && overlaps(o, boxObb(t))) ? 'The rope join is inside a wall or rock' : null;
   if (p.tree && (p.kind !== 'post' || p.sling || tilted(p) || Math.abs(p.y - 2.4 - groundUnder(o, s.terrain)) > .04)) return 'Tree anchors need bare ground';
   if (p.mounted && (p.kind !== 'logroll' || !hooked(p, pieces, s.terrain))) return 'Rest both hooks on a level wall edge';
-  if (!p.cut && p.y + h[1] > (p.mounted ? HIGHEST + 1.1 : HIGHEST)) return 'Too high';
+  if ((!p.cut || p.kind === 'wedge') && p.y + h[1] > (p.mounted ? HIGHEST + 1.1 : HIGHEST)) return 'Too high';
   const base = p.y - h[1];
   if (base < s.bell[1] + 2.4 && ringClear(s, o)) return 'Keep the capture ring clear';
   if (overRect(e, o.c, h)) return 'Keep the raider entry clear';
@@ -1098,10 +1109,12 @@ export function nextId(kind: Kind | FieldKind, pieces: { id: string; kind: strin
   return `${kind === 'ladder' ? 'ladderman' : kind}-${n + 1}`;
 }
 /** Seven arch stones standing at x,z with their feet at height y. */
-export function archPieces(x: number, y: number, z: number, yaw: number, from: number): Piece[] {
-  const r = ARCH.inner + ARCH.thick / 2, a = (yaw * Math.PI) / 180;
+export function archPieces(x: number, y: number, z: number, yaw: number, from: number, width = ARCH_SIZE.width): Piece[] {
+  const scale = width / ARCH_SIZE.width;
+  const cut: V3 = [SPEC.wedge.size[0] * scale, ARCH.thick * scale, ARCH_SIZE.depth];
+  const r = (ARCH.inner + ARCH.thick / 2) * scale, a = (yaw * Math.PI) / 180;
   return Array.from({ length: ARCH.n }, (_, i) => {
     const t = ((i + 0.5) / ARCH.n) * Math.PI, dx = Math.cos(t) * r;
-    return { id: `wedge-${from + i}`, kind: 'wedge' as const, x: +(x + dx * Math.cos(a)).toFixed(4), y: +(y + Math.sin(t) * r + 0.002).toFixed(4), z: +(z - dx * Math.sin(a)).toFixed(4), yaw, roll: +((t * 180) / Math.PI - 90).toFixed(3) };
+    return { id: `wedge-${from + i}`, kind: 'wedge' as const, ...(scale !== 1 && { cut }), x: +(x + dx * Math.cos(a)).toFixed(4), y: +(y + Math.sin(t) * r + 0.002).toFixed(4), z: +(z - dx * Math.sin(a)).toFixed(4), yaw, roll: +((t * 180) / Math.PI - 90).toFixed(3) };
   });
 }

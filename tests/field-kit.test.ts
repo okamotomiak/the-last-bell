@@ -6,8 +6,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { pen } from '../src/game/view/batch.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
-import { Painter, pieceThing } from '../src/game/view/painter.ts';
-import { blank } from '../src/game/designer.ts';
+import { makeTies, Painter, pieceThing } from '../src/game/view/painter.ts';
+import { benchArch, blank } from '../src/game/designer.ts';
 
 import { BUILDINGS } from '../src/sim/model.ts';
 import { World } from '../src/game/view/world.ts';
@@ -381,4 +381,15 @@ test('falling tower roofs draw only their current pose through pauses, rewinds a
     c.fall(null, 0);
     assert.equal(slate.count, 0);
   } finally { world.dispose(); }
+});
+
+test('arch feet on a wide walkway do not paint mortar plates over the floor', () => {
+  const floor = blank();
+  floor.pieces.push({ id: 'stone-1', kind: 'stone', x: 0, y: .25, z: 0, yaw: 0, cut: [5, .5, 2] });
+  const { bp } = benchArch(floor, 0, 0, 0);
+  if (typeof bp === 'string') assert.fail(bp);
+  assert.ok(bp.fastenings.some(f => f.a === 'stone-1' || f.b === 'stone-1'));
+  const beds = makeTies(bp, []).flatMap(t => t.parts).filter(t => t.shape === 'mortar');
+  assert.equal(beds.length, 6);
+  assert.ok(beds.every(p => p.host.startsWith('wedge-')));
 });

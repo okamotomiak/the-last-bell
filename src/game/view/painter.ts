@@ -40,7 +40,7 @@ import { fitKit, loadGear, loadLances } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
-import { sizeOf, shapeOfPart, RACK, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { sizeOf, shapeOfPart, RACK, ARCH, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { loadVessels } from './vessels.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
@@ -209,11 +209,23 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
     }
     if (f.kind === 'mortar') {
       const m = frame(a), inv = m.clone().invert(), l = P.clone().applyMatrix4(inv), box = new THREE.Matrix4();
-      if (b && a.kind === 'wedge' && b.kind === 'wedge') { const s = Math.sign(l.x) || 1; box.compose(new THREE.Vector3(s * 0.343, 0, 0), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -s * 0.225), new THREE.Vector3(0.07, 0.35, 0.28)); }
-      else {
+      if (a.kind === 'wedge' || b?.kind === 'wedge') {
+        // A foot bed is concealed by the stone. A full block-sized plate
+        // here would jut out onto the walkway. Only show radial seams.
+        if (a.kind !== 'wedge' || b?.kind !== 'wedge' || Math.abs(l.z) > .2) return [];
+        const side = Math.sign(l.x) || 1, scale = sizeOf(a)[1] / ARCH.thick;
+        const x = ARCH.outerChord * (1 + ARCH.taper) / 4;
+        box.compose(new THREE.Vector3(side * x * scale, 0, 0),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -side * Math.PI / (2 * ARCH.n)),
+          new THREE.Vector3(.032, .49 * scale, .48));
+      } else {
         const A = obb(a), ha = aabbHalf(A), square = (q: Piece) => !tilted(q) && q.yaw % 90 === 0, c = [p[0], p[1], p[2]], s = [0, 0, 0];
-        if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.008 : 0.055; } }
-        else { const q = b && b.kind !== 'wedge' && sizeOf(b)[0] < sizeOf(a)[0] ? b : a, d = q.kind === 'wedge' ? [0.36, 0, 0.3] : sizeOf(q); s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01; if (q !== a || a.kind !== 'wedge') { c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z; } }
+        if (b && square(a) && square(b)) { const B = obb(b), hb = aabbHalf(B); for (let i = 0; i < 3; i++) { const lo = Math.max(A.c[i] - ha[i], B.c[i] - hb[i]), hi = Math.min(A.c[i] + ha[i], B.c[i] + hb[i]); c[i] = (lo + hi) / 2; s[i] = hi - lo > 0.07 ? hi - lo - 0.018 : 0.042; } }
+        else {
+          const q = b && sizeOf(b)[0] < sizeOf(a)[0] ? b : a, d = sizeOf(q);
+          s[0] = d[0] - 0.01; s[1] = 0.05; s[2] = d[2] - 0.01;
+          c[0] = b ? p[0] : a.x; c[2] = b ? p[2] : a.z;
+        }
         const turn = b && square(a) && square(b) ? new THREE.Quaternion() : new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (a.yaw * Math.PI) / 180); box.compose(new THREE.Vector3(...c), turn, new THREE.Vector3(...s)).premultiply(inv);
       }
       parts.push({ host: a.id, shape: 'mortar', along: l.x, local: box });
@@ -858,7 +870,7 @@ export class Painter {
         (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(length, d[1], d[2])));
         for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * length, 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
       }
-      case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(1, 1, 1))); break;
+      case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(d[1] / ARCH.thick, d[1] / ARCH.thick, d[2] / SPEC.wedge.size[2]))); break;
       case 'boulder':
         if (s.rec && this.idx) this.launch.handoff(s.rec, this.idx, b, s.tick, P);
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
