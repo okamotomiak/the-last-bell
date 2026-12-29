@@ -10,8 +10,13 @@ function charge(type: string, seed: number, ticks: number): Recording {
   const b = { ...bp, seed, units: [{ id: 'reliefCavalry-1', kind: 'reliefCavalry', x: 0, y: 0, z: -4, yaw: 0 }] }, sc = { ...scenario, seed, groups: [{ t: 0, count: 1, type }, { t: 9, count: 1, type }] }, sim = new Simulation(RAPIER, b, sc, {});
   for (let i = 0; i < ticks && !sim.ended; i++) sim.step(); const r = slotted(Object.assign(newRecording(1, b, sc), sim.drain())); sim.free(); return r;
 }
-for (const [type, seed] of [['footman', 900], ['zombie', 931], ['axeman', 993], ['shield', 1055]] as const) test(`a ${type} ridden down goes back off his feet, comes down on the ground and stays there`, async () => {
-  const r = charge(type, seed, 960), ix = indexOf(r), rode = r.bodies.filter(b => b && riddenOf(r, b)); assert.ok(rode.length, 'somebody is ridden down');
+/** A ballista on open ground and orcs in front of it. */
+function shoot(seed: number, ticks: number): Recording {
+  const b = { ...bp, seed, pieces: [-2.4, 2.4].map((x, i) => ({ id: `ballista-${i + 1}`, kind: 'ballista', x, y: .45, z: -4.2, yaw: 0 })), units: [-2.4, 2.4].map((x, i) => ({ id: `guard-${i + 1}`, kind: 'guard', x, y: 0, z: -5.6, yaw: 0 })) }, sc = { ...scenario, seed, units: [...scenario.units, 'ballista'], groups: [{ t: 0, count: 6, type: 'orcbow' }] }, sim = new Simulation(RAPIER, b, sc, {});
+  for (let i = 0; i < ticks && !sim.ended; i++) sim.step(); const r = slotted(Object.assign(newRecording(1, b, sc), sim.drain())); sim.free(); return r;
+}
+for (const [name, film] of [...([['footman', 900], ['zombie', 931], ['axeman', 993], ['shield', 1055]] as const).map(([type, seed]) => [`a ${type} ridden down`, () => charge(type, seed, 960)] as const), ['an orc with a bolt from a ballista through it', () => shoot(77, 900)] as const]) test(`${name} goes back off its feet, comes down on the ground and stays there`, async () => {
+  const r = film(), ix = indexOf(r), rode = r.bodies.filter(b => b && riddenOf(r, b)); assert.ok(rode.length, 'somebody is sent flying');
   const st = await studio(r), at = (id: string, tick: number) => { const seen = st.at(tick), of = (n: number) => seen.get(`${id} #${n}`)!, mid = (a: Matrix4, b: Matrix4) => new Vector3().setFromMatrixPosition(a).add(new Vector3().setFromMatrixPosition(b)).multiplyScalar(.5); return { hips: mid(of(4), of(8)), neck: mid(of(2), of(6)), head: new Vector3(0, .1, 0).applyMatrix4(seen.get(`${id} #1`)!) }; };
   for (const b of rode) {
     const k = riddenOf(r, b)!, floor = k.floor; assert.equal(grounded(r, b.id), k.down + STRIKES, 'he is heard as he is seen to land'); if (/lance/.test(r.events.find(e => e.type === 'down' && e.id === b.id)!.inferred ?? '')) assert.equal(fateAt(r, b.id, k.down + 5)?.off, undefined, 'a point takes nothing off');

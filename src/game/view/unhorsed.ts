@@ -54,8 +54,9 @@ export function unhorsed(r: Recording, b: BodyMeta, onset: number, tick: number,
   // he comes down on the back of that shoulder and rolls over it
   turn.premultiply(q.setFromAxisAngle(W, (f.left ? -.85 : .85) * seg(n, 6, 30) * (1 - seg(n, DOWN, DOWN + 24))));
   let x = a[0], z = a[2]; const drop = Math.max(0, n - 9) / HZ, up = clamp((n - 9 - Math.sqrt(Math.max(0, f.seat - f.rest) / 4.9) * HZ) / 14, 0, 1), y = mix(Math.max(f.rest, f.seat - 4.9 * drop * drop), a[1], late) + HOP * 4 * up * (1 - up);
-  tumble.floor = f.deep; if (pose(r, f.horse, tick, frameAt(r, tick), B)) { // down the side of the horse, as long as he is beside it
-    const yaw = heading(B), c = Math.cos(yaw), s = Math.sin(yaw), dx = x - B[0], dz = z - B[2], way = f.left ? 1 : -1, over = way * (dx * c - dz * s), along = Math.abs(dx * s + dz * c);
+  tumble.floor = f.deep; const held = Math.min(tick, onset + DOWN); // once he is on the ground the horse may walk off over him, and he stays where he fell
+  if (pose(r, f.horse, held, frameAt(r, held), B) && pose(r, b.slot, held, frameAt(r, held), A)) { // down the side of the horse, as long as he is beside it
+    const yaw = heading(B), c = Math.cos(yaw), s = Math.sin(yaw), dx = A[0] - B[0], dz = A[2] - B[2], way = f.left ? 1 : -1, over = way * (dx * c - dz * s), along = Math.abs(dx * s + dz * c);
     const by = (.95 * seg(n, 4, 30) - over) * (1 - seg(along, .9, 1.7)) * (1 - seg(n, 55, 100)); x += way * c * by; z -= way * s * by;
   }
   aside(turn); at.set(x, y, z).addScaledVector(W, -half); return true;

@@ -1,5 +1,5 @@
-// Whoever a knight rides down at the gallop. The battle throws the round body five metres on, standing up all the way, and tips it over once it is down again.
-// Here the lance folds him over it and takes him off his feet: he goes back with it head first, strikes the ground on his shoulders, and skids on his back or rolls over onto his face until he lies.
+// Whoever a knight rides down at the gallop, or a bolt from a ballista goes through. The battle throws the round body five metres on, standing up all the way, and tips it over once it is down again.
+// Here the lance, or the bolt, folds him over it and takes him off his feet: he goes back with it head first, strikes the ground on his shoulders, and skids on his back or rolls over onto his face until he lies.
 // Where he goes and comes to rest is the battle's. Everything comes from the recording and the tick, so a rewind shows the same.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash } from '../../sim/math.ts';
@@ -7,6 +7,7 @@ import { hulk } from '../../sim/roster.ts';
 import { HZ, type BodyMeta } from '../../sim/tune.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { sole } from './contact.ts';
+import { floorUnder } from './creatureLimbs.ts';
 import { fateAt, masonry, type Fate } from './gore.ts';
 import { HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 import { joint } from './engines.ts';
@@ -21,18 +22,20 @@ const FAST = 3, /** and how far from the middle of the horse he goes by */ CLEAR
 /** How much of the way out he has come. */
 export const outBy = (n: number) => clamp(n / 8, 0, 1) * (2 - clamp(n / 8, 0, 1));
 export interface Ridden { /** ticks since the blow */ n: number; down: number; /** the way he is thrown, and the way he faced */ way: number; face: number; /** the blow came from behind him */ fore: boolean; /** he does not stay on his back, he rolls over */ rolls: boolean; seed: number; /** the ground he stood on */ floor: number; /** what he held, flying out of his hand */ lets: Fate; /** how far he is thrown clear of the horse, over the ground */ x: number; z: number }
+/** Whether the ground he stands on ends where he is thrown: then he falls as he always did. */
+const ledge = (r: Recording, b: BodyMeta, down: number, x: number, z: number, dx: number, dz: number) => { const y = sole(P, b.dims), far = Math.hypot(dx, dz) || 1; return [.6, 1.2, 1.8, 2.4].some(on => Math.abs(floorUnder(r, down, x + dx / far * on, z + dz / far * on, y + .4) - y) > .45); };
 const known = new WeakMap<Recording, Map<string, Ridden | null>>(), P = new Float32Array(POSE), U = new Vector3(), Q = new Quaternion();
-/** How a knight on a horse sent him flying, if that is how he died. */
+/** How a knight on a horse or a ballista sent him flying, if that is how he died. */
 export function riddenOf(r: Recording, b: BodyMeta): Ridden | undefined {
   const ix = indexOf(r), down = ix.down.get(b.id); if (down === undefined || b.slot < 0 || b.kind !== 'unit' || b.animal || hulk(b.type)) return;
   let all = known.get(r); if (!all) known.set(r, all = new Map()); const had = all.get(b.id); if (had === null || had?.down === down) return had ?? undefined;
-  const w = ix.wounds.get(b.id)?.findLast(w => w.last), by = w && r.bodies[ix.slot.get(w.by) ?? -1]; if (!w || Math.abs(w.tick - down) > 3 || by?.type !== 'reliefCavalry') return;
+  const w = ix.wounds.get(b.id)?.findLast(w => w.last), by = w && r.bodies[ix.slot.get(w.by) ?? -1]; if (!w || Math.abs(w.tick - down) > 3 || !by || by.type !== 'reliefCavalry' && by.type !== 'ballista' && by.kind !== 'bolt') return; const horsed = by.type === 'reliefCavalry';
   if (r.frames[r.frames.length - 1].tick < down + 6 || !pose(r, b.slot, down + 6, frameAt(r, down + 6), P)) return; const x = P[0], z = P[2];
   if (!pose(r, b.slot, down, frameAt(r, down), P)) return; const dx = x - P[0], dz = z - P[2], fate = fateAt(r, b.id, down);
-  if (Math.hypot(dx, dz) * HZ / 6 < FAST || 1 - 2 * (P[3] ** 2 + P[5] ** 2) < .8 || fate?.half) { all.set(b.id, null); return; }
+  if (Math.hypot(dx, dz) * HZ / 6 < FAST || 1 - 2 * (P[3] ** 2 + P[5] ** 2) < .8 || fate?.half || !horsed && fate?.flat || !horsed && ledge(r, b, down, P[0], P[2], dx, dz)) { all.set(b.id, null); return; }
   const way = Math.atan2(dx, dz), face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), key = b.slot * 131 + down, seed = hash(key, 91), fore = Math.cos(way - face) > .35, k = { n: 0, down, way, face, fore, rolls: !fore && hash(key, 92) < .5, seed, floor: sole(P, b.dims), lets: { tick: down + 2 + Math.round(4 * hash(key, 93)), yaw: way - face + (seed < .5 ? -.45 : .45), at: [P[0], sole(P, b.dims), P[2], face] as [number, number, number, number], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, flat: 0, broken: {}, cues: [] }, x: 0, z: 0 };
   // the horse goes on where the battle has him: he is thrown out past its shoulder, on the side he is on already
-  const s = Math.sin(way), c = Math.cos(way), y = P[1], X = P[0], Z = P[2], horse = mountOf(r, by); if (horse >= 0 && pose(r, horse, down + 6, frameAt(r, down + 6), P)) { const side = (x - P[0]) * c - (z - P[2]) * s, to = Math.sign(side) || 1; for (const out of [to, -to]) { const by = Math.max(0, CLEAR - out * side); if (by > 1.5 || [1.2, 2.6, 4].some(on => masonry(r, X + s * on + c * out * by, y, Z + c * on - s * out * by, down, true))) continue; k.x = c * out * by; k.z = -s * out * by; break; } }
+  const s = Math.sin(way), c = Math.cos(way), y = P[1], X = P[0], Z = P[2], horse = horsed ? mountOf(r, by) : -1; if (horse >= 0 && pose(r, horse, down + 6, frameAt(r, down + 6), P)) { const side = (x - P[0]) * c - (z - P[2]) * s, to = Math.sign(side) || 1; for (const out of [to, -to]) { const by = Math.max(0, CLEAR - out * side); if (by > 1.5 || [1.2, 2.6, 4].some(on => masonry(r, X + s * on + c * out * by, y, Z + c * on - s * out * by, down, true))) continue; k.x = c * out * by; k.z = -s * out * by; break; } }
   all.set(b.id, k); return k;
 }
 /** The tick of the battle whose place he is seen at: thrown he keeps up with it, and on the ground he loses his speed bit by bit where the battle's round body slides on and stops dead. */
