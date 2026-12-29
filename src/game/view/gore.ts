@@ -6,7 +6,7 @@ import { ANIM, HZ, QP, QS, STRIDE, type BodyMeta, type Exchange, type SimEvent }
 import type { Part, Wound } from '../../sim/wounds.ts';
 import type { SoundName } from '../sound.ts';
 import { POSE, indexOf, pose, since, frameAt, type Recording } from '../recording.ts';
-import { SPENT, roofOver, weighs, weightOver } from './crush.ts';
+import { roofOver, weighs, weightOver } from './crush.ts';
 import { creature } from './mountRig.ts';
 import { dropped, launched, tornOff } from './creatureLimbs.ts';
 import type { Stone } from './overlog.ts';
@@ -174,12 +174,13 @@ export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Kill
     // a deck lands on the heads first. A log comes along the ground and has only the legs
     else if (!beast && deck && !misses && r(4) < 0.3) f.burst = true;
     else if (limb && r(1) < 0.4 && !(by?.kind === 'log' && limb.startsWith('arm'))) f.off = limb;
-    if (victim !== 'troll' && victim !== 'zombear' && w.part !== 'head' && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
+    // struck on the head or not, whoever is under a deck holds it up until it has him down: see wood
+    if (victim !== 'troll' && victim !== 'zombear' && (w.part !== 'head' || deck) && !(by?.kind === 'boulder' && (f.off || f.burst))) f.flat = (deck ? 0.7 : 0.56) + (deck ? 0.12 : 0.2) * r(2);
     if (f.flat) f.slow = deck ? 0 : by?.kind === 'log' ? 6 : 2;
     if (!f.burst && r(3) < 0.4) f.neck = t;
     // a rock on the head leaves him standing a moment before the neck gives. Under a weight it goes once the body is down, where it can be seen, and under a deck once that has them down
-    if (f.neck !== undefined) f.neck = t + (w.part === 'head' ? 42 /* he stays up on it, and then it gives: HELD in deaths.ts */ : deck ? 4 : 24);
-    if (w.part !== 'head') snap(0.5);
+    if (f.neck !== undefined) f.neck = t + (w.part === 'head' && !f.flat ? 42 /* he stays up on it, and then it gives: HELD in deaths.ts */ : deck ? 4 : 24);
+    if (w.part !== 'head' || f.flat) snap(0.5);
   } else if (w.how === 'blow' && club) {
     f.flung = true;
     if (w.part === 'head') { if (beast) { if (r(1) < .6) f.off = 'head'; } else if (r(1) < 0.5) f.burst = true; else f.off = 'head'; }
@@ -243,8 +244,12 @@ const crushing = (t: number, pitch: number): Cue[] => [[t, 'crush', 1, 0.9 + 0.2
 const PRESSED = .7;
 /** Nothing under a rock, a log or a deck breaks before the weight has come down that far, and only what is under it then. If it never does they are dead of the blow, not crushed. */
 function press(r: Recording, f: Fate, slot: number, by: string, rock: boolean, tick: number) {
-  const on = (t: number) => f.falls ? roofOver(r, slot, by, f.tick, t)?.crushed !== undefined || weightOver(r, slot, by, f.tick, t) < SPENT : weightOver(r, slot, by, f.tick, t) < PRESSED; if (!on(tick)) return;
-  let t = f.tick; while (!on(t)) t++; f.pressed = t; if (rock) f.cues.push(...crushing(t, hash(f.tick, 8))); else if (f.falls) { const loud = 1 / (1 + .2 * (f.nth ?? 0)); f.cues.push(...f.falls.map(([at, name, vol, rate]): Cue => [t + at, name, vol * loud, rate])); if (f.neck !== undefined) f.neck = t + 4; }
+  // whoever still holds a deck up is under it as soon as it is too low for that. One it has let go of, or only struck with its edge, lies there already, and it has to come all the way down to him
+  const held = (t: number) => f.falls && roofOver(r, slot, by, f.tick, t)?.crushed !== undefined, on = (t: number) => held(t) || weightOver(r, slot, by, f.tick, t) < PRESSED; if (!on(tick)) return;
+  let t = f.tick; while (!on(t)) t++; f.pressed = t;
+  // a head bursts between the wood and the man who held it up. On whoever lay there before it came down it rests on his limbs, or on those beside him, and his head stays whole
+  if (f.falls && f.burst && !held(t)) { f.burst = undefined; f.falls = f.falls.filter(c => c[1] !== 'burst'); }
+  if (rock) f.cues.push(...crushing(t, hash(f.tick, 8))); else if (f.falls) { const loud = 1 / (1 + .2 * (f.nth ?? 0)); f.cues.push(...f.falls.map(([at, name, vol, rate]): Cue => [t + at, name, vol * loud, rate])); if (f.neck !== undefined) f.neck = t + 4; }
   const under = (l: Limb) => weighs(r, slot, by, t, l[0] === 'a' ? 1 : -1, l[3] === 'L' ? 1 : -1), n = LIMBS.filter(l => f.broken[l] === Infinity && (under(l) || void delete f.broken[l]));
   // a stone never lies on somebody without a mark: chance may spare no more than one of what is under it, or the broken one is as like as not on the far side
   if (rock && n.length < 2) n.push(...LIMBS.filter(l => l !== f.off && !n.includes(l) && under(l)).slice(n.length - 2)); for (const l of n) f.broken[l] = t;
