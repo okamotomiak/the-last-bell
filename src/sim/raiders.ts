@@ -556,11 +556,14 @@ function hews(us: Units, W: War, u: Person): boolean {
   return chop(us, W, u) || u.mem.job === 'muster' && us.sim.tick < Number(u.mem.retry ?? 0); // it burns, or a stone is on its way to it: he waits for that and does not go beneath it
 }
 
+/** A raider on foot with a bow, man or orc. */
+const bowman = (o: Person) => o.type === 'bowman' || o.type === 'orcbow';
+
 /** Shield bearers put themselves between the archers and whoever needs it most. */
 function screen(us: Units, W: War, u: Person): boolean {
   const S = us.sim, n = S.nav; if (!W.eyes.length) return false; const comp = W.at(u); let best: Person | null = null, bs = 1e9;
   // not one already walking in through a gap: the bearer would stand in it
-  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat' || o.mem.job === 'go') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' || o.mem.job === 'fill' ? 6 : o.mem.job === 'ladder' || o.engine ? 5 : o.type === 'bowman' || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
+  for (const o of us.list) { if (o === u || o.side !== 'raid' || !able(o) || o.type === 'shield' || o.state === 'retreat' || o.mem.job === 'go') continue; const c = n.cell(o.x, o.z); if (c < 0 || W.comp[c] !== comp || !W.seen(c)) continue; if (us.list.some(k => k !== u && k.type === 'shield' && k.mem.ward === o.id && k.mem.job === 'screen')) continue; const s = Math.hypot(o.x - u.x, o.z - u.z) - (o.mem.job === 'chop' || o.mem.job === 'fill' ? 6 : o.mem.job === 'ladder' || o.engine ? 5 : bowman(o) || o.type === 'captain' ? 3 : 0) - (u.mem.ward === o.id ? 2 : 0); if (s < bs) { bs = s; best = o; } }
   if (!best || bs > 12) return false; const o = best, c = n.cell(o.x, o.z), k = W.eyes.findIndex((_, i) => W.tileSeenBy(c, i)), e = W.eyes[Math.max(0, k)], d = Math.hypot(e.x - o.x, e.z - o.z) || 1, ok = (x: number, z: number) => { const q = n.cell(x, z); return q >= 0 && !n.blocked[u.size][q] && W.risk(x, z) <= 1; };
   // ahead of where they are going, else as close in front as the ground allows; not tucked in at a post being chopped, which is the gap
   const spot = (o.mem.job === 'chop' ? [[0, 0.95], [0, 0.6]] : [[1.5, 0.95], [0, 0.95], [0, 0.6], [0, 0.35]]).map(([t, r]) => [o.x + o.vx * t + ((e.x - o.x) / d) * r, o.z + o.vz * t + ((e.z - o.z) / d) * r]).find(([x, z]) => ok(x, z)); if (!spot) return false; const [x, z] = spot;
@@ -633,14 +636,14 @@ function takeHeight(us: Units, W: War, u: Person) {
 /** Bowmen find a place that sees an archer but few archers see, then shoot. */
 function shootFrom(us: Units, W: War, u: Person, open: boolean): boolean {
   const S = us.sim, t = S.tick, n = S.nav;
-  if (open && !u.mem.ride && (u.type === 'bowman' || u.type === 'orcbow' || u.type === 'crossbow') && takeHeight(us,W,u)) return true;
+  if (open && !u.mem.ride && (bowman(u) || u.type === 'crossbow') && takeHeight(us,W,u)) return true;
   if (open && us.feet(u) < 1.1 && W.wall[n.cell(u.x, u.z)] < 1.3) { if (u.mem.job === 'shoot') u.mem.job = ''; return false; } // never stop in a doorway
   const f = sight(us, u);
   if (f && u.mem.job === 'shoot') { u.mem.calm = t; return true; }
   if (f && (open || ((us.arrived(u, 0.6) || !u.goal) && (u.mem.chose !== undefined || !W.eyes.length)))) { u.mem.calm = t; us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Shooting' }, {}); W.job(u, 'shoot', 'shoot', `Shooting at ${us.name(f)}`); return true; }
   if (u.mem.job === 'shoot') u.mem.job = ''; if (open && t - ((u.mem.calm as number) ?? t - 400) > 240) return false; // nobody left to shoot at
   if (!W.eyes.length) return false; if (u.mem.job === 'stalk' && t - (u.mem.chose as number) < 300) return true; const comp = W.at(u); let best = -1, bs = 1e9;
-  for (let j = 2; j < n.d; j += 4) for (let i = 2; i < n.w; i += 4) { const c = j * n.w + i, k = W.seen(c); if (!k || W.comp[c] !== comp || W.risk(n.x(c), n.z(c)) > 1 || W.wall[c] < WALL_GAP) continue; const x = n.x(c), z = n.z(c); let d = 99; W.eyes.forEach((e, q) => { if (W.tileSeenBy(c, q)) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); }); if (d < 7 || d > 17) continue; const hide = [c - 4, c + 4, c - 4 * n.w, c + 4 * n.w].some(m => m >= 0 && m < n.n && !W.seen(m)); const s = k * 1.2 + Math.abs(d - 12) * 0.25 + Math.hypot(x - u.x, z - u.z) * 0.12 - (hide ? 1.5 : 0) + (us.list.some(o => o !== u && o.type === 'bowman' && o.goal && Math.hypot(o.goal.x - x, o.goal.z - z) < 1.2) ? 9 : 0); if (s < bs) { bs = s; best = c; } }
+  for (let j = 2; j < n.d; j += 4) for (let i = 2; i < n.w; i += 4) { const c = j * n.w + i, k = W.seen(c); if (!k || W.comp[c] !== comp || W.risk(n.x(c), n.z(c)) > 1 || W.wall[c] < WALL_GAP) continue; const x = n.x(c), z = n.z(c); let d = 99; W.eyes.forEach((e, q) => { if (W.tileSeenBy(c, q)) d = Math.min(d, Math.hypot(e.x - x, e.z - z)); }); if (d < 7 || d > 17) continue; const hide = [c - 4, c + 4, c - 4 * n.w, c + 4 * n.w].some(m => m >= 0 && m < n.n && !W.seen(m)); const s = k * 1.2 + Math.abs(d - 12) * 0.25 + Math.hypot(x - u.x, z - u.z) * 0.12 - (hide ? 1.5 : 0) + (us.list.some(o => o !== u && bowman(o) && o.goal && Math.hypot(o.goal.x - x, o.goal.z - z) < 1.2) ? 9 : 0); if (s < bs) { bs = s; best = c; } }
   u.mem.chose = t; if (best < 0) return false; us.go(u, { x: n.x(best), z: n.z(best), r: 0.3, why: 'Looking for a shot' }, {}); W.job(u, 'stalk', 'shoot', 'Moving to where the archers can be hit'); return true;
 }
 
