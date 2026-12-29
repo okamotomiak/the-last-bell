@@ -24,7 +24,7 @@ import { flow, waterAt, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt,
 import { onward, ambience, play, heft, preload, sizeHeard, soundOf, strainSound, throat } from '../sound.ts';
 import { heard, shout, shoutOf, yell } from '../voice.ts';
 import { loadAt } from './demolitionRig.ts';
-import { camOf, advance, open4work, player, turnOver, useGame } from '../store.ts';
+import { camOf, advance, pauseAtBell, open4work, player, turnOver, useGame } from '../store.ts';
 import { landHeight } from './world.ts';
 import { isDown } from '../story.ts';
 import { hallOf, laterOf, preyOf, squadOf } from '../squad.ts';
@@ -140,9 +140,10 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     const g = useGame.getState(), r = building ? null : rec, dt = Math.min(raw, 0.1), p = prev.current; let rate = 1; // a hidden tab stops this loop, so time never jumps
     if (r) {
-      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; painter.people.noises.length = painter.people.trod.length = 0; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && (g.playing || !endless)) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0; if (g.phase === 'run' && !skip && (live.ponder || (live.touch && (g.charging || g.aiming || g.placing)))) rate = Math.min(rate, .25); /* fingers need longer than a mouse */ if (rate === 1 && !calm() && !g.reducedFX) rate = g.phase === 'review' ? live.slow : slowAt(indexOf(r).falls, player.cursor);
+      if (p.jump !== player.jumped) { p.jump = player.jumped; p.cursor = player.cursor; painter.people.noises.length = painter.people.trod.length = 0; } const endless = !!r.scenario.village, still = !endless && g.phase === 'run' && g.playing && g.speed >= 1 && !g.aiming && stalemate(r, player.cursor), rushing = g.phase === 'run' && g.playing && g.rush !== null, skip = still && !g.patient || rushing; if (g.rush !== null && (player.cursor >= g.rush || !g.playing || r.result || capLeader(r, player.cursor))) g.set({ rush: null }); if (still !== g.skipping) g.set({ skipping: still }); if (g.phase === 'run' && g.playing) advance(player.cursor + (skip ? 90 : g.speed > 2 ? 48 : 18)); rate = g.playing ? (live.film ?? (skip ? SKIP : g.speed)) : 0; if (g.phase === 'run' && !skip && (live.ponder || (live.touch && (g.charging || g.aiming || g.placing)))) rate = Math.min(rate, .25); /* fingers need longer than a mouse */ if (rate === 1 && !calm() && !g.reducedFX) rate = g.phase === 'review' ? live.slow : slowAt(indexOf(r).falls, player.cursor);
       if (g.playing) { const head = headTick(r); player.cursor = Math.min(player.cursor + dt * HZ * rate, head); if (r.ended && player.cursor >= head) { if (g.phase === 'run') g.review(); else g.set({ playing: false }); } }
       else if (endless && g.phase === 'run') player.cursor = Math.min(player.cursor + dt * HZ, headTick(r)); // paused: catch up with what was just built
+      if (g.phase === 'run') pauseAtBell();
       if (endless && g.phase === 'run') turnOver(player.cursor);
       onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera, player.cursor, play, by => { live.shake = Math.max(live.shake, by); }); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }

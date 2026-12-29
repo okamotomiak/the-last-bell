@@ -822,7 +822,7 @@ raider('dornak', [['Army', 'Classic'], ['Height', 'The platform rail is twice a 
 });
 raider('footman', [], {
   what: 'The ordinary raider. He is quick, he has no special tool, and he wants the bell.',
-  how: [`Footmen look for any way in and take it. One of them standing in the ring at the bell for ${TUNE.capture} seconds wins the siege. In the Long Siege it takes ${HOLD}.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
+  how: [`Footmen look for any way in and take it. A lone footman takes ${TUNE.capture} seconds to ring the bell, or ${HOLD} in The Long Siege. Two ringing together take half the time, three take a third, down to one second. Raiders busy fighting cannot help. Stop every ringer to reset their progress.`, 'When there is no way in they gather near the weakest spot, out of the line of fire, and rush when somebody else has made a hole.'],
   steps: ['They run for the bell by the safest short way.', 'They push through gaps and shove your people aside.', 'They pick up work that is free, such as a ladder or an empty place at an engine.'],
   good: ['Any gap as wide as a person', 'A gate you left open', 'The moment a wall comes down'],
   bad: ['A closed wall and a guard at the bell', 'Caltrops, pits and log rolls', 'Archers, when the way is long'], also: ['guard', 'caltrops', 'captain'],

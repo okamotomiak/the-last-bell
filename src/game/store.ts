@@ -47,7 +47,7 @@ export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge', 'pauseOnBell'] as const;
 
 export interface State {
   screen: Screen;
@@ -140,7 +140,7 @@ export interface State {
   /** keys the player changed, and whether keys that print one character work at all */
   own: Own;
   /** the map of the yard in a battle, and moving the view with the mouse at the edge of the window */
-  minimap: boolean; edge: boolean;
+  minimap: boolean; edge: boolean; pauseOnBell: boolean;
   single: boolean;
   reducedFX: boolean;
   /** blood on wounds and on the ground, limbs that come off */
@@ -296,12 +296,21 @@ function raiseIt(s: State, bp: Blueprint) {
   for (const f of ties) order({ type: 'tie', a: f.a, b: f.b, kind: f.kind }); for (const [k, f] of had) if (!has.has(k)) order({ type: 'tie', a: f.a, b: f.b, kind: null }); s.set({ bp });
 }
 const LOCKED = 'The raiders are already on the road. Fight this wave first.';
-let asked = 0;
+let asked = 0, bellStop: number | null = null;
+/** Only live worker batches arm this pause. Replays and rewinds never re-arm it. */
+export function pauseAtBell() {
+  if (bellStop === null || player.cursor < bellStop) return;
+  bellStop = null;
+  const g = useGame.getState();
+  if (!g.pauseOnBell || !g.playing || g.phase !== 'run') return;
+  g.set({ playing: false, rush: null, skipping: false });
+  g.say('Paused · A raider is ringing the bell');
+}
 export const advance = (to: number) => {
   const t = Math.ceil(to);
-  if (t > asked) {
+  if (t > asked && bellStop === null) {
     asked = t;
-    send({ t: 'advance', run: runId, to: t });
+    send({ t: 'advance', run: runId, to: t, from: player.cursor, pauseOnBell: useGame.getState().pauseOnBell });
   }
 };
 const keep = (k: string, v: unknown) => void save(k, v).then(() => { if (storage.usable !== useGame.getState().storageOk) useGame.setState({ storageOk: storage.usable }); });
@@ -346,7 +355,7 @@ export const useGame = create<State>((set, get) => {
     checkpoint: changes=>{const journey={...get().journey,...(changes.page!==undefined?{line:0}:{}),...changes};set({journey});keep(JOURNEY_KEY,journey)},
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, early: { survival: null, long: null }, brink: { survival: null, long: null }, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
-    orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, raidPaths: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
+    orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, raidPaths: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, pauseOnBell: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
     quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
@@ -436,10 +445,10 @@ export const useGame = create<State>((set, get) => {
         worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); broken(); worker?.terminate(); worker = null; };
       }
       const rec = newRecording(++runId, structuredClone(long?.blueprint ?? s.bp), sc), sim = modeOf(s.sid) === 'simulator'; if (sim) rec.rules = dialWords(s.dials); const other = s.lab[s.slot === 'a' ? 'b' : 'a'];
-      asked = told = 0; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      asked = told = 0; bellStop = null; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
-      send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
+      send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options, pauseOnBell: s.pauseOnBell }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
       row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false });
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
@@ -578,6 +587,7 @@ function receive(m: FromWorker) {
     s.say(`The siege could not run: ${m.message}`);
     return broken();
   }
+  if (m.bellPause) asked = bellStop = m.tick;
   for (const b of m.bodies) r.bodies[b.slot] = b;
   for (const f of m.frames) r.frames.push(f);
   for (const e of m.events) {

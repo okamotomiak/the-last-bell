@@ -134,6 +134,7 @@ export class Simulation {
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
   private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
+  bellReachedAt = -1;
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
 
@@ -253,6 +254,10 @@ export class Simulation {
       const from = label(key), to = pieceLabel(key,part);
       observed = observed.replaceAll(from,to);
       if (inferred) inferred = inferred.replaceAll(from,to);
+    }
+    if (type === 'capture-start' && this.s.objective) {
+      this.bellReachedAt = this.tick;
+      this.forceFrame = true;
     }
     this.out.events.push({ tick: this.tick, type, id, observed, pos, contacts: [], ...extra, ...(inferred && {inferred}) });
     if ((this.s.goal || this.s.must) && TELLING.has(type)) this.telling.push(this.out.events.at(-1)!);
@@ -1543,7 +1548,7 @@ export class Simulation {
       this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
     };
     if (s.objective) {
-      const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} held the bell for ${this.T.capture} seconds`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
+      const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} captured the bell`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
       if (this.bellLost) return done(false, this.bellLost);
       if (this.watch && s.watchBell && this.watch.rb.translation().y < s.watchBell[1] + s.markY) return done(false, 'The east bell fell', this.watch.id);
       if (this.bell.rb.translation().y < s.bell[1] + s.markY) { this.emit('bell-fell', 'bell', 'Bell dropped below the marked height', this.pos(this.bell)); return done(false, 'The bell dropped below the marked height'); }

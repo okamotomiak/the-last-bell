@@ -211,9 +211,9 @@ export function forecast(seed: number, seconds: number) {
   const gust = (hash(seed, cycle + 58) > 0.5 ? 1 : -1) * rain;
   return { rain, dusk, wind: [1.5 + gust * 6, -1 - rain * 2] as [number, number], until: start - at };
 }
-export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** a Dornak's riders still on its back */ crew?: number; /** seconds at the bell so far */ cap?: number }
+export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** a Dornak's riders still on its back */ crew?: number; /** shared bell progress in solo seconds */ cap?: number }
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
-export const HOLD = 8;
+export const HOLD = 10;
 export interface Village {
   rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations; /** the castle as the scouts saw it when the last raid ended */ scouted?: Castle; /** the commander holds nothing back */ merciless?: true;
   army?: Army;

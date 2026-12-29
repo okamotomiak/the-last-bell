@@ -24,7 +24,7 @@ function Trials() {
 }
 
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, minimap, edge, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'minimap', 'edge', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, minimap, edge, pauseOnBell, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'minimap', 'edge', 'pauseOnBell', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -35,6 +35,7 @@ function Settings({ close }: { close: () => void }) {
       <Check on={reducedFX} go={v => pref({ reducedFX: v })}>Reduced effects<small>Less smoke and debris. Burning pieces stay marked.</small></Check>
       {!coarse() && <><Check on={minimap} go={v => pref({ minimap: v })}>Map in battle<small>Click it to look there, right click to send soldiers. Needs a large window</small></Check>
       <Check on={edge} go={v => pref({ edge: v })}>Move the view at the edges<small>Hold the mouse at the edge of the window. Works best in full screen</small></Check></>}
+      <Check on={pauseOnBell} go={v => pref({ pauseOnBell: v })}>Pause when a raider rings the bell<small>Stop the battle each time a raider starts ringing. Replays keep playing.</small></Check>
       <Check on={lessons} go={v => pref({ lessons: v })}>Campaign lessons<small>Short steps for what is new at each stop</small></Check>
       {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => { pref({ gore: v }); if (v) preload(); }}>Blood and gore<small>Bleeding, crushed bodies, broken bones and severed limbs, with the sounds to match</small></Check>
@@ -74,7 +75,7 @@ function Help({ close }: { close: () => void }) {
     <Dialog title="How to play" close={close}><LearnTraps />
       <p>New here? The <b>Campaign</b> teaches everything one step at a time, starting with your first wall.</p>
       <p><b>Build</b> a castle around the bell. <b>Start the siege</b> and give orders while it runs. Then see <b>why it fell</b>, change one thing, and try again.</p>
-      <p>A raider who stands at the bell for a few seconds takes it. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
+      <p>Raiders take the bell by ringing it. The more who pull together, the faster it falls. Weight, rope, iron and mortar hold your walls up, and nothing else does.</p>
       {touch ? <ul className="dim list"><li>One finger slides the view. Two fingers slide it, pinch to zoom and twist to turn. Two fingers up or down together tilt it.</li><li>Choose a piece and it waits in the middle of the view. Tap the ground to set it somewhere else, or drag the round grip under it. The dashed grip draws out a row. Then press Place.</li><li>Pieces line up with each other by themselves. The magnet turns that off.</li><li>Tap a piece to select it. Hold it and drag to carry it. The arrow buttons move a waiting piece in small steps.</li><li>In a siege, tap a soldier or their card at the bottom, then the ground to send them, or a raider to attack. Tap more cards to add them, or hold the ground and drag a box.</li><li>Hold on anybody to see how they are. The siege slows down while you choose.</li></ul> : <ul className="dim list"><li>Click to place one, drag to place a row. Pieces line up with each other by themselves, and G turns that off.</li><li>Select a piece and use the arrow keys to move it, with Shift for small steps. Shift and scroll, or Page Up and Page Down, raise and lower it.</li><li>Drag empty ground to turn the view, right drag to move it, scroll to zoom.</li><li>Where you can send soldiers, drag a box or click to select them. Right click sends them, and on a raider they attack. The middle button, or Alt and drag, turns the view.</li></ul>}
       <p>{touch ? 'Tap' : 'Click'} someone during a siege to see their wounds and moodlets. A bad leg slows them down, and a bad arm slows their blows. Scared fighters hesitate and miss more often. A captain can inspire nearby raiders to attack faster and aim better. In Survival your people keep their wounds until you pay to heal them.</p>
       <p>In <b>the Long Siege</b> you run a village while the waves keep coming. Villagers work your farms, woodcutters and stone yards, food and houses bring more people, a barracks turns them into soldiers, and a workshop finds ideas that unlock new pieces, traps and soldiers. Raiders burn and wreck what they reach. Pause to think, and leave whenever you like: it saves itself.</p>

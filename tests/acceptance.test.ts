@@ -122,48 +122,24 @@ test('weight: a deck holds one raider and gives way under a crowd', () => {
   assert.equal(load(1), 0);
   assert.ok(load(16) > 0);
 });
-test('capture: 2.9 s then a fall resets, overlapping holds never combine, 3 s ends the run', () => {
-  const s = { ...SCENARIOS.timber, impacts: [], groups: [{ t: 0, count: 6 }] },
-    empty = D('timber', []);
-  let cut = false,
-    best = 0;
-  const r = run(empty, s, {}, (sim) => {
-    for (const a of sim.units.raiders) {
-      best = Math.max(best, a.cap);
-      if (!cut && a.cap >= 2.88) {
-        cut = true;
-        sim.units.knock(a.i);
-        assert.equal(a.cap, 0);
-      }
+test('a lone ringer knocked down just before capture has to start all eight seconds again', t => {
+  const s = { ...SCENARIOS.timber, impacts: [], groups: [{ t: 0, count: 1 }], duration: 45 };
+  let cut = false;
+  const r = run(D('timber', []), s, {}, sim => {
+    const a = sim.units.raiders[0];
+    if (!cut && a?.cap >= 7.88) {
+      cut = true;
+      sim.units.knock(a.i);
+      assert.equal(a.cap, 0);
     }
   });
+  t.after(() => r.sim.free());
   assert.ok(cut);
-  assert.ok(r.events.some((e) => e.type === 'capture-lost'));
-  assert.equal(r.result!.won, false);
-  const end = r.events.find((e) => e.type === 'captured')!,
-    start = r.events.filter((e) => e.type === 'capture-start' && e.id === end.id).at(-1)!;
-  assert.ok(Math.abs((end.tick - start.tick) / HZ - 3) < 0.05, 'one uninterrupted three second hold');
-  let total = 0;
-  const two = run(
-    empty,
-    s,
-    {},
-    (sim) => {
-      if (!sim.result) {
-        const c = sim.units.raiders.map((a) => a.cap);
-        total = Math.max(
-          total,
-          c.reduce((x, y) => x + y, 0),
-        );
-        sim.units.raiders.forEach((a) => {
-          if (a.cap > 2.9) sim.units.knock(a.i);
-        });
-      }
-    },
-    25,
-  );
-  assert.ok(total > 3, 'combined progress passed three seconds');
-  assert.equal(two.result, null, 'and did not capture');
+  assert.equal(count(r, 'capture-lost'), 1);
+  assert.equal(count(r, 'capture-start'), 2);
+  const start = r.events.findLast(e => e.type === 'capture-start')!;
+  const end = r.events.find(e => e.type === 'captured')!;
+  assert.equal(end.tick - start.tick + 1, 8 * HZ);
 });
 test('routes: sealed yard lets the timer expire; open gap is used; nobody walks through walls', () => {
   const s = { ...SCENARIOS.timber, impacts: [] },

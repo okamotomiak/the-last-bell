@@ -1,7 +1,7 @@
 // What the film music should feel like. It hears only what has already happened on the screen, so it never gives an ending away,
 // and a battle sounds the same live, in a replay and in a saved film.
 import { HZ, SETTLE } from '../sim/tune.ts';
-import { indexOf, since, type Recording } from './recording.ts';
+import { capLeader, indexOf, since, type Recording } from './recording.ts';
 import { LOSS } from './view/director.ts';
 
 export type Mood = 'calm' | 'hope' | 'fierce' | 'dark' | 'victory' | 'defeat';
@@ -15,14 +15,13 @@ const HOLD = 8;
 
 export function moodAt(r: Recording, tick: number): Mood {
   const ix = indexOf(r), res = r.result; if (res && tick >= res.tick && r.scenario.objective) return res.won ? 'victory' : 'defeat';
-  const worth = (type?: string) => LOSS[type ?? ''] ?? 2, all = { home: 0, raid: 0 }, lost = { home: 0, raid: 0 }; let help = false, dread = false, ringing = false, busy = false;
+  const worth = (type?: string) => LOSS[type ?? ''] ?? 2, all = { home: 0, raid: 0 }, lost = { home: 0, raid: 0 }; let help = false, dread = false, busy = false;
   for (const b of r.bodies) if (b?.kind === 'unit' && b.side && b.born <= tick) { all[b.side] += worth(b.type); if (b.born > SETTLE && b.born > tick - 8 * HZ && worth(b.type) > 4) { if (b.side === 'home') help = true; else dread = true; } }
   for (let i = since(r.events, tick - 12 * HZ); i < r.events.length && r.events[i].tick <= tick; i++) {
     const e = r.events[i]; if (e.type === 'down') { const b = r.bodies[ix.slot.get(e.id) ?? -1]; if (b?.kind === 'unit' && b.side) lost[b.side] += worth(b.type); }
     if (e.tick > tick - 5 * HZ && (e.type === 'down' || e.type === 'hurt' || e.type === 'fired' || e.type === 'breach' || e.type === 'impact')) busy = true;
   }
-  for (let i = r.events.length - 1; i >= 0; i--) { const e = r.events[i]; if (e.tick <= tick && (e.type === 'capture-start' || e.type === 'capture-lost' || e.type === 'captured')) { ringing = e.type !== 'capture-lost'; break; } }
-  if (ringing) return 'dark';
+  if (capLeader(r, tick)) return 'dark';
   const lead = lost.raid / Math.max(1, all.raid) - lost.home / Math.max(1, all.home);
   if (lead < -.12) return 'dark'; if (help || lead > .15) return 'hope'; if (dread) return 'dark';
   const x = ix.exchanges, n = since(x, tick - 5 * HZ); return busy || n < x.length && x[n].tick <= tick ? 'fierce' : 'calm';

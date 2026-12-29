@@ -5,9 +5,9 @@ import type { Blueprint, Scenario } from './model.ts';
 import type { Ledger, Village } from './village.ts';
 
 export type ToWorker =
-  | { t: 'start'; run: number; blueprint: Blueprint; scenario: Scenario; options?: SimOptions }
+  | { t: 'start'; run: number; blueprint: Blueprint; scenario: Scenario; options?: SimOptions; pauseOnBell?: boolean }
   | { t: 'command'; run: number; cmd: Command }
-  | { t: 'advance'; run: number; to: number }
+  | { t: 'advance'; run: number; to: number; pauseOnBell?: boolean; from?: number }
   | { t: 'save' }
   | { t: 'stop' };
 export type Batch = Out & {
@@ -18,6 +18,7 @@ export type Batch = Out & {
   ended: boolean;
   ms: number;
   ticks: number;
+  bellPause?: boolean;
   stats: ReturnType<Simulation['stats']>;
   /** sent once, with the last batch */
   survey?: Survey;
@@ -32,6 +33,8 @@ const ready = RAPIER.init();
 let sim: Simulation | null = null,
   run = -1,
   target = 0,
+  pauseOnBell = false,
+  stoppedAt = -1,
   busy = false,
   heard = 0,
   told = false;
@@ -44,7 +47,16 @@ function pump() {
   try {
     const t0 = performance.now(),
       from = sim.tick;
-    while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) { if (sim.realm?.dawn()) keep(true); sim.step(); }
+    while (!sim.ended && sim.tick < target && performance.now() - t0 < 12) {
+      if (sim.realm?.dawn()) keep(true);
+      sim.step();
+      // Stop the simulation itself, even when fast-forward requested a whole
+      // second ahead. Commands issued during the pause apply at this tick.
+      if (pauseOnBell && sim.bellReachedAt === sim.tick && !sim.result) {
+        stoppedAt = target = sim.tick;
+        break;
+      }
+    }
     // Review stops requesting ticks. Finish the post-battle physics in normal
     // time slices and deliver the verdict together with the surviving yard.
     const settling = sim.s.id === 'survival' && !sim.ended ? sim.result : null;
@@ -66,6 +78,7 @@ function pump() {
           ended: last && sim.ended,
           ms: performance.now() - t0,
           ticks: last ? ticks : 0,
+          ...(last && ticks && sim.tick === stoppedAt && { bellPause: true }),
           stats: sim.stats(),
           survey: last && sim.ended ? sim.survey() : undefined,
           ...(last && news ? { ledger: news.ledger, live: news.survey ? sim.survey('live') : undefined, heard } : {}),
@@ -98,6 +111,8 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     sim = null;
     run = m.run;
     target = 1;
+    stoppedAt = -1;
+    pauseOnBell = !!m.pauseOnBell;
     heard = kept = 0;
     try {
       sim = new Simulation(RAPIER, m.blueprint, m.scenario, m.options);
@@ -117,6 +132,10 @@ self.onmessage = async (e: MessageEvent<ToWorker>) => {
     return;
   } else if (m.t === 'advance') {
     if (m.run !== run) return;
+    // Older requests can still be queued when we reach the bell.
+    if ((m.from ?? -1) < stoppedAt) return;
+    stoppedAt = -1;
+    pauseOnBell = !!m.pauseOnBell;
     target = Math.max(target, m.to);
   } else {
     sim?.free();
