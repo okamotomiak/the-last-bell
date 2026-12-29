@@ -1,4 +1,5 @@
 'use client';
+import { ArchControls } from './ArchControls.tsx';
 import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TrapPicker, PlansButton, SaveTrap, DesignerTile } from './TrapPlans.tsx';
@@ -96,16 +97,17 @@ const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: '
 const swingIcon = (k: string) => k === 'beam' ? 'swing' : k === 'stone' ? 'swing-stone' : 'swing-deck';
 function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
   const on = useGame(g => g.tool === t), a = about(t)!;
+  const name = t === 'longbow' ? 'Longbow pair' : a.name;
   const wall = useGame(g=>g.wall), fasten = useGame(g=>g.fastenWith);
   const credits = useMemo(() => listPrice(t, wall, fasten), [wall,fasten,t]);
   const lock = wave && waveLock(t, wave);
   const tile = isUnitTool(t) ? 'tile unit-tile' : 'tile';
   if (lock) return <button type="button" className={tile + ' wave-lock'} data-tool={t} aria-disabled="true"
       title={lock} aria-label={lock} onClick={()=>useGame.getState().say(lock)}>
-      <BuildIcon n={t} /><span>{a.name}</span><i>After wave {unlockAfter(t)}</i></button>;
-  const price = isUnitTool(t) ? `${a.name}, ${credits} credits. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
+      <BuildIcon n={t} /><span>{name}</span><i>After wave {unlockAfter(t)}</i></button>;
+  const price = isUnitTool(t) ? `${name}, ${credits} credits. ${a.line}` : `${a.name}, ${credits} credits on flat ground, ties included. ${a.line}`;
   return <button type="button" className={tile} data-tool={t} aria-pressed={on} title={price} aria-label={price} data-dear={credits > left} onClick={e => choose(e, on ? 'select' : t)}>
-    <BuildIcon n={t} /><span>{a.name}</span><i className="num"><Icon n="coin" size={14} />{credits}</i><Kbd k={t} />
+    <BuildIcon n={t} /><span>{name}</span><i className="num"><Icon n="coin" size={14} />{credits}</i><Kbd k={t} />
   </button>;
 }
 /** Takes a tool in hand. Chosen with the keyboard, the yard gets the keyboard next, so arrows and Enter put the piece down. */
@@ -191,6 +193,7 @@ export function Adjust() {
     if (!isPlacing(tool)) return null; const k = isBuild(tool) ? BUILDS[tool].base : isPieceTool(tool) ? tool : null, can = (f: FastenKind) => !ledger || !tieLock(f, ledger.known), wood = isWood(k ?? undefined) && can('iron') && !(tool === 'platform' && floor.stone), stone = isStone(k ?? undefined) && k !== 'wedge' && can('mortar');
   const settings = <>
       {tool === 'logroll' && <TrapPicker/>}
+      {tool === 'arch' && <ArchControls size={wall.arch} piers={s.allowed.includes('stone')} change={arch => size({ arch })} />}
       {tool === 'post' && !lockedCastle(s) &&
         <Seg label="Post height" value={wall.postHeight ?? SPEC.post.size[1]}
           of={POST_HEIGHTS.map(h => [h, h + ' m'] as const)} go={postHeight => size({postHeight})} />}

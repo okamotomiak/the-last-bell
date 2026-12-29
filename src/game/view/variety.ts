@@ -182,6 +182,10 @@ function paintFor(role: Role) {
   if (${R('goodwife archer crew mason ladder bowman villager')}) paint = mix(paint, a * linen * 2.15, smoothstep(.28, .54, l) * (1. - weight) * (1. - hands));
   if (${R('crew mason')}) paint = mix(paint, mix(hairTone, coat, .34) * l * 3.5, (1. - smoothstep(.17, .39, l)) * (1. - smoothstep(.11, .151, x)) * smoothstep(.28, .45, y) * (1. - smoothstep(.71, .796, y)) * .72);
   vec3 base = coat;
+  if (lbLongbow) {
+    base = mix(vec3(.038, .062, .14), vec3(.09, .14, .23), idx / 12.);
+    trim = vec3(.77, .49, .16);
+  }
   if (${is('crossbow')} && mod(idx, 2.) == 0.) base = linen * .72;
   if (${is('goodwife')}) base *= 1.46;
   if (${R('archer goodwife')}) wool = max(wool, smoothstep(.007, .048, green - red));
@@ -236,8 +240,9 @@ function paintFor(role: Role) {
   else if (y > .52 && y < .79 && lum > .34 && x < .07 && (i == 3 || i == 5 || i == 9 || i == 11)) diffuseColor.rgb = a * trim;`;
 
   return /* glsl */ `
+  bool lbLongbow = vLook >= 12.;
   if (vLook > .5) {
-    int i = int(vLook + .5); float idx = float(i);
+    int i = int(mod(vLook, 12.) + .5); float idx = float(i);
     vec3 loc = lbLoc, a = diffuseColor.rgb; float l = dot(a, vec3(.3, .59, .11)); float x = abs(loc.x), y = loc.y, z = loc.z;
     float red = a.r, green = a.g, blue = a.b;
     float k = mod(idx, 4.);
@@ -248,7 +253,7 @@ function paintFor(role: Role) {
 
 /** The look sits in a spare texel of each instance's pose row. */
 // The compact and recorded gaits use different skeletons but share one shader.
-const FETCH = 'texelFetch(uPoses, ivec2(textureSize(uPoses, 0).x - 4, gl_InstanceID), 0).x';
+const FETCH = 'texelFetch(uPoses, ivec2(textureSize(uPoses, 0).x - 4, gl_InstanceID), 0).xy';
 
 /** Patches an actor's surface or shadow after animate(). */
 export function vary(mat: T.Material, role: Role, shadow: boolean) {
@@ -260,7 +265,7 @@ export function vary(mat: T.Material, role: Role, shadow: boolean) {
     shader.vertexShader = shader.vertexShader
       .replace('uniform highp sampler2D uPoses;', 'uniform highp sampler2D uPoses;\n' + VERT_UNI + SHAPE + (shadow ? '' : '\nflat varying float vLook; varying vec3 lbLoc;'))
       .replace('vec3 transformed = (worldPose * vec4(position, 1.)).xyz;',
-        `float lbLook = ${FETCH};\n${shadow ? '' : 'vLook = lbLook; lbLoc = position;\n'}vec3 transformed = (worldPose * vec4(lbShape(position, int(lbLook + .5)), 1.)).xyz;`);
+        `vec2 lbLook = ${FETCH};\n${shadow ? '' : 'vLook = lbLook.x + 12. * lbLook.y; lbLoc = position;\n'}vec3 transformed = (worldPose * vec4(lbShape(position, int(lbLook.x + .5)), 1.)).xyz;`);
     if (!shadow) shader.fragmentShader = FRAG_UNI + shader.fragmentShader
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + paintFor(role));
   };

@@ -75,6 +75,13 @@ function hack(us: Units, u: Person, m: Person): boolean {
 /** Places on a ring that the horse can get to. */
 function ring(us: Units, m: Person, x: number, z: number, r: number) { const n = us.sim.nav, comp = us.war.at(m), out: (V3 | null)[] = []; for (let k = 0; k < 16; k++) { const px = x + Math.sin(k * Math.PI / 8) * r, pz = z + Math.cos(k * Math.PI / 8) * r, c = n.cell(px, pz); out.push(c >= 0 && !n.blocked[m.size][c] && us.war.comp[c] === comp ? [px, 0, pz] : null); } return out; }
 function skirmish(us: Units, u: Person, m: Person) {
+  if (Number(m.mem.shyUntil) > us.sim.tick) {
+    const dx = m.x - Number(m.mem.shyX), dz = m.z - Number(m.mem.shyZ);
+    const k = 3 / Math.max(.1, Math.hypot(dx, dz)), yard = us.sim.s.yard;
+    send(us, m, clamp(m.x + dx * k, yard.x0 + .6, yard.x1 - .6), clamp(m.z + dz * k, yard.z0 + .6, yard.z1 - .6), .4, 'Shying from arrows');
+    u.pose = SEATED.ride; us.note(u, 'seek', 'Steadying the horse under a volley');
+    return;
+  }
   const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; const f = sight(us, u), all = enemies(us, u); if (f) w.sawAt = t;
   const alone = u.side === 'raid' && !us.list.some(o => o !== u && o !== m && o.side === 'raid' && able(o) && o.state !== 'retreat' && !isMount(o.type) && !o.mem.ride);
   if (u.side === 'raid' && ((t - Number(w.sawAt ?? w.born) > 12 * HZ) || t - Number(w.born) > 80 * HZ || (alone && t - Number(w.born) > 30 * HZ)) && t >= Number(w.off ?? 0)) { halt(us, m); w.off = t + 60; if (Math.hypot(m.vx, m.vz) < .6 && dismount(us, u, m)) return; }

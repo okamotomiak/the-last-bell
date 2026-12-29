@@ -1,6 +1,7 @@
 // Individual Tripo meshes replace only the geometry of existing draw batches.
 // All transforms, damage state, selection, animation and physics remain live.
 import * as T from 'three';
+import { wedgeGeo } from './shapes.ts';
 import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
 import { cutMaterial, modelMaterial, S, woodMaterial } from './material.ts';
@@ -32,7 +33,19 @@ export function prepareKit(scene: T.Object3D): Retinue {
       throw Error('Invalid equipment slot ' + mesh.name);
     const stone = CUT[mesh.name];
     if (stone) {
-      kit.set(mesh.name, stoneModel(stone.block ? blockGeo() : geo, cutMaterial(mat.name, stone.color), stone.tint ?? 0));
+      // Keep the dressed stone material, but use the precise load-bearing
+      // profile. An irregular replacement mesh leaves holes between stones.
+      let shape = stone.block ? blockGeo() : geo;
+      if (mesh.name === 'body_wedge') {
+        shape = wedgeGeo();
+        shape.deleteAttribute('aOff');
+        const { position } = shape.attributes;
+        const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2);
+        for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) + .5, position.getY(i) + .5);
+        shape.setAttribute('uv', uv);
+        shape.setIndex(Array.from({ length: position.count }, (_, i) => i));
+      }
+      kit.set(mesh.name, stoneModel(shape, cutMaterial(mat.name, stone.color), stone.tint ?? 0));
       mat.map.dispose(); mat.dispose();
       continue;
     }

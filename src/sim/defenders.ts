@@ -30,6 +30,7 @@ import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
 import { bonus } from './veterans.ts';
+import { formation, plungingShot, VOLLEY_DISTANCE } from './longbow.ts';
 import { aimError, bowReach } from './ranges.ts';
 
 interface Tie { id: string; a: string | null; b: string; p: V3; kind: FastenKind }
@@ -174,9 +175,9 @@ function archer(us: Units, u: Person, due: boolean) {
   }
   if (u.type === 'crossbow' && reload(us, u)) { const o = us.find(u.mem.mark as string); if (o) u.face = [o.x, heart(o) + 0.15, o.z]; if (u.goal) us.go(u, null); return job(us, u, 'shoot', 'shoot', 'Winding the crossbow'); }
   const m = u.mem.mark as string | null; if (!m) { if (free(us, u) && shelter(us, u, u.home, '', null)) return job(us, u, 'post', 'guard', 'Keeping behind cover'); if (due) { u.face = null; post(us, u, held ? 'Holding fire' : 'Watching the yard'); } return; }
-  const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && u.type === 'archer' ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
-  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (S.shots.shrouded(us.eye(u), at)) { u.mem.mark = null; us.quit(u); return; } if (!free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
-  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire) && u.type === 'crossbow') loosed(us, u); });
+  const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : u.type === 'longbow' ? 3.4 : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && (u.type === 'archer' || u.type === 'longbow') ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
+  if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (S.shots.shrouded(us.eye(u), at)) { u.mem.mark = null; us.quit(u); return; } if (u.mem.plunge || !free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${u.mem.plunge ? fire ? 'Rain of fire arrows on' : 'Rain of arrows on' : fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
+  us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire, !!u.mem.plunge) && u.type === 'crossbow') loosed(us, u); });
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
@@ -186,6 +187,7 @@ function mark(us: Units, u: Person) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if (unseen(o, u)) continue;
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
+    if (u.type === 'longbow' && d >= VOLLEY_DISTANCE) s -= formation(us, o) * 2;
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
     if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
@@ -195,7 +197,19 @@ function mark(us: Units, u: Person) {
   for (const e of S.engines.list) if (e.alive && e.side === 'raid') { const p = S.pos(e.b), d = dist(p, eye), told = want === e.id; if (d < range && (S.orders.fire || safe(us, p))) list.push({ id: e.id, s: told && u.mem.attack ? -200 : told && S.orders.fire ? -60 : told ? d - 30 : d + (S.engines.lame(e) ? 60 : 16), p: add(p, [0, 0.3, 0]), why: told ? 'as ordered' : '' }); }
   // fire arrows at oil once a raider is in it or a step away
   if (S.orders.fire) for (const b of S.bodies) if (b.type === 'oil' && !b.gone && !b.aux && !b.fire) { const p = S.pos(b), d = dist(p, eye); if (d < range && us.list.filter(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && Math.hypot(o.x - p[0], o.z - p[2]) < b.dims[0] / 2 + 1).length) list.push({ id: b.id, s: d - 60, p: add(p, [0, 0.1, 0]), why: 'to light it under them' }); }
-  list.sort((a, b) => Number(!!a.fallback) - Number(!!b.fallback) || a.s - b.s); const f = list.find(k => S.shots.visible(eye, k.p, [k.id])); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
+  list.sort((a, b) => Number(!!a.fallback) - Number(!!b.fallback) || a.s - b.s); u.mem.plunge = 0;
+  const f = list.find(k => {
+    if (u.type !== 'longbow') return S.shots.visible(eye, k.p, [k.id]);
+    if (S.shots.shrouded(eye, k.p)) return false;
+    const distance = Math.hypot(k.p[0] - eye[0], k.p[2] - eye[2]);
+    const direct = distance <= bowReach('archer', u.y - .9, S.weather.rain) && S.shots.sees(eye, k.p, [k.id]);
+    if (distance < VOLLEY_DISTANCE && direct) return true;
+    if (distance >= 7 && plungingShot(S, eye, k.p, [0, 0, 0], k.id)) {
+      u.mem.plunge = 1;
+      return true;
+    }
+    return direct;
+  }); u.mem.mark = f?.id ?? null; u.mem.why = f?.why ?? '';
 }
 
 // ---- guards ----

@@ -129,7 +129,7 @@ export const heard = (crossbow: boolean, was: number, now: number) => HEARD[cros
 
 /** An arrow is let go a hand above the bow it is drawn on. Drawn, it leaves from the string and is on its true way after a few metres. */
 export const SETTLES = 14;
-export const under = (kind: string | null | undefined, age: number) => age < SETTLES && (kind === 'archer' || kind === 'bowman' || kind === 'orcbow' || kind === 'mountedArcher') ? .14 * (1 - age / SETTLES) : 0;
+export const under = (kind: string | null | undefined, age: number) => age < SETTLES && (kind === 'archer' || kind === 'longbow' || kind === 'bowman' || kind === 'orcbow' || kind === 'mountedArcher') ? .14 * (1 - age / SETTLES) : 0;
 
 /** Neighbours do not keep time with each other: each reaches, draws and lowers a little sooner or later. Begins, leaves and ends when it did. */
 export const tempo = (p: number, seed: number) => p < LOOSE ? p + (seed * 53 % 1 - .5) * .26 * Math.sin(Math.PI * p / LOOSE) : p + (seed * 71 % 1 - .5) * .22 * Math.sin(Math.PI * (p - LOOSE) / (1 - LOOSE));

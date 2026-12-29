@@ -254,9 +254,9 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
   else if (type === 'crew') crew(code, p, go, time, seed); else if (type === 'mason') mason(code, p, go, time, seed); else if (type === 'villager') villager(code, p, go, time, seed); else if (type === 'powderGoblin') goblin(code, p, gait, go, time, seed);
   else if (type === 'axeman') axeman(code, p, gait, go, time, seed); else if (type === 'troll') troll(code, p, gait, go, time, seed); else if (type === 'footman') footman(code, p, gait, go); else if (type === 'knight') knight(code, p, gait, go, time, seed);
   else if (type === 'guard') post(code, gait, go, act.run, time, seed, act.armed);
-  else if (type === 'archer' || type === 'bowman') archer(type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
+  else if (type === 'archer' || type === 'longbow' || type === 'bowman') archer(type === 'longbow' ? 'archer' : type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
 }
 /** Those whose blows are all their own already. */
 export const OWN_BLOWS = new Set(['orc', 'axeman']);
 /** Those who take things in their hands that can be turned every way. */
-export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'bowman', 'torch', 'sapper']);
+export const HANDY = new Set(['orc', 'captain', 'crew', 'mason', 'villager', 'powderGoblin', 'axeman', 'troll', 'footman', 'knight', 'archer', 'longbow', 'bowman', 'torch', 'sapper']);

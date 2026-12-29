@@ -355,7 +355,7 @@ export class ActorBatch extends Batch {
   private lent = false;
 
   /** look 0 is the model as made; 1..11 are the approved variations. */
-  start(name: string, dye?: T.Color, look = 0) {
+  start(name: string, dye?: T.Color, look = 0, longbow = false) {
     if (!this.started && typeof window !== 'undefined') void this.load(name);
     if (!this.binds.length) return;
     if (closeup.on && !this.asked && DETAILED.has(name) && affordable()) void this.sharpen(name);
@@ -369,7 +369,10 @@ export class ActorBatch extends Batch {
     if (dye) pen.tint(dye, 1.68);
     else pen.r = pen.g = pen.b = 1;
     this.put(identity);
-    (this.poses.value.image.data as Float32Array)[this.appearance] = look % LOOKS;
+    // Castle longbowmen and raider bowmen share a rig and a draw call.
+    const data = this.poses.value.image.data as Float32Array;
+    data[this.appearance] = look % LOOKS;
+    data[this.appearance + 1] = +longbow;
     return this;
   }
 
