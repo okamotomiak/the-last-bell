@@ -27,7 +27,8 @@ import { ANIM } from '../../sim/tune.ts';
 import { locked, LOCKED, type Lock } from '../../sim/shields.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import { caughtKnife, type Wound } from '../../sim/wounds.ts';
-import { wargShapes, drawWarg, maw, type Bite } from './warg.ts';
+import type { Dying } from './wargDeath.ts';
+import { openAt, wargShapes, drawWarg, maw, type Bite } from './warg.ts';
 import { BloodHistory, StainLayer, receivesBlood } from './blood.ts';
 import { ActorBatch } from './actors.ts';
 import { Batch, HOME, pen } from './batch.ts';
@@ -291,6 +292,7 @@ type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
 /** Drawn as animals, see mountRig.ts. */
 type Flown = 'batSwarm' | 'harpy' | 'wyvern' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin' | 'vanguard' | 'demolitionist';
+const SPOTTED = new THREE.Vector3();
 const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' | Flown> | Exclude<UnitKind, Flown>, Look> = {
   zombie: { torso: 'rags', tunic: '#776751', sleeve: '#839273', leg: '#47483c', head: 'deadHead', extra: [], limbs: ['thigh', 'shin', 'upper', 'claws'] },
   orc: { tunic: '#853e28', sleeve: '#758449', leg: '#3d3833', head: 'orcHead', extra: [['pauldron']], right: 'axe', limbs: ['thigh', 'shin', 'upper', 'hideSleeve'] },
@@ -1751,7 +1753,7 @@ export class PeopleArt {
   private jaws = new Map<string, THREE.Matrix4 & { ghost?: number }>();
   /** The muzzle of the bear that has the next person drawn on the ground. */ nose?: THREE.Vector3;
   /** What the warg about to be drawn has hold of. */
-  hunt?: Hunt; /** Whether this warg only waits for a way in. */ waits = false; /** How far somebody has looked up at a rock that comes down on him, 0 to 1. */ dread = 0; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** Ticks since the paw of a zombie bear struck him dead and threw him back. */ mauled?: number; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
+  hunt?: Hunt; /** How a dead warg came down. */ dying?: Dying; /** Whether this warg only waits for a way in. */ waits = false; /** How far somebody has looked up at a rock that comes down on him, 0 to 1. */ dread = 0; /** How far a warg that is knocked over but lives has gone down on its side, 0 to 1. */ spill = 0; /** Ticks since the paw of a zombie bear struck him dead and threw him back. */ mauled?: number; /** 1 while a dying body drops through the air. */ air = 0; /** The same while it hangs limp over a rail and slides off it. */ slump = 0; /** The same for someone alive who has been thrown: which moment of it, and how much. */ whirl = [0, 0, 0]; /** How high over the ground whatever crushes them still is. */ over = 0; /** The deck they hold up. */ roof?: Roof; /** The wound that ended whoever is about to be drawn. */ last: Last; private bite: Bite = { at: new THREE.Vector3(), reach: 0, shake: 0, carry: 0, haul: 0, yank: 0, back: 0, thick: false };
   /** Where something that came off is by now: thrown the way of the blow, one bounce, then lying still. `up` is the height it left from; `lay` turns its long side to the ground. */
   private thrown(out: THREE.Matrix4, w: Fate, up: number, K = 1, i = 0, lay = PI / 2, push = 1, roll = 0, spin = 1 + Math.floor(hash(w.tick * 17 + Math.round(w.yaw * 50) + i * 101, 4) * 2)) {
     const { x, y, z, a, u, key: k } = tossed(w, this.tick, up, K, i, push); const arm = !i && w.off?.startsWith('arm');
@@ -1890,6 +1892,14 @@ export class PeopleArt {
   /** Where the leg of a giant is, for the dwarfs. Apart from draw(), which has to stay small. */
   private shown(owner: string, type: string, n: number) {
     if (!this.drawn || this.rehearsing || !HULKS.has(type)) return; let at = this.drawn.get(owner); if (!at) this.drawn.set(owner, at = Array.from({ length: 6 }, () => new THREE.Vector3())); at[n].setFromMatrixPosition(M1); at[n + 1].setFromMatrixPosition(M2); at[n + 2].set(0, -.4, 0).applyMatrix4(M2);
+  }
+  /** A warg, in whatever it does. Kept out of draw(), which has to stay small. */
+  private beast(feet: THREE.Matrix4, code: number, prog: number, w: Walk, speed: number, time: number, seed: number, flop: number, ws: readonly Wound[], tick: number, duel: Duel | undefined, fate: Fate | undefined, owner: string | undefined) {
+      const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
+      if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start('warg', undefined, this.look), bite, duel?.swing ? clamp(1.5 - Math.max(duel.gap, 1.37 * (duel.short ?? 0) /* a dwarf and it stand that far apart, see standOff() */), 0, .75) : 0, this.spill, w.phase, this.waits, fate?.flat ? undefined : this.dying);
+      if (owner) this.muzzled(owner, feet); const rig = this.actors.warg.beast; if (this.mine && rig && fate?.off) { const p = openAt(rig, fate.off, SPOTTED); STUMPS.set(this.mine, { x: p.x, y: p.y, z: p.z, tick }); } // it bleeds from where that is drawn
+      if (fate?.flat) this.chunks(fate, 5, 0.5);
   }
   /** Keeps where the teeth of this warg are drawn: for whoever hangs in them, and for the blood that runs out of them. */
   private muzzled(owner: string, feet: THREE.Matrix4) {
@@ -2152,12 +2162,7 @@ export class PeopleArt {
     this.torch = this.brand = null;
     const raise = (code === ANIM.wall || code === ANIM.roof) && !(type in OWN) && type !== 'crossbow' ? code : 0; if (raise) code = ANIM.move; // walking legs, shield held up
     const lock = raise && type === 'shield' ? locked(raise, prog) : null;
-    if (type === 'warg') {
-      const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
-      if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start(type, undefined, this.look), bite, duel?.swing ? clamp(1.5 - Math.max(duel.gap, 1.37 * (duel.short ?? 0) /* a dwarf and it stand that far apart, see standOff() */), 0, .75) : 0, this.spill, w.phase, this.waits);
-      if (owner) this.muzzled(owner, feet);
-      if (fate?.flat) this.chunks(fate, 5, 0.5);
+    if (type === 'warg') { this.beast(feet, code, prog, w, speed, time, seed, flop, ws, tick, duel, fate, owner);
       w.fresh = false; if (tick) w.seen = tick;
       return;
     }

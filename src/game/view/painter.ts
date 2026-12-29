@@ -99,6 +99,7 @@ import { slumps, WRING, cleft, fateAt, lyingAt } from './gore.ts';
 import { faces, swats } from './swarmed.ts';
 import { ROUND, keepStance, leaveStance } from './stance.ts';
 import { wargStride } from './wargRig.ts';
+import { dying } from './wargDeath.ts';
 import { acting, beheading, drawnAs, endOf, readies, shutsLeft, type Drawn } from './headsman.ts';
 import { PeopleArt, buildOf, newWalk, shoulderSword, type Walk } from './people.ts';
 import { headed } from './soldier.ts';
@@ -1402,7 +1403,7 @@ export class Painter {
       for (let i = fi, late = 0; i > 0 && (late = Math.max(0, s.tick - s.rec.frames[i].tick)) < CRUMPLES; i--) { const one = s.rec.frames[i - 1], two = s.rec.frames[i]; if (one.n <= b.slot || two.n <= b.slot || one.tick < onset) break;
         this.people.air = Math.max(this.people.air, THREE.MathUtils.clamp(((one.xf[o + 1] - two.xf[o + 1]) / QP * HZ / Math.max(1, two.tick - one.tick) - 3) / 1.5, 0, 1) * (1 - THREE.MathUtils.smoothstep(late, 2, CRUMPLES))); }
     }
-    tumble.t = -1; this.people.low = this.people.ridden = undefined; this.people.airy = 0; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
+    tumble.t = -1; this.people.low = this.people.ridden = this.people.dying = undefined; this.people.airy = 0; this.people.whirl[1] = !down && b.type !== 'warg' && b.slot >= 0 && s.rec ? this.whirl(s.rec, b.slot, flop) : 0;
     V.set(0, -tall / 2, 0).applyQuaternion(Q).add(P);
     if (riding) { V.add(this.dornaks.moved); this.dornaks.hang(Q); }
     if (b.type === 'bowman' && b.slot >= 0) V.y += this.dornaks.clears(V, Q, tall);
@@ -1472,6 +1473,7 @@ export class Painter {
     this.people.last = down ? this.idx?.wounds.get(b.id)?.findLast(w => w.last) : undefined;
     const own = down && this.people.gore && s.rec ? fateAt(s.rec, b.id, s.tick) : undefined; if (own?.flat && s.rec) this.people.over = weightOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', (own.whole ?? own).tick, s.tick); this.people.roof = own?.falls && s.rec && b.type !== 'warg' ? roofOver(s.rec, b.slot, this.idx?.wounds.get(b.id)?.findLast(w => w.last)?.by ?? '', own.whole!.tick, s.tick) : undefined;
     if (b.type === 'warg' && !b.animal && s.rec && b.slot >= 0) {
+      this.people.dying = down && this.idx && onset !== undefined ? dying(s.rec, this.idx, b, onset, s.tick) : undefined;
       this.people.waits = this.idx?.note(b.id, s.tick)?.reason === 'Waiting for an opening';
       const p = elbowRoom(s.rec, b.slot, s.tick, frameAt(s.rec, s.tick), V.x, V.z, Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), this.people.gore);
       const h = this.people.hunt = this.people.gore && !down ? hunting(s.rec, b.id, b.slot, s.tick) : undefined, k = h ? 1 - h.firm : 1; V.x += p.x * k + (h?.dx ?? 0); V.y += h?.dy ?? 0; V.z += p.z * k + (h?.dz ?? 0);
