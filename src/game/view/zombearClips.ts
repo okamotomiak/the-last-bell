@@ -50,6 +50,8 @@ export function tread(p: Pose, rig: BeastRig, q: Steps, tick: number, seed: numb
     for (const [name, gait, v] of [['WALK', WALK, go * (1 - run)], ['CHARGE', CHARGE, go * run]] as const) if (v > .001) {
       const d = gait.duty[i], c = clip(name); read(step, c, gait.land[i] + (a.air < 0 ? clamp(a.stand, 0, 1) * d : d + a.air * (1 - d)), true); read(first, c, gait.land[i] + d * .5, true);
       to[0] += (a.air < 0 ? 0 : step[o] - first[o]) * Math.sin(Math.PI * clamp(a.air, 0, 1)) * v; to[1] += step[o + 1] * v; to[2] += step[o + 3] * v; to[3] += step[o + 4] * v;
+      // Picked up before its stance is over, it sets out from how it stood then, not from how a paw leaves the ground at the end of one.
+      const early = a.air < 0 || a.left >= 1 ? 0 : (1 - s(a.air, 0, .45)) * v; if (early) { read(first, c, gait.land[i] + d, true); read(step, c, gait.land[i] + a.left * d, true); for (const [n, k] of [[1, 1], [2, 3], [3, 4]]) to[n] += (step[o + k] - first[o + k]) * early; }
     }
     g[0] += rig.limbs[i].side * to[0] * w; g[1] += (Math.max(0, to[1]) - g[1]) * w; g[3] += (to[2] - g[3]) * w; g[4] += (to[3] - g[4]) * w;
   }
