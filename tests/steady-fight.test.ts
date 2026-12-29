@@ -101,3 +101,37 @@ test('a guard who thrusts at somebody right before his chest does not throw his 
   await watch(r, (s, t) => { if (old && t > 200) { const far = s.at[0].distanceTo(old.at[0]); if (far > hop) { hop = far; when = t; } } old = s; }, me.id, 325);
   assert.ok(hop > .05, 'he never fights'); assert.ok(hop < .24, `his fist jumps ${hop} m in tick ${when}`);
 });
+
+/** The furthest a hand goes and the chest turns from one tick to the next, of the first in the cast. */
+async function most(r: Recording, from: number, until = LONG) {
+  let old: Seen | undefined, hop = 0, spin = 0, when = 0;
+  await watch(r, (s, t) => { if (old && t > from) { spin = Math.max(spin, turned(s.chest, old.chest)); s.at.forEach((v, i) => { const far = v.distanceTo(old!.at[i]); if (far > hop) { hop = far; when = t; } }); } old = s; }, r.bodies[0].id, until);
+  return { hop, spin, when };
+}
+
+test('a raider who takes the bell rope behind him turns round to it, and his hands go up to it by and by', async () => {
+  const { hop, spin, when } = await most(battle([{ type: 'footman', side: 'raid', at: t => t < 80 ? [0, 0, 0, ANIM.move] : [0, 0, 2.9, ANIM.capture + .2] }]), 40);
+  assert.ok(spin < .3, `his chest turns ${spin} rad in a tick`); assert.ok(hop < .24, `a hand jumps ${hop} m in tick ${when}`);
+});
+
+test('a crossbowman who drops his winding to fight somebody off does not snatch his hands from the bow', async () => {
+  const { hop, when } = await most(battle([{ type: 'crossbow', side: 'home', at: t => [0, 0, 0, t < 90 ? ANIM.wall + .48 : ANIM.strike + Math.min(.4, (t - 90) / 90)] }, { type: 'zombie', side: 'raid', at: () => [0, 1.5, Math.PI, ANIM.move] }], [{ tick: 90, from: 0, to: 1, bash: false, result: 'windup', pos: [0, 1, .6] }]), 60, 120);
+  assert.ok(hop < .3, `a hand jumps ${hop} m in tick ${when}`);
+});
+
+test('a siege giant who puts up his arms against arrows lifts them, they are not there at once', async () => {
+  const { hop, when } = await most(battle([{ type: 'siegeGiant', side: 'raid', at: t => [0, 0, 0, t < 90 ? ANIM.move : ANIM.shield + Math.min(.6, (t - 90) / 200)] }]), 60, 130);
+  assert.ok(hop < .3, `a hand jumps ${hop} m in tick ${when}`);
+});
+
+test('a troll whose man is gone in the middle of the swing brings the club to rest without changing hands in a tick', async () => {
+  const r = battle([{ type: 'troll', side: 'raid', at: t => [0, 0, 0, t < 60 ? ANIM.move : ANIM.sweep + Math.min(.99, (t - 60) / 95)] }, { type: 'knight', side: 'home', at: t => [0, t < 128 ? 1.9 : 9, Math.PI, ANIM.move] }]);
+  const { hop, when } = await most(r, 122, 150);
+  assert.ok(hop < .2, `a hand jumps ${hop} m in tick ${when}`);
+});
+
+test('one of the dead who turns on somebody beside him comes round to him at one pace', async () => {
+  // The battle turns him by leaps and bounds: a big step, then many small ones.
+  const { spin } = await most(battle([{ type: 'zombie', side: 'raid', at: t => [0, 0, t < 80 ? 0 : t < 84 ? .28 * (t - 79) : Math.min(2.4, 1.12 + .15 * (t - 83)), t < 82 ? ANIM.move : ANIM.strike + Math.min(.3, (t - 82) / 90)] }]), 40, 130);
+  assert.ok(spin < .24, `he turns ${spin} rad in a tick`);
+});
