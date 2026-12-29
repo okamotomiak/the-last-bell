@@ -2611,7 +2611,7 @@ export class PeopleArt {
     if (duel && led && (L.right === 'sword' || L.right === 'longsword' || L.right === 'axe')) meet(duel, prog, tick, L.right === 'sword' ? shoulder : 0, K);
     // Hands that start or leave a job, a load or a ladder go there in a moment instead of being there at once.
     // What the giant or an archer in the saddle had in his hands is out of them from one tick to the next. The arms need longer.
-    const drops = (type === 'siegeGiant' || type === 'mountedArcher' || type === 'crossbow' && code === ANIM.strike || !!L.bow && (code === ANIM.cower || w.done === ANIM.cower)) && !w.rests && !down && !fate && tick > 0;
+    const drops = (type === 'siegeGiant' || type === 'mountedArcher' || type === 'crossbow' && code === ANIM.strike || code === ANIM.cower || w.done === ANIM.cower || !!L.bow && code === ANIM.shoot && prog > .15) && !w.rests && !down && !fate && tick > 0;
     const task = down || fate ? -1 : job ? over ? 2 + code : 1 : grasp ? 1 : bar || against ? 2 + code : type === 'villager' && (P[GR] > .5 || P[GL] > .5) ? 2 + code : 0, rope = 2 + ANIM.capture, quits = task !== rope && (drops || w.task === rope || w.rope && w.busy < TAKE), follows = (!duel || quits) && (!L.bow || !!job || quits) && task >= 0, cold = w.task === -2;
     if (task !== w.task) { if (w.task > -2) w.busy = task < 0 || w.task < 0 ? 9 : 0; w.rope = w.task === rope; w.task = task; }
     if (drops) { w.busy = 0; w.rope = true; }
