@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as T from 'three';
 import { D, RAPIER, Simulation, man, stones, yard } from './people.lab.ts';
-import { beast, path, killed } from './beasts.ts';
+import { beast, path, killed, stage } from './beasts.ts';
 import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { AnimalMotion } from '../src/game/view/animalMotion.ts';
@@ -508,4 +508,14 @@ test('down the far side its chest comes right down over the paws that catch it, 
   const r = battle(5), v = await drawn(r), e = r.events.find(q => q.claws)!, y: number[] = []; for (let t = e.tick + 170; t < e.tick + 290; t++) { v.draw(t); y.push(v.joint('chest').y); }
   const least = Math.min(...y), at = y.indexOf(least), low = y.filter((h, i) => i >= at && h < .7).length, up = Math.max(...y.slice(at + 40)); if (process.env.SHOW) console.log('chest', least.toFixed(2), 'low for', low, 'then', up.toFixed(2));
   assert.ok(least < .62, `its chest gets no lower than ${least.toFixed(2)} m`); assert.ok(low >= 16, `it is up again after ${low} ticks`); assert.ok(up > .8);
+});
+
+test('the dead bear who goes by fits and starts picks up each paw from how it stands, not from how a stride ends', async () => {
+  // It turns meanwhile, as it does with men all round it.
+  const ticks = 420, at: number[][] = []; for (let t = 0, x = 0, z = 0; t <= ticks; t++) { const yaw = .9 * Math.sin(t / 23), v = (t / 17 | 0) % 2 ? .15 : 2.2; at.push([x += Math.sin(yaw) * v / 60, z += Math.cos(yaw) * v / 60, yaw]); }
+  const v = await stage('zombear', path('zombear', ticks, t => at[t] as [number, number, number])), ids = PAWS.map(n => v.mesh.skeleton.bones.findIndex(b => b.name === n)); let was: T.Vector3[] | undefined, went: T.Vector3[] | undefined, jerks = 0;
+  for (let t = 4; t < ticks; t++) {
+    v.draw(t); const now = ids.map(i => v.joint(i)), goes = was && now.map((p, i) => p.clone().sub(was![i])); if (goes && went && t > 30) goes.forEach((g, i) => { if (g.distanceTo(went![i]) > .16) jerks++; }); was = now; went = goes;
+  }
+  assert.ok(jerks < 10, `a paw jerks ${jerks} times`);
 });
