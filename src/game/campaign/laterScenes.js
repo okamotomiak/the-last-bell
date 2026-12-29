@@ -85,7 +85,7 @@ export function laterSet({ key, ending, scene, models, own, put, masonry, light,
       put(0x756b61, i * 0.98, (0.47 * (tall + foot)) / 2, -3.92, 0.98, 0.47 * (tall - foot) - 0.05, 0.6);
       for (let j = 0; j < tall; j++) {
         if (Math.abs(i) < 2 && j < 5) continue;
-        put('body_ashlar', i * 0.98 + (j % 2 ? 0.12 : -0.08), 0.24 + j * 0.47, -3.9, 0.99, 0.472, 0.82);
+        masonry(i * 0.98 + (j % 2 ? 0.12 : -0.08), 0.24 + j * 0.47, -3.9, 0.99, 0.472, 0.82);
       }
     }
     for (const side of [-1, 1]) {

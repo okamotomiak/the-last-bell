@@ -6,7 +6,7 @@ import { atlasGrove, flyway } from './atlas.ts';
 import { woodland } from './woodland.ts';
 import { meadow } from './meadow.ts';
 import { pasture } from './pasture.js';
-import { canopyMap, foliageMap, turfMap } from './foliage.ts';
+import { canopyMap, cliffMap, foliageMap, snowMap, turfMap } from './foliage.ts';
 import { lateProps, loadProps, countryside, skiff, millWheel } from './props.js';
 import { loadLeads, roadCast } from './leads.js';
 import { visitors } from './laterScenes.js';
@@ -129,6 +129,8 @@ async function loadMapModels() {
     filmStones(loader).then(parts => { kit.filmStones = parts; }),
     outcropMap().then(map => { kit.outcrops = map; }),
     turfMap().then((map) => { kit.turf = map; }),
+    cliffMap().then((map) => { kit.cliff = map; }),
+    snowMap().then((map) => { kit.snow = map; }),
     canopyMap().then((map) => { kit.canopy = map; }),
     foliageMap().then((map) => { kit.verges = map; }),
     loadProps().then((props) => { kit.props = props; }),

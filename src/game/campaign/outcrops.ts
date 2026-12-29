@@ -53,7 +53,7 @@ export function reliefMesh(name: Stone, coarse = false, platform = false) {
         // vanish into it. The upper ring rounds off over the outermost few cm.
         if (platform) {
           const corner = Math.pow(Math.abs(x * z), 6);
-          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.23 * (1 - y * y));
+          const fit = 1 - corner * 0.043 - (1 - d) * (0.019 + 0.09 * (1 - y * y));
           const edge = Math.max(Math.abs(x), Math.abs(z));
           const lip = y === 1 && edge === 1 ? 0.014 + 0.031 * (1 - d) + 0.025 * corner : 0;
           // Keep the penultimate row level even where the side scan recedes.
@@ -116,6 +116,35 @@ export function stoneFinish(map: T.Texture, snow = false) {
     };
   }
   return mat;
+}
+
+/** Bare rock in metres from three sides, so that a wide ledge does not stretch the scan drawn on it. Call it before snowed and turfed. */
+export function cragged(material: T.MeshStandardMaterial, cliff: T.Texture, metres = 4.6) {
+  const previous = material.onBeforeCompile,
+    key = material.customProgramCacheKey();
+  material.customProgramCacheKey = () => key + '-crag' + metres;
+  material.onBeforeCompile = (shader, renderer) => {
+    previous.call(material, shader, renderer);
+    shader.uniforms.cliff = { value: cliff };
+    shader.vertexShader = 'varying vec3 cragAt, cragUp;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+        vec4 cragPoint=vec4(transformed,1.); vec3 cragN=normal;
+        #ifdef USE_INSTANCING
+          cragPoint=instanceMatrix*cragPoint; cragN=inverse(transpose(mat3(instanceMatrix)))*cragN;
+        #endif
+        cragAt=(modelMatrix*cragPoint).xyz; cragUp=inverse(transpose(mat3(modelMatrix)))*cragN;
+        #include <project_vertex>`);
+    shader.fragmentShader = `varying vec3 cragAt, cragUp; uniform sampler2D cliff;
+      vec3 cragOf(vec3 p, vec3 w){ return texture2D(cliff,p.zy).rgb*w.x+texture2D(cliff,p.xz).rgb*w.y+texture2D(cliff,p.xy).rgb*w.z; }\n`
+      + shader.fragmentShader.replace('#include <map_fragment>', `
+        vec3 cragW=pow(abs(normalize(cragUp)),vec3(5.)); cragW/=cragW.x+cragW.y+cragW.z;
+        vec3 cragRock=cragOf(cragAt/${metres.toFixed(2)},cragW)*(.55+2.1*cragOf(cragAt.yzx*.071+.3,cragW).g);
+        diffuseColor.rgb*=cragRock*1.5; float cragBump=dot(cragRock,vec3(.34))*.07*(1.-smoothstep(.4,.75,cragUp.y/length(cragUp)));`)
+        // after the snow and turf, which lie by the shape of the ledge alone
+        .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
+        { vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition), r1=cross(sy,normal), r2=cross(normal,sx); float det=dot(sx,r1);
+          normal=normalize(abs(det)*normal-sign(det)*(dFdx(cragBump)*r1+dFdy(cragBump)*r2)*smoothstep(40.,10.,vViewPosition.z)); }`);
+  };
+  material.needsUpdate = true;
 }
 
 /** Lays the painted turf over a yard: blades and worn patches in the grass, or a grass cap on top of scanned rock. */

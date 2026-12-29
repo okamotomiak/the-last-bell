@@ -110,14 +110,14 @@ const MOUTHS = 8, mouths = { value: Array.from({ length: MOUTHS }, () => new THR
 function pierce(m: THREE.Material) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + '-pits';
   m.onBeforeCompile = (s, gl) => { was.call(m, s, gl); s.uniforms.mouths = mouths;
-    s.vertexShader = 'varying vec3 pitAt;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 pitPoint = vec4(transformed, 1.);
+    s.vertexShader = 'varying vec3 mouthAt;\n' + s.vertexShader.replace('#include <project_vertex>', `vec4 pitPoint = vec4(transformed, 1.);
       #ifdef USE_INSTANCING
         pitPoint = instanceMatrix * pitPoint;
       #endif
-      pitAt = (modelMatrix * pitPoint).xyz;
+      mouthAt = (modelMatrix * pitPoint).xyz;
       #include <project_vertex>`);
-    s.fragmentShader = `varying vec3 pitAt; uniform vec4 mouths[${MOUTHS}];\n` + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-      for (int i = 0; i < ${MOUTHS}; i++) if (mouths[i].w > 0. && abs(pitAt.y - mouths[i].y) < .7 && distance(pitAt.xz, mouths[i].xz) < mouths[i].w) discard;`); };
+    s.fragmentShader = `varying vec3 mouthAt; uniform vec4 mouths[${MOUTHS}];\n` + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      for (int i = 0; i < ${MOUTHS}; i++) if (mouths[i].w > 0. && abs(mouthAt.y - mouths[i].y) < .7 && distance(mouthAt.xz, mouths[i].xz) < mouths[i].w) discard;`); };
   m.needsUpdate = true;
 }
 /** Down the side of a pit: how wide it is there, how far down (of its depth), and its colour. */

@@ -15,15 +15,14 @@ export interface Planting {
   face?: (x: number, y: number) => number; // project against an uneven ledge
 }
 
-function optionalMap(path: string, tiledMask = false) {
+function optionalMap(path: string, tiledMask = false, colour = !tiledMask) {
   let pending: Promise<T.Texture | null> | undefined;
   return () => {
     return (pending ??= new T.TextureLoader()
       .loadAsync(path)
       .then((texture) => {
-        if (tiledMask) {
-          texture.wrapS = texture.wrapT = T.RepeatWrapping;
-        } else texture.colorSpace = T.SRGBColorSpace;
+        if (tiledMask) texture.wrapS = texture.wrapT = T.RepeatWrapping;
+        if (colour) texture.colorSpace = T.SRGBColorSpace;
         texture.anisotropy = 4;
         return texture;
       })
@@ -36,6 +35,9 @@ function optionalMap(path: string, tiledMask = false) {
 
 export const foliageMap = optionalMap('/campaign/verges.webp');
 export const turfMap = optionalMap('/campaign/turf.webp', true);
+/** Bare rock and lying snow, see scripts/make-scenery.py. Both repeat, and have the same mean as the maps of the soil. */
+export const cliffMap = optionalMap('/campaign/cliff.webp', true, true);
+export const snowMap = optionalMap('/campaign/snow.webp', true, true);
 export const canopyMap = optionalMap('/campaign/canopy.webp');
 
 export function plantBeds(parent: T.Group, beds: Planting[], map: T.Texture, shadows = false) {

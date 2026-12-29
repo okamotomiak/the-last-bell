@@ -15,10 +15,10 @@ import { Clods, earth, Patches } from './earth.ts';
 import { pitted } from './pitfall.ts';
 import { COL, Kit, grassGeo, rockGeo } from './shapes.ts';
 import { woodland } from '../campaign/woodland.ts';
-import { canopyMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
+import { canopyMap, cliffMap, foliageMap, plantBeds, turfMap } from '../campaign/foliage.ts';
 import { meadow } from '../campaign/meadow.ts';
 import { ledgeIvy, roadsides, wolfTrees, yardEdges, yardGrass } from './roadsides.ts';
-import { GroundContacts, outcropMap, reliefMesh, snowed, stoneFinish, turfed } from '../campaign/outcrops.ts';
+import { GroundContacts, cragged, outcropMap, reliefMesh, snowed, stoneFinish, turfed } from '../campaign/outcrops.ts';
 import { chapter } from '../../sim/campaign.ts';
 import { Column } from './column.ts';
 import { CastleView } from './castle.ts';
@@ -413,6 +413,7 @@ export class World {
     const ledge = stoneFinish(atlas);
     const crag = placeOf(this.s)?.crag;
     if (crag) { ledge.color.set(crag.tint); mat.color.set(crag.tint).lerp(C('#ffffff'), .35); }
+    void cliffMap().then(cliff => { if (cliff) cragged(ledge, cliff); });
     if (this.s.snow) snowed(ledge);
     if (crag ? crag.turf : !chapter(this.s.id)) void turfMap().then((turf) => { if (turf) turfed(ledge, turf, true); });
     this.junk.push(ledge,top.bind(ledge));
@@ -438,7 +439,7 @@ export class World {
     }
     this.s = s; const w = (this.w = s.weather ?? { rain: 0, wind: [1.5, 0.5], sky: 'day' }), place = placeOf(s), K = (this.sky = { ...SKY[w.sky], ...place?.light, ...airOf(s, w.sky), ...landscapeAir(s) }), icy = s.land === 'ice', y = s.yard, g = this.group, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2; this.fog = new THREE.Fog(C(K.low).lerp(C(K.mid), 0.45), s.view ? K.near * 2 : K.near, s.view ? K.far * 1.8 : K.far);
     if (icy) { K.peak = `#${C(K.peak).lerp(C(K.snow), 0.5).getHexString()}`; K.under = `#${C(K.under).lerp(C(K.fill), 0.55).getHexString()}`; }
-    soilField.uSoil.value = Number(!icy && !s.snow && s.land !== 'sea'); uniforms.uIce.value = Number(icy); snowbound(icy); iceOf = this;
+    soilField.uSoil.value = icy || s.snow ? 0 : s.land === 'sea' ? -1 : 1; uniforms.uIce.value = Number(icy); snowbound(icy); iceOf = this;
     const dm = new THREE.ShaderMaterial({ vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }', fragmentShader: DOME_F, side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { top: { value: C(K.top) }, mid: { value: C(K.mid) }, low: { value: C(K.low) }, disc: { value: C(K.disc) }, sun: { value: new THREE.Vector3(...K.sun).multiply(new THREE.Vector3(1, 0.62, -1)) }, stars: { value: w.sky === 'night' ? 0.9 : w.sky === 'dusk' ? 0.25 : 0 }, cloud: { value: w.sky === 'storm' ? 1 : Math.min(0.9, w.rain) }, uTime: uniforms.uTime } });
     // The picture of clouds is left out where a flat, smoky sky of the place's own is wanted; the renderer keeps the plain dome for 'night'.
     if (place?.overcast) this.w = { ...w, sky: 'night' };
