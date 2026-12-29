@@ -1,4 +1,5 @@
 // How crawling under a beam or a trap looks: tests/crawl.lab.ts stages it, src/game/view/crawling.ts draws it.
+import { Vector3 } from 'three';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crawl, span, DOWN, END, START } from './crawl.lab.ts';
@@ -48,4 +49,15 @@ test('a short skip into the moment he gets down does not find his axe on his bac
 
 test('the lamp of a sapper sits on his helmet, standing and crawling', async t => {
   const s = await crawl('sapper'); t.after(s.done); const { light } = s; for (let k = START - 40; k < END; k += 9) { const l = s.at(k); assert.ok(light.lamp && light.lamp.distanceTo(l.head) < .3, `${light.lamp?.distanceTo(l.head).toFixed(2)} m off at ${k - START}`); }
+});
+
+/** How far the hand is from the shaft, and from the middle of the axe. */
+const inFist = (v: Vector3[], hand: Vector3) => {
+  const far = (p: Vector3) => v.reduce((m, x) => x.distanceTo(p) > m.distanceTo(p) ? x : m, v[0]), a = far(v[0]), d = far(a).clone().sub(a), u = Math.max(0, Math.min(1, hand.clone().sub(a).dot(d) / d.lengthSq()));
+  return [hand.distanceTo(a.clone().addScaledVector(d, u)), v.reduce((m, x) => m.add(x), new Vector3()).divideScalar(v.length).distanceTo(hand)];
+};
+for (const kind of ['axeman', 'orc']) test(`${kind}: the axe comes off the back in the hand, does not slip through it, and stays there while the replay is paused`, async t => {
+  const s = await crawl(kind); t.after(s.done); let was: number | undefined;
+  for (let k = END - 20; k < END + 80; k++) { const l = s.at(k); if (k < END + 21) continue; const [off, along] = inFist(l.things.axe, l.hands[0]); assert.ok(off < .06, `${off.toFixed(2)} m off the shaft at ${k - END}`); assert.ok(was === undefined || Math.abs(along - was) < .06, `slips ${Math.abs(along - was!).toFixed(2)} m at ${k - END}`); was = along; }
+  for (const k of [END + 21, END + 27, END + 33]) { s.at(START - 60); for (let n = 0; n < 60; n++) { const l = s.at(k); if (n % 20 === 19) assert.ok(inFist(l.things.axe, l.hands[0])[0] < .06, `off the shaft when drawn ${n + 1} times at ${k - END}`); } }
 });

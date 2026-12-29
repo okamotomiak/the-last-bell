@@ -961,6 +961,10 @@ function onBack(out: THREE.Matrix4, type: string, L: { right?: string; shield?: 
   }
   return out;
 }
+/** Brings the weapon in GM to the right hand, which holds it so far along the shaft. An axe slides through the fist to there as he comes on guard, and not all at once when he is. */
+function inFist(at: number, K: number) { T.setFromMatrixColumn(GM, 2).normalize().multiplyScalar(at * K); GM.setPosition(O.setFromMatrixPosition(HR).sub(T)); }
+/** Where along the shaft the right hand has it. As it comes off the back it is held where he took it, since it still turns in the fist, and slides to its place at the end. */
+function onHaft(type: string, slung: number) { return haft(type)[0] * (1 - seg(slung, 0, .25)); }
 /** Turns the weapon in GM from the way it hangs in the fist to where the pose has it. The dying by way of straight ahead: the straight way round is now one way and now the other, and it would jump. */
 function comeRound(u: number, alive: boolean) {
   GM.decompose(O, boardTurn, SV); HR.decompose(T, boardQ, V1); if (alive) { GM.compose(O, boardQ.slerp(boardTurn, u), SV); return; } OVERHEAD.setFromRotationMatrix(CHEST.extractRotation(PV)); drawn.copy(OVERHEAD);
@@ -2680,12 +2684,12 @@ export class PeopleArt {
     if (inGrip && (P[GR] < .999 || w.gives) && FIGHTS.has(type) && L.right) {
       // Coming on guard: from hanging in the fist to pointing where the pose has it.
       comeRound(ease(P[GR]) * (down ? 1 : (1 - flop * going(w, flop)) * (1 - .5 * w.gives)), !down);
-      joint(M3, GM, 0, 0, 0); GM.setPosition(O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] * P[GR] : 0).transformDirection(M3).multiplyScalar(L.right === 'spear' ? P[GS] * P[GR] * K : 0)));
+      inFist(L.right === 'spear' ? Math.abs(P[GS] * P[GR]) : usesShaft(type) ? onHaft(type, w.slung) * seg(P[GR], .4, .99) : 0, K);
     } else if (inGrip && (L.right === 'sword' || L.right === 'spear')) {
       // Reach limits or injury can shift the palm away from the ideal pose.
       O.setFromMatrixPosition(HR).sub(T.set(0, 0, L.right === 'spear' ? P[GS] : 0).applyMatrix4(GM));
       GM.setPosition(O.add(T.setFromMatrixPosition(GM)));
-    }
+    } else if (inGrip && w.slung && usesShaft(type)) inFist(onHaft(type, w.slung), K); // the hand is still up at his shoulder with it
     const arms = heldAt(type, L, w.slung, code, inGrip ? GM : HR, this.low);
     if (this.lost) this.letGo(L.bow ? HL : arms, this.lost.fate, K, 71, 0, long(L), 0, this.lost.gone);
     if (cutting) {
