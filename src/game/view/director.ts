@@ -161,19 +161,19 @@ export interface Clip {
 export function watching(r: Recording, c: Clip) { let n = 0; for (let t = c.from; t < c.to; t += 3) n += min(3, c.to - t) / HZ / slowMotion(r, t, null, c.ride && t >= c.ride.from ? c.ride : null, c); return n; }
 /** The whole battle in a minute at most: the castle from the air, the raiders coming on, the best moments as they happened, and up into the air again at the end. */
 export function highlights(r: Recording): Clip[] {
-  const { moments, rides } = study(r), end = headTick(r), start = r.frames[0]?.tick ?? 0, last = r.result?.tick ?? end, ix = indexOf(r), all: Clip[] = [];
-  for (const m of moments) { const two = m.w >= 4 && m.slots.length > 0; all.push({ from: m.tick - (two ? 3 : 2) * HZ, to: m.tick + 2.3 * HZ, cut: two ? Math.round(m.tick - .8 * HZ) : undefined, p: m.p, slots: m.slots, w: m.w, hero: m.big ? m.tick : undefined }); }
-  for (const q of rides) { const k = ix.slot.get(q.by); all.push({ from: q.from - 1.5 * HZ, to: q.to + 1.1 * HZ, ride: q, p: [0, 0, 0], slots: k === undefined ? [] : [k], w: q.w * .9 }); }
+  const { moments, rides } = study(r), end = headTick(r), start = r.frames[0]?.tick ?? 0, last = r.result?.tick ?? end, ix = indexOf(r), all: (Clip & { /** when it happens */ at: number })[] = [];
+  for (const m of moments) { const two = m.w >= 4 && m.slots.length > 0; all.push({ at: m.tick, from: m.tick - (two ? 3 : 2) * HZ, to: m.tick + 2.3 * HZ, cut: two ? Math.round(m.tick - .8 * HZ) : undefined, p: m.p, slots: m.slots, w: m.w, hero: m.big ? m.tick : undefined }); }
+  for (const q of rides) { const k = ix.slot.get(q.by); all.push({ at: q.to, from: q.from - 1.5 * HZ, to: q.to + 1.1 * HZ, ride: q, p: [0, 0, 0], slots: k === undefined ? [] : [k], w: q.w * .9 }); }
   // many things at once are worth more than one
   for (const c of all) if (!c.ride) { const mid = (c.from + c.to) / 2; let more = 0; for (let i = since(moments, mid - HZ); i < moments.length && moments[i].tick < mid + HZ; i++) more += moments[i].w; c.w += min(6, (more - c.w) * .15);
     // stones that come down where nobody is are no story
     const at = Math.round(c.cut ?? mid), fi = frameAt(r, at); let near = 0; for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, at) && pose(r, b.slot, at, fi, buf) && hypot(buf[0] - c.p[0], buf[1] - c.p[1], buf[2] - c.p[2]) < 7) near++; c.w *= .2 + .8 * min(1, near / 3); if (!near) c.hero = undefined; }
-  const OPEN = 5 * HZ, CLOSE = 2.6 * HZ, first = min(start + OPEN, end * .2), got: Clip[] = [], room = (c: Pick<Clip, 'from' | 'to'>, gap = 30) => !got.some(g => c.from < g.to + gap && c.to > g.from - gap), heroes = () => got.filter(c => c.hero).length; let long = 0, rode = 0;
+  const OPEN = 5 * HZ, CLOSE = 2.6 * HZ, /** the shortest the last look from the air can be, kept free whatever happens at the end */ LEAST = 1.2 * HZ, first = min(start + OPEN, end * .2), got: Clip[] = [], room = (c: Pick<Clip, 'from' | 'to'>, gap = 30) => !got.some(g => c.from < g.to + gap && c.to > g.from - gap), heroes = () => got.filter(c => c.hero).length; let long = 0, rode = 0;
   /** The same people or the same corner of the yard again are worth less each time. */
   const worth = (c: Clip) => c.w * got.reduce((k, g) => k * (g.slots.some(x => c.slots.includes(x)) ? .4 : 1) * (!c.ride && !g.ride && hypot(g.p[0] - c.p[0], g.p[2] - c.p[2]) < 5 ? .55 : 1), 1);
   while (long < 32) {
     let pick: Clip | null = null, best = 0;
-    for (const c of all) { const v = worth(c); if (v <= best || c.ride && rode >= 2) continue; const bell = c.w >= 8 && c.to > last - HZ, from = Math.round(max(first, c.from)), to = Math.round(min(bell ? end : end - CLOSE, c.to)); if (to - from < 1.6 * HZ || !room({ from, to })) continue; pick = { ...c, from, to, hero: heroes() < 2 ? c.hero : undefined }; best = v; if (pick.cut && (pick.cut < from + .8 * HZ || pick.cut > to - .8 * HZ)) pick.cut = undefined; }
+    for (const c of all) { const v = worth(c); if (v <= best || c.ride && rode >= 2) continue; const bell = c.w >= 8 && c.to > last - HZ, from = Math.round(max(first, c.from)), to = Math.round(min(end - (bell ? LEAST : CLOSE), c.to)); if (to - from < 1.6 * HZ || to < c.at + .3 * HZ /* over before it happens: the last look from the air has it */ || !room({ from, to })) continue; pick = { ...c, from, to, hero: heroes() < 2 ? c.hero : undefined }; best = v; if (pick.cut && (pick.cut < from + .8 * HZ || pick.cut > to - .8 * HZ)) pick.cut = undefined; }
     if (!pick || long > 17 && best < 1.6) break; const secs = watching(r, pick); if (long + secs > 40) { all.splice(all.findIndex(c => c.p === pick!.p && c.ride === pick!.ride && c.w === pick!.w), 1); continue; } got.push(pick); long += secs; if (pick.ride) rode++;
   }
   /** A quiet place in the film for a look from somewhere else, as good as it gets. */
