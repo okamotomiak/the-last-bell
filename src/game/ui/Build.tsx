@@ -30,6 +30,7 @@ import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS, attackCost, defenseCost } from '../siege.ts';
 import { Extend } from './Extend.tsx';
+import { Tune, flipTune, tunable, useTune } from './Tune.tsx';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { coarse, modeOf, stones, useGame } from '../store.ts';
 import { about, coming, raidCount, weatherWords } from '../story.ts';
@@ -262,7 +263,7 @@ function Crowd({ ids }: { ids: string[] }) {
   </aside>;
 }
 export function Inspector() {
-  const squad = useGame(g => g.squad);
+  const squad = useGame(g => g.squad), tuning = useTune(t => t.on);
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
   if (u && squad.length > 1 && squad.includes(u.id)) return <Crowd ids={chosen({ sel, squad, bp })} />;
@@ -278,7 +279,7 @@ export function Inspector() {
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };
   const tools = <div className="tools">
-    {!p?.fixed && !stuck && (many || !p?.tree) && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && (many ? liftable() : !p.fixed && !linked && !p.tree && !isTrap(p.kind)) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && !many && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}
+    {!p?.fixed && !stuck && (many || !p?.tree) && <B n="turn" label="Turn" k="turn" go={() => turn()} />}{p && (many ? liftable() : !p.fixed && !linked && !p.tree && !isTrap(p.kind)) && <><B n="raise" label="Raise 25 cm" k="raise" go={() => raise(0.25)} /><B n="lower" label="Lower 25 cm" k="lower" go={() => raise(-0.25)} /></>}{!p?.fixed && !many && (kind === 'brace' || kind === 'wedge') && <B n="tilt" label="Tilt" k="tilt" go={() => tilt()} />}{p && tunable(p.id, { bp }) && <B n="grip-size" label="Resize and turn by hand (hold Ctrl or Cmd)" on={tuning} go={flipTune} />}
     {!p?.fixed && (many || !p?.tree) && <B n="copy" label="Copy piece" text="Copy piece" k="copy" className="copy-piece" go={duplicate} />}<B n="eye" label="Look closer" k="focus" go={focusSelected} />{!p?.fixed && <B n="erase" label={many ? `Remove all ${all.length}` : 'Remove'} k="remove" go={remove} />}
   </div>;
   return (
@@ -376,4 +377,4 @@ export function Purse() {
   const left = s.budget - spent, over = left < 0, rock = Number.isFinite(s.stoneSupply) && s.allowed.some(isStone);
   return <div className="purse" title={`Spent ${spent} of ${s.budget}. The second star needs ${s.thrift} or less.`}><p className={over ? 'bad' : ''}><b className="num">{Math.abs(left)}</b> {over ? 'credits over' : 'credits left'}<span className="dim budget-spent"> · {spent}/{s.budget} spent</span>{rock && <span className={n > s.stoneSupply ? 'bad' : 'dim'}> {Math.max(0, s.stoneSupply - n)} stones</span>}{s.crew !== undefined && <span className={bp.units.length > s.crew ? 'bad' : 'dim'}> {bp.units.length} of {s.crew} defenders</span>}</p><div className="bar"><i className={over ? 'bad' : spent <= s.thrift ? 'good' : 'warm'} style={{ width: `${Math.min(100, (spent / s.budget) * 100)}%` }} /><u style={{ left: `${(s.thrift / s.budget) * 100}%` }} /></div></div>;
 }
-export function Build() { const arrival=useGame(g=>g.arrival&&!!chapter(g.sid)), ground=useGame(g=>!!g.ground); if (ground) return null; return <>{arrival&&<Arrival />}<Yard /><Inspector />{process.env.NODE_ENV === 'development' && <Extend />}<div className="above"><Tip /><Adjust /></div></>; }
+export function Build() { const arrival=useGame(g=>g.arrival&&!!chapter(g.sid)), ground=useGame(g=>!!g.ground); if (ground) return null; return <>{arrival&&<Arrival />}<Yard /><Inspector />{process.env.NODE_ENV === 'development' && <Extend />}<Tune /><div className="above"><Tip /><Adjust /></div></>; }

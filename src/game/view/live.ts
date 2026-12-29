@@ -14,6 +14,8 @@ export const live = {
   replayMark: null as V3 | null,
   /** pieces or the defender being dragged, hidden while their ghosts move */
   hide: null as ReadonlySet<string> | null,
+  /** handles are out on the selected piece, so its name sign stays away */
+  tuning: false,
   /** the trigger under the cursor, and where it is being dragged to */
   trigger: null as Handle | null,
   slide: null as Moved | null,

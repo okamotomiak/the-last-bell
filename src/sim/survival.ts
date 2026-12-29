@@ -424,8 +424,13 @@ function quote(s: SurvivalState, after: Blueprint) {
   }
   const old = new Set(s.carried), keep = new Set(after.pieces.map(p => p.id));
   let credits = s.credits + cost(s.blueprint) - cost(after), stones = s.stones + countStone(s.blueprint) - countStone(after);
+  const now = new Map(after.pieces.map(p => [p.id, p]));
   for (const p of s.blueprint.pieces) {
-    if (keep.has(p.id) || (!old.has(p.id) && !p.wear)) continue;
+    if (!old.has(p.id) && !p.wear) continue;
+    if (keep.has(p.id)) { // sawing a used piece short pays like taking that much of it down
+      const q = now.get(p.id)!; if (p.kind === 'roof' || !(p.cut || q.cut)) continue;
+      credits -= Math.max(0, pieceCost(p) - pieceCost(q)) / 2; stones -= Math.max(0, stoneUnits(p) - stoneUnits(q)); continue;
+    }
     credits -= p.cut || p.kind === 'roof' ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
     stones -= stoneUnits(p);
   }

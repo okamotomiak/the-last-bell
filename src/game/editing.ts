@@ -525,7 +525,7 @@ function ropeIssue(p: Piece, bp: Blueprint, sc: Scenario) {
   }
   return null;
 }
-const movedGhost = (piece: Piece, bp: Blueprint, sc: Scenario): Ghost =>
+export const movedGhost = (piece: Piece, bp: Blueprint, sc: Scenario): Ghost =>
   ({ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) ?? ropeIssue(piece, bp, sc) });
 /** Swaps in a changed piece, keeps joints that still touch, with the kind they had, and ties new contacts. */
 export const movePiece = (p: Piece, sc: Scenario, kind: FastenKind = 'rope'): Edit => b => {
