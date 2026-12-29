@@ -230,8 +230,8 @@ knot('iron', 'Iron', [['Joins', 'Wood to wood or ground']], {
   know: { text: 'When the Roman army left its fort at Inchtuthil in Scotland, it buried about 875,000 iron nails in a pit, seven tonnes of them, rather than carry them home.', source: 'Australian National University Classics Museum', url: 'https://slll.cass.anu.edu.au/classics-museum/catalogue/objects/five-roman-nails-201214' },
 });
 knot('mortar', 'Mortar', [['Joins', 'Stone to stone or ground']], {
-  what: 'Glue for stone. It makes many small blocks behave like one big one.',
-  how: ['A dry wall loses its top stones first, because nothing holds them down. Mortar lets those stones hang on to the ones below.', 'It is stiff and it does not stretch. A sharp, heavy blow cracks the joint at once, and a wall that is all one lump can tip as one lump.'],
+  what: 'Mortar binds stones together and spreads the load across their joints.',
+  how: ['Mortar holds best when the stones press together. A hard blow can crack a joint at once. A steady pull can tear it open over time.', 'An intact row can carry part of a damaged vault. If the stones hang by their edges, watch for more to fall.'],
   steps: ['Choose Mortar before you place new stone, next to the Turn button. The Arch tool always uses it.', 'Or select a stone and switch “Set” to Mortar. The button shows the cost.', 'Or pick Fasten [({fasten})|] and [click|tap] a joint between two stones.'],
   good: ['The top course of any wall', 'Tall, thin walls', 'Rainy yards, where dry stone slips'],
   bad: ['Trebuchet stones, which crack it', 'It cannot join stone to wood'], also: ['stone', 'arch', 'trebuchet'],

@@ -12,6 +12,7 @@ import { animal } from './fittings.ts';
 import {restoreBend,retained,footLoad,bendTimber,bridgeSplit,loadLine,flexAnchor,bowAt,type Fibre,type Timber} from './timber.ts';
 import { hingeSeat } from './hinge.ts';
 import { goalOf, shortOf, TELLING, type Goal } from './goals.ts';
+import { mortarBond, loadBond, seatBond, type Bond } from './mortarBond.ts';
 import { PinLoad } from './pinLoad.ts';
 import { catchDeck } from './deadfall.ts';
 import { cableFor, solveCables, type Cable } from './cablePhysics.ts';
@@ -58,6 +59,7 @@ export interface Blow { J: number; perp: number; at: V3; by: string; incoming?: 
 export interface Body extends BodyMeta {
   /** A stone less the corners it lost, how many those are and when the last one went. */
   chipped?: Shard; chips?: number; chipAt?: number;
+  beds?: Set<Body>;
   timber?:Timber;
   slender?:number; buckling?:number; highest?:number;
   /** Cross-section relative to stock for cut timber only. The iron foot
@@ -85,7 +87,7 @@ interface Retainer {
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
@@ -450,6 +452,9 @@ export class Simulation {
     const R = this.R, d = (opt.mode === 'kinematic' ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic()).setTranslation(...p).setRotation(qo(q)).setAngularDamping(kind === 'log' || kind === 'board' ? 0.35 : opt.round ? 0.7 : 0.1).setLinearDamping(0.02); if (opt.slate && kind === 'stone') d.setAdditionalSolverIterations(8); // storeys of stone on thin slabs: without it their joints wring themselves loose
     if (kind === 'boulder' || kind === 'bolt' || opt.round || looseGear(opt.fitting?.gear?.kind)) d.setCcdEnabled(true);
     const steps = kind === 'stairs' ? treads(dims) : []; if (opt.off) for (const t of steps) { t.c[1] += opt.off / 2; t.h[1] -= opt.off / 2; }
+    // Several stiff joints converge at each vault stone. Resolve their
+    // reactions before treating small solver oscillations as real cracks.
+    if (kind === 'wedge') d.setAdditionalSolverIterations(3);
     const rb = this.w.createRigidBody(d), wood = this.grip(this.T.woodFriction), stone = this.grip(this.T.stoneFriction); let c: RAPIER.ColliderDesc;
     const broken = opt.shard && kind === 'stone' && !opt.shape ? shardShape(R, opt.shard)?.setDensity(2100).setFriction(stone) : undefined;
     if (opt.shape ?? broken) c = (opt.shape ?? broken)!;
@@ -779,9 +784,11 @@ export class Simulation {
       const tension = b.rb.mass() * this.T.gravity * back * line.length / Math.max(.01, lever);
       l.retainer = { length: line.length, supports, tension };
     }
+    if (kind === 'mortar' && a) l.bond = mortarBond(a, b, qA, qB, frame ?? [0, 0, 0, 1]);
     this.attach(l); this.links.push(l); return l;
   }
   private detach(l: Link) {
+    if (l.bond) seatBond(l, false);
     if (l.cable) this.cables.delete(l.cable);
     // A rope join with nothing left to hold it is gone too.
     for (const b of [l.a, l.b]) if (isJoin(b) && !b.gone) this.later(() => { if (!b.gone && !this.links.some(k => k.a === b || k.b === b || k.cable?.guides.some(g => g.body === b))) this.remove(b); });
@@ -794,6 +801,7 @@ export class Simulation {
   /** What never moves, for ropes that are tied to the ground or a wall. */
   get anchorage() { return this.ground; }
   private attach(l: Link) {
+    if (l.bond) seatBond(l, true);
     if (l.cable) {
       this.cables.add(l.cable);
       // A redirect has one shared length, solved before each world step.
@@ -838,8 +846,12 @@ export class Simulation {
     if (l.k) for (const ax of [3, 4, 5]) { raw.jointConfigureMotorModel(j.handle, ax, 1); raw.jointConfigureMotorPosition(j.handle, ax, 0, l.k, l.k * 0.04); }
     l.joint = j;
   }
-  /** Bending load carried by a fastening: spring stiffness times measured flex. */
+  /** Joint load for the stress overlay and release triggers. */
   flex(l: Link): number {
+    return Math.max(this.bending(l), (l.bond?.pull ?? 0) * l.limit);
+  }
+  /** Spring stiffness times measured flex. Only the physics step advances damage. */
+  private bending(l: Link, sample = false): number {
     if (l.cable) return l.cable.tension;
     if (l.pivot) return this.pins?.read(l) ?? 0;
     if (l.retainer) {
@@ -847,7 +859,9 @@ export class Simulation {
       const point = l.a ? add(this.pos(l.a), rot(this.rotation(l.a), l.pa)) : l.pa;
       return dist(point, this.pos(l.b)) < l.retainer.length - .02 ? 0 : l.retainer.tension;
     }
-    const qA: Q4 = l.a ? this.rotation(l.a) : [0, 0, 0, 1], qB = this.rotation(l.b), r = qmul(qinv(qmul(qA, l.fa)), qmul(qB, l.fb));
+    const qA: Q4 = l.a ? this.rotation(l.a) : [0, 0, 0, 1], qB = this.rotation(l.b);
+    const frame = qmul(qA, l.fa), r = qmul(qinv(frame), qmul(qB, l.fb));
+    if (sample && l.bond && this.tick > 20) loadBond(this, l, l.bond, qA, qB, frame, r);
     return 2 * Math.asin(Math.min(1, Math.hypot(r[0], r[1], r[2]))) * l.k;
   }
   // An unspent line is an invoice for an explicit Rebuild, never a free
@@ -1178,7 +1192,14 @@ export class Simulation {
     for (const l of this.links) {
       if (l.kind === 'hook') continue;
       if(l.pivot)this.pins?.update(l,T.gravity);
-      const q = this.flex(l) / l.limit; l.b.load = Math.max(l.b.load, q); if (l.a) l.a.load = Math.max(l.a.load, q);
+      const q = this.bending(l, true) / l.limit;
+      const stress = Math.max(q, l.bond?.pull ?? 0);
+      l.b.load = Math.max(l.b.load, stress);
+      if (l.a) l.a.load = Math.max(l.a.load, stress);
+      if (l.bond && l.bond.damage >= 1) {
+        this.breaks.push(() => this.release(l, null, stress * l.limit, 'Sustained tension pulled the mortar apart'));
+        continue;
+      }
       if (l.cable) {
         loadLine(this,l);
         const reason=lineStress(l.cable,q,this.tick);
