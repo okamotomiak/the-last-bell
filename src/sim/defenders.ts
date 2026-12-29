@@ -109,11 +109,11 @@ const gap = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.h
 /** Where somebody sent to a point would stand, or -1. */
 export function standing(us: Units, x: number, y: number, z: number) { const n = us.sim.nav; if (!n.tall) { n.tall = true; us.sim.refresh(); } let at = n.node(x, z, y); if (at >= 0 && n.blocked[1][at]) at = n.nearestFree(at, 1); return at < 0 || n.blocked[1][at] || Math.abs(n.height[at] - y) > 1 ? -1 : at; }
 /** Sends soldiers to new posts around a point. They spread out over ground that is joined to it. */
-export function march(us: Units, ids: string[], x: number, y: number, z: number, quiet = false, form?: Form, fight = false) {
+export function march(us: Units, ids: string[], x: number, y: number, z: number, quiet = false, form?: Form, fight = false, run = false) {
   const S = us.sim, n = S.nav, W = us.war, at = standing(us, x, y, z);
   let who = us.home.filter(u => ids.includes(u.id) && u.type !== 'villager' && u.state !== 'down' && !u.b.gone), here: V3 = [x, y, z], no = (m: string) => S.emit('noway', 'bell', m, here); if (!who.length) return;
   // a griffin needs no stairs: it goes wherever there is room to land
-  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
+  const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; u.mem.run = run ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
   if (at < 0) return no('Nobody can stand there');
   const hole = quiet || form ? null : us.saps.at(x, z); for (const u of who) { u.mem.into = hole?.id ?? null; u.mem.shun = null; } // pointed at a hole: down it
@@ -142,7 +142,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
     const c = free.find(c => taken.every(h => Math.abs(h[1] - n.height[c]) > 1 || Math.hypot(h[0] - n.x(c), h[2] - n.z(c)) >= 1) && (u.size < 2 || !n.blocked[u.size][c])); if (c === undefined) { if (u.size < 2) break; continue; } if (!fits(u, c)) continue;
     u.home = [+n.x(c).toFixed(3), +n.height[c].toFixed(3), +n.z(c).toFixed(3)]; reroute(u, u.home); taken.push(u.home); us.quit(u); u.mem.moved = u.mem.sent = u.mem.march = 1; u.mem.work = u.mem.mark = null; if (u.mem.job !== 'dodge') u.mem.job = ''; sent++;
   }
-  if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to ${hole ? 'the hole of the sappers' : 'a new post'}${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
+  if (!sent) return no('No room there'); if (!quiet) S.emit('moved', 'bell', `Order: ${sent === 1 ? label(go[0].id) : `${sent} soldiers`} to ${run ? 'run to ' : ''}${hole ? 'the hole of the sappers' : 'a new post'}${sent < who.length ? `. ${who.length - sent} cannot get there` : ''}`, [n.x(at), n.height[at], n.z(at)]);
 }
 /** Within reach of a blow. A bear is longer than a man and has to be met a step sooner. */
 const facing = (us: Units, u: Person, r: number, pick?: (o: Person) => boolean) => us.foe(u, r, pick) ?? us.foe(u, 1.62, o => o.type === 'zombear');

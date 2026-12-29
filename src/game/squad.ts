@@ -35,8 +35,14 @@ export const hallOf = (g: Pick<Game, 'sel' | 'ledger' | 'phase'>) => (g.phase ==
 export const halls = (L: Ledger) => Object.keys(L.sites).filter(i => i.startsWith('barracks-')).sort((a, b) => Number(L.sites[b].done >= 1) - Number(L.sites[a].done >= 1) || (L.sites[a].queue?.length ?? 0) - (L.sites[b].queue?.length ?? 0));
 /** Orders a soldier at the selected barracks, or at the one with the shortest line. */
 export const train = (kind: UnitKind) => { const g = G(), id = hallOf(g) ?? (g.ledger && halls(g.ledger)[0]); if (!id) return g.say('Build a barracks first'); if (order({ type: 'train', id, kind })) play('knock', 0.3); };
+let before = { at: -1e9, who: '', id: '', p: [0, 0, 0] as V3 };
+/** The same people sent to the same place or raider twice in quick succession, with the mouse, on the map or by finger: they run. */
+const twice = (ids: string[], p: V3, id = ''): true | undefined => {
+  const was = before, who = ids.join(), at = performance.now(), yes = at - was.at < 400 && was.who === who && was.id === id && (!!id || Math.hypot(p[0] - was.p[0], p[2] - was.p[2]) < 2.5);
+  before = { at, who, id, p }; return yes || undefined;
+};
 /** Sends whoever is selected, or moves the flag of the selected barracks. Soldiers in formation go in formation. With `then` they first finish what they were told before. */
-export const march = (p: V3, drill?: Partial<Drill>, fight?: true, then?: true) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p; if (ids.length ? marchInForm(ids, p, drill, fight, then) || order({ type: 'move', ids, x, y, z, ...(fight && { fight }), ...(then && { then }) }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
+export const march = (p: V3, drill?: Partial<Drill>, fight?: true, then?: true) => { const ids = squadOf(G()), hall = hallOf(G()), [x, y, z] = p, run = ids.length ? twice(ids, p) : undefined; if (ids.length ? marchInForm(ids, p, drill, fight, then, run) || order({ type: 'move', ids, x, y, z, ...(fight && { fight }), ...(then && { then }), ...(run && { run }) }) : hall && order({ type: 'flag', id: hall, x, y, z })) { player.sent = { p, ok: null, text: '', at: performance.now() }; if (ids.length) answer(ids.length > 1 ? 'together' : 'go', ids[0]); } };
 /** Those among the selected who still have their barrel of powder. */
 export const kegs = (g: Pick<Game, 'phase' | 'sid' | 'rec' | 'sel' | 'squad'>): string[] => { const r = g.rec; return r ? squadOf(g).filter(i => { const b = i.startsWith('demolitionist') && r.bodies.find(b => b?.id === i); return b && loadAt(r, b.slot, player.cursor).laden; }) : []; };
 /** Sends them to blow somebody or something up. */
@@ -44,8 +50,8 @@ export const blowUp = (id: string, ids = kegs(G()), then?: true) => { const g = 
 /** Sends whoever is selected at one raider or engine. A barrel goes along only when nobody but demolitionists is selected, or when the target is worth one. */
 export function strikeAt(id: string, then?: true): boolean {
   const g = G(), r = g.rec, b = r?.bodies.find(x => x?.id === id), ids = squadOf(g); if (!r || !b || !ids.length) return false;
-  const laden = kegs(g), powder = laden.length === ids.length || b.kind === 'engine' || !!WORTH[b.type ?? ''] ? laden : [], rest = ids.filter(i => !laden.includes(i));
-  const blown = powder.length > 0 && blowUp(id, powder, then), went = rest.length > 0 && order({ type: 'attack', ids: rest, id, ...(then && { then }) }); if (!blown && !went) return false;
+  const laden = kegs(g), powder = laden.length === ids.length || b.kind === 'engine' || !!WORTH[b.type ?? ''] ? laden : [], rest = ids.filter(i => !laden.includes(i)), run = twice(ids, [0, 0, 0], id);
+  const blown = powder.length > 0 && blowUp(id, powder, then), went = rest.length > 0 && order({ type: 'attack', ids: rest, id, ...(then && { then }), ...(run && { run }) }); if (!blown && !went) return false;
   const p = placeAt(r, b.slot, frameAt(r, player.cursor)); if (p) player.sent = { p, ok: null, text: '', at: performance.now(), foe: id }; if (went) answer(rest.length > 1 ? 'together' : 'go', rest[0]); return true;
 }
 /** Stop, or hold the spot whoever comes near. */

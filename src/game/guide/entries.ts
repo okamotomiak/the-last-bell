@@ -15,7 +15,7 @@ import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, hireCount, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
-import { DRIVE, LASTS, NEAR, REST } from '../../sim/wind.ts';
+import { DRIVE, LASTS, NEAR, REST, SPRINT } from '../../sim/wind.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -1103,10 +1103,10 @@ add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAP
 });
 add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Relief knight', `${Math.round(DRIVE * 100)}% for each charge, on foot like a knight`], ['Full rest', `${REST} s away from raiders`]], {
   what: 'Raiders lose heart, but your own people never run. What wears them down is raiders close by. A thin line gives way under steady pressure, and a deep one lasts.',
-  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.'],
+  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.', `[Double right click|Tap twice] where they should go, and they run there, ${Math.round((SPRINT.pace - 1) * 100)}% faster. That empties their stamina in ${Math.round(1 / SPRINT.cost)} s, for archers too, and once they are spent they walk the rest. Giants never run.`],
   steps: ['Select somebody. The ring at their feet empties as they tire. It goes from green to yellow to red.', 'A group shows the same as a small bar on its button.', '[Click|Tap] one person to read their stamina.'],
   good: ['Stand pikes three or four deep where most raiders come', 'Pull a tired group back before the bar is red, once a fresh one stands in the gap', 'Slow the raid with traps and arrows so that fewer reach the line at once'],
-  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
+  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Whoever runs to a fight arrives tired', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
   know: { text: 'In 2011 researchers put people in copies of 15th century armour on a treadmill. Walking and running took more than twice as much energy as without it, partly because the legs carry their own share of the steel.', source: 'University of Leeds', url: 'https://www.leeds.ac.uk/news/article/2259/heavy-metal-hardens-battle' },
 });
 

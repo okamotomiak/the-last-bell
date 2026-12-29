@@ -15,6 +15,9 @@ interface Line { ids: string[]; legs: Leg[]; /** when they began that */ since: 
 /** Orders one line can hold, and seconds the last few have to catch up with the others before those go on. */
 export const LEGS = 12, WAITS = 6;
 
+/** The same place or the same raider again, now at a run: the second half of a double click. */
+const again = (a: Leg | undefined, b: Leg) => !!a && 'run' in b && !!b.run && a.type === b.type && (a.type === 'move' && b.type === 'move' ? Math.hypot(a.x - b.x, a.z - b.z) < 2.5 : 'id' in a && 'id' in b && a.id === b.id);
+
 export class Lines {
   private readonly sim: Simulation;
   private list: Line[] = [];
@@ -41,9 +44,10 @@ export class Lines {
   /** Keeps an order for later. False when nobody has anything to finish first, so it can be done at once. */
   add(ids: string[], leg: Leg): boolean {
     const men = this.men(ids), names = men.map(u => u.id); if (!men.length) return false; const old = this.list.filter(l => l.ids.some(i => names.includes(i)));
-    if (!old.length && !men.some(u => this.busy(u))) return false; const { then: _, ...plain } = leg, next = plain as Leg, left = new Set(names);
+    if (!old.length && (!men.some(u => this.busy(u)) || again(this.last.get(names[0]), leg))) return false; const { then: _, ...plain } = leg, next = plain as Leg, left = new Set(names);
     for (const l of old) { // whoever is not selected now goes on with the line as it was
       const mine = l.ids.filter(i => left.has(i)); for (const i of mine) left.delete(i); let to = l; if (mine.length < l.ids.filter(i => this.men([i]).length).length) { l.ids = l.ids.filter(i => !mine.includes(i)); to = { ...l, ids: mine, legs: [...l.legs] }; this.list.push(to); }
+      if (to.legs.length > 1 && again(to.legs.at(-1), next)) { to.legs[to.legs.length - 1] = next; this.tell(to); continue; }
       if (to.legs.length > LEGS) { this.sim.emit('noway', 'bell', 'They cannot remember any more orders', 'x' in leg ? [leg.x, leg.y, leg.z] : this.sim.units.find(mine[0])!.home); continue; } to.legs.push(next); this.tell(to);
     }
     if (left.size) { const rest = names.filter(i => left.has(i)), first = rest.map(i => this.last.get(i)).find(Boolean) ?? null, l: Line = { ids: rest, legs: first ? [first, next] : [next, next], since: this.sim.tick, most: 0 }; this.list.push(l); this.tell(l); }

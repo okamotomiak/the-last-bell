@@ -283,8 +283,8 @@ export class Simulation {
   private takes(ids: string[]) { return this.s.village || this.s.march || this.s.id === 'survival' || this.s.id === 'sandbox' ? ids : ids.filter(i => i.startsWith('griffinKnight')); }
   /** Soldiers begin with an order now. */
   private send(c: Leg) {
-    if (c.type === 'move') return march(this.units, c.ids, c.x, c.y, c.z, !!c.form?.again, c.form, c.fight);
-    const said = c.type === 'blast' ? blast(this.units, c.ids, c.id, c.at) : attack(this.units, c.ids, c.id); if (said) this.emit('order', 'bell', said, this.pos(this.bell));
+    if (c.type === 'move') return march(this.units, c.ids, c.x, c.y, c.z, !!c.form?.again, c.form, c.fight, c.run);
+    const said = c.type === 'blast' ? blast(this.units, c.ids, c.id, c.at) : attack(this.units, c.ids, c.id, c.run); if (said) this.emit('order', 'bell', said, this.pos(this.bell));
   }
   command(cmd: Command) {
     if (cmd.type === 'road') {
@@ -317,7 +317,7 @@ export class Simulation {
       const { then, ...plain } = cmd.type === 'blast' ? cmd : { ...cmd, ids: this.takes(cmd.ids) }; if (!then || !this.lines.add(plain.ids, { ...plain, then } as Leg)) { this.lines.off(plain.ids, plain as Leg); this.send(plain as Leg); } this.forceFrame = true;
     }
     else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
-    else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
+    else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = u.mem.run = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
     else if (cmd.type === 'holdFire') { o.holdFire = cmd.on; say(cmd.on ? 'Order: hold fire' : 'Order: resume shooting'); }
     else if (cmd.type === 'fire') { o.fire = cmd.on; say(cmd.on ? 'Order: use fire arrows' : 'Order: plain arrows'); }

@@ -3,7 +3,7 @@
 import { clamp } from './math.ts';
 import { isBow } from './model.ts';
 import { HZ } from './tune.ts';
-import { able, type Person, type Units } from './units.ts';
+import { able, tall, type Person, type Units } from './units.ts';
 
 /** Seconds a fresh soldier lasts with one raider in reach. */
 export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
@@ -20,11 +20,15 @@ const LONG_SHARE = .5;
 const JAR = .04, RUN = 2.6;
 /** What driving a charge home takes out of a relief knight. In the saddle nothing else does. */
 export const DRIVE = .1;
+/** How much faster somebody told to run goes, and what a second of it takes. A fresh soldier runs some 60 m before they are spent. */
+export const SPRINT = { pace: 1.6, cost: .04 };
+/** Told to run and still on the way. Giants never do, and beasts are at it already. */
+export const running = (u: Person) => !!u.mem.run && !!(u.mem.march || u.mem.attack) && u.pace < 1.5 && !tall(u);
 const FRESH = { time: 1, spread: 1, hit: 1, open: 0 };
 /** Time, spread and hit multiply like those of morale. `open` is the extra chance a blow gets past a sword arm. */
 export const TIRED = { winded: { time: 1.1, spread: 1.15, hit: .95, open: .04 }, spent: { time: 1.4, spread: 1.4, hit: .7, open: .1 } } as const;
 
-/** Whether fighting wears this one out. Shooters only ever lose their wind by running. */
+/** Whether fighting wears this one out. Shooters only ever lose theirs by running. */
 export const tires = (u: { type?: string; side?: string }) => u.side === 'home' && !!u.type && Object.hasOwn(LASTS, u.type);
 export const windOf = (v: number) => v < SPENT ? 'spent' : v < WINDED ? 'winded' : 'fresh';
 /** How fast fighting wears them out in this yard, 0 for not at all. */
@@ -61,8 +65,9 @@ export function tire(us: Units, u: Person, pace: number) {
     const n = Number(u.mem.press);
     by = n > 0 && u.mem.ride ? 0 : n > 0 ? -T * (.35 + .65 * n) / LASTS[u.type]! : pace > RUN ? -.022 : n < 0 ? -n / REST : 0;
   }
-  u.stamina = clamp(u.stamina + by / HZ, 0, 1);
-  if (!tires(u)) return;
+  if (running(u) && pace > 1.4) { by = Math.min(by, -SPRINT.cost); u.mem.ran = 1; }
+  u.stamina = clamp(u.stamina + by / HZ, 0, 1); if (u.mem.run && u.stamina < SPENT) u.mem.run = 0;
+  if (!tires(u) && !u.mem.ran) return;
   const step = Math.round(u.stamina * 10) / 10;
   if (step !== (u.mem.wind ?? 1)) { u.mem.wind = step; us.sim.wind({ tick: us.sim.tick, id: u.id, v: step }); }
 }

@@ -789,8 +789,9 @@ export const woundsAt = (r: Recording, id: string, tick: number) => upTo(indexOf
 export const moodAt = (r: Recording, id: string, tick: number) => upTo(indexOf(r).moods.get(id), tick).at(-1)?.v ?? 1;
 /** Wind left, 1 for fresh. Null for whoever does not tire from fighting, and in recordings from before anybody did. */
 export function windAt(r: Recording, b: BodyMeta, tick: number): number | null {
-  if (!r.winds || r.scenario.tiring === 0 || b.kind !== 'unit' || !tires(b)) return null;
-  const l = indexOf(r).winds.get(b.id) ?? []; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--;
+  if (!r.winds || r.scenario.tiring === 0 || b.kind !== 'unit') return null;
+  const l = indexOf(r).winds.get(b.id) ?? []; if (!l.length && !tires(b)) return null; // a bowman shows it once he has run
+  let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--;
   return l[i]?.v ?? 1;
 }
 /** What has frightened them most, if the recording knows. */
