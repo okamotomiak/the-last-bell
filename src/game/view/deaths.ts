@@ -21,6 +21,7 @@ import { HP, HW, HY, J, LE, LH, LK, RA, LA, LX, LY, LZ, RE, RH, RK, RX, RY, RZ, 
 import { giantAct } from './reinforcePoses.ts';
 import { REELS } from './giantFall.ts';
 import { drops } from './zombiePoses.ts';
+import { riddenOf, STRIKES as THROWN } from './ridden.ts';
 import { downAt, falling, shotOf, sooner, sprawls, struck, type Shot } from './shot.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -143,14 +144,41 @@ export function topples(r: Recording, slot: number, onset: number, q: Quaternion
   const up = LEANS.set(0, 1, 0).applyQuaternion(q), tilt = Math.acos(clamp(up.y, -1, 1)), u = (t - .24) / (.46 + .16 * hash(Math.round(seed * 9973), 23)); if (u <= 0 || up.y < .05) return;
   const end = onset + 110, known = r.frames.length && r.frames[r.frames.length - 1].tick >= end && pose(r, slot, end, frameAt(r, end), REST); AT.copy(up).setY(0);
   if (known) { const lies = AT.set(0, 1, 0).applyQuaternion(TIP.fromArray(REST, 3)); if (lies.y >= up.y || REST[1] > high - .4 /* something holds him up */) return; const y = Math.max(0, lies.y);
-    // Which way is told by the moment he is half over: whoever rolls on from there may end with his head where his feet were. Nearly down he goes the way the battle has him.
-    for (let t = onset; t < end; t += 6) if (pose(r, slot, t, frameAt(r, t), REST) && WAY.set(0, 1, 0).applyQuaternion(TIP.fromArray(REST, 3)).y < .7) { AT.copy(WAY); break; }
-    AT.setY(0).normalize().lerp(WAY.copy(up).setY(0).normalize(), seg(tilt, .1, .6)).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y); }
+    const goes = tipsAt(r, slot, onset); if (goes) { AT.set(Math.sin(goes.way), 0, Math.cos(goes.way)); if (tilt > .04) AT.lerp(WAY.copy(up).setY(0).normalize(), seg(tilt, .1, TIPS)).normalize(); } else if (tilt < .04) return; else AT.copy(up).setY(0).normalize();
+    AT.multiplyScalar(Math.sqrt(1 - y * y)).setY(y); }
   else if (tilt < .04) return; else AT.normalize();
   // he falls, he is not let down: slow at first and then faster and faster
   q.premultiply(TIP.setFromUnitVectors(up, AT).slerp(STILL, 1 - Math.min(1, u * u) * (known ? 1 : seg(tilt, .04, .1))));
 }
 const STILL = new Quaternion();
+/** From here on it is settled which way somebody goes down, in radians. */
+const TIPS = .35, LEVEL = 1.58;
+interface Tip { onset: number; next: number; yaw: number; at?: number; way: number }
+const tipped = new WeakMap<Recording, Map<string, Tip>>(), headed = (q: ArrayLike<number>, o: number) => { const x = 2 * (q[o] * q[o + 1] - q[o + 3] * q[o + 2]), z = 2 * (q[o + 1] * q[o + 2] + q[o + 3] * q[o]); return { way: Math.atan2(x, z), tilt: Math.acos(clamp(1 - 2 * (q[o] ** 2 + q[o + 2] ** 2), -1, 1)), /* how he is turned about his own length */ yaw: 2 * Math.atan2(q[o + 1], q[o + 3]) }; };
+function tipOf(r: Recording, slot: number, onset: number) {
+  let all = tipped.get(r); if (!all) tipped.set(r, all = new Map()); const key = `${slot} ${onset}`; let k = all.get(key); if (!k) { if (!pose(r, slot, onset, frameAt(r, onset), REST)) return; all.set(key, k = { onset, next: onset, way: 0, yaw: headed(REST, 3).yaw }); }
+  for (const end = Math.min(onset + 600, r.frames[r.frames.length - 1].tick); k.at === undefined && k.next <= end; k.next++) { if (!pose(r, slot, k.next, frameAt(r, k.next), REST)) break; const h = headed(REST, 3); if (h.tilt >= TIPS) { k.at = k.next; k.way = h.way; } }
+  return k;
+}
+/** Which way he goes down, once the recording has got that far. */
+const tipsAt = (r: Recording, slot: number, onset: number) => { const k = tipOf(r, slot, onset); return k?.at === undefined ? undefined : k; };
+const about = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), SWING = new Quaternion(), UPWARD = new Vector3(0, 1, 0), LEAN = new Vector3();
+/** Whoever is left leaning on something is pushed about and turned by everybody who goes by, and would swing over from his face onto his back. He goes down the one way he first tipped, and lies flat where the battle's body may roll on. */
+export function steady(r: Recording, slot: number, onset: number, tick: number, q: Quaternion) {
+  const k = tipOf(r, slot, onset); if (!k) return; const h = headed([q.x, q.y, q.z, q.w], 0), way = k.at !== undefined && tick >= k.at ? k.way : h.way;
+  q.setFromAxisAngle(UPWARD, k.yaw).premultiply(SWING.setFromAxisAngle(LEAN.set(Math.cos(way), 0, -Math.sin(way)), Math.min(h.tilt, LEVEL)));
+}
+interface Drop { from: number; landed?: number; high: number }
+/** Whoever slides off an edge later than this has gone down already, and goes over it lying as he lies. */
+const SOON = 12;
+const leapt = new WeakMap<Recording, Map<number, { onset: number; next: number; of: Drop[] }>>();
+/** Whether somebody dead has been off the ground since, thrown up by a trap or over an edge: how he went down before that no longer counts. `landed` is when he was back on it, and `high` where his middle was then. */
+export function hurtled(r: Recording, slot: number, onset: number, tick: number): Drop | undefined {
+  let all = leapt.get(r); if (!all) leapt.set(r, all = new Map()); let k = all.get(slot); if (k?.onset !== onset) all.set(slot, k = { onset, next: frameAt(r, onset) + 1, of: [] });
+  for (; k.next < r.frames.length; k.next++) { const a = r.frames[k.next - 1], b = r.frames[k.next]; if (a.n <= slot || b.n <= slot || a.tick < onset) continue; const o = slot * STRIDE + 1, fast = Math.abs(b.xf[o] - a.xf[o]) / QP * HZ / Math.max(1, b.tick - a.tick), last = k.of[k.of.length - 1], off = last && last.landed === undefined;
+    if (!off && fast > 3 && (a.tick - onset <= SOON || b.xf[o] > a.xf[o])) k.of.push({ from: a.tick, high: 0 }); else if (off && b.tick - last.from > 4 && [0, 1, 2].every(j => { const u = r.frames[k!.next - j], w = r.frames[k!.next - j - 1]; return w && Math.abs(u.xf[o] - w.xf[o]) / QP * HZ / Math.max(1, u.tick - w.tick) < .3; }) /* for longer than at the top of the way up */) { last.landed = r.frames[k.next - 3].tick; last.high = b.xf[o] / QP; } }
+  const d = k.of.findLast(d => d.from <= tick); return d && d.landed !== undefined && d.landed > tick ? { ...d, landed: undefined } : d;
+}
 /** In the jaws of a warg: down on one knee or dragged over by the arm, thrown about by every jerk, and let go of again when it tears. */
 export function bitten(e: ArrayLike<number>, f: Fate, tick: number, seed: number) { clenched(e, f, tick, seed); ripped(f, tick); }
 function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
@@ -322,6 +350,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   const ix = indexOf(r), down = ix.down.get(id), slot = ix.slot.get(id); if (down === undefined || slot === undefined) return;
   let all = rests.get(r); if (!all) rests.set(r, all = new Map());
   const shot = shotOf(r, id); let k = all.get(id); if (!k || k.down !== down) all.set(id, k = { down, read: Math.max(1, frameAt(r, down) + 1) });
+  if (riddenOf(r, r.bodies[slot])) return k.at = down + THROWN;
   if (hulk(r.bodies[slot].type) && pulledDown(ix, slot, down)) return k.at = down + FLAT;
   if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];

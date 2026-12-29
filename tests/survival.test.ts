@@ -252,10 +252,15 @@ test('simulator dials map to real settings and changing the hold time delays an 
     r.sim.free();
     assert.ok(end.over && !end.won);
     assert.ok(r.events.some(e => e.type === 'captured'));
+    // Everybody at the rope shares the work, so it is their time at it together that has to come to the hold time.
+    const from = r.events.filter(e => e.type === 'capture-start').map(e => e.tick); let rung = 0;
+    assert.ok(!r.events.some(e => e.type === 'capture-lost'));
+    for (let t = from[0]; t <= r.result!.tick; t++) rung += Math.min(capture, from.filter(f => f <= t).length);
+    assert.ok(Math.abs(rung / 60 - capture) < 0.05, `${rung / 60} s at the rope for ${capture}`);
     return { ...r.result!, label: capture + ' seconds', seconds: end.history[0].t, maxDrift: 0, ...summarizeEvents(r.events) };
   };
   const a = fight(1), b = fight(4);
-  assert.ok(Math.abs(b.seconds - a.seconds - 3) < 0.02);
+  assert.ok(b.seconds > a.seconds + 1 && b.seconds < a.seconds + 3.02);
   const diff = compareRuns(a, b);
   assert.equal(diff.rows.find(r => r.label === 'Run time')!.better, 'b');
   assert.match(diff.sentence, /Run time/);

@@ -479,6 +479,14 @@ export class Units {
 
   // ---- the two halves of a tick ----
   before() { this.arrive(); if (this.sim.s.convoy) this.onRoad(); this.feel(); this.ladders.before(); this.war.before(); this.testudos.before(); this.ranks.before(); this.horde?.before(); defendersBefore(this); points(this); irregularsBefore(this); this.saps.before(); ridingIn(this); for (const u of this.list) if (!u.b.gone) this.drive(u); saddles(this); airBefore(this); }
+  /** Arms and legs keep the dead from rolling on. The engine does not know that, and the battle goes on as it has it; what is recorded of one who lies flat leaves the rolling out. Whoever goes over an edge is let go again. */
+  private lie(u: Person) {
+    const b = u.b, S = this.sim; if (u.type === 'zombie' || u.type === 'golem' || u.type === 'dornak' || S.tick - u.since < 12) return;
+    const q = b.rb.rotation(), lv = b.rb.linvel(), flat = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) < .3 && Math.abs(lv.y) < .5 && !this.bears.held(u) && u.y - u.r < S.floor(u.x, u.z, u.y - u.r + .3) + .15, at = b.rolled;
+    if (!flat) { if (at) { at.w = 0; at.x *= .97; at.z *= .97; } return; }
+    const k = b.rolled ??= { x: 0, z: 0, w: 0 }, w = b.rb.angvel(), x = -w.z * u.r, z = w.x * u.r, l = Math.hypot(x, z); k.w = Math.min(1, k.w + 1 / 14); if (l < 1e-3) return;
+    const by = Math.max(0, Math.min(l, (lv.x * x + lv.z * z) / l)) * k.w / HZ / l; k.x += x * by; k.z += z * by;
+  }
   // A zombie body stays for the rest of the wave and freezes once it stops
   // rolling, so the dead heap up at the wall without jittering.
   private settle(u: Person) {
@@ -504,7 +512,7 @@ export class Units {
       if (u.b.gone) continue;
       if (u.type === 'zombear') landing(this, u);
       if (u.state === 'down' || u.state === 'fallen') fells(this, u);
-      if (u.state === 'down') { if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
+      if (u.state === 'down') { this.lie(u); if (u.type === 'zombie') this.settle(u); else if (u.type === 'golem') { if (S.tick - u.since <= CRUMBLES) collapse(this, u); } else if (u.type === 'dornak') { if (S.tick - u.since <= LIES) perish(this, u); } else if (S.tick - u.since > 300 && !awaited(this, u)) S.later(() => S.remove(u.b)); this.show(u); continue; }
       if (u.state === 'fallen') {
         if (u.mem.flung && S.tick - u.since > HZ && this.feet(u) < S.floor(u.x, u.z, u.y - 0.3) + .06) {
           u.b.rb.setLinearDamping(3); u.b.rb.setAngularDamping(3);
@@ -559,7 +567,7 @@ export class Units {
   root(u: Person, ticks = 2) { u.hold = Math.max(u.hold, ticks); }
   arrived(u: Person, slack = 0.4) { const p = this.at(u); return !!u.goal && Math.hypot(p[0] - u.goal.x, p[2] - u.goal.z) < u.goal.r + slack && (u.goal.y === undefined || !this.sim.nav.tall || Math.abs(this.feet(u) - u.goal.y) < HEADROOM); }
   private linkStep(u: Person, k: number): NavLink | null { const a = u.path[k], b = u.path[k + 1]; if (b === undefined) return null; const n = this.sim.nav; return Math.abs((a % n.w) - (b % n.w)) > 1 || Math.abs(Math.floor((a % n.n) / n.w) - Math.floor((b % n.n) / n.w)) > 1 ? (n.links.find(l => l.a === a && l.b === b) ?? null) : null; }
-  private broken(u: Person, i: number) { const n = this.sim.nav; return n.blocked[u.size][u.path[i]] || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size) && !this.linkStep(u, i - 1)); }
+  private broken(u: Person, i: number) { const n = this.sim.nav, own = u.side === 'home'; return n.shut(u.path[i], u.size, own) || (i > u.pi && !n.passable(u.path[i - 1], u.path[i], u.size, own) && !this.linkStep(u, i - 1)); }
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
     if (u.type === 'zombear') return; // finds its own way, walls included
@@ -569,7 +577,7 @@ export class Units {
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
     for (let i = u.pi; i < old.length; i++) if (this.broken(u, i)) { blockedBy = n.names[n.lastBlocker[old[i]]] ?? 'debris'; break; }
     const crush = toBell && u.side === 'raid' ? this.war.widening.crush(u) : null;
-    const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
+    const map = toBell && u.type === 'stealthGrappler' && u.side === 'raid' ? n.slyDanger : n.danger, res = n.path(p.x, p.z, g.x, g.z, g.r, u.size, u.seed, { ...(toBell && { map }), ...u.pathOpt, crush, own: toBell ? u.mem.raised as string | undefined : undefined, shun: !out && u.side === 'raid', nimble: u.side === 'home', y0: p.y - u.hh - u.r, parked: +(u.mem.parked ?? 0) > 2, ...(n.tall && { y1: g.y }) }); u.plannedAt = S.tick; u.pathCost = res.cost; const was = u.via; u.via = null; if (n.links.length) for (let i = 1; i < res.cells.length && !u.via; i++) { const a = res.cells[i - 1], b = res.cells[i]; u.via = n.links.find(l => l.a === a && l.b === b)?.id ?? null; }
     if (!toBell) { u.path = res.cells; u.pi = 0; u.ok = res.ok; return; }
     // A shove can leave the old route intact but across a wall. Its
     // remaining cost assumes the next step is still within reach.

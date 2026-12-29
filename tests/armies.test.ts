@@ -181,7 +181,7 @@ test('trolls reach timber later but breach it faster than orcs', () => {
   function breach(type: 'troll' | 'orc') {
     const s = new Simulation(RAPIER, D('timber', posts()), yard([{ type, t: 0, count: 1 }]));
     try {
-      for (let i = 0; i < 1500 && !s.ended; i++) s.step();
+      for (let i = 0; i < 2400 && !s.ended; i++) s.step();
       const { events } = s.drain();
       const start = events.find(e => e.type === 'chop')?.tick;
       const end = events.find(e => e.type === 'reroute')?.tick;

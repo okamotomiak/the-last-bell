@@ -96,7 +96,7 @@ export function carry(p: Pose, rig: BeastRig, s: Steps, x: number, z: number, ya
   const dead = rig.kind === 'zombear', own = dog || dead || rig.kind === 'bear', still = (1 - ss(s.speed, .06, .5)) * (1 - busy); if (dead) strides(p, s, tick, seed); else if (own) gaits(p, dog, s.phase, tick / HZ, seed, still, w, on * trot, reach); if (dog) p.flex = p.flex * (1 + .4 * reach) + on * trot * .13 * wave(2, .14); else if (own && !dead) p.pitch -= .03 * (w + on * trot + reach); // a little more of a dog's back than the clip shows, and a bear's rump no higher than its shoulders
   if (rig.kind === 'dornak') for (const k of CH) p[k] = 0; // it has clips for all of that, see dornakClips.ts
   // Lean into a bend, sit back to stop, drive forward to start.
-  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24); const most = dog ? .85 : .45, curl = clamp(s.spin * (dog ? .2 : .17), -most, most) * (on * .8 + .2); p.bend += curl; p.tailYaw += curl * .9; p.neckYaw += curl * (dog ? .5 : .3); p.headYaw += clamp(s.spin * .14, -.55, .55); // head and shoulders are round first, the tail swings out against them
+  p.roll -= clamp(s.speed * s.spin / 9.8 * .7, -.24, .24) * (rig.kind === 'bear' ? 1 - busy : 1) /* pulled up on both hind paws for a blow, it no longer leans into the bend */; const most = dog ? .85 : .45, curl = clamp(s.spin * (dog ? .2 : .17), -most, most) * (on * .8 + .2); p.bend += curl; p.tailYaw += curl * .9; p.neckYaw += curl * (dog ? .5 : .3); p.headYaw += clamp(s.spin * .14, -.55, .55); // head and shoulders are round first, the tail swings out against them
   p.pitch += clamp(-s.pull * .012, -.07, .07) * on; p.z += clamp(s.pull * .006, -.05, .05) * on;
 
   // Standing: weight goes from paw to paw, the head turns to something and stays on it a while.

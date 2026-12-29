@@ -20,8 +20,9 @@ const plan = (pieces: Piece[], fastenings: Blueprint['fastenings'] = []) => {
   return bp;
 };
 /** Runs the parts with one person standing in front of them, and gives the health they lost and why. */
-function trial(pieces: Piece[], z: number, ticks: number, who: 'footman' | 'troll' = 'footman', fastenings: Blueprint['fastenings'] = []) {
+function trial(pieces: Piece[], z: number, ticks: number, who: 'footman' | 'troll' = 'footman', fastenings: Blueprint['fastenings'] = [], heedless = false) {
   const d = new DesignTest(RAPIER, plan(pieces, fastenings)), why: string[] = [];
+  d.sim.nav.heedless = heedless; // walks into the points as raiders do who find no other way
   d.sim.units.recruit(who, 0, z);
   const u = d.sim.units.list.at(-1)!;
   for (let i = 0; i < ticks; i += 30) why.push(...d.advance(30).data.events.map((e) => e.inferred ?? '').filter((s) => /spikes/.test(s)));
@@ -136,7 +137,9 @@ test('Standing spikes wound a raider once and never kill him by themselves', () 
   const wall = (z: number, n: number): [Piece, Blueprint['fastenings'][number]] => [
     part('merlon', { id: 'merlon-' + n, y: 0.6, z, cut: [1.6, 1.2, 0.2], spikes: FRONT }), { id: 'foot-' + n, a: 'merlon-' + n, b: 'ground', kind: 'iron' }];
   const walls = [wall(0, 1), wall(-2, 2)];
-  assert.deepEqual(trial(walls.map((w) => w[0]), 1.5, 300, 'footman', walls.map((w) => w[1])), { lost: 1, why: ['Caught on the spikes of Timber shield 01'] });
-  const floor = trial([part('plank', { y: 0.03, cut: [6, 0.06, 1.6], spikes: TOP })], 1.8, 300);
+  const pieces = walls.map((w) => w[0]), ties = walls.map((w) => w[1]);
+  assert.deepEqual(trial(pieces, 1.5, 300, 'footman', ties), { lost: 0, why: [] }, 'he sees them and goes round');
+  assert.deepEqual(trial(pieces, 1.5, 300, 'footman', ties, true), { lost: 1, why: ['Caught on the spikes of Timber shield 01'] });
+  const floor = trial([part('plank', { y: 0.03, cut: [6, 0.06, 1.6], spikes: TOP })], 1.8, 300, 'footman', [], true);
   assert.deepEqual(floor, { lost: 1, why: ['Stepped on the spikes of Deck 01'] });
 });

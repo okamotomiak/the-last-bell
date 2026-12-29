@@ -335,16 +335,20 @@ test('a bear that slows down and turns sharply steps round on paws that stay whe
 });
 
 test('a dog that already has its opponent in reach bites again from where it stands',async()=>{
-  const r=fight('dog','squad'),s=await stage('dog',r),a=new Float32Array(POSE),b=new Float32Array(POSE);
-  const gap=(e:{from:number,to:number},t:number)=>pose(r,e.from,t,frameAt(r,t),a)&&pose(r,e.to,t,frameAt(r,t),b)?Math.hypot(a[0]-b[0],a[2]-b[2]):9;
-  const again=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup'&&gap(e,e.tick)<.72&&e.tick<(s.idx.down.get(s.b.id)??Infinity)-60).slice(0,6);
-  assert.ok(again.length);
-  for(const e of again){
-    // The hop with which it lets go of its last bite may run on into this one.
-    let high=0;const held=s.idx.exchanges.findLast(x=>x.from===e.from&&x.result==='hit'&&x.tick<e.tick);
-    for(let t=Math.max(e.tick,(held?.tick??0)+REST);t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
-    assert.ok(high<.1,'all four paws '+high+' m up after '+e.tick);
+  let bites=0;
+  for(const foe of ['scout','squad','zombies'] as const){
+    const r=fight('dog',foe),s=await stage('dog',r),a=new Float32Array(POSE),b=new Float32Array(POSE);
+    const gap=(e:{from:number,to:number},t:number)=>pose(r,e.from,t,frameAt(r,t),a)&&pose(r,e.to,t,frameAt(r,t),b)?Math.hypot(a[0]-b[0],a[2]-b[2]):9;
+    const again=s.idx.exchanges.filter(e=>e.from===s.b.slot&&e.result==='windup'&&gap(e,e.tick)<.72&&e.tick<(s.idx.down.get(s.b.id)??Infinity)-60).slice(0,6);
+    bites+=again.length;
+    for(const e of again){
+      // The hop with which it lets go of its last bite may run on into this one.
+      let high=0;const held=s.idx.exchanges.findLast(x=>x.from===e.from&&x.result==='hit'&&x.tick<e.tick);
+      for(let t=Math.max(e.tick,(held?.tick??0)+REST);t<e.tick+42;t++){s.draw(t);high=Math.max(high,Math.min(...s.balls.map(i=>s.joint(i).y))-s.mesh.matrix.elements[13])}
+      assert.ok(high<.1,foe+': all four paws '+high+' m up after '+e.tick);
+    }
   }
+  assert.ok(bites>1);
 });
 
 test('a dog that has its opponent in reach walks in for the next bite and does not glide in on four paws at once',async()=>{
