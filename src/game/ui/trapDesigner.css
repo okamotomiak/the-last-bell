@@ -726,6 +726,21 @@
 .bench-joint select {
   max-width: 100%;
 }
+.bench-stops {
+  display: grid;
+  gap: 5px;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.bench-stops .bench-row {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.bench-stops .bench-check {
+  color: #ffda92;
+  cursor: pointer;
+}
+.bench-stops small { line-height: 1.25; }
 .bench-joint-help summary {
   cursor: pointer;
   line-height: var(--tap);

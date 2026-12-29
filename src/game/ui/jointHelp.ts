@@ -12,11 +12,11 @@ export const jointHelp = {
   },
   hinge: {
     name: 'Hinge',
-    hint: 'Swings on one axle without twisting. Join the edge of a deck to a post, then hold the far end up with a rope.',
+    hint: 'Swings on one axle without twisting. Set stops to control the arc or choose Free rotation.',
   },
   pin: {
     name: 'Swivel Joint',
-    hint: 'Turns freely in any direction around one point. Use a hinge for a platform that should only swing up and down.',
+    hint: 'Turns around one point. Turn off Free rotation to limit each axis separately.',
   },
   rope: {
     name: 'Rope Binding',

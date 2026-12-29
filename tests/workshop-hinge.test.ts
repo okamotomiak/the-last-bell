@@ -147,3 +147,113 @@ test('A deck hinged along its long side swings down off it', () => {
   const d = new DesignTest(RAPIER, bp); d.advance(300);
   assert.ok(d.sim.pos(d.sim.body('plank-1')!)[1] < .13); d.free();
 });
+
+test('ground stops follow either raised end, and a free deck can land on the opposite face', () => {
+  for (const sign of [-1, 1]) for (const target of [65, 130, 180]) {
+    const bp = raise(groundDeck(), sign * 85);
+    bp.fastenings[0].stops = { min: 65, max: 130, ...(target === 180 && { free: true }) };
+    const d = new DesignTest(RAPIER, ok(openDesign(designPlan(bp, 'Flip'))));
+    try {
+      const s = d.sim, h = s.links.find(l => l.hinge)!, leaf = h.b;
+      // Start the rising swing with matching centre and axle velocities.
+      if (target > 90) {
+        const speed = sign * 2;
+        const [x, y, z] = rot(s.rotation(leaf), [h.pb[1] * speed, -h.pb[0] * speed, 0]);
+        const [ax, ay, az] = rot(s.rotation(leaf), [0, 0, speed]);
+        leaf.rb.setLinvel({ x, y, z }, true);
+        leaf.rb.setAngvel({ x: ax, y: ay, z: az }, true);
+      }
+      d.advance(2 * HZ);
+      assert.ok(s.links.includes(h));
+      const up = rot(s.rotation(leaf), [0, 1, 0])[1];
+      assert.ok(Math.abs(up - Math.cos(target * Math.PI / 180)) < .015, String(up));
+      if (target === 180) assert.ok(Math.abs(s.pos(leaf)[1] - .07) < .01);
+    } finally { d.free(); }
+  }
+});
+
+function shortLeaf() {
+  let bp = blank();
+  const post = locate(bp, { ...stock(bp, 'post'), postHeight: undefined, cut: [.4, 4, .4] }, [-1.5, 0, 0], false, true);
+  bp = ok(setPart(bp, post));
+  const deck = locate(bp, { ...stock(bp, 'plank'), cut: [1, .14, .6] }, [-.8, 2.85, 0], false);
+  bp = ok(setPart(bp, deck));
+  bp = ok(join(bp, joints(bp).find(j => j.b !== 'ground')!, 'hinge'));
+  return { bp, deck, tie: bp.fastenings.find(f => f.hinge)! };
+}
+
+test('free rotation allows a complete revolution on an elevated axle', () => {
+  const { bp, deck, tie } = shortLeaf();
+  tie.stops = { min: -90, max: 90, free: true };
+  const d = new DesignTest(RAPIER, bp);
+  try {
+    const s = d.sim, h = s.links.find(l => l.hinge)!, leaf = s.body(deck.id)!;
+    const [x, y] = h.b === leaf ? h.pb : h.pa;
+    leaf.rb.setLinvel({ x: 9 * y, y: -9 * x, z: 0 }, true);
+    leaf.rb.setAngvel({ x: 0, y: 0, z: 9 }, true);
+    let last = 0, travel = 0;
+    for (let i = 0; i < HZ; i++) {
+      d.advance(1);
+      const [dx, dy] = rot(s.rotation(leaf), [1, 0, 0]);
+      const angle = Math.atan2(dy, dx), delta = angle - last;
+      travel += Math.atan2(Math.sin(delta), Math.cos(delta));
+      last = angle;
+    }
+    assert.ok(s.links.includes(h) && travel > 2 * Math.PI);
+  } finally { d.free(); }
+});
+
+test('an off-ground hinge limits the leaf relative to its post in either fastening order', () => {
+  for (const reverse of [true, false]) {
+    const { bp, deck, tie } = shortLeaf();
+    if (reverse) [tie.a, tie.b] = [tie.b, tie.a];
+    tie.stops = { min: -35, max: 15 };
+    const d = new DesignTest(RAPIER, bp);
+    try {
+      d.advance(2 * HZ);
+      const dir = rot(d.sim.rotation(d.sim.body(deck.id)!), [1, 0, 0]);
+      assert.ok(Math.abs(dir[1] + Math.sin(35 * Math.PI / 180)) < .02, String(dir));
+    } finally { d.free(); }
+  }
+});
+
+test('swivel stops can lock tilt while allowing a limited turn or a spin past 180 degrees', () => {
+  for (const limit of [0, 35, 180, undefined]) {
+    let bp = blank();
+    bp = ok(setPart(bp, locate(bp, stock(bp, 'post'), [0,0,0], false, true)));
+    bp = ok(join(bp, joints(bp)[0], 'pin'));
+    bp.fastenings[0].stops = { axes: [0, limit ?? 35, 0], ...(limit === undefined && { free: true }) };
+    const d = new DesignTest(RAPIER, ok(openDesign(designPlan(bp, 'Turntable'))));
+    try {
+      const pin = d.sim.links.find(l => l.pivot)!;
+      pin.b.rb.setAngvel({ x: 0, y: 3, z: 0 }, true);
+      d.advance(110);
+      assert.ok(d.sim.links.includes(pin));
+      const [x,,z] = rot(d.sim.rotation(pin.b), [1,0,0]);
+      const yaw = Math.atan2(-z,x) * 180 / Math.PI;
+      if (limit === undefined || limit === 180) assert.ok(yaw < -90, String(yaw));
+      else assert.ok(Math.abs(yaw - limit) < 1, String(yaw));
+    } finally { d.free(); }
+  }
+});
+
+test('joint limits survive yard placement and reject unsafe settings and poses', () => {
+  const bp = raise(groundDeck(), 60);
+  const f = bp.fastenings[0];
+  f.stops = { min: 25, max: 115 };
+  const sc = SCENARIOS.moat;
+  const base = { ...blank(), scenario: sc.id, scenarioVersion: sc.version, seed: sc.seed };
+  const placed = yardFit(bp, base, sc, { x: 0, z: 0 });
+  assert.equal(placed.error, null);
+  assert.deepEqual(parseBlueprint(placed.next, SCENARIOS).fastenings.find(t => t.hinge)?.stops, f.stops);
+  assert.match(tiltDeck(bp, bp.pieces[0], 15).reason!, /start angle/);
+  for (const stops of [{ min: -1, max: 90 }, { min: 80, max: 90 }, { min: 0, max: 181 },
+    { min: 0, max: NaN }, { axes: [30, 30, 30] }, { min: 0, max: 90, free: 'yes' }]) {
+    Object.assign(f, { stops });
+    assert.throws(() => parseBlueprint(bp, { [bench.id]: bench }), /stops/);
+  }
+  const pin = ok(join(bp, joints(bp)[0], 'pin'));
+  assert.equal(pin.fastenings[0].stops, undefined);
+  pin.fastenings[0].stops = { axes: [30, -1, 30] };
+  assert.throws(() => parseBlueprint(pin, { [bench.id]: bench }), /swivel stops/);
+});
