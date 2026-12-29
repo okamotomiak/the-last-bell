@@ -1,7 +1,7 @@
 import type { Simulation } from './sim.ts';
 
 export const PACKS = {
-  arrows: [12,1,'wood','Arrows'], bolts: [6,1,'wood','Crossbow bolts'],
+  arrows: [20,1,'wood','Arrows'], bolts: [6,1,'wood','Crossbow bolts'],
   fire: [6,2,'wood','Fire arrows'], heavy: [2,1,'wood','Ballista bolts'],
   stones: [2,1,'stone','Siege stones'],
 } as const;

@@ -1,9 +1,9 @@
 // The choices a player makes with the build tools, without a browser. Run: npm test
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ghosts, nudged, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
+import { listPrice, ghosts, nudged, place, spotFor, type Brush, type Tool } from '../src/game/editing.ts';
 import { LIMIT, SIEGE0, readDesign, siegeScenario } from '../src/game/siege.ts';
-import { KINDS, UNIT_KINDS, UNIT_SPEC, aabbHalf, obb, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
+import { cost, KINDS, UNIT_KINDS, UNIT_SPEC, aabbHalf, obb, isStone, isWood, placementError, type Blueprint } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { buy, heal, healCost, newSurvival, parseSurvival, repair, repairCost } from '../src/sim/survival.ts';
 
@@ -67,4 +67,44 @@ test('individual and group healing use the same rounded prices and heal the chea
   const all = heal({ ...s, credits: 7 });
   assert.equal(all.credits, 0);
   assert.equal(healCost(all), 0);
+});
+
+test('A longbow order buys two independent defenders for 17 credits', () => {
+  const at = { x: 0, z: 0, yaw: 90, roll: 0 };
+  const pair = ghosts(brush('longbow', 90), at, at, empty, yard);
+  const bp = place(pair, yard)(empty);
+  assert.equal(listPrice('longbow'), 17);
+  assert.equal(cost(bp), 17);
+  assert.ok(bp.units.every(u => u.x === 0));
+  assert.deepEqual(bp.units.map(u => [u.id, u.z]), [['longbow-1', .4], ['longbow-2', -.4]]);
+  const state = { ...newSurvival('normal', 12), wave: 8, blueprint: empty, credits: 17 };
+  assert.equal(typeof buy({ ...state, credits: 16 }, bp), 'string');
+  const paid = buy(state, bp);
+  assert(typeof paid !== 'string');
+  assert.equal(paid.credits, 0);
+  const single = buy(paid, { ...bp, units: [bp.units[1]] });
+  assert(typeof single !== 'string');
+  assert.equal(single.credits, 8.5);
+  assert.equal(single.blueprint.units[0].id, 'longbow-2');
+  const sold = buy(single, empty);
+  assert(typeof sold !== 'string');
+  assert.equal(sold.credits, 17);
+});
+
+test('Clicks and dragged rows reject incomplete longbow pairs', () => {
+  const from = { x: -2, z: 0, yaw: 0, roll: 0 };
+  const bar = brush('longbow');
+  const blocked = { ...empty, units: [{ ...from, id: 'guard-1', kind: 'guard' as const, x: -1.6, y: 0 }] };
+  for (const [bp, s] of [[blocked, yard], [empty, { ...yard, crew: 1 }]] as const) {
+    const pair = ghosts(bar, from, from, bp, s);
+    assert.equal(pair.length, 2);
+    assert.ok(pair.every(g => g.error));
+    assert.equal(place(pair, s)(bp), bp);
+  }
+  const row = ghosts(bar, from, { ...from, x: 2 }, empty, { ...yard, crew: 5 });
+  const bp = place(row, yard)(empty);
+  assert.equal(bp.units.length, 4);
+  assert.equal(cost(bp), 34);
+  assert.equal(new Set(bp.units.map(u => u.id)).size, 4);
+  assert.equal(ghosts(brush('archer'), from, from, empty, yard).length, 1);
 });

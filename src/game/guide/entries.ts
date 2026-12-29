@@ -12,7 +12,7 @@ import { RISE } from '../../sim/bastion-plan.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
+import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, hireCount, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { DRIVE, LASTS, NEAR, REST } from '../../sim/wind.ts';
@@ -28,7 +28,7 @@ import { FOLK } from '../../sim/units.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { LIFE } from '../../sim/smoke.ts';
 import { CALLS } from '../../sim/survival.ts';
-import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, SITE, lockOf, priceText } from '../../sim/village.ts';
+import { HELP, HOUSE_UPGRADE, ARMS, BASE, HOLD, LINE, PRICE, trainingPrice, SITE, lockOf, priceText } from '../../sim/village.ts';
 import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
@@ -83,9 +83,9 @@ const isFlat = (k: Kind) => SPEC[k].mat === 'trap' && k !== 'logroll' || k === '
 const all: Entry[] = [];
 const add = (group: Group, id: string, name: string, icon: string, facts: Fact[], t: Text) => { all.push({ id, name, icon, group, facts, ...t }); };
 /** What it takes to have this in the Long Siege. */
-const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [...(unlockAfter(k)?[['In Survival','After wave '+unlockAfter(k)] as Fact]:[]), ['In the Long Siege', priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
+const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [...(unlockAfter(k)?[['In Survival','After wave '+unlockAfter(k)] as Fact]:[]), ['In the Long Siege', k === 'longbow' ? priceText(trainingPrice(k)) + ' per pair' : priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
 const piece = (group: Group, k: Kind, more: Fact[], t: Text) => add(group, k, SPEC[k].name, k, [['Cost', price(SPEC[k].cost)], ...(SPEC[k].mat === 'trap' || isStairs(k) ? [] : [['Weight', kg(weight(k))] as Fact]), ['Size', size(k)], ...more, ...long(k)], t);
-const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k) && !unlockAfter(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost) : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
+const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k) && !unlockAfter(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost * hireCount(k)) + (k === 'longbow' ? ' per pair' : '') : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
 const house = (k: BuildingKind, more: Fact[], t: Text) => { const s = SITE[k]; add('village', k, SPEC[k].name, k, [...long(k).map(([a, b]): Fact => [a === 'In the Long Siege' ? 'Cost' : a, b]), ['Goes up in', sec(s.build)], ['Workers', s.hands ? String(s.hands) : 'None'], ...(s.makes ? [['Brings in', `${s.rate} ${s.makes} a second`] as Fact] : []), ...more, ['Found in', 'The Long Siege']], t); };
 const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'ladder' ? 'ladderman' : k,
   RAIDERS[k].name, k === 'crew' ? 'people' : k, [
@@ -673,9 +673,9 @@ gear('dog', 'War dogs', 'warg', [['Works', 'Until it falls or runs off']], {
 
 // ---- your people ----
 unit('longbow', [['Range', '38 m on level ground'], ['High volleys', 'From 14 m']], {
-  what: 'Longbowmen loose together, sending a rain of arrows over walls and into the ranks behind them.',
+  what: 'Longbowmen come in pairs and loose together, sending a rain of arrows over walls and into the ranks behind them.',
   how: ['They aim for groups. Falling arrows scatter and do poorly against plate, but near misses shake the line and can startle horses.', 'Inside 14 m they aim straight at anyone in view. They can still lob arrows over a low wall if there is room for the shot.'],
-  steps: ['Place several longbowmen together with open sky above them.', 'Use Focus [({order1})|] to pick a target. Hold fire [({order8})|] saves arrows until you give the order to shoot again.'],
+  steps: ['Place a pair side by side under open sky. Turn to change their facing or drag to place a row of pairs. Each soldier needs a defender slot and can move independently.', 'Use Focus [({order1})|] to pick a target. Hold fire [({order8})|] saves arrows until you give the order to shoot again.'],
   good: ['Crowded approaches', 'Raiders behind a wall', 'Light cavalry'],
   bad: ['Stone vaults and roofs', 'Plate armour', 'A fight at close quarters'], also: ['archer', 'shield', 'arch'],
   know: { text: 'More than a hundred longbows and thousands of arrows survived in the wreck of the Mary Rose, an English warship that sank in 1545.', source: 'Mary Rose Museum', url: 'https://maryrose.org/meet-the-crew/the-archer-royal' },

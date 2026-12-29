@@ -1,6 +1,6 @@
 // Everything that changes a blueprint: where a tool would put things, and the edits themselves. Pure functions, no React and no store.
 import {
-  lockedCastle,
+  hireCount, lockedCastle,
   cableError, fasteningMembers, wireError,
   suspensionError, canRound, roundStone, type Fastening, ARCH, ARCH_SIZE, type ArchSize, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
@@ -246,8 +246,30 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift, b.wall?.arch);
   if (isUnitTool(b.tool)) {
     const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' || b.tool==='siegeGiant' || b.tool==='harpy' ? 1.3 : b.tool==='mountedArcher' || b.tool==='griffinKnight' || b.tool==='wyvern' ? 2 : .8;
-    const units = [...(bp.units ?? [])], n = Math.min(12, Math.floor(L / spacing + 0.3));
-    for (let i = 0; i <= n; i++) { const x = r3(from.x + (L ? (dx / L) * i * spacing : 0)), z = r3(from.z + (L ? (dz / L) * i * spacing : 0)), unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y: i === 0 && from.y !== undefined ? from.y : r3(surfaceAt(x, z, bp.pieces, sc.terrain, 0.12, from.y === undefined ? Infinity : from.y + 0.6)), z, yaw: from.yaw }, error = unitError(unit, bp.pieces, units, sc); out.push({ unit, error }); if (!error) units.push(unit); }
+    const units = [...(bp.units ?? [])], count = hireCount(b.tool);
+    const spots = Math.min(13, 1 + Math.floor(L / spacing + 0.3));
+    const orders = Math.max(1, Math.floor(spots / count));
+    // A click centres the pair across its facing. A drag lays whole pairs along the row.
+    const centred = count > 1 && spots === 1;
+    const ax = centred ? Math.cos(rad(from.yaw)) : L ? dx / L : 0;
+    const az = centred ? -Math.sin(rad(from.yaw)) : L ? dz / L : 0;
+    for (let order = 0; order < orders; order++) {
+      const start = units.length;
+      let error: string | null = null;
+      for (let j = 0; j < count; j++) {
+        const offset = (order * count + j - (centred ? .5 : 0)) * spacing;
+        const x = r3(from.x + ax * offset), z = r3(from.z + az * offset);
+        const y = !offset && from.y !== undefined ? from.y :
+          r3(surfaceAt(x, z, bp.pieces, sc.terrain, .12, from.y === undefined ? Infinity : from.y + .6));
+        const unit: Unit = { id: nextId(b.tool, units), kind: b.tool, x, y, z, yaw: from.yaw };
+        error ??= unitError(unit, bp.pieces, units, sc);
+        if (j && Math.abs(y - units[start].y) > .6) error ??= 'Place both longbowmen on the same level';
+        units.push(unit);
+      }
+      // Place filters out invalid ghosts individually, so reject both partners together.
+      for (let i = start; i < units.length; i++) out.push({ unit: units[i], error });
+      if (error) units.length = start;
+    }
     return out;
   }
   if (!isPieceTool(b.tool)) return out;

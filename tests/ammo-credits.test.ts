@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { newVillage, longScenario } from '../src/sim/village.ts';
 import { ammoSpentAt, creditsAt, newRecording } from '../src/game/recording.ts';
 import { newSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { spendShot } from '../src/sim/ammunition.ts';
@@ -34,4 +35,19 @@ test('Carried ammo costs zero until another pack is opened', t => {
   assert.equal(ammoSpentAt({ events }, sim.tick), 1);
   assert.equal(creditsAt({scenario: sim.s, events}, sim.tick), 0);
   assert.equal(sim.supply?.credits, 0.95);
+});
+
+test('A credit or a wood buys twenty shared standard arrows', t => {
+  const state = newSurvival('normal', 13);
+  const village = newVillage('normal', 17);
+  const survival = new Simulation(RAPIER, state.blueprint, survivalScenario({ ...state, credits: 1 }));
+  const long = new Simulation(RAPIER, village.blueprint, longScenario(village.village));
+  t.after(() => { survival.free(); long.free(); });
+  long.realm!.s.stock.wood = 1;
+  for (const sim of [survival, long]) {
+    for (let i = 0; i < 20; i++) assert.ok(spendShot(sim, 'arrows', i % 2 ? 'archer-1' : 'longbow-1'));
+    assert.equal(spendShot(sim, 'arrows', 'archer-1'), false);
+  }
+  assert.equal(survival.supply!.spent, 1);
+  assert.equal(long.realm!.s.stock.wood, 0);
 });
