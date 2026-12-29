@@ -7,8 +7,12 @@ import { actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import type { PeopleArt } from '../src/game/view/people.ts';
 import { newRecording, type Recording } from '../src/game/recording.ts';
+import type { Blueprint, Scenario } from '../src/sim/model.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE, type BodyMeta, type Exchange } from '../src/sim/tune.ts';
+import { D } from './designs.ts';
+import { RAPIER } from './lab.ts';
 
 // Load the shipped models the way the game does, with a blank picture for the texture.
 const web = globalThis.fetch;
@@ -37,16 +41,16 @@ function battle(cast: Actor[], exchanges: Partial<Exchange>[] = []): Recording {
   r.ended = true; return r;
 }
 interface Seen { /** right hand, left hand, head */ at: Vector3[]; /** which way the chest is turned */ chest: number }
-/** Plays it and hands over the first of the cast in each tick. */
-async function watch(r: Recording, see: (s: Seen, t: number) => void) {
-  const p = new Painter(), art = p.people, actors = art['actors'], draw = art.draw.bind(art), me = r.bodies[0].id; let now: Seen | undefined;
-  for (const b of r.bodies) for (let s = 0; s < 1; s += .05) { const n = actorName(b.type as Args[0], s); if (n) await actors[n]['load'](n as string); }
+/** Plays it and hands over one of the cast in each tick, the first unless told otherwise. */
+async function watch(r: Recording, see: (s: Seen, t: number) => void, me = r.bodies[0].id, until = LONG) {
+  const p = new Painter(), art = p.people, actors = art['actors'], draw = art.draw.bind(art); let now: Seen | undefined;
+  for (const b of r.bodies) if (b?.type) for (let s = 0; s < 1; s += .05) { const n = actorName(b.type as Args[0], s); if (n && actors[n]) await actors[n]['load'](n as string); }
   art.draw = (...a: Args) => {
     draw(...a); if (art.rehearsing || a[25] !== me) return;
     const actor = actors[actorName(a[0], a[8])!], row = (actor['n'] - 1) * actor['joints'], bone = (b: number) => new Matrix4().fromArray(actor['poses'].value.image.data as Float32Array, (row + b) * 16).multiply(actor['binds'][b].clone().invert());
     const e = bone(0).elements; now = { at: [new Vector3(0, -.255, 0).applyMatrix4(bone(3)), new Vector3(0, -.255, 0).applyMatrix4(bone(7)), new Vector3(0, .1, 0).applyMatrix4(bone(1))], chest: Math.atan2(e[8], e[10]) };
   };
-  for (let tick = 0; tick < LONG; tick++) {
+  for (let tick = 0; tick < until; tick++) {
     now = undefined; p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null } as never);
     if (now) see(now, tick);
   }
@@ -78,4 +82,22 @@ for (const type of ['crew', 'torch'] as const) test(`a ${type} carries the blow 
   let old: Seen | undefined, hop = 0, low = 9;
   await watch(r, (s, t) => { if (old && t >= lands - 1 && t < lands + 40) { hop = Math.max(hop, s.at[0].distanceTo(old.at[0]), s.at[1].distanceTo(old.at[1])); } if (t >= lands && t < lands + 12) low = Math.min(low, s.at[0].z); old = s; });
   assert.ok(low > .1, `his hand is back at ${low} m a moment after the blow`); assert.ok(hop < .24, `a hand jumps ${hop} m in a tick`);
+});
+
+test('an orc who sets off takes the axe in his left hand by and by', async () => {
+  const r = battle([{ type: 'orc', side: 'raid', at: t => [0, Math.max(0, t - 66) / 60 * 1.1, 0, ANIM.move] }]);
+  let old: Seen | undefined, hop = 0, first: Vector3 | undefined, far = 0;
+  await watch(r, (s, t) => { if (old && t > 40) hop = Math.max(hop, s.at[1].distanceTo(old.at[1])); if (t === 60) first = s.at[1]; if (first && t < 100) far = Math.max(far, first.x - s.at[1].x); old = s; });
+  assert.ok(far > .25, `his hand only goes ${far} m across to the axe`); assert.ok(hop < .18, `his left hand jumps ${hop} m in a tick`);
+});
+
+test('a guard who thrusts at somebody right before his chest does not throw his fist round his own shoulder', async () => {
+  // A sapper runs right up to him in this one. Made up by hand it never came out: it takes the way he is turned just then.
+  const home = ['guard', 'guard', 'knight', 'vanguard', 'demolitionist', 'crossbow', 'mason'], raid = ['orc', 'sapper', 'powderGoblin', 'stealthGrappler', 'orcbow', 'bowman'];
+  const bp = { ...D('sandbox', []), units: home.map((kind, i) => ({ id: `${kind}-${i + 1}`, kind, x: (i - home.length / 2) * 1.3, y: 0, z: -2.5, yaw: 0 })) } as unknown as Blueprint, sc = { ...SCENARIOS.sandbox, impacts: [], engines: [], duration: 60, groups: [] } as unknown as Scenario;
+  const sim = new Simulation(RAPIER, bp, sc, {}); let r: Recording;
+  try { for (let i = 0; i < 330; i++) { if (i === 60) raid.forEach((type, k) => { for (const n of [0, 1]) sim.units.recruit(type as never, (k - raid.length / 2) * 1.6 + n * .7, 8 + n); }); sim.step(); } r = Object.assign(newRecording(1, bp, sc), sim.drain()) as Recording; } finally { sim.free(); }
+  let old: Seen | undefined, hop = 0, when = 0; const me = r.bodies.find(b => b?.id === 'guard-2')!;
+  await watch(r, (s, t) => { if (old && t > 200) { const far = s.at[0].distanceTo(old.at[0]); if (far > hop) { hop = far; when = t; } } old = s; }, me.id, 325);
+  assert.ok(hop > .05, 'he never fights'); assert.ok(hop < .24, `his fist jumps ${hop} m in tick ${when}`);
 });

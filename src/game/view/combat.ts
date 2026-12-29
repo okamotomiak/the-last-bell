@@ -358,7 +358,9 @@ export function clear(G: number[], C: number[], type: string, k: number, left: n
   for (let s = -1; s < 2; s += 2) {
     if (s > 0 && !left) break;
     const l = s < 0 ? w.edge ? HAFT[0] : slid : left, x = gx + ux * l - s * .25, y = gy + uy * l - .48, z = gz + uz * l, far = Math.hypot(x, y, z);
-    if (far < .24) { away(x, y, z, 0, -.1, .25, .24); gx += off[0]; gy += off[1]; gz += off[2]; }
+    // A spear is couched behind the shoulder as well as ahead of it. A fist on the edge of there goes the short way out: always sent ahead, it was thrown forward and back again in a single tick.
+    const ahead = type === 'guard' ? 1 - far / .24 : 1;
+    if (far < .24) { away(x, y, z, 0, -.1 * ahead, .25 * ahead, .24); gx += off[0]; gy += off[1]; gz += off[2]; }
   }
   const x = gx - x0, y = gy - y0, z = gz - z0;
   if (!x && !y && !z) return;
