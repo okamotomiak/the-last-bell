@@ -2185,7 +2185,7 @@ export class PeopleArt {
     if (w.fresh || ticks > 30 || !free || !w.free) w.behind = w.spin = w.leads = 0;
     else {
       // Rolling on the ground is no turn: the heading of a lying body flips over by itself.
-      if (flop < .05 && ((type === 'zombie' || !fences) && Math.abs(w.behind) > .1 /* still coming round to the last one */ || comesRound(type, shielded(type, code, prog) ? ANIM.shield : code, Math.abs(by), fences, ticks))) w.behind -= by;
+      if (flop < .05 && ((type === 'zombie' || !fences && type !== 'ladder') && Math.abs(w.behind) > .1 /* still coming round to the last one */ || comesRound(type, shielded(type, code, prog) ? ANIM.shield : code, Math.abs(by), fences, ticks))) w.behind -= by;
       const most = (code === ANIM.strike || code === ANIM.shoot || code === ANIM.sweep) && prog < .56 ? PI * (1 - seg(prog, .3, .5)) : PI;
       turnRound(w, ticks, most, type === 'siegeGiant' ? .034 : type === 'troll' ? .075 : .13);
       if (Math.abs(w.behind) > .01) feet = FACED.makeRotationY(w.behind * (1 - (this.brawl?.w ?? 0))).premultiply(feet); else w.behind = 0;
@@ -2309,7 +2309,7 @@ export class PeopleArt {
     if (rail && !rail.vault && !prone && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
     else rail = undefined;
     if (brawl) { J[GR] *= 1 - brawl.w; J[GL] *= 1 - brawl.w; } // the club goes where the fist of the clip has it
-    changesOver(w, type, code, prog, duel, ticks, type === 'sapper' /* see heft() */ || !!(down || fate || brawl || job || bar || lift || carries || ascent || crossing || rail || prone || flips || this.low || this.grasp || flop > .05), this.paired);
+    changesOver(w, type, code, prog, duel, ticks, type === 'sapper' /* see heft() */ || type === 'pikeman' || type === 'crossbow' || !!L.bow /* these have their hands exactly where they belong */ || !!(down || fate || brawl || job || bar || lift || carries || ascent || crossing || rail || prone || flips || this.low || this.grasp || flop > .05), this.paired);
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
