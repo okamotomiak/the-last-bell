@@ -155,7 +155,7 @@ export class OverWall {
       yaw = 2 * Math.atan2(buf[4], buf[6]); top -= .05; slant = new THREE.Vector3(x - buf[0], top - this.foot(b, buf), z - buf[2]).normalize();
       if (cart) { // he leaves by the tip of the ramp, wherever the wall under it ends
         const side = buf[0], deep = buf[2]; if (!pose(r, cart.slot, tick, frameAt(r, tick), buf)) return null;
-        yaw = 2 * Math.atan2(buf[4], buf[6]); top += .08; const s = Math.sin(yaw), c = Math.cos(yaw), l = (side - buf[0]) * c - (deep - buf[2]) * s, ramp = rampAt(docked.pos[1] - buf[1] + cart.dims[1] / 2, cart.type);
+        yaw = 2 * Math.atan2(buf[4], buf[6]); top += .08; const s = Math.sin(yaw), c = Math.cos(yaw), l = (side - buf[0]) * c - (deep - buf[2]) * s, ramp = rampAt(docked.pos[1] - buf[1] + cart.dims[1] / 2, cart);
         wide = ramp.long; slope = ramp.slope; tower = { cart, l, on: ramp.tip - wide }; x = buf[0] + c * l + s * tower.on; z = buf[2] - s * l + c * tower.on;
       }
     }

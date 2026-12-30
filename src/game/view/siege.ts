@@ -11,6 +11,8 @@ import { frameAt, pose, POSE, type Recording, type Index } from '../recording.ts
 import { HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { hash } from '../../sim/math.ts';
+import { isTower } from '../../sim/belfry.ts';
+import { towerLook, type TowerLook } from './towers.ts';
 import { bastionFalls, bastionParts } from './bastion.ts';
 import { spun } from './windlass.ts';
 import { CART, tilted } from './volley.ts';
@@ -40,10 +42,10 @@ export function ramArc(w: number, stop: number) {
   const z = stop - (stop + 0.67) * pull;
   return [1.8 - Math.sqrt(0.98 ** 2 - z * z), z];
 }
-export function bridgePitch(w: number, landing?: number) {
-  const angle =
-    landing === undefined ? Math.PI / 2 + 0.08 : Math.acos(T.MathUtils.clamp((landing - 3.62) / 2.05, -0.9, 0.9));
-  return angle * smooth(w, 0, 1);
+/** The ramp of a wooden tower lies ahead of its hinge at 0, and stands up at `up`. */
+export function bridgePitch(w: number, landing?: number, { hinge, ramp, up } = towerLook('tower')) {
+  const angle = landing === undefined ? 0.08 : -Math.asin(T.MathUtils.clamp((landing - hinge[0]) / ramp, -0.9, 0.9));
+  return T.MathUtils.lerp(up, angle, smooth(w, 0, 1));
 }
 function mount(m: T.Matrix4, root: T.Matrix4, x: number, y: number, z: number, pitch = 0) {
   return m.multiplyMatrices(root, local.makeRotationX(pitch).setPosition(x, y, z));
@@ -59,8 +61,9 @@ export function articulate(
   stop = 0.28,
   landing?: number,
   sw: Swing | undefined = type === 'trebuchet' ? swing(w) : undefined,
+  look: TowerLook | undefined = isTower(type) ? towerLook(type) : undefined,
 ) {
-  if (type === 'bastion') return bastionParts(rig, root, w, travel, stop, landing);
+  if (type === 'bastion') return bastionParts(rig, root, w, travel, stop, landing, look);
   for (const [name, m] of rig) {
     if (type === 'volley') {
       const { wheel, axle } = CART;
@@ -72,11 +75,10 @@ export function articulate(
       continue;
     }
     if (name.startsWith('wheel')) {
-      const tower = type === 'tower',
-        ram = type === 'ram';
-      const x = (name[5] === 'L' ? -1 : 1) * (tower ? 1.08 : ram ? 0.708 : 0.762),
-        y = tower ? 0.4 : ram ? 0.36 : 0.37;
-      const z = (name[6] === 'F' ? 1 : -1) * (tower ? 0.792 : ram ? 1.2 : 0.85);
+      const ram = type === 'ram',
+        [side, y, ahead] = look?.wheel ?? (ram ? [0.708, 0.36, 1.2] : [0.762, 0.37, 0.85]);
+      const x = (name[5] === 'L' ? -1 : 1) * side,
+        z = (name[6] === 'F' ? 1 : name[6] === 'M' ? 0 : -1) * ahead;
       const a = travel ? (travel.distance - x * travel.yaw) / y : 0;
       mount(m, root, x, y, z, a);
       m.setPosition(point.set(-x, -y, -z).applyMatrix4(m));
@@ -84,7 +86,7 @@ export function articulate(
     else if (name === 'drum') {
       if (type === 'catapult') mount(m, root, 0, 0.591, -1.223, -spun('catapult', w));
       else mount(m, root, 0, 0.64, -1.36, sw!.drum);
-    } else if (name === 'bridge') mount(m, root, 0, 3.62, 1.2, bridgePitch(w, landing));
+    } else if (name === 'bridge') mount(m, root, 0, look!.hinge[0], look!.hinge[1], bridgePitch(w, landing, look));
     else if (name === 'log') {
       const [y, z] = ramArc(w, stop);
       mount(m, root, 0, y, z);
@@ -141,9 +143,12 @@ export class SiegeBatch extends Batch {
   private record?: Recording;
   private falls = new Map<SimEvent, Fall>();
   type: SiegeKind;
-  constructor(type: SiegeKind) {
+  /** The measures of a siege tower, which comes in several heights. */
+  readonly look?: TowerLook;
+  constructor(type: SiegeKind, storeys?: number) {
     super(new T.BufferGeometry(), { cap: 4 });
     this.type = type;
+    if (isTower(type)) this.look = towerLook(type, storeys);
   }
   ready() {
     if (!this.requested && typeof window !== 'undefined') void this.load();
@@ -153,7 +158,7 @@ export class SiegeBatch extends Batch {
     this.requested = true;
     const id = this.generation;
     try {
-      const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + this.type + '.glb'), loadPhysics()]);
+      const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + (this.look?.model ?? this.type) + '.glb'), loadPhysics()]);
       const part = asset.scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const g = part.geometry,
         map = part.material.map;
@@ -240,10 +245,10 @@ export class SiegeBatch extends Batch {
     const initial = new Map(this.segments.map((s) => [s.label, M()]));
     // A break can be the first frame rendered after a seek. Recover the
     // wheel angle and support pose at the event, never the last screen frame.
-    if (previous & 4) base.multiply(suspension(this.type === 'bastion' ? 'bastion' : this.type === 'tower', r, b.slot, t));
+    if (previous & 4) base.multiply(suspension(this.look, r, b.slot, t));
     const roll = this.type === 'trebuchet' ? undefined : new WheelTrack().at(r, b.slot, t);
     articulate(this.type, initial, base, track[8] % 2, roll, this.type === 'bastion' ? t / HZ : this.type === 'volley' ? 0 : b.dims[2] / 2 + 0.35 - 2.18, this.type === 'volley' ? idx.tilt(b.id, t) : landing,
-      this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined);
+      this.type === 'trebuchet' ? swingAt(r, head.idx, b.id, t, track[8] % 2) : undefined, this.look);
     const falling: Fragment[] = [];
     for (const [i, part] of this.segments.entries()) {
       if ((gone ? !!(part.bit & previous) : !(part.bit & bit)) || (part.label === 'raid' && b.side !== 'raid')) continue; // only the raiders nail boards to the front of their volley cart
@@ -279,7 +284,7 @@ export class SiegeBatch extends Batch {
   ) {
     const rig = this.matrices;
     articulate(this.type, rig, root, w, travel, stop, landing,
-      this.type === 'trebuchet' && head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : undefined);
+      this.type === 'trebuchet' && head ? swingAt(head.r, head.idx, head.body.id, head.tick, w) : undefined, this.look);
     for (const s of this.segments) if (dead || s.bit & lost || (s.label === 'raid' && head?.body.side !== 'raid')) rig.get(s.label)!.copy(none);
     if (head) {
       const { r, idx, body, tick } = head;

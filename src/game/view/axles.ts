@@ -1,4 +1,4 @@
-import { FORT } from './bastion.ts';
+import type { TowerLook } from './towers.ts';
 import { Matrix4, MathUtils } from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { frameAt, pose, POSE, type Recording } from '../recording.ts';
@@ -42,7 +42,8 @@ export class WheelTrack {
 // of a second, leaving the rear wheels planted. Derive the onset from
 // the recorded mask so that repairs and saved, already-damaged carts work.
 const rest = new Matrix4();
-export function suspension(tower: boolean | 'bastion', r?: Recording, slot = -1, tick = 0) {
+/** For a siege tower its look, for a ram or a catapult nothing. */
+export function suspension(tower: TowerLook | undefined, r?: Recording, slot = -1, tick = 0) {
   let age = 20;
   if (r) {
     for (let i = frameAt(r, tick); i >= 0; i--) {
@@ -51,8 +52,8 @@ export function suspension(tower: boolean | 'bastion', r?: Recording, slot = -1,
       age = tick - t;
     }
   }
-  const big = tower === 'bastion', y = big ? FORT.wheel[1] : tower ? .4 : .36, z = big ? -FORT.wheel[2] : tower ? -.792 : -1.2;
-  const angle = (big ? FORT.sinks : tower ? .164 : .108) * MathUtils.smoothstep(age, 0, 18);
+  const y = tower ? tower.wheel[1] : .36, z = tower ? -tower.wheel[2] : -1.2;
+  const angle = (tower ? tower.sinks : .108) * MathUtils.smoothstep(age, 0, 18);
   const sin = Math.sin(angle), d = 1 - Math.cos(angle);
   return rest.makeRotationX(angle).setPosition(0, y*d + z*sin, z*d - y*sin);
 }

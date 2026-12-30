@@ -56,6 +56,8 @@ export interface BodyMeta {
   slate?: true;
   /** a trebuchet that throws burning debris */
   hot?: true;
+  /** how tall a siege tower is, see belfry.ts */
+  storeys?: number;
   /** iron spikes, a bit for each face in the body's own frame, see spikes.ts */
   spikes?: number;
   /** Stable identity for the inspector when a villager changes roles. */

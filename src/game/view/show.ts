@@ -2,6 +2,7 @@
 import { ENGINE, HZ, QP, QQ, QS, SAMPLE, STRIDE, tickOf, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { archPieces, autoFasten, restY, type Blueprint, type Kind, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { ballistic, hash } from '../../sim/math.ts';
+import { towerBuild, isTower } from '../../sim/belfry.ts';
 import { SCENARIOS } from '../../sim/scenarios.ts';
 import type { Exchange, Shot } from '../../sim/tune.ts';
 import { newRecording, type Recording } from '../recording.ts';
@@ -18,7 +19,7 @@ export class Show {
   tie(kind: 'rope' | 'iron' | 'mortar', ids = this.pieces.map(p => p.id)) { this.ties.push(...autoFasten(ids, this.pieces, this.ties, this.s.terrain, kind).map(f => ({ ...f, id: `f-${++this.n}` }))); }
   body(kind: BodyMeta['kind'], type: BodyMeta['type'], side: 'home' | 'raid', dims: V3, p: V3, yaw: number, f?: Anim, more: Partial<BodyMeta> = {}) { const y = (yaw * Math.PI) / 360, id = `${type ?? kind}-${++this.n}`; this.extra.push({ b: { slot: 0, id, parent: null, kind, dims, born: 0, died: Infinity, frame: false, cut: [false, false], type, side, ...more }, a: [...p, 0, Math.sin(y), 0, Math.cos(y), 0, 0, 1], f }); return id; }
   man(type: BodyMeta['type'], side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim, y = 0) { return this.body('unit', type, side, [0.27, 0.6, 0.27], [x, y + 0.87, z], yaw, f); }
-  engine(type: EngineType, side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim) { const d = ENGINE[type].dims; return this.body('engine', type, side, d, [x, d[1] / 2, z], yaw, f); }
+  engine(type: EngineType, side: 'home' | 'raid', x: number, z: number, yaw: number, f?: Anim, storeys?: number) { const d = storeys && isTower(type) ? towerBuild(type, storeys).dims : ENGINE[type].dims; return this.body('engine', type, side, d, [x, d[1] / 2, z], yaw, f, storeys ? { storeys } : {}); }
   at(t: number, type: SimEvent['type'], id: string, pos: V3, power = 1500, other?: string) { this.events.push({ tick: tickOf(t), type, id, other, contacts: [], observed: type, pos, power }); }
   arrow(t: number, from: V3, to: V3, side: 'home' | 'raid', fire = false, hit: string | null = 'x') { const T = Math.hypot(to[0] - from[0], to[2] - from[2]) / 24 + 0.15, g = -9.8, v = ballistic(from, to, T); this.shots.push({ id: this.shots.length + 1, by: '', side, born: tickOf(t), end: tickOf(t + T), from, vel: v, acc: [0, g, 0], fire, hit }); }
   wounds: Wound[] = []; blows: Exchange[] = []; notes: Recording['notes'] = [];

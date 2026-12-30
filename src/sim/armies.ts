@@ -1,6 +1,7 @@
 import type { Intel } from './scouting.ts';
 import { chief, committed, muster, type Castle } from './commander.ts';
-import { bodiesWith, DORNAK_RIDERS, GARRISON, HANDS, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
+import { towerBuild, comingWith, handsOf, isTower, storeysFor } from './belfry.ts';
+import { DORNAK_RIDERS, GARRISON, raidBodies, type EngineSpec, type RaiderType } from './model.ts';
 
 export const ARMIES = ['classic', 'zombies', 'fantasy'] as const;
 export type Army = typeof ARMIES[number];
@@ -41,12 +42,14 @@ export const MACHINE_COST = {
 } as const satisfies Record<Machine, number>;
 
 // Survival fields a second ballista hand. Crew are paid exactly once.
-export function crewFor(type: Machine, village: boolean) {
-  return !village && (type === 'ballista' || type === 'volley') ? 2 : HANDS[type];
+export function crewFor(type: Machine, village: boolean, storeys?: number) {
+  return !village && (type === 'ballista' || type === 'volley') ? 2 : handsOf(type, storeys);
 }
-export function engineCost(type: Machine, village: boolean) {
-  if (type === 'bastion') return MACHINE_COST.bastion + TROOP_COST.siegeGiant + GARRISON * TROOP_COST.orcbow; // he who pushes it, and those inside
-  return MACHINE_COST[type] + crewFor(type, village) * TROOP_COST.crew;
+/** A taller siege tower costs more, and so do the men or the second giant it takes. */
+export function engineCost(type: Machine, village: boolean, storeys?: number) {
+  const bare = MACHINE_COST[type] + (isTower(type) ? towerBuild(type, storeys).extra : 0), crew = crewFor(type, village, storeys);
+  if (type === 'bastion') return bare + crew * TROOP_COST.siegeGiant + GARRISON * TROOP_COST.orcbow; // whoever pushes it, and those inside
+  return bare + crew * TROOP_COST.crew;
 }
 
 // Survival teaches one threat at a time, then grows steadily. Villages need
@@ -121,13 +124,19 @@ export class RaidBudget {
   readonly village: boolean;
   left: number;
   slots: number;
-  constructor(n: number, level: Level, village: boolean) {
+  /** How high the wall was when they last saw it, which says how tall their siege towers are. */
+  readonly wall?: number;
+  constructor(n: number, level: Level, village: boolean, wall?: number) {
+    this.wall = wall;
     this.village = village;
     this.slots = village ? MIXED_WAVE_LIMIT : SURVIVAL_WAVE_LIMIT;
     this.left = waveBudget(n, level, village);
   }
+  /** What one costs them, at the height they would build it. */
+  price(type: Machine) { return engineCost(type, this.village, this.tall(type)); }
+  private tall(type: Machine) { return isTower(type) ? storeysFor(type, this.wall) : undefined; }
   equip(type: Machine) {
-    const cost = engineCost(type, this.village), crew = Math.max(crewFor(type, this.village), bodiesWith(type));
+    const cost = this.price(type), crew = Math.max(crewFor(type, this.village, this.tall(type)), comingWith(type, this.tall(type)));
     if (this.engines.length >= ENGINE_LIMIT || cost > this.left || crew > this.slots) return false;
     this.engines.push(type);
     this.left -= cost;
@@ -166,7 +175,7 @@ const great = (n: number) => n % 10 === 0 && n >= 60;
 /** The one engine of the Fantasy army comes on every third wave from its first, but not among all the giants. */
 const towers = (n: number, village: boolean): Machine[] => { const since = n - arrives('fantasy', 'bastion', village); return since >= 0 && since % 3 === 0 && !great(n) ? ['bastion'] : []; };
 export function horde(army: Exclude<Army, 'classic'>, n: number, level: Level, village: boolean, intel?: Intel, seed = 0, castle?: Castle, merciless = false): { people: Ranks; engines: Machine[] } {
-  const raid = new RaidBudget(n, level, village), engines = army === 'fantasy' ? towers(n, village) : [];
+  const raid = new RaidBudget(n, level, village, castle?.wall), engines = army === 'fantasy' ? towers(n, village) : [];
   if (army === 'zombies') {
     // Reserve the cost first but keep the walking dead at the front.
     const bears = Math.min(bearsIn(n), Math.max(0, Math.floor((raid.left - 5 * TROOP_COST.zombie) / TROOP_COST.zombear)));

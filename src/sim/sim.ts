@@ -92,7 +92,7 @@ export interface Link { stops?: Fastening['stops']; bond?: Bond; hinge?: true; p
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
-  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; shard?: BodyMeta['shard']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
+  nameId?: string; fitting?:Piece; wreckPart?:BodyMeta['wreckPart']; shard?: BodyMeta['shard']; round?: true; rim?: BodyMeta['rim']; spikes?: number; slate?: true; hot?: true; storeys?: number; /** Stairs: how far the steps end over what they stand on. A floor may sway and give, the stairs do not, and must not wedge it. */ off?: number;
   cut?: [boolean, boolean]; ends?: Ends; ring?: true; mass?: number; size?: number; type?: BodyMeta['type']; cord?: number; side?: BodyMeta['side']; friction?: number;
   /** replaces the default shape for the kind */
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
@@ -544,7 +544,7 @@ export class Simulation {
       cord: opt.cord,
       type: opt.type,
       side: opt.side,
-      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes, slate:opt.slate, hot:opt.hot, shard:opt.shard,
+      animal:opt.animal, nameId: opt.nameId, fitting:opt.fitting, wreckPart:opt.wreckPart, round:opt.round, rim:opt.rim, spikes:opt.spikes, slate:opt.slate, hot:opt.hot, storeys:opt.storeys, shard:opt.shard,
       mass: opt.mass,
       rb,
       col,
@@ -587,7 +587,7 @@ export class Simulation {
       cord: b.cord,
       type: b.type,
       side: b.side,
-      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes, slate:b.slate, hot:b.hot, shard:b.shard,
+      animal:b.animal, nameId: b.nameId, fitting:b.fitting, wreckPart:b.wreckPart, round:b.round, rim:b.rim, spikes:b.spikes, slate:b.slate, hot:b.hot, storeys:b.storeys, shard:b.shard,
       mass: b.mass,
     };
   }

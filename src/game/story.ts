@@ -1,8 +1,9 @@
 // Plain words from a recording or a scenario: what is coming, what threatens now, and why the bell was lost. Pure.
 import { BUILDS, isBuild } from '../sim/fortifications.ts';
+import { handsOf } from '../sim/belfry.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
 import { canSally } from '../sim/roster.ts';
-import { isBow, raidBodies, rolls, DORNAK_RIDERS, HANDS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, raidBodies, rolls, DORNAK_RIDERS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { Rival } from '../sim/survival.ts';
@@ -81,17 +82,20 @@ export const clock = (s: number) => s >= 180 ? `${Math.floor(s / 60)}:${String(M
 export interface Coming { t: number; icon: string; text: string; many?: number }
 export function raidCount(s: Scenario) {
   const troops = s.groups.reduce((n, g) => n + g.count * raidBodies(g.type), 0);
-  const crew = (s.engines ?? []).reduce((n, e) => n + (e.crew ?? HANDS[e.type]), 0);
+  const crew = (s.engines ?? []).reduce((n, e) => n + (e.crew ?? handsOf(e.type, e.storeys)), 0);
   return { troops, crew, total: troops + crew };
 }
 
+const STOREYS = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
+/** Its name, with the height of a siege tower that is taller than the first size. */
+export const engineName = (type: string, storeys?: number) => { const { name } = ENEMIES[type]; return storeys ? `${STOREYS[storeys]}-storey ${name.toLowerCase()}` : name; };
 export function coming(s: Scenario): Coming[] {
   const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : '') }));
   for (const e of s.engines ?? []) {
-    const w = ENEMIES[e.type], hands = e.crew ?? HANDS[e.type], crew = e.type === 'bastion' ? ', pushed by a siege giant' : hands ? `, crew of ${hands}` : '';
-    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: rolls(e.type) ? `${w.name} starts to roll${crew}` : `${w.name}${crew}` }); continue; }
-    if (hands) out.push({ t: 0, icon: e.type, text: w.name + crew });
-    for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${w.name} stone, ${k.mass} kg` });
+    const name = engineName(e.type, e.storeys), hands = e.crew ?? handsOf(e.type, e.storeys), crew = e.type === 'bastion' ? hands > 1 ? ', pushed by two siege giants' : ', pushed by a siege giant' : hands ? `, crew of ${hands}` : '';
+    if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: rolls(e.type) ? `${name} starts to roll${crew}` : `${name}${crew}` }); continue; }
+    if (hands) out.push({ t: 0, icon: e.type, text: name + crew });
+    for (const k of e.shots) out.push({ t: k.t, icon: e.type, text: `${name} stone, ${k.mass} kg` });
   }
   for (const m of s.impacts) out.push({ t: m.t, icon: 'stone', text: `Boulder lands, ${m.mass} kg` });
   return out.sort((a, b) => a.t - b.t);

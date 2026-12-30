@@ -8,9 +8,12 @@ import { aboard, sweep } from './dornak.ts';
 import { sight } from './raiders.ts';
 import type { Engine } from './engines.ts';
 import { able, type Person, type Units } from './units.ts';
-import { BACK, GALLERY, HATCH, INNER, PLACES, SILL } from './bastion-plan.ts';
+import { backOf, GALLERY, HATCH, INNER, PLACES, SILL } from './bastion-plan.ts';
+import { towerBuild } from './belfry.ts';
 
-/** Ticks one of them takes down the ladder and out at the back, from one to the next, and without a mark before they go. */
+/** The floor of its gallery, and how much higher that is than in the first size. */
+const deck = (e: Engine) => towerBuild('bastion', e.b.storeys).deck, rises = (e: Engine) => towerBuild('bastion', e.b.storeys).rises;
+/** Ticks one of them takes down the ladder and out at the back of the first size, from one to the next, and without a mark before they go. */
 export const LEAVES = 320, AFTER = 80, IDLE = 7 * HZ;
 /** Whoever is strong enough to push it, and how well. */
 export const SHOVES: Record<string, number> = { siegeGiant: 1, troll: .6 };
@@ -25,15 +28,17 @@ export function garrison(us: Units, e: Engine, n = PLACES.length) {
   carry(us, e);
 }
 /** The way down for one of them, `u` of it: to the hatch, down the ladder inside, out at the back and down the rungs. */
-export function wayDown(u: number, [x, z]: readonly [number, number]): V3 {
-  const at = (a: number, b: number) => { const k = clamp((u - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, inn = at(0, .16), low = at(.16, .42), out = at(.42, .62), foot = at(.62, 1);
-  return [x * (1 - inn), GALLERY + (SILL - GALLERY) * low - SILL * foot, z + (INNER - z) * inn + (BACK - INNER) * out];
+export function wayDown(u: number, [x, z]: readonly [number, number], D = 0): V3 {
+  const more = longer(D) / LEAVES, t = u * (1 + more), at = (a: number, b: number) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); }, inn = at(0, .16), low = at(.16, .42 + more), out = at(.42 + more, .62 + more), foot = at(.62 + more, 1 + more), top = GALLERY + D;
+  return [x * (1 - inn), top + (SILL - top) * low - SILL * foot, z + (INNER - z) * inn + (backOf(D) - INNER) * out];
 }
+/** Ticks the ladders of a taller one take on top of that. */
+const longer = (D: number) => 52 * D;
 /** Stands its archers where the gallery now is. */
 export function carry(us: Units, e: Engine) {
-  const crew = aboard(us, e); if (!crew.length) return; const S = us.sim, t = S.tick, p = S.pos(e.b), q = S.rotation(e.b), h = e.b.dims[1], lv = e.b.rb.linvel();
+  const crew = aboard(us, e); if (!crew.length) return; const S = us.sim, t = S.tick, D = rises(e), floor = deck(e), p = S.pos(e.b), q = S.rotation(e.b), h = e.b.dims[1], lv = e.b.rb.linvel();
   for (const o of crew) {
-    const post = PLACES[Number(o.mem.post)], off = o.mem.off ? (t - Number(o.mem.off)) / LEAVES : 0, w = add(p, rot(q, (([x, y, z]) => [x, y - h / 2, z])(off ? wayDown(off, post) : [post[0], GALLERY, post[1]] as V3) as V3)), y = w[1] + o.hh + o.r + .02;
+    const post = PLACES[Number(o.mem.post)], off = o.mem.off ? (t - Number(o.mem.off)) / (LEAVES + longer(D)) : 0, w = add(p, rot(q, (([x, y, z]) => [x, y - h / 2, z])(off ? wayDown(off, post, D) : [post[0], floor, post[1]] as V3) as V3)), y = w[1] + o.hh + o.r + .02;
     o.b.rb.setTranslation({ x: w[0], y, z: w[2] }, true); o.b.rb.setLinvel(lv, true); o.b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true); o.b.rb.setRotation(qo(yawQ(o.yaw)), true);
     o.x = w[0]; o.y = y; o.z = w[2]; o.vx = lv.x; o.vz = lv.z; o.air = 0;
     if (off) { o.pose = ANIM.climb; o.poseT = off * 6 % 1; o.yaw = yaw(us, e); }
@@ -48,7 +53,7 @@ function loosen(o: Person) {
 /** Out over the parapet on their own side, dead or alive. */
 export function thrown(us: Units, o: Person, e: Engine) {
   const [x, z] = PLACES[Number(o.mem.post)] ?? [1, 0], q = us.sim.rotation(e.b), side = Math.sign(x), high = us.feet(o); loosen(o);
-  const w = add(us.sim.pos(e.b), rot(q, [side * (ENGINE.bastion.dims[0] / 2 + .4), GALLERY + 1 - e.b.dims[1] / 2, z])), out = rot(q, [side, 0, 0]);
+  const w = add(us.sim.pos(e.b), rot(q, [side * (ENGINE.bastion.dims[0] / 2 + .4), deck(e) + 1 - e.b.dims[1] / 2, z])), out = rot(q, [side, 0, 0]);
   o.b.rb.setTranslation({ x: w[0], y: w[1] + .4, z: w[2] }, true); o.x = w[0]; o.y = w[1] + .4; o.z = w[2]; o.b.rb.setAngularDamping(1.6);
   o.b.rb.setLinvel({ x: out[0] * 1.6, y: 1.4, z: out[2] * 1.6 }, true); o.mem.high = high; o.mem.drop = us.sim.tick;
 }
@@ -79,5 +84,5 @@ export function takesOver(us: Units, u: Person): boolean {
   const e = us.sim.engines.vacancy('raid', [u.x, u.y, u.z], 26, 'bastion'); if (!e || e.b.fire > .5) return false;
   us.war.join(u, e); return true;
 }
-/** How fast it goes: at the pace of whoever pushes. */
-export const strength = (us: Units, e: Engine) => SHOVES[us.find(e.crew[0])?.type ?? ''] ?? 1;
+/** How fast it goes: at the pace of whoever pushes, or half and half where two do. */
+export const strength = (us: Units, e: Engine) => { const crew = e.crew.slice(0, e.need); return crew.reduce((n, id) => n + (SHOVES[us.find(id)?.type ?? ''] ?? 1), 0) / (crew.length || 1); };

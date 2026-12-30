@@ -9,6 +9,8 @@
 // All of it follows from the recorded winding, the recorded shots and where they stand, so a replay, a pause and a jump show the same.
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { ANIM, SEATS, type BodyMeta } from '../../sim/tune.ts';
+import { towerBuild } from '../../sim/belfry.ts';
+import { towerLook, type TowerLook } from './towers.ts';
 import type { EngineType } from '../../sim/model.ts';
 import { order } from '../../sim/volley.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
@@ -185,11 +187,12 @@ function ram(k: number, w: number, blow: number, stop: number, tick: number, see
   const inner = T.set(s * .82, mix(1.06, .95, far), Z + mix(-.14, .6, far) + jolt); (s > 0 ? R : L).lerp(inner, strikes); const outer = S.set(s * 1.02, mix(1.1, .95, far), Z + mix(-.3, .46, far) + jolt); (s > 0 ? L : R).lerp(outer, strikes);
   mine.lean = mix(mine.lean, mix(-.34, .56, far), strikes); mine.drop = mix(.17, .12, far); mine.apart = 1.15; mine.twist = -s * .22 * strikes; mine.nod = mix(.05, -.38, far); mine.heave = far; if (strikes > .5) { prop('rope', at, s > 0 ? R : L, .03); prop('rope', R, L, .01); }
 }
-function tower(k: number, tick: number) {
+function tower(k: number, tick: number, { build, bar: [high, back], sides }: TowerLook) {
   const s = k % 2 ? -1 : 1, shove = sin(tick * .075 + (k > 1 ? 1.2 : 0)); mine.walks = true; mine.apart = 1.1; mine.drop = .12 + .02 * shove;
-  if (k < 2) { stand(s * .5, -1.65, 0); R.set(s * .5 - .17, BAR, -1.13); L.set(s * .5 + .17, BAR, -1.13); mine.lean = .56 + .06 * shove; mine.nod = -.45; return; }
+  const [x, , z] = build.spots[k], beside = sides.find(b => Math.abs(b - z - .5) < .05), row = build.storeys > 2 ? 4 : 2;
+  if (k < row || beside !== undefined) { const at = beside ?? back; stand(x, at - .52, 0); R.set(x - .17, high, at); L.set(x + .17, high, at); mine.lean = .56 + .06 * shove; mine.nod = -.45; return; }
   // The pole goes past the man in front to the corner post, its butt against the shoulder.
-  stand(s * .96, -2.4, 0); const head = v().set(s * .97, 1.5, -1.2), butt = v().set(s * .96 - .2, 1.02, -2.52 + .03 * shove); R.lerpVectors(butt, head, .26); L.lerpVectors(butt, head, .5); mine.lean = .48 + .07 * shove; mine.nod = -.35; mine.twist = -.25; prop('pole', butt, head, .034);
+  const D = build.storeys - 2; stand(s * .96, back - 1.27, 0); const head = v().set(s * (.97 + .07 * D), 1.5, -1.2 - .09 * D), butt = v().set(s * .96 - .2, 1.02, back - 1.39 + .03 * shove); R.lerpVectors(butt, head, .26); L.lerpVectors(butt, head, .5); mine.lean = .48 + .07 * shove; mine.nod = -.35; mine.twist = -.25; prop('pole', butt, head, .034);
 }
 /** Who can be shown at it: people of about a man's size. */
 const REACH = .95;
@@ -200,12 +203,12 @@ export function workOf(r: Recording, idx: Index, b: BodyMeta, a: ArrayLike<numbe
     if (e.side !== b.side || !alive(e, tick) || !pose(r, e.slot, tick, fi, E)) continue; const dx = E[0] - soles.x, dz = E[2] - soles.z; if (dx * dx + dz * dz > 16) continue; const ground = E[1] - e.dims[1] / 2; if (Math.abs(ground - soles.y) > .5) continue;
     const type = e.type as EngineType, push = type === 'ram' || type === 'tower', lost = E[10] | 0; if (push !== (code === ANIM.push) && code !== ANIM.move || lost & 4 || lost & (type === 'ram' ? 2 : 1)) continue;
     Q.set(E[3], E[4], E[5], E[6]).normalize(); M.makeRotationFromQuaternion(Q).setPosition(T.set(0, -e.dims[1] / 2, 0).applyQuaternion(Q).add(S.set(E[0], E[1], E[2]))); BACK.copy(M).invert(); const p = T.copy(soles).applyMatrix4(BACK).clone();
-    let k = -1, best = .8; SEATS(type, e.side!).forEach((s, i) => { const d = hypot(s[0] - p.x, s[2] - p.z); if (d < best) { best = d; k = i; } }); if (k < 0) continue;
+    let k = -1, best = .8; (type === 'tower' ? towerBuild('tower', e.storeys).spots : SEATS(type, e.side!)).forEach((s, i) => { const d = hypot(s[0] - p.x, s[2] - p.z); if (d < best) { best = d; k = i; } }); if (k < 0) continue;
     const w = E[8] % 2, [left, age] = push ? [Infinity, Infinity] : shots(r, idx, e, tick);
     S.set(0, 0, 1).applyQuaternion(Q); const heading = atan2(S.x, S.z), turn = push ? 0 : idx.turn(e.id, tick, E[0], E[2], heading); M.multiply(BACK.makeRotationY(turn));
     mine.type = type; mine.seat = k; mine.on = [1, 1]; mine.lean = mine.drop = NaN; mine.apart = .5; mine.twist = mine.nod = mine.turn = mine.heave = mine.shade = 0; mine.walks = false; mine.n = 0; cord = false;
     if (type === 'catapult') catapult(k, w, left, age); else if (type === 'trebuchet') { const n = idx.aims.get(e.id)?.find(n => n.cast && Math.abs(n.fireAt - tick - left) < 1); trebuchet(k, w, left, age, tick, swingAt(r, idx, e.id, tick, w), n ? n.fireAt - n.tick - 4 : 32); } else if (type === 'ballista') { ballista(w, left, age, tick); const up = idx.tilt(e.id, tick); if (up) for (const h of [R, L]) { h.y -= .83; h.applyAxisAngle(X, -up); h.y += .83; } } else if (type === 'mangonel') mangonel(p, w, left, age, tick); else if (type === 'volley') volley(w, age, leverAt({ idx, body: e, tick }), tick);
-    else if (type === 'ram') { const blows = idx.ramBlows.get(e.id) ?? [], i = since(blows, floor(tick) + 1) - 1, last = blows[i]?.tick ?? -Infinity; ram(k, w, tick - last, .28, tick, seed); } else tower(k, tick);
+    else if (type === 'ram') { const blows = idx.ramBlows.get(e.id) ?? [], i = since(blows, floor(tick) + 1) - 1, last = blows[i]?.tick ?? -Infinity; ram(k, w, tick - last, .28, tick, seed); } else tower(k, tick, towerLook('tower', e.storeys));
     for (const x of [R, L, mine.at]) x.applyMatrix4(M); for (let i = 0; i < mine.n; i++) { const q = mine.props[i]; q.a.applyMatrix4(M); if (q.kind === 'bolt') q.b.transformDirection(M); else q.b.applyMatrix4(M); } mine.yaw += heading + turn;
     // nobody is drawn further from where the battle has him than a step
     const ax = mine.at.x - soles.x, az = mine.at.z - soles.z, off = hypot(ax, az); if (off > REACH) { mine.at.x = soles.x + ax / off * REACH; mine.at.z = soles.z + az / off * REACH; } mine.at.y = soles.y;
