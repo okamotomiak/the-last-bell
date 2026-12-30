@@ -763,6 +763,9 @@ export function placementError(p: Piece, pieces: Piece[], s: Scenario, rubble: R
     if (q.kind === 'moat' || (p.kind === 'moat' && ['beam', 'plank', 'bridge'].includes(q.kind))) continue; // the water has had its say, and timber may lie across it
     const b = obb(q), t = trap ? p : isTrap(q.kind) ? q : null;
     if (!p.cut && !q.cut && (Math.abs(b.c[0] - o.c[0]) > 4 || Math.abs(b.c[2] - o.c[2]) > 4)) continue;
+    // Oil lies flat, so timber held clear of it may hang over it: a brazier on its deck, ready to tip.
+    const over = t === p ? q : p;
+    if (t?.kind === 'oil' && SPEC[over.kind].mat === 'wood' && over.y - aabbHalf(t === p ? b : o)[1] >= t.y + 0.5) continue;
     if (t && !t.mounted ? (t === p ? q.y - aabbHalf(b)[1] : base) < t.y + (t.kind === 'sand' ? SPEC.sand.size[1] / 2 - 0.01 : 1.8) && overlaps(flat(o), flat(b)) : overlaps(o, b)) return `Overlaps ${label(q.id)}`;
   }
   for (const r of rubble) if (overlaps(o, rubbleObb(r))) return 'Rubble is in the way';
