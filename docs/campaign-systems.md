@@ -49,6 +49,8 @@ A battle draws one half-size picture, [[src/game/view/airPass.js|the air pass]],
 
 [[src/game/view/mirror.ts|The water's mirror]] measures how much of the picture is water, draws only that part, and nothing below 0.3 percent. While it draws, `mirror.now` and the camera's `userData.mirror` are true. Put a costly model on layer `DRAWN` and its cheap stand-in on layer `REFLECTED` to swap them in the water, or set `userData.unmirrored` to leave something out. Tests: `tests/air-glow.test.ts`, `tests/murk.test.ts`, `tests/mirror.test.ts`.
 
+Milliseconds a picture at 960 × 540 on high, in SwiftShader software rendering, which exaggerates full-screen passes. The game before this work was timed twice, to show the noise, and after it once: plain day 2464 and 2438, then 2450; dawn 3070 and 3005, then 3074; fire 2801 and 2773, then 2743; river 4078 and 4055, then 3971. Only the river moved by more than twice the noise. The plain day has eight draw calls fewer but is not measurably faster there. No graphics card has been timed.
+
 ## Wildlife and weather
 
 [[src/game/campaign/living/cues.js|Cue assignments]] select wildlife, storm strength and stereo sound beds. [[src/game/campaign/living/inserts.js|Timed inserts]] run inside the original line clock. Keep both ends of a speaking shot visible and return to the director's lens. The live layer uses [[src/game/campaign/living/index.js|scene ownership and restoration]] around each draw. The current Feast master already includes the candle moths. Keep [[src/game/campaign/living/plate.ts|the legacy candle overlay]] off to avoid a second swarm. Leave [[src/game/campaign/playback.ts|voice timing and mouth analysis]] independent of environmental audio.
