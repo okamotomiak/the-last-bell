@@ -125,6 +125,26 @@ if (vS.x < .5) {
   if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
   roughnessFactor *= 1.0-uWet*.39;
 }
+#if defined(LB_CUT) || defined(LB_WOOD) || defined(LB_GRAIN) || defined(USE_NORMALMAP)
+#ifdef LB_CUT
+if (uIce < .5 && vS.z < .5) {
+#else
+if (uIce < .5 && uSort == 0 && vS.x < 2.5) {
+#endif
+  // what a season outdoors does: earth splashed up from the ground, rain that has run down the sides, tops bleached and undersides damp
+  float side = abs(vLN.x) > abs(vLN.z) ? vLocal.z : vLocal.x, own = fract(vA.z * 31.7), up = vWN.y, wall = 1. - abs(up);
+  float blot = texture(uN, vLocal * .33 + vA.z).r, run = texture(uN, vec3(side * .62, vLocal.y * .035, vA.z)).r;
+  float splash = smoothstep(.05, -.12, vWY - .1 - .22 * own - .7 * (blot - .5)) * (.35 + .65 * wall), streak = smoothstep(.55, .78, run) * wall;
+  diffuseColor.rgb *= 1. - .34 * streak - .16 * smoothstep(-.3, -.9, up);
+  #ifdef LB_WOOD
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))) * vec3(1.2, 1.2, 1.16), smoothstep(.2, .8, up) * (.3 + .5 * own) * smoothstep(.3, .6, blot));
+  #elif defined(LB_CUT)
+    diffuseColor.rgb *= 1. + .16 * (blot - .5) + .1 * smoothstep(.4, .9, up);
+  #endif
+  diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.115, .082, .052), vec3(.62, .66, .7), uSnow) * (.7 + .6 * blot), splash * .7);
+  roughnessFactor = mix(roughnessFactor, .95 - .35 * uWet, splash);
+}
+#endif
 `;
 /** Leans the normal by what the relief says, on a body in any pose: how the place on the model runs across the screen is all it takes. After the normal maps. */
 export const SURFACE_NORMAL = /* glsl */ `
@@ -155,6 +175,12 @@ if (lbSkin > .05 && uSkin > .5 && (uSkin > 2.5 || lbNear > .01)) {
   #endif
   reflectedLight.directDiffuse += amount * inside * sun * BRDF_Lambert(material.diffuseContribution);
 }
+#endif
+`;
+/** Leaves and blades of grass let the sun through. The sun's own light is what the loop over the lights leaves behind, shadow and all. */
+export const SURFACE_LEAF = /* glsl */ `
+#if NUM_DIR_LIGHTS > 0
+if (abs(vS.x - 9.) < .5 && uSkin > .5) reflectedLight.directDiffuse += directLight.color * max(0., -dot(geometryNormal, directLight.direction)) * vec3(.52, .6, .16) * BRDF_Lambert(material.diffuseContribution);
 #endif
 `;
 /** The sky along the edges of cloth, hair and steel, where one looks across them: as bright as the sky itself there, so nothing glows in the dark. After all light is in. */

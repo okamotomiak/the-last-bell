@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
 import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
-import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORMAL, SURFACE_SKIN, SURFACE_EDGE } from './surface.ts';
+import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORMAL, SURFACE_SKIN, SURFACE_LEAF, SURFACE_EDGE } from './surface.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
@@ -410,7 +410,7 @@ function patch(m: THREE.MeshStandardMaterial, textured = false) {
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')
       .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + SURFACE_FINISH : 'float metalnessFactor = fMetal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
-    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>' + (textured ? SURFACE_SKIN : ''));
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>' + SURFACE_LEAF + (textured ? SURFACE_SKIN : ''));
     if (textured) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + SURFACE_EDGE);
   };
   return m;
