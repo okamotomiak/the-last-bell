@@ -13,4 +13,14 @@ export const SCENES = {
   closeup:  { play: 'men100', from: 420, step: 1, near: 1.9 },
   giantface:{ play: 'giants', from: 420, step: 1, near: 3.4, who: 'siegeGiant' },
   long:     { play: 'long', from: 900, step: 2, cam: [16, 18, 26, 0, 0, 0] },
+  // water, weather and fire, see the end of MAKE in battles.ts
+  river:    { play: 'river', from: 480, step: 2, cam: [9, 6, 19, 0, 0, 6] },
+  mill:     { play: 'mill', from: 480, step: 2, cam: [9, 7, 13, 0, 0, 0] },
+  sea:      { play: 'sea', from: 600, step: 2, cam: [22, 9, 20, 4, 0, -2] },
+  dawn:     { play: 'dawn', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  dusk:     { play: 'dusk', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  rain:     { play: 'rain', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  snow:     { play: 'snow', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  night:    { play: 'night', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  blaze:    { play: 'blaze', from: 700, step: 2, cam: [8, 8, 15, 0, 1, 0] },
 };
