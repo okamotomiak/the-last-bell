@@ -36,7 +36,7 @@ import { boundsOf } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
 import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
-import { Marks, personBox, TONE } from './marks.ts';
+import { DRAWN, Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit } from './field-kit.ts';
 import { loadRetinue } from './retinue.ts';
@@ -167,7 +167,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     if (!world.country) world.water?.update(ft, fx);
     world.update(t, camera.position as THREE.Vector3, yaw, painter.flames, painter.nFlames, calm(), painter.glows, painter.nGlows); ambience({ fire: Math.min(1, painter.nFlames / 24), rain, wind: Math.min(1, w.length() * 0.8) });
     world.part(sought(camera, s), camera.position as THREE.Vector3, calm() ? 1 : dt * 4);
-    const L = tags.current; marks.begin(); L?.begin(); if (!live.film && !live.clean && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if(waitingParts.length && open4work(g)){
+    const L = tags.current; camera.layers.enable(DRAWN); marks.begin(); L?.begin(); if (!live.film && !live.clean && g.screen === 'play') { const tag = (x: number, y: number, z: number, text: string, tone: Tone = '', above = false) => L?.put(x, y, z, text, tone, camera, size.width, size.height, above); if(waitingParts.length && open4work(g)){
       const bills=g.sid==='long'?g.ledger?.pending:g.sv?.pending;
       for(const bill of bills??[]){
         const pieces=bp.pieces.filter(p=>p.inactive&&bill.rigs.includes(p.assembly!));
@@ -281,8 +281,8 @@ function buildMarks(m: Marks, tag: Tag, s: Scenario, q: Still, threat: Lane[], t
   for (const x of s.secret ? [] : s.engines ?? []) { if (x.shots?.length) continue; const z = x.from ?? x.z, dx = b[0] - x.x, dz = b[2] - z, L = Math.hypot(dx, dz) || 1; if (onWheels(x.type)) for (let i = 0; i < 6; i++) { const k = 2.4 + i * 0.8 + ((t * 0.4) % 0.8); m.chevron(x.x + (dx / L) * k, 0.05, z + (dz / L) * k, dx / L, dz / L, 0.35, 0.06, TONE.ember); } if (!live.ghosts.length) tag(x.x, x.type === 'bastion' ? 9.2 : x.type === 'tower' || x.type === 'trebuchet' ? 4.6 : 2.4, z, label(x.id), 'danger'); }
   const p = g.bp.pieces.find(x => x.id === g.sel), u = g.bp.units?.find(x => x.id === g.sel); const many = !live.hide && picked.size > 1;
   if (many && u) { let [x, y, z] = [0, 0, 0]; for (const v of g.bp.units) if (picked.has(v.id)) { m.brackets(personBox(v), 0.02, 0.03, TONE.ochre); x += v.x / picked.size; z += v.z / picked.size; y = Math.max(y, v.y); } tag(x, y + 2.4, z, `${picked.size} people`); }
-  else if (many) { const b = boundsOf(g.bp.pieces.filter(x => picked.has(x.id))); m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
-  if (p && !live.hide) { if (!many) { const o = obb(p); m.brackets(o, 0.05, 0.03, TONE.ochre); if (!live.tuning) tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
+  else if (many) { for (const x of g.bp.pieces) if (x.kind === 'moat' && picked.has(x.id)) m.rim(obb(x), 0.04, TONE.ochre); const all = g.bp.pieces.filter(x => picked.has(x.id)), b = boundsOf(all); if (all.some(x => x.kind !== 'moat')) m.brackets(b, 0.08, 0.04, TONE.ochre); tag(b.c[0], b.c[1] + b.h[1] + 0.5, b.c[2], `${picked.size} pieces`); }
+  if (p && !live.hide) { if (!many) { const o = obb(p); if (p.kind === 'moat') m.rim(o, 0.05, TONE.ochre); else m.brackets(o, 0.05, 0.03, TONE.ochre); if (!live.tuning) tag(p.x, p.y + sizeOf(p)[1] / 2 + 0.5, p.z, pieceLabel(p.id,p)); } if (p.kind === 'rocks') m.ring(p.x, p.y - 0.15, p.z, 2.2, 0.04, TONE.verd, 0.4, 20); }
   if (u && !live.hide && !many) { m.brackets(personBox(u), 0.02, 0.03, TONE.ochre); if (!live.tuning) tag(u.x, u.y + 2.2, u.z, humanName(u) ?? label(u.id)); }
   if (g.tool === 'select' && !live.hide) triggerMarks(m, tag, g.bp, s, picked);
   handMarks(m, tag, s, q);
@@ -377,7 +377,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
   }
   for (const id of band) { const k = ix.slot.get(id); if (k !== undefined && pose(r, k, tick, fi, buf)) windRing(m, r, r.bodies[k], tick); }
   if (!sel) return; let o: (typeof r.bodies)[number] | undefined; for (const x of r.bodies) if (x && alive(x, tick) && (x.id === sel || (!o && rootId(x.id) === sel))) { o = x; if (x.id === sel) break; } if (!o || !pose(r, o.slot, tick, fi, buf)) return;
-  const unit = o.kind === 'unit', huge = o.type === 'dornak', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = huge ? [1.2, 1.4, 2.7] : unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; if (huge) { put.c[0] -= put.ax[2][0] * .5; put.c[1] += .35; put.c[2] -= put.ax[2][2] * .5; } m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (huge ? HEADS : unit ? 1.35 : 0.75), buf[2], unit && !o.animal ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
+  const unit = o.kind === 'unit', huge = o.type === 'dornak', d = o.dims; Q.set(buf[3], buf[4], buf[5], buf[6]); put.c = [buf[0], buf[1], buf[2]]; put.h = huge ? [1.2, 1.4, 2.7] : unit ? [0.34, d[1] + d[0], 0.34] : o.kind === 'log' ? [d[0], d[1] / 2, d[0]] : o.kind === 'boulder' ? [d[0], d[0], d[0]] : [d[0] / 2, d[1] / 2, d[2] / 2]; for (let k = 0; k < 3; k++) put.ax[k] = V.set(...AX[k]).applyQuaternion(Q).toArray() as V3; if (huge) { put.c[0] -= put.ax[2][0] * .5; put.c[1] += .35; put.c[2] -= put.ax[2][2] * .5; } if (o.type === 'moat') m.rim(put, 0.05, TONE.ochre); else m.brackets(put, 0.06, 0.032, TONE.ochre); tag(buf[0], buf[1] + (huge ? HEADS : unit ? 1.35 : 0.75), buf[2], unit && !o.animal ? humanName(o) ?? label(o.id) : pieceLabel(o.id,o.fitting??r.blueprint.pieces.find(p=>p.id===sel)));
   if (!unit) return; const note = ix.note(o.id, tick, true), now = ix.note(o.id, tick); if (!note?.route || !now || ['fallen', 'recovering', 'down'].includes(now.state)) return; const R = note.route; let k = 0, best = 1e9; for (let i = 0; i < R.length; i += 3) { const e = Math.hypot(R[i] - buf[0], R[i + 2] - buf[2], (R[i + 1] - buf[1] + 0.87) * 0.5); if (e < best) { best = e; k = i; } }
   R0.length = 0; R0.push([buf[0], buf[1] - 0.8, buf[2]]); for (let i = k + 3; i < R.length; i += 3) R0.push([R[i], R[i + 1] + 0.09, R[i + 2]]); m.dashes(R0, 0.07, TONE.ochre, 0.3, 0.22); const z = R0.length; if (z > 2) { const a = R0[z - 2], e = R0[z - 1], L = Math.hypot(e[0] - a[0], e[2] - a[2]) || 1; m.chevron(e[0], e[1], e[2], (e[0] - a[0]) / L, (e[2] - a[2]) / L, 0.3, 0.08, TONE.ochre); }
 }

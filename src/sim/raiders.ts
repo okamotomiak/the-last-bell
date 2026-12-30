@@ -35,6 +35,7 @@ import { halfOf, SPIKE } from './spikes.ts';
 import { Clearing } from './clearing.ts';
 import { Widening } from './widening.ts';
 import { Filling } from './filling.ts';
+import { overMoat } from './moatLeap.ts';
 
 /** A walking cell is worth about this many seconds. Turns times into path costs and back. */
 export const PACE = CELL / 2.2;
@@ -356,7 +357,7 @@ export function raiderBrain(us: Units, u: Person) {
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) { const e = us.sim.engines.find(u.mem.ride as string); return e ? gallery(us, u, e) : ride(us, u); }
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
-  if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
+  if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (u.type === 'warg' && (!u.ok || u.mem.over) && overMoat(us, W, u, false)) return; if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.type === 'pikeman' && us.foe(u, 7, o => o.state !== 'retreat' && !us.perched(o) && (Math.hypot(o.x - u.x, o.z - u.z) < 1.3 || covers(us, u, o, 2.5)))) { us.go(u, { x: u.x, z: u.z, r: .5, why: 'Holding the pike' }); u.mem.job = 'pike'; us.root(u); return pikeBrain(us, u); }
   if (takesOver(us, u)) return; if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (u.sweep) return sweep(us, u); if (us.testudos.hold(u)) return;
@@ -379,7 +380,7 @@ function think(us: Units, W: War, u: Person) {
     return;
   }
   if (u.type === 'warg') {
-    if (pounce(us, u)) return;
+    if (pounce(us, u) || overMoat(us, W, u, open)) return;
     if (open) return advance(us, W, u);
     return W.muster(u, 'Waiting for an opening');
   }
