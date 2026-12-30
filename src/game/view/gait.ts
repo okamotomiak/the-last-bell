@@ -1,5 +1,6 @@
 // People walk, jog and limp with motion recorded from people. The fitted meshes get a finer skeleton at load,
 // and one blended stride is played at the walker's own speed, in the manner of whoever it is.
+import { hypot2 } from '../hypot.ts';
 import * as T from 'three';
 import * as TAKES from './gait-data.ts';
 import { ANIM } from '../../sim/tune.ts';
@@ -326,8 +327,8 @@ export const footholds: number[] = [];
 export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, prop: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
   O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
   const wasX = f.x, wasZ = f.z;
-  const e = leg.heel.elements, wide = k / (Math.hypot(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, round = footholds.shift() ?? 0, x = O2.x + left * e[0] - on * e[2], z = O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
-  if (anew || !(Math.hypot(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
+  const e = leg.heel.elements, wide = k / (hypot2(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, round = footholds.shift() ?? 0, x = O2.x + left * e[0] - on * e[2], z = O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
+  if (anew || !(hypot2(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
     f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
     // It is lifted before it goes and is over its spot before it comes down, or it would skim the ground at both ends.
@@ -338,7 +339,7 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     if (f.step === 1) f.step = 0;
   } else if (down > .5) {
     f.ox = f.x - x; f.oz = f.z - z; f.oyaw = wrap(f.yaw - yaw);
-    const far = Math.hypot(f.ox, f.oz), most = (.27 + .03 * (1 - striding)) * k;
+    const far = hypot2(f.ox, f.oz), most = (.27 + .03 * (1 - striding)) * k;
     if (far > most) { f.ox *= most / far; f.oz *= most / far; }
     // A boot at the end of its reach is picked up, not dragged along: a walk that breaks off into a fight leaves one far behind.
     const left = far > most || Math.abs(f.oyaw) > .7;
@@ -349,12 +350,12 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most && (!own.drag || other.step > .7))) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
   } else {
     // Whoever pulls up throws the boot that is in the air out ahead, to stop against it.
-    const q = Math.exp(-ticks * (.16 + own.quick)), v = Math.hypot(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
+    const q = Math.exp(-ticks * (.16 + own.quick)), v = hypot2(vx, vz) + 1e-6, ahead = .22 * k * own.brake * striding * Math.min(1, v / .008);
     f.ox = vx / v * ahead + (f.ox - vx / v * ahead) * q; f.oz = vz / v * ahead + (f.oz - vz / v * ahead) * q; f.oyaw *= q;
   }
   f.x = x + f.ox; f.z = z + f.oz; f.yaw = yaw + f.oyaw;
   // A boot that still travels stays clear of the ground, or it would skate.
-  const pace = anew || !ticks || wasX !== wasX ? 0 : Math.hypot(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : k * ((other.step ? .012 : .026) * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85)
+  const pace = anew || !ticks || wasX !== wasX ? 0 : hypot2(f.x - wasX, f.z - wasZ) / ticks * 60 / k, clear = f.step ? 0 : k * ((other.step ? .012 : .026) * T.MathUtils.smoothstep(pace, .05, .6) * T.MathUtils.smoothstep(prop, .45, .85)
     + .035 * T.MathUtils.smoothstep(pace, 1.2, 3.5) * (1 - striding)); // stepping into a blow, whatever the other boot does
   if (anew) f.up = 0; else if (ticks) f.up += (Math.max(0, clear + Math.min(0, under) * (1 - down)) - f.up) * (1 - Math.exp(-ticks * (.35 + .6 * down)));
   const up = f.up + (under < 0 ? under * down : under) + (f.step ? (.08 + .06 * Math.min(1, Math.abs(wrap(f.fyaw - yaw)))) * k * Math.sin(Math.PI * f.step) ** (.7 + .3 * striding) : 0);
@@ -438,7 +439,7 @@ export class Gait {
     for (let side = -1; side < 2; side += 2) {
       const a = side < 0 ? 3 : 6;
       O.set(side * .105, .01, 0).applyQuaternion(Q);
-      const flat = Math.hypot(row[a] - row[0] - O.x, row[a + 2] - row[2] - O.z);
+      const flat = hypot2(row[a] - row[0] - O.x, row[a + 2] - row[2] - O.z);
       drop = Math.min(drop, row[a + 1] + Math.sqrt(Math.max(.01, ((THIGH + SHIN) * .999) ** 2 - flat * flat)) - row[1] - O.y);
     }
     joint('pelvis', row[0], row[1] + drop, row[2]);

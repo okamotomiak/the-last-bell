@@ -38,7 +38,7 @@ import {billText} from '../ui/TrapResets.tsx';
 import { Governor } from '../governor.ts';
 import { graphics } from '../graphics.ts';
 import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
-import { aim, sight } from './lod.ts';
+import { aim, finery, sight } from './lod.ts';
 import { DRAWN, Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit } from './field-kit.ts';
@@ -46,6 +46,8 @@ import { loadRetinue } from './retinue.ts';
 import { loadField, loadSoil } from './field.ts';
 import { loadStonewatch } from './stonewatch.ts';
 import { uniforms } from './material.ts';
+import { practising } from './headsman.ts';
+import { Rest } from './rest.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
 import { Particles, planted } from './particles.ts';
 import { knocks } from './pikework.ts';
@@ -86,7 +88,7 @@ export interface Still { bp: Blueprint; /** ditches including the ones under bri
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), preset = useGame(presetOf), fine = useGame(q => q.fine), quality = preset === 'ultra' ? 'high' : preset, high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
-  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
     painter.workshop(()=>current);
@@ -166,7 +168,10 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     if (r) flow(r, player.cursor);
     painter.reduced = painter.people.reduced = fx.reduced = g.reducedFX;
     painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r && !live.clean && live.film === null ? targetAt(r, player.cursor) : null; st.bare = camOf(g) === 'movie' || g.cinema; const cut = live.clean || live.film !== null || st.bare ? Infinity : cutAt(g.bp, g.up); st.cut = cut === Infinity ? undefined : cut; st.overlay = g.overlay && !!r && !live.clean; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position;
-    const pool = world.water?.mesh; aim(camera, gl.domElement.height, { sun: world.sun, mirror: pool?.visible && 'getReflectionCamera' in pool ? pool.position.y : undefined }); painter.paint(st, world.column); sight.on = false;
+    // Paused, with the camera at rest: what was painted last still stands, and nothing of it has to be sent to the card again.
+    if (!r || !rest.still([r, r.frames.length, r.bodies.length, r.events.length, r.commands.length, rev, st.tick, st.time, st.blueprint, st.ties, st.ghosts, st.sel, st.target, st.overlay, st.only, st.wind, st.hide, st.picked, !st.lens, st.cut, st.bare, String(st.flag), g.quality, graphics.now.detail, graphics.ease, gl.domElement.height, g.gore, g.reducedFX, ...camera.matrixWorld.elements, ...camera.projectionMatrix.elements], g.playing || !!live.eyes || live.film !== null || finery.busy /* somebody's detailed model is on its way, and is mixed in when it comes */ || practising())) {
+      const pool = world.water?.mesh; aim(camera, gl.domElement.height, { sun: world.sun, mirror: pool?.visible && 'getReflectionCamera' in pool ? pool.position.y : undefined }); painter.paint(st, world.column); sight.on = false;
+    }
     const ft = r ? player.cursor / HZ : t;
     // The stream stays under the brushwork. Filling a tile mustn't grow an earth bank through its sides.
     world.dig?.(r ? (waterAt(r, player.cursor, true) ?? NOWATER).filter(m => 'id' in m) : still.dug);

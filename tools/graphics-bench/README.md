@@ -19,3 +19,20 @@ node tools/graphics-bench/who-yard.mjs http://localhost:4700 castle,frost --top 
 - **`coldWorstMs`** is the worst picture of the first pass, where shaders and models arrive.
 - **`who-yard.mjs`** counts without drawing, so it takes a few seconds a scene. It splits the calls and triangles of every mesh into the main view, the sun's shadow map and everything else, which is mostly the mirror of the water.
 - `who.mjs http://localhost:4700 men100` counts one picture object by object and pass by pass, in under a minute. `--of footman-2 --at 420 --near 3 --shots folder` looks at one body instead, and `--and "&whole"` draws everybody without levels of detail.
+
+## The script of a frame
+
+`profile.mjs` and `same.mjs` open the same scenes with the drawing itself switched off, so a software renderer does not get in the way of what is looked at.
+
+```bash
+node tools/graphics-bench/profile.mjs http://localhost:4700 men100,collapse        # self time, total time and allocation by function
+node tools/graphics-bench/same.mjs http://localhost:4700 http://localhost:4800 men100,collapse
+```
+
+- Names in a profile are only readable in a build with `experimental: { turbopackMinify: false }` in `next.config.ts`.
+- **`same.mjs` proves that two builds draw the same.** `witness.js` keeps a copy of what every buffer and bone texture on the card holds, and signs each draw call with all it is drawn from. Every picture has to agree bit for bit: played, after jumps forward and back, and with the camera turned away and back again. A change that was made in memory but never uploaded shows as well.
+- The broken stones share one buffer, so each of them is signed by itself, wherever in it it lies. The first pictures are let go by, until the game has practised (`--settle`, 330 pictures; `undead` needs 640). The game stays under review: while it plays, a build differs from itself in `undead`.
+- `profile.mjs --in person,draw` also lists what those functions call and which of their lines take the time. `JSF="--trace-opt"` in front of any of these scripts hands flags to the browser's JavaScript engine.
+- Now and then a build differs from itself, on `main` too: one person's leg bones lie about 0.2 mm elsewhere for the whole run, depending on which model loaded first. `same.mjs` therefore tries a scene up to four times (`--tries`) and prints every difference it sees. A change that really moves something differs every time.
+- **`paces.mjs`** times the script of two builds turn and turn about: `node tools/graphics-bench/paces.mjs http://localhost:4700 http://localhost:4800 men100 --worst`. In the first pictures of a page (`first`) the game also practises what comes later, and `bench.mjs` measures in just that time. `steady` is what a frame costs from then on.
+- `more.ts` records two battles more for these scripts, `undead` and `dwarfs`, with those who are in none of the thirteen scenes.

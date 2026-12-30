@@ -1,3 +1,4 @@
+import { hypot2, hypot3 } from '../hypot.ts';
 import type { RailPose } from '../../sim/railCrossing.ts';
 import { CRAWLS } from './grappler-moves.ts';
 import { bootsUp, downFor, goesUnder, trails } from './crawling.ts';
@@ -340,6 +341,7 @@ const LOOK: Record<Exclude<RaiderType, 'warg' | 'golem' | 'dornak' | 'zombear' |
 const OWN: Record<string, 1> = { pikeman: 1, griffinKnight: 1, reliefCavalry: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1 }, feet0 = new THREE.Matrix4(), ZUP = new THREE.Vector3(0, 0, 1);
 const FOLK: Look[] = outfits.map(([tunic, sleeve, leg, head, headC, hair, x]) => ({ tunic, sleeve, leg: leg || '#5d4c3a', head, headC, hair, under: [...(head === 'straw' || head === 'cap' ? ['hair' as const] : []), ...(leg ? (x ? ['whiskers' as const] : []) : ['braid' as const])], extra: leg ? [['smock']] : [], bare: true, skirt: leg ? undefined : x, k: leg ? 1 : 0.95 }));
 const look = Object.fromEntries([...Object.entries(LOOK), ...FOLK.map((l, i) => [`folk${i}`, l] as const)].map(([k, l]) => [k, { ...l, T: new THREE.Color(l.tunic), S: new THREE.Color(l.sleeve), L: new THREE.Color(l.leg), H: new THREE.Color(l.headC ?? '#fff'), D: new THREE.Color(l.shieldC ?? '#fff'), C: new THREE.Color(l.cape ?? '#fff'), R: new THREE.Color(l.hair ?? '#fff'), K: new THREE.Color(l.skirt ?? '#fff'), X: l.extra.map(([s, c]) => ({ s, c: new THREE.Color(c ?? '#fff') })) }])) as unknown as Record<string, Look & Record<'T' | 'S' | 'L' | 'H' | 'D' | 'C' | 'R' | 'K', THREE.Color> & { X: { s: Shape; c: THREE.Color }[] }>;
+type Worn = (typeof look)[string];
 const RAGS = ['#80674f', '#666f6a', '#8e8463', '#6e4d3e', '#554b4f'].map(c => new THREE.Color(c));
 const CORD = new THREE.Color('#e9e2cf'), EMB = new THREE.Color(COL.ember), CASTLE_CLOTH = new THREE.Color('#148574'), FLESH = new THREE.Color(COL.skin);
 
@@ -472,7 +474,7 @@ function heave(p: number, lift: Lift, feet: THREE.Matrix4, scale: number) {
   const follow = seg(q, 0.55, 0.67) * (1 - seg(q, 0.67, 0.95));
   T.copy(lift.source).applyMatrix4(INV.copy(feet).invert()).divideScalar(scale);
   const turn = lift.released ? 0 : Math.atan2(T.x, T.z) * scoop;
-  const distance = Math.hypot(T.x, T.z), reach = clamp(distance, .46, .69);
+  const distance = hypot2(T.x, T.z), reach = clamp(distance, .46, .69);
   // Step to the selected stone on the far side of a tray. The simulation
   // root and the pose at release stay put.
   const step = scoop * (distance - reach) / Math.max(.001, distance) * scale;
@@ -713,7 +715,7 @@ function tumble(up: number, tall: number, by: number, seed: number) {
 /** Stunned and flat on the ground nobody holds himself up like a board: the head is down on the grass and rolls to one side, one knee is drawn up and falls outward, the other leg trails. */
 function stunned(e: ArrayLike<number>, by: number, seed: number) {
   if (!by) return;
-  const up = e[9] / Math.hypot(e[8], e[9], e[10]); tumble(up, e[5] / Math.hypot(e[4], e[5], e[6]), Math.min(1, by * 4), seed); by *= seg(Math.abs(up), .5, .9); if (!by) return;
+  const up = e[9] / hypot3(e[8], e[9], e[10]); tumble(up, e[5] / hypot3(e[4], e[5], e[6]), Math.min(1, by * 4), seed); by *= seg(Math.abs(up), .5, .9); if (!by) return;
   const k = (i: number, v: number) => { J[i] += (v - J[i]) * by; }, s = seed < .5 ? 1 : -1, back = up > 0;
   k(TP, back ? -.05 : .15); k(TR, .14 * s); k(HP, back ? -.3 : .5); k(HW, (back ? .6 : 1.2) * s);
   // face down there is grass under the knees: the legs trail flat, one a little drawn up
@@ -723,7 +725,7 @@ const FOLDS = [HY, TP, HP, RH, LH, RK, LK];
 /** Knocked over alive, before he lies: the knees give at the first lean and the hips sit down under him, the back rounds against the fall and a free arm goes out. */
 function gives(e: ArrayLike<number>, w: Walk, ticks: number, seed: number, shield: boolean, /** nothing gives under him in the air */ stands: number) {
   if (borne || mounded) { w.gives = 0; return; } const had = w.gives, falls = 1 - seg(w.lies, .1, .7); // whoever lay already is on his way up again, and takes his time
-  const K = Math.hypot(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * keeps() * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
+  const K = hypot3(e[4], e[5], e[6]), tall = e[5] / K, back = seg(e[9] / K, -.25, .25), to = seg(1 - tall, mix(.02, .018, falls), mix(.3, .1, falls)) * seg(tall, .05, .45), by = stands * keeps() * (w.gives = w.fresh || ticks > 30 ? to : w.gives + clamp(to - w.gives, -ticks / 12, ticks / 8)); if (by <= 0) return; // tipped over at a stroke he still needs a moment to fold
   const s = seed < .5 ? 1 : -1, k = (i: number, v: number, w = by) => { J[i] += (v - J[i]) * w; };
   k(HY, mix(-.06, -.52 - .14 * falls * seg(1 - tall, .1, .5), Math.max(back, seg(Math.abs(e[1]) / K, .2, .6)))); k(TP, mix(.3, .5 + .25 * falls - .35 * falls * seg(1 - tall, .3, .8), back)); /* seat to the ground first, then the back */ k(HP, mix(-.3, .4, back)); k(TR, -e[1] / K); /* and over sideways it bends the other way */
   const lay = .45 * seg(1 - tall, .35, .75); k(RH, mix(-.12, lay - 1.42 - .1 * s, back)); k(LH, mix(-.05, lay - 1.32 + .1 * s, back)); k(RK, mix(.5, 2, back)); k(LK, mix(.25, 1.85, back)); // the legs go down as the back does
@@ -860,7 +862,7 @@ function landBoot(upper: THREE.Matrix4, knee: number, floor: number, scale: numb
   O.setFromMatrixPosition(upper);
   T.set(0, -.392, .045).applyMatrix4(M2).sub(O);
   const len = T.length(), y = Math.max(mix(T.y, bottom - O.y, solid), mix(T.y, bottom - O.y, weight));
-  const lateral = Math.hypot(T.x, T.z);
+  const lateral = hypot2(T.x, T.z);
   if (lateral < .001 || Math.abs(y) >= len) return;
   const k = Math.sqrt(len * len - y * y) / lateral;
   V1.set(T.x * k, y, T.z * k);
@@ -952,7 +954,7 @@ function boardAt(w: Walk, P: Float32Array, tower: boolean, walks: boolean, raise
   const tip = raise === ANIM.roof && !lock ? -PI / 6 : tower ? -tilt : 0;
   const give = raise ? .3 * swung : swung, z = P[SZ] - .07 * give, pitch = tip + .1 * give, roll = P[SR] + .16 * give;
   if (!slung) { joint(SH, PV, P[SX], P[SYY], z, pitch, roll); shut(w, lock, secs, anew); return; }
-  const k = seg(slung, 0, FOUND), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(Math.hypot(P[SX], z), Math.hypot(.12, back), k);
+  const k = seg(slung, 0, FOUND), a = mix(Math.atan2(P[SX], z), Math.atan2(.12, back), k), far = mix(hypot2(P[SX], z), hypot2(.12, back), k);
   joint(SH, PV, far * Math.sin(a), mix(P[SYY], tower ? .16 : .26, k), far * Math.cos(a), pitch * (1 - k), mix(roll, PI, k));
 }
 /** A hand as an arm turned and bent like that has it, seen from the chest. */
@@ -970,7 +972,7 @@ const STONE = new THREE.Matrix4(), STAFF = new THREE.Matrix4(), OVERHEAD = new T
 const POLE = new THREE.Matrix4();
 /** The banner on the back of whoever is on the ground lies there under him, and its point never goes into the earth. */
 function laidPole(floor: number, K: number, lies: number) {
-  if (lies <= 0) return PV; const e = PV.elements, up = Math.hypot(e[4], e[5], e[6]), low = floor + .02 * K;
+  if (lies <= 0) return PV; const e = PV.elements, up = hypot3(e[4], e[5], e[6]), low = floor + .02 * K;
   T.set(0, .1, -.2).applyMatrix4(PV); lies *= 1 - seg(T.y - floor, .8 * K, 1.3 * K); if (lies <= 0) return PV;
   const by = lies * (1 - seg(Math.abs(e[5]) / up, .1, .7)), tip = V1.set(0, 2.28, -.2).applyMatrix4(PV), foot = T.y; tip.y += (Math.max(tip.y, low) - tip.y) * lies; tip.y += (low - tip.y) * by; T.y += (Math.max(low, foot + (low - foot) * by) - T.y) * lies;
   B2.subVectors(tip, T).normalize(); B3.setFromMatrixColumn(PV, 2); B1.crossVectors(B2, B3).normalize(); B3.crossVectors(B1, B2);
@@ -991,7 +993,7 @@ const LEFT = new THREE.Matrix4(), CALF = new THREE.Vector3();
 /** The empty sheath. Of a man on his knees it swings up at the hip rather than into the ground under him. */
 function sheath(out: THREE.Matrix4, K: number, dead = 0, fate?: Fate, /** the feet of whoever falls head first are far above the ground */ floor = Infinity) {
   if (!dead && fate?.bleeds) dead = 14 * (1 - seg(PV.elements[5] / K, .1, .9)); /* headsman.ts has him go down: as far as he is over */ if (dead > 0) fallenSheath(out, K, dead, fate); else atHip(out); const e = out.elements, dip = (floor < Infinity ? floor : R0.elements[13]) + .03 * K - (e[13] + .72 * e[9]); if (dip <= 0) return out;
-  V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = Math.hypot(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
+  V1.set(e[8], e[9], e[10]).normalize(); V2.copy(V1); V2.y = clamp(V1.y + dip / (.72 * K), -1, .95); const flat = hypot2(V1.x, V1.z) || 1, k = Math.sqrt(1 - V2.y * V2.y) / flat; V2.x *= k; V2.z *= k;
   T.setFromMatrixPosition(out); out.premultiply(M2.makeRotationFromQuaternion(drawn.setFromUnitVectors(V1, V2))); return out.setPosition(T);
 }
 /** The standard, on its way from the back into the hand or from there to the back. */
@@ -1086,9 +1088,9 @@ function stepLeg(right: boolean, phase: number, stance: number, stride: number, 
   const z = stride * (stance * 0.5 - phase + ease(swing));
   const down = HIP + J[HY] - 0.04 - lift * Math.sin(PI * swing);
   // Solve the two 41 cm leg segments, allowing room for the toe as the shin tips.
-  const bend = Math.acos(clamp(Math.hypot(z, down) / 0.82, 0, 1));
+  const bend = Math.acos(clamp(hypot2(z, down) / 0.82, 0, 1));
   const toe = Math.max(0, Math.sin(bend - Math.atan2(z, down))) * 0.11;
-  const height = down - toe, half = Math.acos(clamp(Math.hypot(z, height) / 0.82, 0, 1));
+  const height = down - toe, half = Math.acos(clamp(hypot2(z, height) / 0.82, 0, 1));
   const hip = right ? RH : LH, knee = right ? RK : LK;
   J[hip] = mix(J[hip], -Math.atan2(z, height) - half, weight);
   J[knee] = mix(J[knee], 2 * half, weight);
@@ -1594,7 +1596,7 @@ const FIGHTS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axem
 
 /** A bow slung over the shoulder: flat on the back beside the quiver and along it, its upper tip no higher than the head.
  *  Of someone bent forward it slides up and round towards the other hip: straight along him it would stick out behind him like a tail. */
-export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / Math.hypot(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
+export function bowOnBack(back = PV) { const e = back.elements, bent = seg(-e[9] / hypot3(e[8], e[9], e[10]), .3, .75); return joint(M3, back, -.11, .16 + .2 * bent, -.2, -1.94 - .35 * bent, -PI / 2); }
 const boardTarget = new THREE.Matrix4(), boardQ = new THREE.Quaternion(), SPARE = new THREE.Quaternion(), GRASPED = new THREE.Quaternion(), boardTurn = new THREE.Quaternion();
 /** Whoever runs up to somebody and strikes at once has to stop his own weight first: the chest goes back over the boot that brakes, in some ticks, and comes up again when the next blow follows at once. */
 const checks = (code: number, w: Walk, ticks: number, type: string) => w.sway[4] += ((code === ANIM.strike ? (type === 'guard' ? .1 : type === 'zombie' ? -.3 : .55) * w.sway[3] : 0) - w.sway[4]) * (1 - Math.exp(-ticks / 2));
@@ -1647,7 +1649,7 @@ function cover(pose: Float32Array) {
 /** A cape hangs from the shoulders of whoever stands. Of someone who lies on his side it does not stand up from his back like a board: it turns about
     the length of him until it lies flat, and sinks to the ground behind him. */
 function drape(out: THREE.Matrix4, swing: number, turn: number, tilt: number) {
-  const e = PV.elements, k = Math.hypot(e[0], e[1], e[2]), flat = 1 - seg(e[5] / k, .3, .75), side = e[1] / k, up = Math.abs(e[9] / k);
+  const e = PV.elements, k = hypot3(e[0], e[1], e[2]), flat = 1 - seg(e[5] / k, .3, .75), side = e[1] / k, up = Math.abs(e[9] / k);
   joint(out, PV, -.14 * side * flat, .52, -.17, swing * (1 - flat), -.46 * turn * (1 - flat) + Math.atan2(side, up) * flat, -.32 * tilt * (1 - flat));
 }
 const wornGear = new Set<Shape>(['quiver', 'boltCase', 'bannerPole', 'oilGear']);
@@ -1873,7 +1875,7 @@ export class PeopleArt {
   readonly trod: number[][] = [];
   private treads(x: number, y: number, z: number) {
     const all = this.trod, t = this.tick; for (let i = all.length; i--;) if (Math.abs(all[i][3] - t) > 400) all.splice(i, 1);
-    if (!all.some(p => Math.abs(t - p[3]) < 12 && Math.hypot(p[0] - x, p[2] - z) < .3)) all.push([x, y, z, t]);
+    if (!all.some(p => Math.abs(t - p[3]) < 12 && hypot2(p[0] - x, p[2] - z) < .3)) all.push([x, y, z, t]);
   }
   noise(what: Noise['what'], type: string, x: number, y: number, z: number, speed: number) { if (what === 'step' && type === 'siegeGiant') this.treads(x, y, z); if (this.rehearsing || this.noises.length > 63) return; this.noises.push({ what, type, x, y, z, speed }); if (type === 'necromancer' && what === 'step' && cane.u < .3) this.noises.push({ what, type: 'staff', x, y, z, speed }); }
   readonly dogJaws = new Map<string,THREE.Matrix4>(); /** legs of giants and heads of wargs, for the dwarfs who strike at them */ drawn?: Drawn;
@@ -1975,7 +1977,7 @@ export class PeopleArt {
   /** Under a rock nobody tips over like a plank: they stay over their feet, folding, until it has them down (see buckles), and then come to lie where the battle has them. */
   private driven(feet: THREE.Matrix4, floor: number, f: Fate, K: number, a: number, by: number) {
     const e = feet.elements, x = this.roof?.x ?? e[12] + e[4] * .87, z = this.roof?.z ?? e[14] + e[6] * .87;
-    STOOP.makeRotationY(f.at![3]).scale(SV.setScalar(Math.hypot(e[4], e[5], e[6]))).setPosition(x, floor, z); if (by <= 0) return STOOP;
+    STOOP.makeRotationY(f.at![3]).scale(SV.setScalar(hypot3(e[4], e[5], e[6]))).setPosition(x, floor, z); if (by <= 0) return STOOP;
     this.tipped(feet, floor, K, a, 1).decompose(O, boardQ, SV); STOOP.decompose(V1, boardTurn, V2);
     // out from under a deck he goes over about his middle, which stays where it is: about his boots, folded up as he is, he would be thrown forwards and pulled back
     if (this.roof) { const half = .87 * K; O.add(V3.set(0, half, 0).applyQuaternion(boardQ)); V1.y += half; V1.lerp(O, by); boardTurn.slerp(boardQ, by); return STOOP.compose(V1.sub(V3.set(0, half, 0).applyQuaternion(boardTurn)), boardTurn, SV); }
@@ -2014,7 +2016,7 @@ export class PeopleArt {
     if (Math.abs(turn) > 0.01) feet = TUGGED.copy(feet).multiply(M3.makeRotationY(turn));
     const bite = this.bite; bite.haul = haul(f, tick) * (1 - ease((tick - end) / 6)); bite.shake = wring(f, tick); bite.back = backed(f, Math.min(tick, end)); bite.yank = f.off ? ease((tick - end + 1) / 4) * (1 - ease((tick - end - 5) / 20)) : 0;
     bite.thick = f.maul!.part === 'body' || f.maul!.part === 'head';
-    const far = muzzle(Math.hypot(dx, dz), f, tick), side = (bite.thick ? .18 : f.maul!.part[0] === 'l' ? .21 : .1) * bite.shake;
+    const far = muzzle(hypot2(dx, dz), f, tick), side = (bite.thick ? .18 : f.maul!.part[0] === 'l' ? .21 : .1) * bite.shake;
     bite.at.set(e[12] + Math.sin(aim) * far + Math.cos(aim) * side, e[13] + gripHeight(f, tick), e[14] + Math.cos(aim) * far - Math.sin(aim) * side);
     bite.reach = Math.min(1, (tick - from + 2) / 4) * (1 - ease((tick - end) / 14)); bite.carry = f.off ? ease((tick - end) / 10) : 0;
     return feet;
@@ -2465,97 +2467,7 @@ export class PeopleArt {
     // the last stride leaves a falling body soon, or it would push the boots into the ground
     if (brawl && brawl.w >= 1) { w.gait = w.high = 0; w.striding = false; w.feet[0].x = w.feet[1].x = NaN; }
     else if (down) w.gait = Math.min(w.gait, Math.max(0, 1 - prog / (fate?.flat ? .1 : .25)));
-    else if (this.recorded && actor?.fine) {
-      const walks = code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push || code === ANIM.escort;
-      const able = (walks || code === ANIM.strike || code === ANIM.shield && type !== 'siegeGiant') && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
-      const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
-      // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
-      const above = !able || !walks || code === ANIM.push || code === ANIM.escort || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
-      if (jumped) { w.gait = show; w.high = above; }
-      else { w.gait += clamp(show - w.gait, -secs / (prone ? .12 : code === ANIM.strike && type === 'guard' ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
-      if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, raise || code, seed, K, jumped); }
-      // Ease in and out: starting to let go at full rate would kick the legs.
-      const weight = w.gait * w.gait * (3 - 2 * w.gait), high = weight * w.high * w.high * (3 - 2 * w.high);
-      w.striding = weight > .004;
-      w.from = w.d;
-      // Which way they go, seen from where they face. The hips turn with it, but nobody can turn them right round: then they step back.
-      const e = feet.elements, past = tick < w.seen ? -ticks : ticks;
-      if (jumped) { w.vx = w.vz = 0; }
-      else if (past) {
-        const q = 1 - Math.exp(-ticks * .2);
-        w.vx += ((e[12] - w.px) / past - w.vx) * q; w.vz += ((e[14] - w.pz) / past - w.vz) * q;
-      }
-      w.seen = tick; w.px = e[12]; w.pz = e[14];
-      let way = 0;
-      if (Math.hypot(w.vx, w.vz) > .003) { way = Math.atan2(w.vx, w.vz) - Math.atan2(e[8], e[10]); way = Math.atan2(Math.sin(way), Math.cos(way)); }
-      const back = Math.abs(way) > (Math.abs(w.turned - way) > 1.7 ? 1.6 : 1.9);
-      const hips = clamp(back ? way - Math.sign(way) * PI : way, -1, 1), come = jumped ? 1 : 1 - Math.exp(-secs * 8);
-      w.turned += (hips - w.turned) * come;
-      // A sudden change of direction must not throw the swinging leg across.
-      w.slip += Math.atan2(Math.sin(way - w.turned - w.slip), Math.cos(way - w.turned - w.slip)) * come;
-      w.short = sidestep(w.turned + w.slip);
-      // The recording already leans into its own speed. Add only braking, turning and landing. They are known
-      // every few ticks, so ease between them.
-      for (let i = 0; i < 3; i++) {
-        // A load bends the knees. A ladder overhead or a sack also pushes the shoulders forward and away from it, a bucket pulls them back.
-        const goal = (!lean ? 0 : i === 1 && !load ? clamp(lean[1] * 2, -.3, .3) : i ? lean[i] : clamp(lean[0] - speed * .042, -.18, .2)) + (load ? i === 1 && this.grasp?.hands[0].idle ? -load[i] : load[i] : 0);
-        w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
-      }
-      w.sway[3] += ((able ? clamp((w.pace - speed / K) * .9, 0, 1) : 0) - w.sway[3]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
-      carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); heavily(); this.low?.strides?.();
-      if (w.striding) {
-        gait = this.gait;
-        gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
-      }
-      // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
-      const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;
-      if (!loose || spare && !jumped && code !== ANIM.climb && code !== ANIM.vault) {
-        // Solve the legs here, while the body can still be set down on them. Half way between two strides both boots can be
-        // under the ground or over it. Stand on whichever carries the weight, else on the lower one, except where a jog takes off.
-        for (let s = -1; s < 2; s += 2) {
-          const r = s < 0, leg = LEG[r ? 0 : 1];
-          // A stride in full swing leaves nothing of the ordinary legs. Otherwise each part hangs from the one before as eased.
-          const plain = weight <= .999;
-          if (plain) thigh(leg.thigh, P, s, pelvis, (down || this.astride ? 0 : this.splay) - s * leans(type, P));
-          gait?.ease(leg.thigh, r ? 'thR' : 'thL');
-          if (plain) joint(leg.shin, leg.thigh, 0, -0.41, 0, r ? P[RK] : P[LK]);
-          gait?.hang(leg.shin, r ? 'shR' : 'shL', leg.thigh, r ? 'thR' : 'thL');
-          if (plain) { leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA])); leg.toe.copy(leg.heel); }
-          if (gait) { gait.sole(r, leg.heel, leg.shin); leg.heel.copy(gait.heel); leg.toe.copy(gait.toe); }
-          SOLE[r ? 0 : 1] = actor.lowest(r, leg.heel, leg.toe, R0) + .01 * (1 - weight); DOWN[r ? 0 : 1] = gait ? mix(1, gait.stand[r ? 0 : 1], weight) : 1;
-        }
-        const planted = (able || rooted(type, code))
-          && !loose && !job && !rail && !crossing && !ascent && !fate && !lift && !this.slack;
-        // The kicking boot carries no weight. Pinning both soles here pulls
-        // the raised knee down and sinks the hips halfway into a crouch.
-        // So it is until that boot is down again, though the battle breaks the kick off.
-        const kicking = w.kicks = !!(duel?.swing?.kick || w.kicks && !w.fresh && ticks < 4) && SOLE[0] > SOLE[1] + .02;
-        if (kicking) { DOWN[0] = 0; DOWN[1] = 1; R.step = 0; }
-        const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
-        if (low > 0) low *= 1 - jogShare(w.shares) * weight;
-        if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-        pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, weight, P[TP]); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type), P[TY], P[TR]);
-        const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
-        solved = true;
-        // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
-        const lower = SOLE[0] <= SOLE[1] ? 0 : 1;
-        if (planted && DOWN[0] <= .5 && DOWN[1] <= .5 && SOLE[lower] - low < .012) DOWN[lower] = .51;
-        for (let i = 0; i < 2; i++) {
-          const leg = LEG[i];
-          nudge(leg.thigh, up); nudge(leg.shin, up); nudge(leg.heel, up); nudge(leg.toe, up);
-          if (planted) {
-            const f = w.feet[i];
-            // While one boot is carried to a new spot the other bears the weight, whatever the stride wants of it.
-            if (!kicking && w.feet[1 - i].step && !f.step && !f.air) DOWN[i] = Math.max(DOWN[i], .51);
-            hold(leg, f, w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
-            if (DOWN[i] > .5 && !f.step) { if (f.air > 5 && ticks < 8 && !jumped) this.noise('step', hauling ? 'bar' : type, f.x, feet.elements[13], f.z, speed); f.air = 0; }
-            else f.air += ticks;
-          } else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
-          else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 0, 1, ticks, 0, 0, jumped);
-          if (planted && this.logs?.n) stepOver(leg, this.logs, w.clear, i, K, feet.elements[13], DOWN[i] < .5, w.vx, w.vz, ticks, jumped, treads());
-        }
-      } else w.feet[0].x = w.feet[1].x = NaN;
-    }
+    else if (this.recorded && actor?.fine) { pelvis = this.strides(code, type, flop, ride, job, lift, crossing, ascent, rail, fate, speed, duel, bar, jumped, w, secs, prone, ws, hurt, tick, raise, seed, K, feet, ticks, lean, load, name, loose, P, pelvis, down, actor, hauling); solved = this.solved; if (w.striding) gait = this.gait; }
     if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
     if (!down && !prone) w.stance.hips = pelvis - HIP - P[HY] + (gait?.rise(PV, R0) ?? 0); // as drawn: a stride carries them higher than its pose says
     const free = prone || code === ANIM.patient || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
@@ -2699,6 +2611,107 @@ export class PeopleArt {
     // From where the arm was last towards where it belongs by now: the place may move meanwhile without throwing the arm round.
     const been = cold ? 0 : ease(w.busy / TAKE), /* hands on a carried ladder have their own way there, which a jump finds again */ settling = been < 1 && follows && !grasp ? (ease((w.busy += secs) / TAKE) - been) / (1 - been) : 1, taken = been < 1 && follows && !grasp ? ease(w.busy / TAKE) : 1; TRUNK.setFromRotationMatrix(BA.extractRotation(PV));
     const undone = !down ? -1 : m && apart ? tick - fate!.tick : prog * 60; // since they were killed, or torn loose
+    this.limbs(P, solved, pelvis, m, tick, gait, apart, feet, K, landed, floor, squash, fate, down, prog, struck, w, undone, halved, actor, L, j, lost, flop, ticks, dt, jumped, owner, type, shoulder, grasp, job, bar, code, led, over, ascent, cutting, against, lift, carries, slide, duel, holding, shoves, depth, seed, brawl, ws, follows, settling, taken, free, name, cloth, prone, bite, bell, stride, amp, time, speed, tower, fireArrow, windYaw);
+  }
+  /** Whether the last strides have set the legs already. */ private solved = false;
+  // This and `limbs` below belong to `draw`. They stand by themselves since the engine leaves a function of more than 60 KB of bytecode
+  // in its slowest form for good, and `draw`, which runs for everybody in every picture, had grown just beyond that.
+  /** The stride of somebody on his feet, and the hips on top of it: how high they are. */
+  private strides(code: number, type: RaiderType | UnitKind, flop: number, ride: Astride | undefined, job: WorkPose | undefined, lift: Lift | undefined, crossing: Crossing | undefined, ascent: Ascent | undefined, rail: RailPose | undefined, fate: Fate | undefined, speed: number, duel: Duel | undefined, bar: THREE.Matrix4 | undefined, jumped: boolean, w: Walk, secs: number, prone: boolean, ws: readonly Wound[], hurt: boolean, tick: number, raise: number, seed: number, K: number, feet: THREE.Matrix4, ticks: number, lean: Float32Array | undefined, load: number[] | undefined, name: ReturnType<typeof actorName>, loose: boolean, P: Float32Array, pelvis: number, down: boolean, actor: ActorBatch, hauling: boolean): number {
+    let gait: Gait | undefined, solved = false;
+    const walks = code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push || code === ANIM.escort;
+    const able = (walks || code === ANIM.strike || code === ANIM.shield && type !== 'siegeGiant') && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
+    const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
+    // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
+    const above = !able || !walks || code === ANIM.push || code === ANIM.escort || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
+    if (jumped) { w.gait = show; w.high = above; }
+    else { w.gait += clamp(show - w.gait, -secs / (prone ? .12 : code === ANIM.strike && type === 'guard' ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
+    if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, raise || code, seed, K, jumped); }
+    // Ease in and out: starting to let go at full rate would kick the legs.
+    const weight = w.gait * w.gait * (3 - 2 * w.gait), high = weight * w.high * w.high * (3 - 2 * w.high);
+    w.striding = weight > .004;
+    w.from = w.d;
+    // Which way they go, seen from where they face. The hips turn with it, but nobody can turn them right round: then they step back.
+    const e = feet.elements, past = tick < w.seen ? -ticks : ticks;
+    if (jumped) { w.vx = w.vz = 0; }
+    else if (past) {
+      const q = 1 - Math.exp(-ticks * .2);
+      w.vx += ((e[12] - w.px) / past - w.vx) * q; w.vz += ((e[14] - w.pz) / past - w.vz) * q;
+    }
+    w.seen = tick; w.px = e[12]; w.pz = e[14];
+    let way = 0;
+    if (hypot2(w.vx, w.vz) > .003) { way = Math.atan2(w.vx, w.vz) - Math.atan2(e[8], e[10]); way = Math.atan2(Math.sin(way), Math.cos(way)); }
+    const back = Math.abs(way) > (Math.abs(w.turned - way) > 1.7 ? 1.6 : 1.9);
+    const hips = clamp(back ? way - Math.sign(way) * PI : way, -1, 1), come = jumped ? 1 : 1 - Math.exp(-secs * 8);
+    w.turned += (hips - w.turned) * come;
+    // A sudden change of direction must not throw the swinging leg across.
+    w.slip += Math.atan2(Math.sin(way - w.turned - w.slip), Math.cos(way - w.turned - w.slip)) * come;
+    w.short = sidestep(w.turned + w.slip);
+    // The recording already leans into its own speed. Add only braking, turning and landing. They are known
+    // every few ticks, so ease between them.
+    for (let i = 0; i < 3; i++) {
+      // A load bends the knees. A ladder overhead or a sack also pushes the shoulders forward and away from it, a bucket pulls them back.
+      const goal = (!lean ? 0 : i === 1 && !load ? clamp(lean[1] * 2, -.3, .3) : i ? lean[i] : clamp(lean[0] - speed * .042, -.18, .2)) + (load ? i === 1 && this.grasp?.hands[0].idle ? -load[i] : load[i] : 0);
+      w.sway[i] += (goal - w.sway[i]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
+    }
+    w.sway[3] += ((able ? clamp((w.pace - speed / K) * .9, 0, 1) : 0) - w.sway[3]) * (jumped ? 1 : 1 - Math.exp(-secs * 13));
+    carriage(type, seed, w.pace, w.sway[3], !walks || code !== ANIM.move || !!raise); heavily(); this.low?.strides?.();
+    if (w.striding) {
+      gait = this.gait;
+      gait.pose(R0, w.phase, w.pace, w.shares, stepOf(seed, type) * w.short, name === 'goodwife' ? .178 : .25, w.sway[0], w.sway[1], w.sway[2], weight, high, w.turned, w.slip);
+    }
+    // Someone knocked over in mid step keeps the last of it, or the boots would jump to where the fall wants them.
+    const R = w.feet[0], L = w.feet[1], spare = Math.abs(R.ox) + Math.abs(R.oz) + Math.abs(L.ox) + Math.abs(L.oz) > .001;
+    if (!loose || spare && !jumped && code !== ANIM.climb && code !== ANIM.vault) {
+      // Solve the legs here, while the body can still be set down on them. Half way between two strides both boots can be
+      // under the ground or over it. Stand on whichever carries the weight, else on the lower one, except where a jog takes off.
+      for (let s = -1; s < 2; s += 2) {
+        const r = s < 0, leg = LEG[r ? 0 : 1];
+        // A stride in full swing leaves nothing of the ordinary legs. Otherwise each part hangs from the one before as eased.
+        const plain = weight <= .999;
+        if (plain) thigh(leg.thigh, P, s, pelvis, (down || this.astride ? 0 : this.splay) - s * leans(type, P));
+        gait?.ease(leg.thigh, r ? 'thR' : 'thL');
+        if (plain) joint(leg.shin, leg.thigh, 0, -0.41, 0, r ? P[RK] : P[LK]);
+        gait?.hang(leg.shin, r ? 'shR' : 'shL', leg.thigh, r ? 'thR' : 'thL');
+        if (plain) { leg.heel.copy(actor.boot(leg.shin, r ? P[RA] : P[LA])); leg.toe.copy(leg.heel); }
+        if (gait) { gait.sole(r, leg.heel, leg.shin); leg.heel.copy(gait.heel); leg.toe.copy(gait.toe); }
+        SOLE[r ? 0 : 1] = actor.lowest(r, leg.heel, leg.toe, R0) + .01 * (1 - weight); DOWN[r ? 0 : 1] = gait ? mix(1, gait.stand[r ? 0 : 1], weight) : 1;
+      }
+      const planted = (able || rooted(type, code))
+        && !loose && !job && !rail && !crossing && !ascent && !fate && !lift && !this.slack;
+      // The kicking boot carries no weight. Pinning both soles here pulls
+      // the raised knee down and sinks the hips halfway into a crouch.
+      // So it is until that boot is down again, though the battle breaks the kick off.
+      const kicking = w.kicks = !!(duel?.swing?.kick || w.kicks && !w.fresh && ticks < 4) && SOLE[0] > SOLE[1] + .02;
+      if (kicking) { DOWN[0] = 0; DOWN[1] = 1; R.step = 0; }
+      const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
+      if (low > 0) low *= 1 - jogShare(w.shares) * weight;
+      if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
+      pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, weight, P[TP]); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type), P[TY], P[TR]);
+      const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
+      solved = true;
+      // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
+      const lower = SOLE[0] <= SOLE[1] ? 0 : 1;
+      if (planted && DOWN[0] <= .5 && DOWN[1] <= .5 && SOLE[lower] - low < .012) DOWN[lower] = .51;
+      for (let i = 0; i < 2; i++) {
+        const leg = LEG[i];
+        nudge(leg.thigh, up); nudge(leg.shin, up); nudge(leg.heel, up); nudge(leg.toe, up);
+        if (planted) {
+          const f = w.feet[i];
+          // While one boot is carried to a new spot the other bears the weight, whatever the stride wants of it.
+          if (!kicking && w.feet[1 - i].step && !f.step && !f.air) DOWN[i] = Math.max(DOWN[i], .51);
+          hold(leg, f, w.feet[1 - i], K, (low - SOLE[i]) * K, DOWN[i], DOWN[1 - i], weight, ticks, w.vx, w.vz, jumped);
+          if (DOWN[i] > .5 && !f.step) { if (f.air > 5 && ticks < 8 && !jumped) this.noise('step', hauling ? 'bar' : type, f.x, feet.elements[13], f.z, speed); f.air = 0; }
+          else f.air += ticks;
+        } else if (ascent || crossing || rail || lift) w.feet[i].x = NaN;
+        else hold(leg, w.feet[i], w.feet[1 - i], K, 0, 0, 0, 1, ticks, 0, 0, jumped);
+        if (planted && this.logs?.n) stepOver(leg, this.logs, w.clear, i, K, feet.elements[13], DOWN[i] < .5, w.vx, w.vz, ticks, jumped, treads());
+      }
+    } else w.feet[0].x = w.feet[1].x = NaN;
+    this.solved = solved; return pelvis;
+  }
+  /** The limbs and everything that is worn or held, on the trunk that has just been drawn. */
+  private limbs(P: Float32Array, solved: boolean, pelvis: number, m: Fate['maul'], tick: number, gait: Gait | undefined, apart: boolean, feet: THREE.Matrix4, K: number, landed: number, floor: number | undefined, squash: number, fate: Fate | undefined, down: boolean, prog: number, struck: number, w: Walk, undone: number, halved: boolean, actor: ActorBatch | undefined, L: Worn, j: number, lost: Fate['off'] | 'head', flop: number, ticks: number, dt: number, jumped: boolean, owner: string | undefined, type: RaiderType | UnitKind, shoulder: number, grasp: Hold | undefined, job: WorkPose | undefined, bar: THREE.Matrix4 | undefined, code: number, led: boolean, over: OverPose | undefined, ascent: Ascent | undefined, cutting: boolean, against: ReturnType<PeopleArt['leaning']>, lift: Lift | undefined, carries: ReturnType<PeopleArt['burdened']>, slide: number, duel: Duel | undefined, holding: boolean | undefined, shoves: number, depth: number, seed: number, brawl: PeopleArt['brawl'], ws: readonly Wound[], follows: boolean, settling: number, taken: number, free: boolean, name: ReturnType<typeof actorName>, cloth: THREE.Color, prone: boolean, bite: number, bell: THREE.Vector3 | undefined, stride: number, amp: number, time: number, speed: number, tower: boolean, fireArrow: boolean, windYaw: number): void {
     for (const s of [-1, 1]) {
       const r = s < 0, hip = r ? P[RH] : P[LH]; let knee = r ? P[RK] : P[LK]; if (solved) M1.copy(LEG[r ? 0 : 1].thigh); else { thigh(M1, P, s, pelvis, this.splay + (m ? spare(m, r, tick) : 0)); gait?.ease(M1, r ? 'thR' : 'thL'); }
       const grip = !!m && !apart && m.part === (r ? 'legR' : 'legL'), into = grip || (!!m && !apart && m.part === (r ? 'armR' : 'armL')) ? this.jaws.get(m!.by) : undefined; if (into) TEETH.setFromMatrixPosition(into); if (grip && into) { joint(M1, R0, s * 0.105, pelvis + 0.01, 0, hip, 0, s * 0.05); knee = mix(knee, limbInto(M1, .41, SHIN, TEETH, V1.setFromMatrixColumn(feet, 2), 1, ease((tick - m!.from) / 5), K), ease((tick - m!.from) / 5)); }

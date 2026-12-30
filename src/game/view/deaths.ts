@@ -1,5 +1,6 @@
 // How a body goes down before it lies there. The battle owns where it is and which way it tips; this is what it does on the way.
 // Everything comes from the recording and the tick, so a rewind shows the same death.
+import { hypot2, hypot3 } from '../hypot.ts';
 import { FLAT, pulledDown } from './brawl.ts';
 import { bowDown, DOWN, fallOf } from './unhorsed.ts';
 import type * as THREE from 'three';
@@ -35,10 +36,10 @@ const ROW = new Float32Array(SLOTS.length);
 
 /** The legs of whoever goes over backwards. His hips only ever sink, faster and faster. One foot stays where it is, the other steps back under him to catch him and gives way. */
 function backs(s: Shot, t: number, e: ArrayLike<number>, weight: number) {
-  const back = Math.asin(clamp(e[9] / Math.hypot(e[8], e[9], e[10]), -1, 1)), k = weight * seg(t, .03, .12) * (1 - seg(back, 1.35, 1.57));
+  const back = Math.asin(clamp(e[9] / hypot3(e[8], e[9], e[10]), -1, 1)), k = weight * seg(t, .03, .12) * (1 - seg(back, 1.35, 1.57));
   const hips = Math.min(.8 - .68 * clamp((t - .06) / (downAt(s) - .07), 0, 1) ** 1.4, .12 + .68 * (1 - seg(back, .05, 1.3))) /* before his back is level he sits on the ground */, long = mix(hips / Math.cos(clamp(back, -.5, 1)), STAND, seg(back, .3, .95)) /* the seat comes down behind his heels, not on them */, gone = long * Math.sin(back), first = hash(Math.round(s.seed * 9973), 80) < .5, strides = seg(t, .04, .25), step = .52 * strides, air = .1 * Math.sin(Math.PI * strides);
   J[HY] = mix(J[HY], long - STAND, k); const on = seg(t, .2, .35) * weight; J[TP] = mix(J[TP], Math.min(J[TP], .12 + .15 * back), on); /* his back goes along, it does not stay upright and then whip down */
-  for (const right of [true, false]) { const at = gone + (right === first ? -.06 - step : .14), h = Math.max(.06, hips - .08 - (right === first ? air : 0)), reach = clamp(Math.hypot(at, h), .2, .825), bend = Math.acos(clamp((reach * reach - .41 * .41 - .42 * .42) / (2 * .41 * .42), -1, 1));
+  for (const right of [true, false]) { const at = gone + (right === first ? -.06 - step : .14), h = Math.max(.06, hips - .08 - (right === first ? air : 0)), reach = clamp(hypot2(at, h), .2, .825), bend = Math.acos(clamp((reach * reach - .41 * .41 - .42 * .42) / (2 * .41 * .42), -1, 1));
     J[right ? RH : LH] = mix(J[right ? RH : LH], clamp(back - Math.atan2(at, h) - Math.asin(clamp(.42 * Math.sin(bend) / reach, -1, 1)), -2, .6), k); J[right ? RK : LK] = mix(J[right ? RK : LK], bend, k); }
 }
 /** Sinks to the knees, folds, sits down or drops like a sack, and gives way to the body lying down as it tips. `e` is the root of the body, t the seconds since the blow, `weight` less while they hang in the air. */
@@ -63,7 +64,7 @@ export function dying(e: ArrayLike<number>, t: number, type: string, seed: numbe
     J[RH] = mix(J[RH], -.16 - pitch, k); J[LH] = mix(J[LH], .12 - pitch, k); J[RK] = mix(J[RK], .3, k); J[LK] = mix(J[LK], .14, k); return;
   }
   // which way: the wound says first, and the battle as soon as it tips
-  const lean = Math.hypot(e[1], e[9]), first = limp ? .5 : behind ? 1 : arrow ? .1 : part === 'body' ? .95 : r(1) < .5 ? .85 : .2;
+  const lean = hypot2(e[1], e[9]), first = limp ? .5 : behind ? 1 : arrow ? .1 : part === 'body' ? .95 : r(1) < .5 ? .85 : .2;
   const face = mix(first, seg(-e[9] / Math.max(lean, .01), -.5, .4), seg(lean, .12, .42));
   let s = t / ((limp ? .62 : skull === 'under' ? .72 : arrow ? 1.45 : 1.12) * (.86 + .34 * r(2)));
   // an orc gets half way up again, and staggers on
@@ -125,7 +126,7 @@ function stagger(t: number, k: number, to: number) {
   set(RX, -.35 - .35 * wild); set(RZ, -.25 - .75 * wild); set(RE, -.45 - .3 * (1 - wild)); set(RY, 0);
 }
 function kneel(e: ArrayLike<number>, t: number, r: (i: number) => number, limp: boolean, late: number, first: number, upright: number) {
-  const up = e[5] / Math.hypot(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */; t -= late; if (low <= 0 || t <= 0) return;
+  const up = e[5] / hypot3(e[4], e[5], e[6]), low = 1 - seg(e[13], .3, UP) /* up on a wall he goes over the edge */; t -= late; if (low <= 0 || t <= 0) return;
   const pitch = Math.asin(clamp(-e[9], -1, 1)), side = Math.asin(clamp(e[1], -1, 1)), tilt = Math.acos(clamp(up, -1, 1)), way = first === 11 ? -1 : 1, set = (i: number, v: number, by: number) => { ROW[i] = mix(ROW[i], v, by); };
   const down = seg(t, 0, .24) * low, sunk = seg(t, .16, .62) * (.7 + .3 * r(14)), back = seg(-pitch, 0, .3);
   // how far the shoulders are ahead of the capsule, and round which shoulder he goes over
@@ -188,7 +189,7 @@ function clenched(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   const set = (i: number, v: number, k = by) => { J[i] = mix(J[i], v, k); }, near = Math.atan2(e[4] * Math.sin(m.toward) + e[6] * Math.cos(m.toward), Math.abs(e[5])), lean = leg ? -.34 : arm ? Math.min(1.3, Math.max(-.3, .3 - near)) : .12; // whoever hangs by the arm is kept upright by it
   // away from it when it has a leg, bent down over it when it has an arm
   // flat on the face or the back there is no way they face, and it must not swap ends in one tick
-  const faces = seg(Math.hypot(e[8], e[10]) / Math.hypot(e[8], e[9], e[10]), 0, .12) * lean * (arm ? 1 : up);
+  const faces = seg(hypot2(e[8], e[10]) / hypot3(e[8], e[9], e[10]), 0, .12) * lean * (arm ? 1 : up);
   set(TP, Math.cos(to) * faces * (.5 + .5 * low)); set(TR, -Math.sin(to) * faces + (leg ? .45 : .2) * jerk); set(TY, (leg ? .6 : .26) * jerk + (arm ? (right ? -.3 : .3) : 0)); set(HP, leg ? .3 : -.1); set(HW, -.4 * jerk);
   set(HY, (leg ? -.3 : arm ? -.4 : -.27) * low);
   // one knee on the ground, or both when it is dragged forwards
@@ -214,7 +215,7 @@ function ripped(f: Fate, tick: number) {
 export const spent = (f: Fate) => f.burst || f.off === 'head' ? 2 : f.neck !== undefined ? f.neck - f.tick : 60;
 /** A deck can hang for a second on its ropes and against its posts. Whoever it struck does not hold it up: the blow drives them to their knees at once, the neck and the back fold under it, and they go down in a heap long before the battle tips them. `over` is how high it still is. */
 export function bearing(e: ArrayLike<number>, f: Fate, tick: number, over: number, seed: number) {
-  if (!f.flat || f.slow || f.burst || f.off === 'head') return; const on = tick - f.tick, k = seg(over, .8, 1.5) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .5, .9) * (1 - seg(on, spent(f), spent(f) + 24)) * seg(on, 0, 4); if (k <= 0) return;
+  if (!f.flat || f.slow || f.burst || f.off === 'head') return; const on = tick - f.tick, k = seg(over, .8, 1.5) * seg(Math.abs(e[5]) / hypot3(e[4], e[5], e[6]), .5, .9) * (1 - seg(on, spent(f), spent(f) + 24)) * seg(on, 0, 4); if (k <= 0) return;
   const knees = seg(on, -2, 13), fold = seg(on, 5, 44 + 14 * seed), shake = .05 * Math.sin(on * .9 + seed * 9) * (1 - fold), way = seed < .5 ? -1 : 1, set = (i: number, v: number) => { J[i] = mix(J[i], v, k); };
   set(HY, -.42 * knees - .3 * fold); set(TP, .3 * knees + .95 * fold + shake); set(TR, way * (.16 * knees + .1 * fold)); set(TY, way * .25 * knees); set(HP, .75 * knees); set(HW, way * .4 * knees);
   // one knee is down before the other, and the arms come up over the head on the way
@@ -266,7 +267,7 @@ export function folded(f: Fate, tick: number) {
 export function maimed(f: Fate, tick: number, e: ArrayLike<number>, /** thrown over backwards by it: his back and his legs have that to do */ thrown = false) {
   const t = (tick - f.tick) / HZ; if (f.flat || f.flung || f.maul || !f.off?.startsWith('arm') || t < 0) return;
   // only while he is up: once the body goes over, the fall and the way he lies have the say
-  const k = seg(t, 0, .07) * seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .3, .75), way = f.off === 'armR' ? -1 : 1 /* as the arm that is gone: 1 for the left */, reel = seg(t, 0, .1) * (1 - seg(t, .2, .45)), clutch = seg(t, .1, .28), drop = seg(t, .12, .5), over = seg(t, .4, 1);
+  const k = seg(t, 0, .07) * seg(Math.abs(e[5]) / hypot3(e[4], e[5], e[6]), .3, .75), way = f.off === 'armR' ? -1 : 1 /* as the arm that is gone: 1 for the left */, reel = seg(t, 0, .1) * (1 - seg(t, .2, .45)), clutch = seg(t, .1, .28), drop = seg(t, .12, .5), over = seg(t, .4, 1);
   const set = (i: number, v: number, by = 1) => { J[i] = mix(J[i], v, by * k); }, by = thrown ? seg(t, 0, .1) * (1 - seg(t, .3, .55)) : 1;
   set(TY, way * (.85 * reel + .35 * drop), by); set(TR, way * (-.3 * reel + .15 * drop + .45 * over), by); if (!thrown) { set(TP, -.15 * reel + .75 * drop + .4 * over); set(HP, -.35 * reel + .45 * drop + .2 * over); } set(HW, way * .5 * reel, by);
   if (!thrown) set(HY, Math.min(J[HY], -.08 * reel - .34 * drop - .04 * over));
@@ -312,7 +313,7 @@ const HIPS = new Matrix4(), THIGH = new Matrix4(), SHIN = new Matrix4();
 /** With a broken neck they come to rest half turned. Whoever goes over on one side rolls on towards the back or the face, or an arm would be left up in the air with nothing under it. */
 export function halfTurned(e: ArrayLike<number>, f: Fate, tick: number, seed: number) {
   if (f.neck === undefined || f.neck === f.landed /* he comes to lie as he fell, and an arrow in his back stays where it is */) return;
-  if (!f.maul && f.cues.some(c => c[1] === 'snap')) slack(tick - f.neck, seed, e[9] > 0); const k = Math.hypot(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
+  if (!f.maul && f.cues.some(c => c[1] === 'snap')) slack(tick - f.neck, seed, e[9] > 0); const k = hypot3(e[8], e[9], e[10]), up = e[9] / k, side = e[1] / k;
   J[TY] += ((seed < .5 ? -1 : 1) * .35 * clamp(up * 1.5, -1, 1) * (1 - Math.abs(side)) + (f.flung ? 0 /* he turns over and over, and would flop from side to side */ : ROLL) * side * clamp(up * 6, -1, 1)) * seg(tick - f.neck, 10, 40);
 }
 const ROLL = 1.1;
@@ -328,9 +329,9 @@ function slack(n: number, seed: number, /** he lies on his back: nothing of him 
 const NECK = { by: 0, yaw: 0, roll: 0, turn: 0 };
 /** How a broken neck hangs: over on one shoulder, along the ground and not into it once the body lies. `chest` is where the trunk is. */
 export function snapped(chest: THREE.Matrix4, tick: number, f: Fate, seed: number) {
-  const n = tick - f.neck!, e = chest.elements, k = Math.hypot(e[8], e[9], e[10]), way = seed < .5 ? -1 : 1, by = clamp((n + 2) / 7, 0, 1), late = Math.max(0, n);
+  const n = tick - f.neck!, e = chest.elements, k = hypot3(e[8], e[9], e[10]), way = seed < .5 ? -1 : 1, by = clamp((n + 2) / 7, 0, 1), late = Math.max(0, n);
   // Sideways onto the shoulder in a tenth of a second, and it stays there: through the fall and on the ground, with a jolt as it gives. Only a head that would be laid into the ground stops short of it
-  const side = -way * e[1] / k, up = e[9] / k, low = Math.max(0, -side - .15) * Math.min(1, Math.hypot(e[1], e[9]) / k * 1.4), jolt = late && .16 * Math.sin(late * .5) * Math.exp(-late / 7);
+  const side = -way * e[1] / k, up = e[9] / k, low = Math.max(0, -side - .15) * Math.min(1, hypot2(e[1], e[9]) / k * 1.4), jolt = late && .16 * Math.sin(late * .5) * Math.exp(-late / 7);
   // Before that, a knock on the head from a rock throws it over the far shoulder and it comes back: the blow is seen to land on him
   const q = tick - f.tick, whip = n < 0 && q >= 0 && f.cues.some(c => c[1] === 'snap') ? -Math.sin(f.yaw) * (q < 2 ? .5 * (q + 1) : Math.exp(-Math.max(0, q - 4) / 8) * Math.cos(Math.max(0, q - 4) * .16)) : 0;
   NECK.by = by; NECK.yaw = 0; NECK.roll = whip * .95 + by * way * ((1.32 + .35 * clamp(up, 0, 1) /* face up it lies in the plane of the ground, and can go right over */) * (1 - .4 * low) + jolt); NECK.turn = by * way * .25 * (1 - up); return NECK;
@@ -381,7 +382,7 @@ export function underfoot(r: Recording, tick: number, x: number, y: number, z: n
   let most = 0; const ix = indexOf(r);
   for (const [id, down] of ix.down) {
     const slot = ix.slot.get(id); if (down > tick || slot === undefined || r.bodies[slot].died <= tick || !pose(r, slot, tick, frameAt(r, tick), LAIN) || Math.abs(LAIN[1] - y) > 1) continue;
-    most = Math.max(most, (1 - seg(Math.hypot(LAIN[0] - x, LAIN[2] - z), .9, 1.35)) * seg(tick - down, 4, 34));
+    most = Math.max(most, (1 - seg(hypot2(LAIN[0] - x, LAIN[2] - z), .9, 1.35)) * seg(tick - down, 4, 34));
   }
   return most;
 }
@@ -453,7 +454,7 @@ const ROLLED = () => [
 ] as const;
 export function strewn(e: ArrayLike<number>, f: Fate, tick: number) {
   // a blade takes an arm: he is wrenched round away from it, head thrown back, and the hand he has left goes to the stump
-  if (f.swung && !f.flung && !f.maul && f.off?.startsWith('arm')) { const u = tick - f.tick, k = seg(u, -1, 4) * (1 - seg(u, 18, 34)) * (1 - seg(Math.abs(e[5]) / Math.hypot(e[4], e[5], e[6]), .55, .95)) /* on his feet it is maimed() that does it */ /* over before he is down, or the hand passes through the ground on its way out */, s = f.off === 'armR' ? -1 : 1; if (k > 0) { J[TY] -= s * .7 * k; J[TR] -= s * .25 * k; J[TP] -= .35 * k * (1 - seg(u, 8, 24)); J[HP] -= .5 * k * (1 - seg(u, 8, 24)); for (const [i, v] of [[s < 0 ? LX : RX, -1.25], [s < 0 ? LZ : RZ, -s * .55], [s < 0 ? LE : RE, -1.9]]) J[i] = mix(J[i], v, k); } }
+  if (f.swung && !f.flung && !f.maul && f.off?.startsWith('arm')) { const u = tick - f.tick, k = seg(u, -1, 4) * (1 - seg(u, 18, 34)) * (1 - seg(Math.abs(e[5]) / hypot3(e[4], e[5], e[6]), .55, .95)) /* on his feet it is maimed() that does it */ /* over before he is down, or the hand passes through the ground on its way out */, s = f.off === 'armR' ? -1 : 1; if (k > 0) { J[TY] -= s * .7 * k; J[TR] -= s * .25 * k; J[TP] -= .35 * k * (1 - seg(u, 8, 24)); J[HP] -= .5 * k * (1 - seg(u, 8, 24)); for (const [i, v] of [[s < 0 ? LX : RX, -1.25], [s < 0 ? LZ : RZ, -s * .55], [s < 0 ? LE : RE, -1.9]]) J[i] = mix(J[i], v, k); } }
   // an arm a rock has broken is folded in under it: one that lies clear of it has nothing to break on
   if (f.slow === ROCK && f.pressed !== undefined) for (const right of [true, false]) if (f.broken[right ? 'armR' : 'armL'] === f.pressed) { const k = seg(tick, f.pressed - 1, f.pressed + 11), s = right ? -1 : 1; for (const [i, v] of [[right ? RX : LX, -.3], [right ? RZ : LZ, -s * .2], [right ? RE : LE, -1.5], [right ? RY : LY, -s]]) J[i] = mix(J[i], v, k); }
   if (f.slow === 6) { const u = tick - f.tick, k = seg(u, 6, 28); for (const [i, v] of ROLLED()[(f.nth ?? 0) % 3]) J[i] = mix(J[i], v, k);
@@ -474,7 +475,7 @@ export const lifted = (f: Fate, tick: number) => f.flung && !f.hung && f.landed 
 const HEAD = new Vector3(), OVER = new Quaternion();
 /** Someone without a head who is struck away by a club: over he goes in the time it takes to fall, and slides on to where the battle has him. at is under his boots, half is half of him, way the direction he is sent. */
 export function flungLow(f: Fate, tick: number, at: THREE.Vector3, turned: THREE.Quaternion, half: number, way: number) {
-  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = Math.hypot(up.x, up.z), own = seg(flat, .02, .15), a = f.at![3], by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
+  if (tick < f.tick) return; const t = tick - f.tick, s = t / 60, up = HEAD.set(0, 1, 0).applyQuaternion(turned), flat = hypot2(up.x, up.z), own = seg(flat, .02, .15), a = f.at![3], by = Math.max(Math.acos(clamp(up.y, -1, 1)), 1.52 * seg(t, 0, HURLED));
   const x = mix(Math.sin(way), up.x / (flat || 1), own), z = mix(Math.cos(way), up.z / (flat || 1), own); at.addScaledVector(up, half); const over = by - Math.acos(clamp(up.y, -1, 1));
   // The battle's body may roll on and on. He twirls once as he goes, and what is left of that when he is down brings him onto his chest: from there he slides.
   const first = wrap(way - a), once = first > -1.6 ? first - 2 * Math.PI : first; turned.multiply(OVER.setFromAxisAngle(HEAD.set(0, 1, 0), a - 2 * Math.atan2(turned.y, turned.w) + (once + wrap(Math.atan2(x, z) - way)) * whirled(t * TWIRL / 38) / (-2 * Math.PI)));
