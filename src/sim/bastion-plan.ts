@@ -17,3 +17,7 @@ export const BACK = -2.12, INNER = -.8;
 export const APART = 1.9;
 /** The grate at the back is open once the ramp is this far on its way. */
 export const HATCH = .12;
+/** The foot of a taller one is longer, so the ladder at its back stands further back by this much, for `D` metres more of height. */
+export const widens = (D: number) => D ? .049 + .038 * D : 0, backOf = (D: number) => BACK - widens(D);
+/** The steps of the ladder inside. */
+export const loftOf = (D: number) => LOFT.steps + Math.round(D / .267);

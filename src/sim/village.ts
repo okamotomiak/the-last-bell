@@ -3,7 +3,7 @@ import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost, contents, type Fitting } from './fittings.ts';
-import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, engineCost, horde, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
+import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, horde, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
 // The Long Siege: what things cost, what can be worked out, who comes next, and the state that is saved. Pure, shared by the simulation and the screen.
 import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
@@ -154,7 +154,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
   let i = 0;
   const rand = () => hash(seed ^ Math.imul(n, 7919), ++i), big = n % 5 === 0;
   if (army !== 'classic') return { n, ...horde(army, n, level, true, intel, seed, castle, merciless), big, tough: 0 };
-  const raid = new RaidBudget(n, level, true), { people, engines } = raid;
+  const raid = new RaidBudget(n, level, true, castle?.wall), { people, engines } = raid;
   const ranks = Object.fromEntries(POOL.filter(p => p.from <= n).map(p => [p.k, p.w])), known = specialists('classic', n, true), planned = n >= 3 && !!(intel || castle);
   if (!planned || n === from('dornak') || !committed({ n, army, seed, chief: chief(army, intel), castle, intel, ranks, special: known.special })) raid.recruit('dornak', dornaksIn(n));
   const usual: EngineSpec['type'][] = [], picked = planned ? usual : engines;
@@ -167,16 +167,16 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
   const engineSlots = Math.min(ENGINE_LIMIT, 3 + Math.floor(Math.max(0, n - 15) / 5));
   let budget = raid.left * .4;
   // An engine that comes for the first time is there, whatever the draw says.
-  const fresh = ENGINES.find(p => p.from === n && engineCost(p.k, true) <= raid.left * .6)?.k;
-  if (fresh && (planned ? usual.push(fresh) : raid.equip(fresh))) budget -= engineCost(fresh, true);
+  const fresh = ENGINES.find(p => p.from === n && raid.price(p.k) <= raid.left * .6)?.k;
+  if (fresh && (planned ? usual.push(fresh) : raid.equip(fresh))) budget -= raid.price(fresh);
   while (picked.length < engineSlots) {
     if (n < from('catapult') || (!big && n < 20 && rand() >= .65)) break;
     // Late surges may spend some of their infantry allowance on artillery.
     const heavy = big && n >= 20 && picked.length === engineSlots - 1 && !picked.includes('trebuchet');
-    const type = heavy ? 'trebuchet' : draw(ENGINES, k => engineCost(k, true) <= budget,
+    const type = heavy ? 'trebuchet' : draw(ENGINES, k => raid.price(k) <= budget,
       k => picked.filter(e => e === k).length)?.k;
     if (!type || (planned ? !usual.push(type) : !raid.equip(type))) break;
-    budget -= engineCost(type, true);
+    budget -= raid.price(type);
   }
   if (planned) {
     muster(raid, { n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, engines: usual,
@@ -242,7 +242,7 @@ export interface Village extends VillageLife {
   /** goods are carried to a stockpile. Missing in sieges from before there was one */ piles?: true;
   /** begun again at the wave that was lost, so it never counts as a best */ practice?: true;
   /** who was in the yard when it was saved */
-  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; haul?: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true }[];
+  raid: Raider[]; machines: { type: EngineSpec['type']; x: number; z: number; haul?: number; hp: number; crew?: number; lost?: number; garrison?: number; hot?: true; /** a taller siege tower than the first size */ storeys?: number }[];
   /** highest number used so far for each kind, so names never repeat */
   used: Record<string, number>;
 }

@@ -18,7 +18,7 @@ export interface Line { n: number; won: boolean; reason: string; stars: number; 
 
 const sign = (x: unknown) => { let h = 5381; for (const c of JSON.stringify(x)) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 /** Who came, when, from where and in what weather. An engine's own number is left out: it moves up when the player owns one too. */
-const siegeOf = (s: Scenario) => sign([s.groups.map(g => [g.type, g.count, g.t, g.from]), (s.engines ?? []).map(e => [e.type, e.x, e.z, e.t, e.crew]), s.impacts, s.weather, s.duration, s.yard, s.bell]);
+const siegeOf = (s: Scenario) => sign([s.groups.map(g => [g.type, g.count, g.t, g.from]), (s.engines ?? []).map(e => [e.type, e.x, e.z, e.t, e.crew, ...(e.storeys ? [e.storeys] : [])]), s.impacts, s.weather, s.duration, s.yard, s.bell]);
 /** What the player put there. What the map came with does not count. */
 export function builtOf(bp: Blueprint): Record<string, number> {
   const out: Record<string, number> = {}, add = (k: string) => { out[k] = (out[k] ?? 0) + 1; };

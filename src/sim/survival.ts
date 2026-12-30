@@ -3,6 +3,7 @@ import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,type ResetBill } from './trapRestoration.ts';
+import { towerBuild, isTower, storeysFor, tallFor } from './belfry.ts';
 import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
@@ -176,18 +177,27 @@ const WALK = 1.45;
 const waveDuration = (wave: number) => Math.round(Math.min(150, 75 + (wave - 1) * 8) * WALK);
 /** Every other trebuchet throws burning debris, and each of them does at a castle that is mostly wood. Not in the rain. */
 export const throwsFire = (i: number, wood: number, rain: number) => rain < 0.3 && (i % 2 === 1 || wood > 0.6);
+/** Where they stand side by side, each a step from the next. Men beside a tower, or two giants behind one, take more room, as long as the road has it. */
+function rowOf(more: number[]) {
+  const n = more.length, step = n === 6 ? 3.6 : 3.7, room = Math.max(0, 25 - n * step), all = more.reduce((a, b) => a + b, 0), k = all ? Math.min(1, room / all) : 0, out: number[] = []; let x = -(n * step + k * all) / 2;
+  for (const m of more) { out.push(+(x + (step + k * m) / 2).toFixed(4)); x += step + k * m; }
+  return out;
+}
+/** How much wider than the usual step a tower of that height is with whoever pushes it. */
+const comingWide = (type: Engine, wall?: number) => { if (!isTower(type)) return 0; const b = towerBuild(type, storeysFor(type, wall)), out = Math.max(b.dims[0] / 2, ...b.spots.map(p => Math.abs(p[0]) + (type === 'bastion' ? 1.1 : .35))); return Math.max(0, 2 * out - 3.4); };
 export function deployment(types: Engine[], s: SurvivalState, rain = 0): EngineSpec[] {
-  const back = types.filter(k => k === 'trebuchet').length, front = types.length - back;
+  const back = types.filter(k => k === 'trebuchet').length;
   const ids = new Set(s.blueprint.pieces.map(p => p.id));
   let a = 0, b = 0; const P = s.blueprint.pieces, wood = P.length ? P.filter(p => !isStone(p.kind)).length / P.length : 0;
+  const lanes = rowOf(types.filter(k => k !== 'trebuchet').map(k => comingWide(k, s.scouted?.wall)));
   return types.map((type, i) => {
     const far = type === 'trebuchet', rolling = rolls(type);
-    const x = (front === 6 && !far ? 3.6 : 3.7) * (far ? b++ - (back - 1) / 2 : a++ - (front - 1) / 2);
+    const x = far ? 3.7 * (b++ - (back - 1) / 2) : lanes[a++], tall = tallFor(type, s.scouted?.wall);
     let n = 1;
     while (ids.has(type + '-' + n)) n++;
     const id = type + '-' + n; ids.add(id); const hot = far && throwsFire(b - 1 + s.wave, wood, s.army === 'zombies' ? 1 : rain);
     return { type, id, x, z: far ? camp.trebuchet : buildFront + (rolling ? 3 : 4.2), t: i * 1.5, ...(!far && { from: camp.haulFrom }),
-      crew: crewFor(type, false), hp: machineHP[type],
+      ...tall, crew: crewFor(type, false, tall.storeys), hp: machineHP[type],
       aim: habit(type), ...(hot && { hot }) };
   });
 }
@@ -254,16 +264,17 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     groups, impacts: [], engines, weather: structuredClone(w.weather ?? { sky: 'day', rain: 0, wind: [0, 0] }), starter: s.blueprint };
 }
 
+const COUNTED = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
 export function preview(s: SurvivalState) {
+  const names: Record<string, string> = { dornak: 'Dornak', zombear: 'zombie bear', golem: 'forest golem', ladder: 'ladder carrier', tower: 'siege tower', bastion: 'stone siege tower', shield: 'shield bearer', stealthGrappler: 'grappler', mountedArcher: 'mounted archer', batSwarm: 'bat swarm', powderGoblin: 'powder goblin', siegeGiant: 'siege giant' };
   const { groups, engines, brief } = survivalScenario(s), counts = new Map<string, number>();
   for (const g of groups) counts.set(g.type!, (counts.get(g.type!)??0) + g.count);
   for (const e of engines!) {
-    const type = e.hot ? 'fire trebuchet' : e.type; counts.set(type, (counts.get(type) ?? 0) + 1);
+    const type = e.hot ? 'fire trebuchet' : e.storeys ? `${COUNTED[e.storeys]}-storey ${names[e.type]}` : e.type; counts.set(type, (counts.get(type) ?? 0) + 1);
     const hands = e.type === 'bastion' ? 'siegeGiant' : 'crew member'; counts.set(hands, (counts.get(hands) ?? 0) + e.crew!);
     if (e.type === 'bastion') counts.set('orc archer', (counts.get('orc archer') ?? 0) + GARRISON);
   }
   if (counts.has('dornak')) counts.set('rider', DORNAK_RIDERS * counts.get('dornak')!);
-  const names: Record<string, string> = { dornak: 'Dornak', zombear: 'zombie bear', golem: 'forest golem', ladder: 'ladder carrier', tower: 'siege tower', bastion: 'stone siege tower', shield: 'shield bearer', stealthGrappler: 'grappler', mountedArcher: 'mounted archer', batSwarm: 'bat swarm', powderGoblin: 'powder goblin', siegeGiant: 'siege giant' };
   const list = Array.from(counts, ([type, n]) => {
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');

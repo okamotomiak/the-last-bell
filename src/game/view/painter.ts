@@ -63,6 +63,7 @@ import { LadderGrips } from './ladder-grips.ts';
 import { tempo } from './shooting.ts';
 import { careHands } from './firstAid.ts';
 import { handsOn } from './bastion.ts';
+import { towerBuild, isTower } from '../../sim/belfry.ts';
 import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
 import { RUNS_ON } from './combat.ts';
@@ -165,7 +166,7 @@ export function stillThings(bp: Blueprint, s: Scenario): Thing[] {
   return [
     ...bp.pieces.filter(p=>!p.inactive).map(p => pieceThing(p)), ...(bp.units ?? []).map(u => unitThing(u)),
     ...(bp.rubble ?? []).map(r => ({ meta: { ...meta(r.id, r.kind, r.dims, r.from), wreckPart:r.wreckPart, round:r.round, spikes:r.spikes, shard:r.shard, cut: r.cut, ends: r.ends }, pose: at(r.p, r.q), wear: r.wear })),
-    ...(s.secret ? [] : s.engines ?? []).map(e => { const z = e.from ?? e.z, d = ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - z); return { meta: meta(e.id, 'engine', d, e.type, 'raid'), pose: at([e.x, d[1] / 2, z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
+    ...(s.secret ? [] : s.engines ?? []).map(e => { const z = e.from ?? e.z, tall = isTower(e.type) && e.storeys ? { storeys: e.storeys } : undefined, d = tall && isTower(e.type) ? towerBuild(e.type, e.storeys).dims : ENGINE[e.type].dims, a = e.yaw !== undefined ? (e.yaw * Math.PI) / 180 : Math.atan2(b[0] - e.x, b[2] - z); return { meta: { ...meta(e.id, 'engine', d, e.type, 'raid'), ...tall }, pose: at([e.x, d[1] / 2, z], [0, Math.sin(a / 2), 0, Math.cos(a / 2)]) }; }),
     ...[b, ...(s.watchBell ? [s.watchBell] : [])].flatMap((b, i) => {
       const prefix = i ? 'east-' : '';
       return [
@@ -990,8 +991,8 @@ export class Painter {
         this.engines.draw((b.type ?? 'catapult') as EngineType, b.side === 'home', M, launch?.progress ?? drawnAt(b.type, aux % 2), s.time, s.wind,
           rolling || b.type === 'rocks' ? 0 : turn, a[10] || 0,
           this.idx && b.type === 'rocks' ? this.rocks.remaining.get(b.slot) : undefined, travel, ramStop, launch?.loaded ?? laidAt(b.type, aux % 2),
-          this.idx && (b.type === 'tower' || b.type === 'bastion') ? landingAt(this.idx, b.id, M.elements[13], s.tick, b.type) : undefined,
-          s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined);
+          this.idx && (b.type === 'tower' || b.type === 'bastion') ? landingAt(this.idx, b.id, M.elements[13], s.tick, b) : undefined,
+          s.rec && this.idx && b.slot>=0 ? {body:b,r:s.rec,idx:this.idx,tick:s.tick}:undefined, b.storeys);
         if (lit) this.blaze(b.id, lit, d, seed); break;
       }
       case 'unit': if (b.type === 'zombie' && s.rec) this.wakes(s.rec, b); this.person(b, a, speed, b.type === 'villager' && b.nameId ? villagerSeed(b.nameId) : seed); break;
@@ -1460,7 +1461,8 @@ export class Painter {
     const work = s.rec && this.idx && b.slot >= 0 && !down && !flop && !haul && !hulk(b.type) && (code === ANIM.crank || code === ANIM.push || code === ANIM.move && speed < .18 && this.idx.note(b.id, s.tick)?.state === 'crew') ? workOf(s.rec, this.idx, b, a, V, s.tick, tall, seed) : undefined;
     this.mans(b.slot, work, V, Q, tall / 1.74); takesWork(work); if (work) { bar = work.bar; if (code === ANIM.move) code = ANIM.crank; }
     const span = code === ANIM.climb && this.idx ? this.rails.across(this.idx, b.id, s.tick, V, Q) : undefined;
-    if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) code = ANIM.move;
+    if (!span && code === ANIM.climb && s.rec && this.idx && this.crossing.step(s.rec, this.idx, V, s.tick)) { code = ANIM.move; floor = V.y; /* the planks of the tower, not the wall he is on in the battle */ }
+    else if (!span && !down && recorded !== ANIM.climb && s.rec && this.idx && this.crossing.stands(s.rec, this.idx, V, s.tick)) floor = V.y; // he strikes at somebody from the ramp
     this.overWall.slack = 0;
     const over = !span && s.rec && this.idx && b.slot >= 0 && b.side !== 'home' ? this.overWall.at(s.rec, this.idx, b, a, s.tick, V, Q, seed, buildOf(b.type ?? 'footman', seed, tall / 1.74), down) : undefined;
     this.people.slack = gets ? this.rises.slack : heavy ? this.plate.slack : wins ? this.plateWin.slack : this.overWall.slack; if (down) floor += this.overWall.sunk;

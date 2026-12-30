@@ -9,10 +9,11 @@ import {
 import type { Build } from '../sim/fortifications.ts';
 import { clamp } from '../sim/math.ts';
 import { MACHINE_COST } from '../sim/armies.ts';
+import { comingWith, handsOf, heightOf, isTower, LOWEST, towerBuild } from '../sim/belfry.ts';
 import { LOCATIONS, siteOf, type Location } from './sandboxMaps.ts';
 export { LOCATIONS, locationName, type Location } from './sandboxMaps.ts';
 import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
-import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, bodiesWith, GARRISON, type Fighter } from '../sim/model.ts';
+import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks } from './ground.ts';
 import { raiderCamp, shoulders } from '../sim/layout.ts';
 import { SCENARIOS, banked } from '../sim/scenarios.ts';
@@ -31,7 +32,8 @@ export interface Stones { count: number; mass: number; first: number; gap: numbe
 export interface Siege {
   location?: Location;
   people: Record<Troop, number>; waves: number; gap: number;
-  engines: { type: Enemy; at: -1 | 0 | 1 }[];
+  /** storeys: how high a siege tower is, left out for the lowest */
+  engines: { type: Enemy; at: -1 | 0 | 1; storeys?: number }[];
   shape: (typeof SHAPES)[number]; moat: boolean; large: boolean;
   /** the player's own ground, used when shape is 'custom' */
   rocks: Box[];
@@ -48,16 +50,24 @@ export const SIEGE0: Siege = {
 /** A Dornak brings its three riders. */
 export const heads = (t: Troop) => raidBodies(t);
 /** Everybody who comes with one of them. */
-const bodies = (t: Enemy) => (t === 'bastion' ? bodiesWith(t) : CREW[t]);
-export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + bodies(e.type), 0);
+export const bodies = (t: Enemy, storeys?: number) => isTower(t) ? comingWith(t, storeys) : CREW[t];
+/** What a siege tower is told about its height: nothing when it is the lowest. */
+export const tallness = (t: Enemy, storeys?: number): { storeys?: number } => { if (!isTower(t)) return {}; const n = heightOf(t, storeys); return n > LOWEST[t] ? { storeys: n } : {}; };
+export const headcount = (x: Siege) => TROOPS.reduce((n, t) => n + (x.people[t] ?? 0) * heads(t), 0) + x.engines.reduce((n, e) => n + bodies(e.type, e.storeys), 0);
+
+/** An engine at Sandbox prices with everybody who comes with it. A taller siege tower costs more, and so do those who push it. */
+export function enginePrice(type: Enemy, storeys?: number, crew?: number) {
+  const bare = sandboxPrice(MACHINE_COST[type] + (isTower(type) ? towerBuild(type, storeys).extra : 0));
+  if (type === 'bastion') return bare + handsOf(type, storeys) * UNIT_SPEC.siegeGiant.cost + GARRISON * UNIT_SPEC.orcbow.cost;
+  return bare + (crew ?? (isTower(type) ? handsOf(type, storeys) : CREW[type])) * UNIT_SPEC.crew.cost;
+}
 
 // Waves split one roster. The three riders are in the Dornak's price already.
 // Raiders and engines are at Sandbox prices, so equal totals on the two sides are about equal in strength.
 // Use the actual lineup so a replay never borrows the current editor's costs.
 export function attackCost(s: Scenario) {
   const troops = s.groups.reduce((n, g) => n + g.count * UNIT_SPEC[g.type ?? 'footman'].cost, 0);
-  const engines = (s.engines ?? []).reduce((n, e) =>
-    n + sandboxPrice(MACHINE_COST[e.type]) + (e.type === 'bastion' ? UNIT_SPEC.siegeGiant.cost + GARRISON * UNIT_SPEC.orcbow.cost : (e.crew ?? CREW[e.type]) * UNIT_SPEC.crew.cost), 0);
+  const engines = (s.engines ?? []).reduce((n, e) => n + enginePrice(e.type, e.storeys, e.crew), 0);
   return { troops, engines, total: troops + engines };
 }
 
@@ -92,13 +102,14 @@ export function siegeScenario(x: Siege, taken: Iterable<string> = []): Scenario 
     : !field ? (x.large ? [12, 13.4, room.trebuchet] : [8.8, 9.6, room.trebuchet])
     : field.longMap || field.ground ? [build.z1 + 3, build.z1 + 4.2, entry.z1 + 8]
     : [front, front + .8, entry.z1 + 8];
-  const step = castle ? 12 : field ? yard.x1 * .45 : x.large ? 5.5 : 4.6;
+  const wide = x.engines.some(e => e.type === 'bastion' && handsOf(e.type, e.storeys) > 1) ? 5.5 : 0; // two giants abreast
+  const step = castle ? 12 : Math.max(wide, field ? yard.x1 * .45 : x.large ? 5.5 : 4.6);
   const engines = x.engines.map((e, i): EngineSpec => {
     const row = ROW[e.type], at = [e.at, 0, -1, 1].find(k => !used.has(`${row}|${k}`)) ?? e.at; used.add(`${row}|${at}`);
     let n = 1; while (ids.has(`${e.type}-${n}`)) n++; ids.add(`${e.type}-${n}`);
     const from = row === 1 ? entry.z1 + 4 : entry.z1 - 7;
     return { id: `${e.type}-${n}`, type: e.type, x: at * step + (!castle && row === 1 ? step / 2 : 0), z: rows[row],
-      ...(!castle && from > rows[row] && { from }), t: i * 1.5, crew: CREW[e.type], aim: habit(e.type) };
+      ...(!castle && from > rows[row] && { from }), t: i * 1.5, crew: isTower(e.type) ? handsOf(e.type, e.storeys) : CREW[e.type], ...tallness(e.type, e.storeys), aim: habit(e.type) };
   });
   const active = TROOPS.filter(t => x.people[t] > 0);
   const order = active.some(t => !original.includes(t)) ? active : original;
@@ -151,8 +162,8 @@ export function readSiege(raw: unknown): Siege {
     return { ...SIEGE0, people: { ...SIEGE0.people, footman: Math.min(LIMIT.people, Math.round(a + b)) }, waves: b ? 2 : 1, engines: [], duration: num(x.duration, 10, MAX_SECONDS, 45), stones: readStones({ ...x, count: x.boulders }) };
   }
   let room = LIMIT.people; const people = { ...SIEGE0.people }, w = x.weather;
-  const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0) }));
-  for (const e of engines) room -= bodies(e.type); for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
+  const engines = (Array.isArray(x.engines) ? x.engines : x.engines === undefined ? SIEGE0.engines : []).filter(e => e && ENEMY.includes(e.type)).slice(0, LIMIT.engines).map(e => ({ type: e.type, at: one(e.at, [-1, 0, 1] as const, 0), ...tallness(e.type, num(e.storeys, 0, 9, 0) || undefined) }));
+  for (const e of engines) room -= bodies(e.type, e.storeys); for (const t of TROOPS) { people[t] = Math.round(num(x.people?.[t], 0, Math.floor(Math.max(0, room) / heads(t)), x.people ? 0 : SIEGE0.people[t])); room -= people[t] * heads(t); }
   const waves = Math.round(num(x.waves, 1, 3, 1));
   return {
     ...(x.location && x.location !== 'yard' && LOCATIONS.includes(x.location) ? { location: x.location } : {}),
