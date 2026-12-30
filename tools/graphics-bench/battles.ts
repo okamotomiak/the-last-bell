@@ -7,7 +7,8 @@ import { play } from '../../tests/long.lab.ts';
 import { newRecording, type Recording } from '../../src/game/recording.ts';
 import { autoFasten, KINDS, restY, SPEC, type Blueprint, type Fighter, type Piece, type Scenario, type Unit } from '../../src/sim/model.ts';
 import { SCENARIOS } from '../../src/sim/scenarios.ts';
-import { CASTLES } from '../../src/sim/challenges/castles.ts';
+import { CASTLES, FORTS } from '../../src/sim/challenges/castles.ts';
+import { defense } from '../../tests/campaign-designs.ts';
 import { longScenario } from '../../src/sim/village.ts';
 import { Simulation, type SimOptions } from '../../src/sim/sim.ts';
 import { HZ, type Command } from '../../src/sim/tune.ts';
@@ -40,7 +41,11 @@ export const MAKE: Record<string, () => Made> = {
   fire: () => { const s = yard({ ...big, seed: 23, weather: { sky: 'night', rain: 0, wind: [2.5, 1] }, groups: [{ t: 0, count: 12, type: 'torch' }, { t: 0, count: 6, type: 'powderGoblin' }, { t: 1, count: 12, type: 'footman' }] });
     const posts: Piece[] = [-1, 1.5].flatMap((z, k) => Array.from({ length: 22 }, (_, i): Piece => ({ id: `post-${k * 22 + i + 1}`, kind: 'post', x: (i - 10.5) * .8, y: SPEC.post.size[1] / 2, z, yaw: 0 }))); return { s, b: bp(s, posts, men(['archer', 'guard'], 12, -4), 'rope'), t: 26 }; },
   water: () => { const s = SCENARIOS.moat ?? CASTLES.narrows; const b = s.starter; return { s: { ...s, duration: 60 }, b, t: 16 }; },
+  frost: () => ({ s: FORTS.frost, b: FORTS.frost.starter, t: 16 }),
+  narrows: () => { const p = CASTLE_PLANS.narrows.best; return { s: CASTLES.narrows, b: p.bp, t: 20, script: p.script }; },
+  keep: () => campaign('edrun-keep'), eyrie: () => campaign('edrun-eyrie'), harl: () => campaign('edrun-harl'),
 };
+const campaign = (id: string): Made => { const s = SCENARIOS[id]; return { s, b: defense(s), t: 16 }; };
 MAKE.long = () => { throw new Error('made apart'); };
 const settled = () => { // some minutes of a plain player's Long Siege with full stores, and then the raid that comes
   const { save, reason, wave } = play('easy', +(process.env.SEED ?? 3), 'timber', +(process.env.MINUTES ?? 9), false, undefined, { wood: 2500, stone: 1500, food: 2500 }); console.log(`  settled: ${reason}, wave ${wave}`); const { village, blueprint } = save as unknown as { village: Parameters<typeof longScenario>[0]; blueprint: Blueprint };

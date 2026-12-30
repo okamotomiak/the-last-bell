@@ -12,5 +12,14 @@ export const SCENES = {
   water:    { play: 'water', from: 480, step: 2, cam: [7, 7, 13, 0, 0, 1] },
   closeup:  { play: 'men100', from: 420, step: 1, near: 1.9 },
   giantface:{ play: 'giants', from: 420, step: 1, near: 3.4, who: 'siegeGiant' },
+  frost:    { play: 'frost', from: 600, step: 2, cam: [15, 14, 22, 0, 3, -8] },
+  narrows:  { play: 'narrows', from: 900, step: 2, cam: [13, 12, 21, 0, 2, -5] },
+  keep:     { play: 'keep', from: 600, step: 2, cam: [12, 10, 18, 0, 1.5, -2] },
+  eyrie:    { play: 'eyrie', from: 600, step: 2, cam: [12, 10, 18, 0, 1.5, -2] },
+  harl:     { play: 'harl', from: 600, step: 2, cam: [12, 10, 18, 0, 1, 0] },
+  // the yard before the battle, with four stones and an archer in hand
+  build:    { play: 'castle', from: 0, step: 1, build: true, cam: [14, 16, 20, 0, 2, -8] },
   long:     { play: 'long', from: 900, step: 2, cam: [16, 18, 26, 0, 0, 0] },
 };
+/** Run in the page for a scene marked build: back to the workshop, holding a few pieces over the yard. */
+export const BUILD = () => { const { useGame, live } = window.lb; useGame.setState({ phase: 'build', rec: null, playing: false }); live.ghosts = [-1.5, -.5, .5, 1.5].map((x, i) => ({ piece: { id: `held-${i}`, kind: 'stone', x: x * 1.2, y: .4, z: -1, yaw: 0 }, error: i === 3 ? 'in the way' : null })); };
