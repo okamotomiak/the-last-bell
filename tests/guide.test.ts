@@ -80,6 +80,18 @@ test('every illustrated entry shows its facts once, with cost, weight and health
   }
 });
 
+test('trap capacity appears once next to the reset advice', () => {
+  for (const [id, unit] of [
+    ['caltrops', 'raiders'], ['pit', 'raiders'], ['moat', 'bundles'], ['sand', 'landings'],
+  ] as const) {
+    const entry = ENTRIES.find(e => e.id === id)!;
+    const capacity = trapCapacity(id) + ' ' + unit;
+    assert.ok(entry.uses && entry.uses.label.includes(capacity), id);
+    assert.ok(entry.uses.note && !entry.uses.note.includes(capacity), id);
+    assert.ok(entry.facts.every(([, value]) => !value.includes(capacity)), id);
+  }
+});
+
 test('matchup portraits are distinct, have explanations and agree with the counter chart', () => {
   for (const e of PAGES) {
     const groups = matchups(e.id), seen = new Set([e.id]);
@@ -174,11 +186,6 @@ test('oil trips people again and again until it is lit, then burns for 14 second
 test('numbers written by hand still match the simulation', () => {
   const src = (f: string) => readFileSync(new URL(`../src/sim/${f}.ts`, import.meta.url), 'utf8'), has = (f: string, s: string) => assert.ok(src(f).includes(s), `${f}.ts no longer has "${s}". Update the page that quotes it`);
   for (const key of ['captain', 'morale']) assert.ok(ENTRIES.find(e => e.id === key)!.facts.some(([, value]) => value.endsWith(CAPTAIN_RADIUS + ' m')));
-  for (const kind of ['caltrops', 'pit'] as const) {
-    const entry = ENTRIES.find(e => e.id === kind)!;
-    assert.equal(entry.uses?.label, 'Holds ' + trapCapacity(kind));
-    assert.ok(entry.facts.some(([, value]) => value === trapCapacity(kind) + ' raiders'));
-  }
   has('traps', 'u.hold = 8 * HZ'); has('traps', 'u.slow = 0.4'); has('traps', '1.2 * HZ'); has('traps', 'k = (1.6 -');
   has('sim', "m.kind === 'gate' ? 2.2 : 2.8"); has('raiders', 'd < 7 || d > 17'); has('engine-roll', 'tower: [2, 4.6]'); has('defenders', '[u.x, u.y, u.z], 2.5)');
 });

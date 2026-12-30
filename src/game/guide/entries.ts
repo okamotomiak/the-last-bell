@@ -371,44 +371,44 @@ piece('engines', 'volley', [['Range', reach(KIT.volley!)], ['Shoots every', sec(
   bad: ['A wall in front of it', 'One raider alone. Most of the bolts miss', 'Engines, and big beasts that need heavier blows', 'A second group that comes while it is being wound'], also: ['crossbow', 'ballista', 'shield'],
   know: { text: 'Around the year 950 the Chinese writer Tao Gu described war crossbows that were joined together. When one trigger was released, as many as twelve of them went off.', source: 'Wikipedia, History of crossbows', url: 'https://en.wikipedia.org/wiki/History_of_crossbows' },
 });
-piece('engines', 'rocks', [['Rocks', String(ROCKS.n)], ['Each', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
+piece('engines', 'rocks', [['Weight per rock', kg(ROCKS.mass)], ['Between rocks', sec(ROCKS.gap / HZ)]], {
   what: 'A heap of rocks on the edge of a wall, waiting for someone to push them over.',
   how: [`A guard who stands beside it tips one rock at a time onto raiders at the foot of the wall. The fall does the work, so the pile must be at least ${m(ROCKS.drop)} above them.`, 'Raiders look up. Some will jump aside, and even a miss stops an axeman in the middle of his work.'],
   steps: ['Build a deck or a stone wall with standing room behind the edge.', 'Pick Rock pile and set it right at the front edge.', 'Put a guard close behind it. He does the rest by himself.'],
   good: ['Axemen at your posts', 'Whoever gathers at a gate', 'The foot of a ladder'],
   bad: ['Arrows at the guard', 'Running out. The pile is not refilled during a siege'],
-  uses: { label: `Holds ${ROCKS.n}`, note: 'One rock for each push, then the pile is empty.', own: 'A rolling rock can knock down your own people too.', safe: false }, also: ['guard', 'plank', 'axeman'],
+  uses: { label: `${ROCKS.n} rocks`, note: 'The guard tips one rock with each push.', own: 'A rolling rock can knock down your own people too.', safe: false }, also: ['guard', 'plank', 'axeman'],
   know: { text: 'King Pyrrhus of Epirus, whose costly wins gave us the phrase Pyrrhic victory, died in a street fight at Argos in 272 BC after a woman threw a roof tile at him from above.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/pyrrhus/' },
 });
 
 // ---- traps ----
 const lay = (name: string) => `Pick ${name} and point at open ground. Traps can go outside the build area, anywhere up to where the raiders come in.`;
 const unlit = 'Only raiders set it off. Your own people can cross it.';
-piece('traps', 'caltrops', [['Wound', '1 HP, once per raider'], ['Slows to', '40% speed'], ['Wears out after', '5 raiders']], {
+piece('traps', 'caltrops', [['Wound', '1 HP, once per raider'], ['Slows to', '40% speed']], {
   what: 'A scatter of iron spikes. However one falls, a point sticks up.',
   how: ['The first patch a raider steps on hurts his foot and leaves him limping. Every patch slows him to less than half speed while he is on it, but no other patch wounds him again.', 'They seldom kill, however many you lay. They hold people still in front of your archers.'],
   steps: [lay('Caltrops'), 'Look where the raiders will walk and cover the whole way. They go round if there is room.', 'Put archers where they can see the spot.', 'To put spikes on a log, a wall or a deck instead, open the Trap designer, choose Spikes and pick a side of the part. Anyone thrown onto them, or hit with them, is hurt far worse.'],
   good: ['Slowing a rush', 'The ground in front of a gate', 'Making archers count twice'],
   bad: ['Room to walk round, once they have seen it', 'Rams and towers roll straight over'],
-  uses: { label: 'Holds 5', note: 'Five raiders use up the spikes. In Survival, unused spikes carry over. Repair replaces missing spikes for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
+  uses: { label: `Wears out after ${trapCapacity('caltrops')} raiders`, note: 'Unused spikes carry over in Survival. Replace the missing ones for up to 5 credits.', own: unlit, safe: true }, also: ['archer', 'wounds', 'pit'],
   know: { text: 'Archaeologists at Jamestown in Virginia have dug up seven iron caltrops from the early 1600s. Settlers had carried the old trap across the Atlantic.', source: 'Historic Jamestowne', url: 'https://historicjamestowne.org/collections/artifacts/caltrops/' },
 });
-piece('traps', 'pit', [['Wound', 'Out of the fight'], ['Holds', '2 raiders']], {
+piece('traps', 'pit', [['Wound', 'Out of the fight']], {
   what: 'A deep hole full of sharpened stakes, under a lid of sticks. Raiders notice it only when one of them steps on it.',
   how: ['The first raider drops onto the stakes and is gone for good. So is the second. After that the hole is full and the rest walk across.', 'Once it has caught somebody the others know where it is. If there is another way, they take it.'],
   steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
   good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
-  uses: { label: 'Holds 2', note: 'It swallows two raiders. In Survival, pay 4 credits per occupied space to clear it.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
+  uses: { label: `Holds ${trapCapacity('pit')} raiders`, note: 'In Survival, clearing the pit costs 4 credits per occupied space.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
   know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
 });
-piece('traps', 'moat', [['Depth', m(MOAT.depth)], ['Takes to fill', `${trapCapacity('moat')} bundles`]], {
+piece('traps', 'moat', [['Depth', m(MOAT.depth)]], {
   what: 'A square of deep water, two metres across. Sections side by side join up into one moat.',
   how: ['A Dornak can wade across. Siege giants, trolls and golems that fall in climb back onto the bank they came from. They are vulnerable while getting out. Rams and towers stop at the bank. Nobody digs a tunnel under it.', `Raiders without a ladder fetch bundles of brushwood from the back or the sides of the field, whichever is nearer, and throw them in. ${trapCapacity('moat')} ordinary bundles fill one section. A troll carries two bundles’ worth at once and a siege giant carries four.`, 'While they fill it, shield bearers stand in front of them, and rams and towers wait for a way wide enough. Zombies fetch nothing. They walk in, and their bodies fill it.', 'Aim at the first crossing. If the line backs up, raiders at the rear fetch more brushwood to widen it.'],
   steps: ['Pick Moat and point at level ground inside the build area. Drag to dig a row, or a wider block.', 'Dig right up to the rock or the edge on both sides. They walk round any gap.', 'Put archers where they can see the bank.', 'To get your own people over, lay a Drawbridge across it.'],
   good: ['Rams and siege towers', 'Sappers', 'Holding a crowd in front of your archers', 'Two rows, too wide for a ladder or a warg'],
   bad: ['Ladder carriers, who lay a ladder over a single row', 'Brushwood, when nobody shoots at those who bring it', 'Anything that flies', 'Zombie bears, which swim', 'Wargs, which leap over a single row', 'A Dornak, which wades through with its riders dry'],
-  uses: { label: `Takes ${trapCapacity('moat')} bundles`, note: 'What was thrown in stays there. Between waves in Survival, and at any time in The Long Siege, you can dig it out for up to half the price.', own: 'Your ordinary troops drown if they fall in.', safe: false }, also: ['bridge', 'ladderman', 'archer'],
+  uses: { label: `${trapCapacity('moat')} bundles to fill`, note: 'Bundles stay in the moat. Dig them out between waves in Survival or at any time in The Long Siege for up to half the original cost.', own: 'Your ordinary troops drown if they fall in.', safe: false }, also: ['bridge', 'ladderman', 'archer'],
   know: { text: 'At the siege of Jerusalem in 1099 heralds offered a silver penny to anyone who threw three large stones into the ditch, so that a siege tower could be rolled up to the wall.', source: 'HistoryNet, First Crusade: Siege of Jerusalem', url: 'https://www.historynet.com/first-crusade-siege-of-jerusalem.htm' },
 });
 piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
@@ -417,7 +417,7 @@ piece('traps', 'snare', [['Wound', 'None'], ['Holds for', '8 s']], {
   steps: [lay('Snare'), 'It is small, so put it in a gap or right in front of something they want.', 'Make sure an archer or a guard can reach that spot.'],
   good: ['A single dangerous raider, such as a captain', 'The cheapest trap there is', 'Gaps one person wide'],
   bad: ['Nobody nearby to use the time', 'Groups. The rest keep walking'],
-  uses: { label: 'Used once', note: `One raider, then the loop is spent. Rearming in Survival costs ${price(SNARE_REARM_COST)}.`, own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
+  uses: { label: 'Catches one raider', note: `Rearming in Survival costs ${price(SNARE_REARM_COST)}.`, own: unlit, safe: true }, also: ['archer', 'caltrops', 'captain'],
   know: { text: 'In the 1380s the French count Gaston Phébus wrote a famous hunting book with a section on snares and traps. He did not like them much, and thought them less noble than the chase.', source: 'The Morgan Library & Museum', url: 'https://www.themorgan.org/exhibitions/illuminating-the-medieval-hunt' },
 });
 piece('traps', 'oil', [['Burns for', '14 s'], ['Burn', '1 HP every 1.2 s'], ['Unlit', '1 raider in 3 slips']], {
@@ -493,7 +493,7 @@ add('mechanisms', 'signal', 'Trigger cord', 'rope', [['Cost', '1 credit each'], 
   bad: ['Using a rope where you need a cord. A rope pulls, a cord only gives the signal', 'Leading a cord through burning oil', 'Starting at the device. The trigger comes first'], also: ['trip', 'plate', 'lever', 'contact', 'rope'],
   know: { text: 'Hero of Alexandria built a mechanical play almost ten minutes long. It ran by itself on ropes, knots and simple machines, with no one to help it along.', source: 'Wikipedia, Hero of Alexandria', url: 'https://en.wikipedia.org/wiki/Hero_of_Alexandria' },
 });
-gear('bow', 'Fixed crossbow', 'archer', [['Shots', 'One each raid'], ['Settings', 'Fire bolt, Aim low']], {
+gear('bow', 'Fixed crossbow', 'archer', [['Settings', 'Fire bolt, Aim low']], {
   what: 'A crossbow on a stand that shoots by itself when its cord is pulled. It shoots straight ahead, once.',
   how: ['Nobody aims it. It shoots along its guide, so turn it until it points down the path.', 'A second bow from the side makes it hard to be in the wrong place. The example has one straight ahead and one at the side.', 'Fire bolt lights wood or spilled oil. Aim low sends the bolt into the ground about five metres away, which is what you want for oil.'],
   steps: ['Under Mechanisms choose Crossbow and place it behind the spot you want to hit.', 'Turn it toward the path. Top view shows best where it points.', 'Put a Trip line where the raider should stand when the bolt comes, and run a Cord from the line to each bow.', 'Test. A miss usually means that the line is not where the bolts cross.'],
@@ -628,7 +628,7 @@ gear('ring', 'Joined ropes', 'rope', [['Joins', 'Ropes and chains'], ['Each stre
   uses: { label: spent, note: `The first stretch lets go once. ${reset}`, own: 'The log hits anyone who stands there.', safe: false },
   know: { text: 'The Inca kept their tax lists and store counts on cords. Knotted strings hung from a main cord, and more strings were tied on to those, sometimes four deep.', source: 'Smarthistory, The Inka khipu', url: 'https://smarthistory.org/?p=62478' },
 });
-add('mechanisms', 'sand', SPEC.sand.name, 'sand', [['Cost', price(SPEC.sand.cost)], ['A new stone', price(SPEC.stone.cost)], ['Lasts', `${trapCapacity('sand')} landings`], ['Size', size('sand')], ...long('sand')], {
+add('mechanisms', 'sand', SPEC.sand.name, 'sand', [['Cost', price(SPEC.sand.cost)], ['A new stone', price(SPEC.stone.cost)], ['Size', size('sand')], ...long('sand')], {
   what: 'A low heap of sand to put under a hanging weight. The stone lands softly and stays whole, so you do not have to buy a new one.',
   how: ['Hard ground stops a stone almost at once, and a stone that falls from half a metre or more cracks. Sand gives way. It stops the stone over a hand’s breadth instead, so the force is much smaller.', 'It has a limit. A stone that falls flat is safe from about six metres, and one that falls at an angle from about three. A log or a deck lands more softly too.', 'Raiders get no help from it. The stone hits them before it reaches the sand, and it hurts them as much as before. They wade through the bed and take no notice of it.', 'Each landing throws some sand out. A very hard one counts double. When most of it is gone, the bed is thin and stones may crack again.'],
   steps: ['Choose Sand bed next to the stones, in the Trap designer or in the yard.', 'Put it on the ground right under the weight. Top view helps you to set it in the middle.', 'Test the trap and look at where the stone comes down. If it swings or bounces off a raider, put a second bed there.', 'After a raid pick the bed to see how many landings are left, and top it up. In The Long Siege the Repair button does it.'],

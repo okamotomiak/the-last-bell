@@ -39,9 +39,23 @@
 .g-list button:hover { border-image: var(--art-plaque-hv); } .g-list button .icon { color: var(--color-dim); flex: none; }
 .g-list [aria-current] { border-image: var(--art-plaque-on) !important; color: #ffd98a; font-weight: 700; text-shadow: 0 1px 2px #000; } .g-list [aria-current] .icon { color: #ffd98a; }
 
-.g-view { grid-area: 2 / 2; position: relative; z-index: 3; min-width: 0; pointer-events: none; }
+.g-view { grid-area: 2 / 2; position: relative; z-index: 3; min-width: 0; pointer-events: none; container-type: inline-size; }
 .g-cover { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--color-pitch2); color: var(--color-dim); }
-.g-tools { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; justify-content: center; gap: 6px; } .g-tools > * { pointer-events: auto; } .g-tools > .btn { background: var(--color-pitch); } .g-tools .seg .btn { padding-inline: 14px; } .g-tools .seg { padding: 0 2px; }
+.g-tools { position: absolute; left: 10px; right: 10px; bottom: 14px; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.g-tools > * { pointer-events: auto; }
+.g-play-tools { display: flex; gap: inherit; }
+.g-play-tools > .btn { background: var(--color-pitch); }
+.g-tools .seg .btn { padding-inline: 14px; }
+.g-tools .seg { padding: 0 2px; }
+/* Keep the replay controls together when the picture narrows beside the page. */
+@container (max-width: 500px) {
+  .g-tools { left: 6px; right: 6px; gap: 4px; }
+  .g-tools .seg > .btn { padding-inline: 8px; font-size: .94rem; }
+  .g-tools .seg .icon { display: none; }
+}
+@container (max-width: 350px) {
+  .guide .g-tools .seg > .btn { padding-inline: 6px; font-size: 14px; }
+}
 
 .g-hint { position: absolute; top: 12px; left: 0; right: 0; margin-inline: auto; width: fit-content; max-width: calc(100% - 20px); padding: 4px 12px; border-radius: 4px; background: rgb(17 24 27 / 0.72); color: var(--color-chalk); font-size: 0.92rem; text-align: center; }
 .g-line { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: rgb(17 24 27 / 0.6); } .g-line i { display: block; height: 100%; background: var(--color-ochre); transform-origin: 0 0; }

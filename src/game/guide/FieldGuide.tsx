@@ -84,8 +84,13 @@ function IllustratedPage({ e, go: navigate, spot }: PageProps) {
       {(!shown || bad) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
-        {mode === 'play' && <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} /><B n="turn" label="From the start" go={() => start(id, 'play')} /></>}
-        <B n="fit" label="Reset the view" k="yard" go={reset} />
+        <div className="g-play-tools">
+          {mode === 'play' && <>
+            <B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} />
+            <B n="turn" label="From the start" go={() => start(id, 'play')} />
+          </>}
+          <B n="fit" label="Reset the view" k="yard" go={reset} />
+        </div>
       </div>
       {mode === 'play' && <Progress />}
       {mode === 'model' && <p className="g-hint">{coarse() ? 'Drag to turn it. Use two fingers to come closer or move it.' : 'Drag to turn it, scroll to come closer, right-drag to move it.'}</p>}
