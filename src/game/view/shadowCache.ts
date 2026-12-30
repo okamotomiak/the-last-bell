@@ -84,7 +84,7 @@ export function keepShadows(gl: THREE.WebGLRenderer, sun: THREE.DirectionalLight
     if (!map.enabled || (!map.autoUpdate && !map.needsUpdate) || lights.length !== 1 || lights[0] !== sun || !S.autoUpdate) return draw.apply(map, args);
     fit();
     const all: THREE.Mesh[] = [], signs: [THREE.Mesh, number[] | null][] = [];
-    scene.traverseVisible(o => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) { all.push(m); signs.push([m, sign(m)]); } });
+    scene.traverseVisible(o => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow && m.layers.mask) { all.push(m); signs.push([m, sign(m)]); } });
     const c = S.camera, here = [...sun.matrixWorld.elements.slice(12, 15), ...sun.target.matrixWorld.elements.slice(12, 15), c.left, c.right, c.top, c.bottom, c.near, c.far, S.mapSize.x, S.mapSize.y, camera.layers.mask, map.type];
     let again = still.look(signs); if (lost || here.some((v, i) => v !== frame[i])) { again = true; lost = false; frame = here; }
     if (still.kept.size < FEW) return draw.apply(map, args);

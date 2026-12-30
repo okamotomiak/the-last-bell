@@ -9,6 +9,7 @@ import type { Wound } from '../../sim/wounds.ts';
 import { frameAt, pose, POSE as NUMBERS, type Index, type Recording } from '../recording.ts';
 import { Closeup } from './closeup.ts';
 import { loader, Retry } from './gltf.ts';
+import { Kin } from './lod.ts';
 import { animalModel, BeastRig, newPose, type AnimalModel, type Body } from './beastRig.ts';
 import { PawTrack } from './beastGait.ts';
 import { play, roam, tread, type ClipName } from './dornakClips.ts';
@@ -170,12 +171,13 @@ export class Dornaks {
     now: () => this.base, make: scene => scene.children[0] as Body, free: m => { m.geometry.dispose(); m.material.map?.dispose(); m.material.normalMap?.dispose(); m.material.dispose(); },
     wear: base => { this.clear(); this.install(base); this.redraw?.(); },
   });
+  /** its levels */ private kin?: Kin;
   /** Lets go of everything drawn from the model, but not of the model itself. */
   private clear() { for (const { mesh } of this.pool) { this.group.remove(mesh); mesh.skeleton.dispose(); mesh.material.dispose(); } this.pool.length = this.used = 0; }
   begin() { this.near.tick(this.used > 0); for (let i = 0; i < this.used; i++) this.pool[i].mesh.visible = false; this.used = this.n = this.nPrints = 0; }
   request() {
     if (this.asked || this.base) return; this.asked = true;
-    loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { this.install(scene.children[0] as Body); this.redraw?.(); }).catch(e => { console.warn('Drawing a plain Dornak until its model loads', e); this.retry.later(() => { this.asked = false; this.redraw?.(); }); });
+    loader.loadAsync('/actors/dornak.glb').then(({ scene }) => { const base = scene.children[0] as Body; this.install(base); this.kin = new Kin('dornak', base, () => loader.loadAsync('/campaign/detail/dornak.glb').then(({ scene }) => { const fine = scene.children[0] as Body; breakable(fine); return fine; })); this.redraw?.(); }).catch(e => { console.warn('Drawing a plain Dornak until its model loads', e); this.retry.later(() => { this.asked = false; this.redraw?.(); }); });
   }
   install(base: Body) {
     breakable(base); this.base = base; const { skinIndex, skinWeight } = base.geometry.attributes, { joints, support } = base.userData;
@@ -250,7 +252,7 @@ export class Dornaks {
       coat(mesh.material, 'dornak', item.stamp, 'float fore=smoothstep(.3,.7,q.z); float head=smoothstep(1.7,2.2,q.z); float leg=(1.-smoothstep(.8,1.2,q.y))*(1.-smoothstep(2.4,2.7,q.z));');
       this.pool.push(item); this.group.add(mesh);
     }
-    const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
+    item.mesh.geometry = this.base.geometry; const { mesh, stamp } = item, o = this.pose(mesh as unknown as Body, b, a, floor, tick, seed, r, idx, ws), { rig } = o; mesh.visible = true;
     let burst = o.dead >= FALLS / HZ; rig.write(mesh, o.breath); planks(mesh, rig, burst, o.dead - FALLS / HZ); mesh.position.set(o.x, floor, o.z); mesh.quaternion.setFromAxisAngle(up, o.yaw); mesh.scale.setScalar(1);
     // on the bank of a moat it stands tipped about its shoulders
     const tilt = 2 * Math.atan2(Math.hypot(a[3], a[5]), Math.hypot(a[4], a[6])) * Math.sign(a[3] * a[6] - a[4] * a[5]) * (1 - s(o.dead, 0, 1.5));
@@ -265,7 +267,7 @@ export class Dornaks {
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
     const mat = mesh.material; mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost;
     if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost;
-    return true;
+    this.kin?.fit(mesh, selected); return true;
   }
   private board(b: BodyMeta, a: Float32Array, floor: number, o: ReturnType<Dornaks['pose']>, model: T.Matrix4) {
     const B = this.boards[this.n++] ??= { id: '', u: 0, dead: -1, phase: 0, going: 0, at: new T.Matrix4(), x: 0, z: 0, floor: 0, yaw: 0, sunk: 0 }, i = o.rig.id.spine2, q = o.rig.rest[i];
@@ -388,7 +390,7 @@ export class Dornaks {
   }
   private readonly hold = new WorkPose();
   dispose() {
-    this.near.end(); this.clear();
+    this.near.end(); this.kin?.dispose(); this.kin = undefined; this.clear();
     if (this.base) { this.base.geometry.dispose(); this.base.material.map?.dispose(); this.base.material.dispose(); }
     this.base = undefined; this.asked = false;
   }

@@ -18,3 +18,4 @@ node tools/graphics-bench/who-yard.mjs http://localhost:4700 castle,frost --top 
 - **`gpuMs`, `fps`, `low1`** include drawing. When `gpu` says SwiftShader the processor drew the pictures: these are software-rendered numbers and say nothing about frame rates on a graphics card. `low1` is the slowest picture of the run.
 - **`coldWorstMs`** is the worst picture of the first pass, where shaders and models arrive.
 - **`who-yard.mjs`** counts without drawing, so it takes a few seconds a scene. It splits the calls and triangles of every mesh into the main view, the sun's shadow map and everything else, which is mostly the mirror of the water.
+- `who.mjs http://localhost:4700 men100` counts one picture object by object and pass by pass, in under a minute. `--of footman-2 --at 420 --near 3 --shots folder` looks at one body instead, and `--and "&whole"` draws everybody without levels of detail.

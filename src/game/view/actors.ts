@@ -5,13 +5,14 @@ import { loader, Retry } from './gltf.ts';
 import { Batch, pen } from './batch.ts';
 import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { affordable, closeup, DETAILED } from './closeup.ts';
+import { bodyBall, Crowd, fits, jointBalls, lists, type Ball } from './lod.ts';
 import { hangKilt } from './kilt.ts';
 import { depth, modelMaterial } from './material.ts';
 import { thin } from './surface.ts';
 import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 import { WargRig } from './wargRig.ts';
 
-const identity = new T.Matrix4(), scratch = new T.Matrix4();
+const rowAt = new T.Matrix4(), scratch = new T.Matrix4();
 const origin = new T.Vector3(), size = new T.Vector3(), turnA = new T.Quaternion(), turnB = new T.Quaternion(), to = new T.Vector3(), much = new T.Vector3(), BIND = (i: number) => i === 14 ? 5 : i === 15 ? 9 : i, /** and with the finer joints */ FINE = (i: number) => i < 16 ? BIND(i) : i < 18 ? (i === 16 ? 3 : 7) : i < 24 ? 0 : [3, 7, 5, 9][i - 24];
 const ankle = .333;
 // Each row ends in a reserved appearance slot after the last joint.
@@ -21,16 +22,20 @@ function palette(rows: number, joints: number) {
   return new T.DataTexture(new Float32Array(rows * width * 4), width, rows, T.RGBAFormat, T.FloatType);
 }
 
-const skin = /* glsl */ `
+// People stand in the yard by their joints alone, so their instance matrix has nothing to say but which row is theirs: they are drawn in another order than
+// they were stamped in (lod.ts). Engines have a place of their own and are drawn as they come.
+const ROW = 'int lbRow() { return int(instanceMatrix[0][0] + .5); }\nconst mat4 lbHere = mat4(1.);\n#define instanceMatrix lbHere', PLAIN_ROW = 'int lbRow() { return gl_InstanceID; }';
+const skin = (row: string) => /* glsl */ `
 uniform highp sampler2D uPoses;
+${row}
 attribute vec4 _bones;
 attribute vec4 _blend;
 mat4 pose(float index) {
-  int x = int(index) * 4;
-  return mat4(texelFetch(uPoses, ivec2(x, gl_InstanceID), 0),
-              texelFetch(uPoses, ivec2(x+1, gl_InstanceID), 0),
-              texelFetch(uPoses, ivec2(x+2, gl_InstanceID), 0),
-              texelFetch(uPoses, ivec2(x+3, gl_InstanceID), 0));
+  int x = int(index) * 4, y = lbRow();
+  return mat4(texelFetch(uPoses, ivec2(x, y), 0),
+              texelFetch(uPoses, ivec2(x+1, y), 0),
+              texelFetch(uPoses, ivec2(x+2, y), 0),
+              texelFetch(uPoses, ivec2(x+3, y), 0));
 }
 void main() {
   mat4 worldPose = pose(_bones.x) * _blend.x;
@@ -38,13 +43,13 @@ void main() {
   if (_blend.z > 0.) worldPose += pose(_bones.z) * _blend.z;
   if (_blend.w > 0.) worldPose += pose(_bones.w) * _blend.w;
 `;
-export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean) {
+export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean, row = false) {
   const previous = mat.onBeforeCompile;
-  mat.customProgramCacheKey = () => shadow ? 'lb-actor-depth' : 'lb-actor';
+  mat.customProgramCacheKey = () => (shadow ? 'lb-actor-depth' : 'lb-actor') + (row ? '' : '-siege');
   mat.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
     shader.uniforms.uPoses = poses;
-    shader.vertexShader = shader.vertexShader.replace('void main() {', skin)
+    shader.vertexShader = shader.vertexShader.replace('void main() {', skin(row ? ROW : PLAIN_ROW))
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(mat3(worldPose) * objectNormal);')
       .replace('#include <begin_vertex>', 'vec3 transformed = (worldPose * vec4(position, 1.)).xyz;')
       .replace('normal / (iSc * iSc)', 'objectNormal / (iSc * iSc)');
@@ -222,6 +227,7 @@ export class ActorBatch extends Batch {
       if (!skin) return;
       this.dress(name, skin.map);
       this.wear(skin);
+      this.levels(name, generation);
     } catch (error) {
       console.warn('Using modular rig for ' + name, error);
       this.retry.later(() => { if (generation === this.generation) this.started = false; });
@@ -231,6 +237,31 @@ export class ActorBatch extends Batch {
   private wear({ geometry, binds, soles, hinges, map }: Wear) {
     this.surface.map = map; this.binds = binds; this.soles = soles; this.hinges = hinges;
     this.install({ geometry, materials: [this.surface] }, true);
+  }
+
+  // For the levels (lod.ts): the balls around the joints, how tall they are at rest, what turns a joint of the light model into that of the detailed
+  // one, and the rows below everybody's own, in which those near by have their joints for the detailed one.
+  private balls: Float32Array = new Float32Array(0); private tall = 1; private turns: T.Matrix4[] = []; private extra = 0; private own: number[] = [];
+  private levels(name: string, generation: number) {
+    const g = this.mesh.geometry, size = new T.Vector3(); this.balls = jointBalls(g, this.joints - 1); g.computeBoundingBox(); g.boundingBox!.getSize(size); this.tall = Math.max(size.x, size.y, size.z);
+    const crowd = this.crowd = new Crowd(this.mesh, { ball: (i, out) => this.ball(i, out), row: i => this.nearRow(i) }, DETAILED.has(name) ? { name, free: f => { f.geometry.dispose(); f.map?.dispose(); }, fetch: async () => {
+      const [skin, l] = await Promise.all([this.ready(name, '/campaign/detail/' + name + '.glb', generation), lists('detail/' + name)]); if (!skin) throw Error('no longer wanted'); skin.map.anisotropy = 8;
+      this.turns = Array.from({ length: this.joints - 1 }, (_, i) => { if (this.beast) return this.binds[i].clone().invert().multiply(skin.binds[i]); const at = i - 16, light = this.hinges[at], fine = skin.hinges[at]; return light && fine ? light.clone().invert().multiply(fine) : this.binds[FINE(i)].clone().invert().multiply(skin.binds[FINE(i)]); });
+      return { geometry: skin.geometry, map: skin.map, lists: l };
+    } } : undefined);
+    void lists(name).then(l => { if (this.crowd !== crowd) return; if (l && !fits(l, g)) console.warn('The levels of ' + name + ' are of another model: run scripts/make-lods.ts'); crowd.give(l); });
+  }
+  private ball(i: number, out: Ball) { bodyBall(this.poses.value.image.data as Float32Array, i * this.joints * 16, this.balls, this.tall, out); }
+  /** The row with the joints of the ith for the detailed model. Made when it is first asked for in a picture. */
+  private nearRow(i: number) {
+    let row = this.own[i]; if (row !== undefined) return row; row = this.own[i] = this.n + this.extra++; this.room(row + 1);
+    const data = this.poses.value.image.data as Float32Array, w = this.joints * 16, from = i * w, to = row * w;
+    for (let j = 0; j < this.joints - 1; j++) scratch.fromArray(data, from + j * 16).multiply(this.turns[j]).toArray(data, to + j * 16);
+    for (let k = w - 16; k < w; k++) data[to + k] = data[from + k]; return row;
+  }
+  private room(rows: number) {
+    const old = this.poses.value; if (rows <= old.image.height) return; let height = old.image.height; while (height < rows) height *= 2;
+    const next = palette(height, this.joints); next.image.data!.set(old.image.data!); this.poses.value = next; old.dispose();
   }
 
   // The light mesh is kept while the detailed one is worn, and comes back as soon as nobody looks closely any more.
@@ -340,9 +371,9 @@ export class ActorBatch extends Batch {
     if (name === 'warg') this.surface.side = T.DoubleSide;
     this.surface.roughness = .82;
     this.surface.color.setScalar(1.25);
-    animate(modelMaterial(this.surface), this.poses, false);
+    animate(modelMaterial(this.surface), this.poses, false, true);
     this.shadow.onBeforeCompile = depth.onBeforeCompile;
-    animate(this.shadow, this.poses, true);
+    animate(this.shadow, this.poses, true, true);
     if (ROLES.includes(name as Role)) { vary(this.surface, name as Role, false); vary(this.shadow, name as Role, true); }
     this.mesh.customDepthMaterial = this.shadow;
   }
@@ -361,16 +392,11 @@ export class ActorBatch extends Batch {
     if (!this.started && typeof window !== 'undefined') void this.load(name);
     if (!this.binds.length) return;
     if (closeup.on && !this.asked && DETAILED.has(name) && affordable()) void this.sharpen(name);
-    const old = this.poses.value;
-    if (this.n >= old.image.height) {
-      const next = palette(old.image.height * 2, this.joints);
-      next.image.data!.set(old.image.data!);
-      this.poses.value = next;
-      old.dispose();
-    }
+    this.room(this.n + 1);
     if (dye) pen.tint(dye, 1.68);
     else pen.r = pen.g = pen.b = 1;
-    this.put(identity);
+    rowAt.elements[0] = this.n;
+    this.put(rowAt);
     // Castle longbowmen and raider bowmen share a rig and a draw call.
     const data = this.poses.value.image.data as Float32Array;
     data[this.appearance] = look % LOOKS;
@@ -416,6 +442,7 @@ export class ActorBatch extends Batch {
     return out.fromArray(this.poses.value.image.data as Float32Array, (instance * this.joints + index) * 16);
   }
   override end() {
+    this.extra = this.own.length = 0;
     super.end();
     if (this.n) this.poses.value.needsUpdate = true;
   }
@@ -431,5 +458,6 @@ export class ActorBatch extends Batch {
     this.shadow.dispose();
     this.poses.value.dispose();
     super.dispose();
+    this.crowd = undefined;
   }
 }

@@ -1,5 +1,6 @@
 // Instanced drawing without allocation: set the pen, then stamp a shape wherever it belongs.
 import type { Closeup } from './closeup.ts';
+import type { Crowd } from './lod.ts';
 import type { StainLayer } from './blood.ts';
 import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
@@ -49,6 +50,8 @@ export class Batch {
   whole = false;
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
+  /** Shares everybody out over lighter and more detailed models. */
+  crowd?: Crowd;
   begin() { this.near?.tick(this.n > 0); this.n = 0; }
   put(m: THREE.Matrix4) {
     if (this.n >= this.cap) this.grow(this.cap * 2);
@@ -61,16 +64,17 @@ export class Batch {
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
     this.stain?.end(this.n);
+    if (this.crowd?.share(this.n)) return;
     let moved = false; for (const [i, a] of this.at.entries()) if (this.sent[i].send(a, this.n) && !i) moved = true;
     if (this.bounded && (moved || this.sphered !== this.n)) this.bound();
   }
   private bound() {
     const m = this.mesh; if (!(m.boundingSphere instanceof Reach)) { const s = m.boundingSphere = new Reach(); m.frustumCulled = true; chooses(m, s); }
-    around(m, this.sphered = this.n, m.boundingSphere as Reach); if (this.model && !this.whole) coarser(m.geometry, [m.material].flat().some(o => !!(o as THREE.MeshStandardMaterial).map));
+    around(m, this.sphered = this.n, m.boundingSphere as Reach); /* a crowd has lists of its own, and counts on the index being the model's */ if (this.model && !this.whole && !this.crowd) coarser(m.geometry, [m.material].flat().some(o => !!(o as THREE.MeshStandardMaterial).map));
   }
   /** For scenery that never moves. */
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
     const b = new Batch(geo, { cap: at.length, ...o }); b.bounded = true; pen.reset(); at.forEach((m, i) => { pen.seed = (i * 0.137) % 1; b.put(m); }); b.end(); return b;
   }
-  dispose() { this.near?.end(); this.stain?.dispose(); this.mesh.geometry.dispose(); this.mesh.dispose(); }
+  dispose() { this.near?.end(); this.crowd?.dispose(); this.stain?.dispose(); this.mesh.geometry.dispose(); this.mesh.dispose(); }
 }

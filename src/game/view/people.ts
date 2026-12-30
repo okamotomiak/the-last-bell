@@ -20,7 +20,7 @@ import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, footholds, stepOf, strideOf, tread, type Foot, type Noise } from './gait.ts';
-import { fitKit } from './field-kit.ts';
+import { fitKit, inOrder, level } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
@@ -1777,7 +1777,7 @@ export class PeopleArt {
     const trim = this.guardTrim[i];
     if (!trim.mesh.geometry.index) {
       const g = guardGear(i)!;
-      trim.install({ geometry: g, materials: [fx] });
+      trim.install({ geometry: g, materials: [fx] }); level(trim, 'trim_' + i);
       g.dispose();
     }
     pen.r = pen.g = pen.b = 1;
@@ -1791,6 +1791,7 @@ export class PeopleArt {
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
   }
   installKit(kit: import('./retinue.ts').Retinue) {
+    { const { pavise } = this.b, g = pavise.mesh.geometry; if (!g.index) { g.setIndex(inOrder(g)); level(pavise, 'made_pavise'); } } // made here and not in the kit, and the finest thing in a crowd of crossbowmen
     const paint = (m?: THREE.Material) => { if (m && m.name in SHIELDS && !m.userData.lbLooks) { m.userData.lbLooks = true; paintShield(m, SHIELDS[m.name]); } };
     fitKit(kit, 'person', this.b, (_, { materials }) => materials.forEach(paint));
     for (const s of ['heater', 'round', 'tower'] as const) paint((this.b[s].mesh.material as THREE.Material[])[0]);
