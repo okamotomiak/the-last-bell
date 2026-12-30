@@ -55,7 +55,7 @@ Bytes and requests are exact. Times are SwiftShader's: the first picture of a ya
 
 ## Does it give back what it took?
 
-`walk.mjs` goes through ten maps and the title in one page, over and over, and counts what the living canvases hold after each: textures and their megabytes, buffers, programs, contexts, and the heap after a collection. Whatever still grows from one round to the next is a leak. `--shots folder --size 960x900` keeps a picture of every map, without the menus.
+`walk.mjs` goes through ten maps, a new Long Siege and the title in one page, over and over, and counts what the living canvases hold after each: textures and their megabytes, buffers, programs, contexts, and the heap after a collection. Whatever still grows from one round to the next is a leak. `--shots folder --size 960x900` keeps a picture of every map, without the menus.
 
 ```
 node tools/graphics-bench/walk.mjs http://localhost:4700 --rounds 3

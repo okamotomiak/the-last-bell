@@ -12,7 +12,7 @@ import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
-import { letGo } from '../view/letGo.ts';
+import { letGo, onLoan } from '../view/letGo.ts';
 import { Particles } from '../view/particles.ts';
 import { calm } from '../view/live.ts';
 import { useGame } from '../store.ts';
@@ -89,7 +89,7 @@ type Props = {
 };
 
 function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario, site?: Site) {
-  const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  const r = onLoan(new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }));
   r.setPixelRatio(background ? 1 : Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.14;
