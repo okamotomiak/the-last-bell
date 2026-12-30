@@ -18,6 +18,8 @@ For final shots, prioritize the highest-quality available meshes, textures, skin
 
 Keep battle frame budgets and quality settings independent of the film renderer. Preserve the cue IDs and recorded dialogue clock in [[src/game/campaign/reel.ts|the reel]] and [[src/game/campaign/playback.ts|playback]]. Check voice and lip sync, captions, pause, resume, seek, skip, mute, replay and live fallback before accepting any recut.
 
+For levels of detail, culling, shadows, graphics settings, loading and what to run after a model changes, see [[docs/rendering|the rendering guide]].
+
 ## Where to make a change
 
 | Player experience | Start here | Preserve |
@@ -121,7 +123,7 @@ On the original Mac, the optional experiment folders under `~/Documents/Codex/20
 ### Levels of detail
 
 - [[src/game/view/lod.ts|Levels of detail]] choose for every person, weapon and beast, each picture, the lightest list of triangles that lies less than about a pixel off the whole model. It depends on the camera and on nothing before it. `Crowd` shares an instanced batch out over its levels, `Kin` does it for beasts with a skeleton of their own, and `finery` fetches the detailed models one at a time within `MODEL_BUDGET`.
-- The lists are in `public/lod/`. They are over the corners of the shipped models, so after packing any of `public/actors/`, `public/campaign/detail/`, `public/field-kit.glb`, `reinforce-kit.glb` or `lance.glb` anew, run `npm i --no-save meshoptimizer && node --experimental-strip-types --no-warnings scripts/make-lods.ts [name]`. A list that does not fit its model is left alone and that model is drawn whole. `tests/lod.test.ts` tells.
+- The lists are in `public/lod/`. They are over the corners of the shipped models, so after packing any of `public/actors/`, `public/campaign/detail/`, `public/kit/`, `reinforce-kit.glb` or `lance.glb` anew, run `npm i --no-save meshoptimizer && node --experimental-strip-types --no-warnings scripts/make-lods.ts [name]`. A list that does not fit its model is left alone and that model is drawn whole. `tests/lod.test.ts` tells.
 - `scripts/check-lods.ts` compares the outlines of all levels on poses from recorded battles. `?whole` in the address draws everybody whole, to compare. `tools/graphics-bench/who.mjs` counts who is drawn with how many triangles.
 - Without a camera, as in tests, and in the field guide everybody is drawn by the one mesh of the batch as before.
 
