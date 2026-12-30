@@ -19,8 +19,8 @@ import { MODELS, modelOf, modelView } from './models.ts';
 import { cost } from '../../sim/model.ts';
 import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
-import { COMMANDER, TOPICS, topicOf, type Topic } from './commander.ts';
-import { CommanderPage } from './Commander.tsx';
+import { COMMANDER, TOPICS, topicOf, topicPortrait, type Plan, type Topic } from './commander.ts';
+import { CommanderPage, useRaidPlan } from './Commander.tsx';
 import { benchShut, closeGuide, now, openGuide, tryExample, view } from './open.tsx';
 
 type Mode = 'still' | 'model' | 'play';
@@ -82,7 +82,7 @@ function Picture({ id, name }: { id: string; name: string }) {
 
 
 /** The picture of a page, or its icon while there is none. */
-function Face({ e, size }: { e: Entry | Topic; size: number }) { if ('face' in e) return <img className="g-face" src={e.face} alt="" width={size} height={size} loading="lazy" />; const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
+function Face({ e, size, plan }: { e: Entry | Topic; size: number; plan?: Plan }) { if ('face' in e) return <img className="g-face" src={plan ? topicPortrait(e, plan) : e.face} alt="" width={size} height={size} loading="lazy" />; const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
 const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : topicOf(id)?.name ?? (isPage(id) ? entryOf(id).name : 'Front page'));
 type Go = (to: string, spot?: string) => void;
 const HAS = { example: 'g-example', stop: 'g-stop', how: 'g-how', steps: 'g-steps', good: 'g-good', bad: 'g-bad', also: 'g-also' } as const;
@@ -91,7 +91,7 @@ function Tags({ tag, set }: { tag: Tag | null; set: (t: Tag | null) => void }) {
   return <div className="g-tags" role="group" aria-label="Show only some raiders">{(Object.keys(TAGS) as Tag[]).map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => set(tag === t ? null : t)}>{TAGS[t].name}</button>)}</div>;
 }
 /** The front page: who is coming, then a card for every page. */
-function Front({ go, tag, setTag }: { go: Go; tag: Tag | null; setTag: (t: Tag | null) => void }) {
+function Front({ go, tag, setTag, plan }: { go: Go; plan: Plan; tag: Tag | null; setTag: (t: Tag | null) => void }) {
   const f = now.faces, head = useRef<HTMLHeadingElement>(null); useEffect(() => { head.current?.focus({ preventScroll: true }); }, []);
   const card = (e: Entry, note?: string) => <li key={e.id}><button type="button" className="g-card" data-page={e.id} onClick={() => go(e.id, note ? 'stop' : undefined)}><Face e={e} size={72} /><b>{e.name}</b>{note && <small>{note}</small>}</button></li>;
   return (
@@ -99,7 +99,7 @@ function Front({ go, tag, setTag }: { go: Go; tag: Tag | null; setTag: (t: Tag |
       <h2 id="g-name" ref={head} tabIndex={-1} className="sr-only">Front page</h2>
       {f && <section className="g-now"><h3>{f.title}</h3><p>Open one to see how to stop it.</p><ul className="g-cards">{f.ids.map(id => card(entryOf(id), id === f.taker ? 'Took the bell' : 'How to stop it'))}</ul></section>}
       <button type="button" className="g-tochart" onClick={() => go(CHART)}><Icon n="shield" size={30} /><span><b>What beats what</b>Every raider against everything you can build, on one page</span></button>
-      <section id="g-shelf-commander"><h3>{COMMANDER}</h3><p>Who leads the raiders, what they know of your castle, and whom they would send.</p><ul className="g-cards">{TOPICS.map(t => <li key={t.id}><button type="button" className="g-card" data-page={t.id} onClick={() => go(t.id)}><Face e={t} size={72} /><b>{t.name}</b></button></li>)}</ul></section>
+      <section id="g-shelf-commander"><h3>{COMMANDER}</h3><p>Who leads the raiders, what they know of your castle, and whom they would send.</p><ul className="g-cards">{TOPICS.map(t => <li key={t.id}><button type="button" className="g-card" data-page={t.id} onClick={() => go(t.id)}><Face e={t} plan={plan} size={72} /><b>{t.name}</b></button></li>)}</ul></section>
       {SHELVES.map(s => <section key={s.group} id={`g-shelf-${s.group}`}><h3>{s.name} <small>{s.count}</small></h3>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}
         {s.sets.map((x, i) => { const list = x.pages.filter(e => s.group !== 'raiders' || tagged(e.id, tag)); return list.length > 0 && <div key={i}>{x.name && <h4>{x.name}</h4>}<ul className="g-cards">{list.map(e => card(e))}</ul></div>; })}</section>)}
     </article>
@@ -151,6 +151,7 @@ function Words({ e, go, spot }: { e: Entry; go: Go; spot: { current: string | un
 }
 
 export default function FieldGuide() {
+  const raid = useRaidPlan();
   const at = useGame(g => g.guide), id = at === 'fasten' ? 'rope' : at, paged = isPage(id), e = paged ? entryOf(id) : null, topic = topicOf(id), row: readonly { id: string; name: string }[] = topic ? TOPICS : PAGES, single = useGame(g => g.single);
   const [list, setList] = useState(false), [typed, setTyped] = useState(''), [tag, setTag] = useState<Tag | null>(null), [open, setOpen] = useState<ReadonlySet<string>>(new Set()), [past, setPast] = useState<string[]>([]);
   const nav = useRef<HTMLElement>(null), box = useRef<HTMLInputElement>(null), spot = useRef<string | undefined>(undefined), hits = useMemo(() => search(typed), [typed]);
@@ -173,7 +174,7 @@ export default function FieldGuide() {
     };
     window.addEventListener('keydown', pressed, true); return () => window.removeEventListener('keydown', pressed, true);
   });
-  const line = (x: Entry | Topic, says?: string) => <li key={x.id}><button type="button" aria-current={x.id === id ? 'page' : undefined} onClick={() => go(x.id)}><Face e={x} size={30} /><span>{x.name}{says && <small>{words(says, coarse(), useGame.getState().own)}</small>}</span></button></li>;
+  const line = (x: Entry | Topic, says?: string) => <li key={x.id}><button type="button" aria-current={x.id === id ? 'page' : undefined} onClick={() => go(x.id)}><Face e={x} plan={raid.p} size={30} /><span>{x.name}{says && <small>{words(says, coarse(), useGame.getState().own)}</small>}</span></button></li>;
   const set = e && setOf(e.id);
   return (
     <div className="guide">
@@ -191,7 +192,7 @@ export default function FieldGuide() {
             {on && <>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}{s.sets.map((x, i) => { const pages = x.pages.filter(p => s.group !== 'raiders' || tagged(p.id, tag)); return pages.length > 0 && <div key={i}>{x.name && <h3>{x.name}</h3>}<ul>{pages.map(p => line(p))}</ul></div>; })}</>}</section>; })}</>}
       </nav>
       {list && <button type="button" className="g-shade" aria-label="Close the list" onClick={() => setList(false)} />}
-      {e ? <><Picture id={e.id} name={e.name} /><Words e={e} go={go} spot={spot} /></> : topic ? <CommanderPage id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : <Front go={go} tag={tag} setTag={setTag} />}
+      {e ? <><Picture id={e.id} name={e.name} /><Words e={e} go={go} spot={spot} /></> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
     </div>
   );
 }
