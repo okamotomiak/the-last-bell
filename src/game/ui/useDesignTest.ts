@@ -12,7 +12,7 @@ import {
 } from '../designerTest.ts';
 import { newRecording, firstFailure, joinKind, since, type Recording } from '../recording.ts';
 import type { Film } from './DesignScene.tsx';
-import type { Site } from '../designYard.ts';
+import { testEntry, type Site } from '../designYard.ts';
 import { loadPhysics } from '../view/wreck.ts';
 import { play as effect, preload, soundOf, strainSound } from '../sound.ts';
 
@@ -65,7 +65,7 @@ function runner(
       .then((R) => {
         if (stopped) return;
         const copy = structuredClone(start);
-        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent, copy.sc, copy.onBench);
+        trial = new DesignTest(R, copy.start, copy.scout, copy.opponent, copy.sc, copy.onBench, copy.route);
         step(0);
       })
       .catch((e) => {
@@ -135,9 +135,8 @@ export function useDesignTest(error: (message: string) => void) {
   }, [present]);
   useEffect(() => () => job.current?.terminate(), []);
   const start = useCallback(
-    (draft: Blueprint, wind: TestWind, scout?: V3, opponent?: Opponent, site?: Site) => {
+    (draft: Blueprint, wind: TestWind, scout?: V3, opponent?: Opponent, site?: Site, route?: V3[]) => {
       const { bp, sc } = trialRun(draft, wind, site);
-      if (site && scout) scout = [scout[0] + site.at[0], 0, scout[2] + site.at[2]];
       stop();
       preload();
       rate(1);
@@ -146,7 +145,7 @@ export function useDesignTest(error: (message: string) => void) {
       wait(true);
       pending.current = true;
       job.current = runner(
-        { start: bp, scout, opponent, sc, onBench: !site },
+        { start: bp, ...testEntry(scout, route, site), opponent, sc, onBench: !site },
         (data) => {
           const first = !live.current;
           applyTest(rec, data, !!site);

@@ -57,7 +57,7 @@ import type { StressMode } from '../stressRead.ts';
 import type { Stress } from '../../sim/stress.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import type { Yard, Centre } from '../designYard.ts';
-import { buildArea, clearStart, landAt, landUnder, outsideError, testSite, yardFit } from '../designYard.ts';
+import { buildArea, clearStart, landAt, landUnder, outsideError, pathFits, testSite, yardFit } from '../designYard.ts';
 import { DesignScene, YardLayer, linesAt, type Film } from './DesignScene.tsx';
 import {
   drawingSpace,
@@ -103,7 +103,7 @@ function ropeSpot(pt: XY, lines: DrawnLine[], snap: boolean, skip?: string) {
 // Join tags stand clear of the join, so its hardware stays in view.
 const tag = (p: XY): XY => ({ x: p.x + 26, y: p.y - 26 });
 export type Tool =
-  'signal' | 'arch' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry';
+  'signal' | 'arch' | Stock | 'select' | 'rope' | 'chain' | 'pulley' | 'wire' | 'link' | 'joint' | 'spikes' | 'erase' | 'pan' | 'entry' | 'route';
 export type Brush = StockBrush & { arch?: import('../../sim/model.ts').ArchSize };
 export type Pending = { knot?: Hold; stake?: V3; brace?: Knot };
 export type BenchCommand = (key: string, fine: boolean) => boolean;
@@ -148,6 +148,8 @@ export type DesignBoardProps = {
   village: boolean;
   message: (text: string) => void;
   scout: V3;
+  route: V3[];
+  addStroke: (points: V3[]) => void;
   placeScout: (at: V3) => void;
   cut: (s: Snip) => void;
   cutting: boolean;
@@ -167,12 +169,35 @@ type Drag = {
   knot?: Hold;
   wire?: boolean;
   wasMoved?: boolean;
+  stroke?: V3[];
   handle?: Handle;
   pointerId: number;
 };
 const fixed = (n: number) => (Math.abs(n) < 0.005 ? '0' : Number(n.toFixed(2)).toString());
 const line = (a: XY, b: XY) => ({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
 const dots = (a: XY[]) => a.map((p) => p.x + ',' + p.y).join(' ');
+/** Arrows are spaced in pixels so a fine stroke stays readable at any zoom. */
+function RaiderPath({ points }: { points: XY[] }) {
+  const arrows = [];
+  let ahead = 36;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i-1], b = points[i], d = gap(a, b);
+    const turn = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    while (ahead < d) {
+      const x = a.x + (b.x - a.x) * ahead / d, y = a.y + (b.y - a.y) * ahead / d;
+      arrows.push(<path key={arrows.length} d="M-6 -6 L6 0 L-6 6 L-3 0 Z" transform={`translate(${x} ${y}) rotate(${turn})`} />);
+      ahead += 68;
+    }
+    ahead -= d;
+  }
+  const end = points.at(-1)!;
+  return <g className="raider-path" stroke="#31231a" fill="#ffda7d">
+    <polyline points={dots(points)} fill="none" strokeWidth={5} strokeLinejoin="round" opacity={.7} />
+    <polyline points={dots(points)} fill="none" stroke="#ffda7d" strokeWidth={3} strokeDasharray="8 5" />
+    {arrows}
+    <circle cx={end.x} cy={end.y} r={5} strokeWidth={2} />
+  </g>;
+}
 function Grid({ space, view, plane, area }: { space: Space; view: Viewpoint; plane: number; area: Rect }) {
   const lines = [],
     s = space.screen,
@@ -667,6 +692,12 @@ export function DesignBoard(props: DesignBoardProps) {
       setMoved(true);
     }
     if (g.handle) return;
+    if (!g.button && tool === 'route') {
+      const stroke = g.stroke ??= [floor(g.start)];
+      const last = stroke.at(-1)!, p = floor(pt);
+      if (Math.hypot(p[0] - last[0], p[2] - last[2]) >= .4) stroke.push(p);
+      return;
+    }
     if (g.orbit) {
       camera({
         ...g.camera,
@@ -748,6 +779,17 @@ export function DesignBoard(props: DesignBoardProps) {
       const to = p?.gear ? { to: p.id } : f ? { to: f.line.id, line: true as const } : undefined;
       if (!to) return warn('Choose a mechanism or the middle of a rope.');
       if (edit(signal(bp, timber, to), timber.id)) activate('select', timber.id);
+      return;
+    }
+    if (tool === 'route') {
+      const points = [...(g.stroke ?? (pulled ? [floor(g.start)] : [])), floor(pt)];
+      if (!pathFits(points, yard)) return warn('Keep the path inside the test area.');
+      const stroke: V3[] = [];
+      for (const p of points) {
+        const prev = stroke.at(-1) ?? props.route.at(-1) ?? scout;
+        if (Math.hypot(p[0] - prev[0], p[2] - prev[2]) > .05) stroke.push(p);
+      }
+      if (stroke.length) props.addStroke(stroke);
       return;
     }
     if (tool === 'entry') {
@@ -895,7 +937,12 @@ export function DesignBoard(props: DesignBoardProps) {
     focus?.ground && drag?.stake !== undefined && cursor
       ? focus.ground.map((p, i) => (drag.stake === i ? screen(stake(cursor)) : p))
       : undefined;
-  const scoutAt = screen([scout[0], yard ? -yard.floor : 0, scout[2]]);
+  // Keep the line in draft coordinates even while the test runs in a translated yard.
+  const ground = yard ?? site?.yard;
+  const onGrid = ([x, , z]: V3) => bench0.screen([x, ground ? landAt(ground, x, z) : 0, z]);
+  const scoutAt = onGrid(scout);
+  const way = [scoutAt, ...props.route.map(onGrid), ...(drag?.stroke ?? []).map(onGrid)];
+  if (tool === 'route' && cursor && !drag?.button) way.push(onGrid(floor(cursor)));
   return (
     <div className="bench-viewport">
       <div className="bench-readouts">
@@ -1179,6 +1226,7 @@ export function DesignBoard(props: DesignBoardProps) {
               </g>
             );
           })}
+          {axis === 1 && way.length > 1 && <RaiderPath points={way} />}
           {!film && axis === 1 && (
             <g className="scout-start" transform={'translate(' + scoutAt.x + ' ' + scoutAt.y + ')'}>
               <path d="M -7 1 L 0 -9 L 7 1 L 0 -2 Z" fill="#ffad79" stroke="#391f18" />
