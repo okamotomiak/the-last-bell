@@ -228,17 +228,17 @@ function pile(g: T.BufferGeometry, l: Lists | undefined): Pile {
 }
 /** The levels of one kind of beast. Each has a mesh and bones of its own, so there is nothing to share out: it only draws less of its model. */
 export class Kin {
-  private base: Hide; private light: Pile; private worn?: { of: Hide; pile: Pile }; private fine?: Fine; private size: number; private middle = new T.Vector3(); private reach: number; private gone = false;
+  private base: Hide; private light?: Pile; private worn?: { of: Hide; pile: Pile }; private fine?: Fine; private size = 1; private middle = new T.Vector3(); private reach = 1; private gone = false;
   constructor(name: string, base: Hide, /** fetches the detailed one, on the same bones */ finer?: () => Promise<Hide>) {
-    this.base = base; this.light = pile(base.geometry, undefined); base.geometry.computeBoundingBox(); const b = base.geometry.boundingBox!, s = b.getSize(new T.Vector3()); this.size = Math.max(s.x, s.y, s.z); b.getCenter(this.middle); this.reach = s.length() * .9;
+    this.base = base; if (!base.geometry.index) return; /* only bones: nothing to make lighter */ this.light = pile(base.geometry, undefined); base.geometry.computeBoundingBox(); const b = base.geometry.boundingBox!, s = b.getSize(new T.Vector3()); this.size = Math.max(s.x, s.y, s.z); b.getCenter(this.middle); this.reach = s.length() * .9;
     if (typeof window === 'undefined') return;
-    void lists(name).then(l => { if (this.gone || !l) return; this.unpile(this.light); this.light = pile(base.geometry, l); });
+    void lists(name).then(l => { if (this.gone || !l) return; this.unpile(this.light!); this.light = pile(base.geometry, l); });
     if (finer) this.fine = { name, px: 0, last: 0, state: 'none', bytes: 0, guess: 24 * 1048576, drop: () => { const w = this.worn; this.worn = undefined; if (w) { this.unpile(w.pile); shed(w.of); } }, fetch: async () => { const [of, l] = await Promise.all([finer(), lists('detail/' + name)]); if (this.gone) { shed(of); return 0; } this.worn = { of, pile: pile(of.geometry, l) }; return weigh(of.geometry, [of.material.map]); } };
   }
   /** Once it stands where it is drawn. One that has lost a part keeps the model it was given. */
   fit(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>, picked = false) {
     const { base, light } = this, whole = mesh.geometry === base.geometry; mesh.onBeforeRender = mesh.onBeforeShadow = nothing; if (mesh.userData.lent) { mesh.userData.lent = false; mesh.material.map = base.material.map; } // only what was put on here: the field guide puts on others
-    if (!whole || !sight.on || closeup.on) return; mesh.updateMatrix(); const e = mesh.matrix.elements, { x, y, z } = V.copy(this.middle).applyMatrix4(mesh.matrix), k = Math.sqrt(Math.max(e[0] ** 2 + e[1] ** 2 + e[2] ** 2, e[4] ** 2 + e[5] ** 2 + e[6] ** 2)), r = this.reach * k;
+    if (!light || !whole || !sight.on || closeup.on) return; mesh.updateMatrix(); const e = mesh.matrix.elements, { x, y, z } = V.copy(this.middle).applyMatrix4(mesh.matrix), k = Math.sqrt(Math.max(e[0] ** 2 + e[1] ** 2 + e[2] ** 2, e[4] ** 2 + e[5] ** 2 + e[6] ** 2)), r = this.reach * k;
     const inside = seen(x, y, z, r); if (!inside && !(mesh.castShadow && shades(x, y, z, r))) { mesh.visible = false; return; }
     const px = pixels(this.size * k, x, y, z, picked), off = slack(), w = this.worn; if (inside && this.fine && graphics.now.detail && PLAIN * px > off) finery.want(this.fine, px);
     const near = w && PLAIN * px > off, { geometry, levels } = near ? w.pile : light; mesh.geometry = geometry; if (near) { mesh.material.map = w.of.material.map; mesh.userData.lent = true; }
@@ -249,7 +249,7 @@ export class Kin {
   }
   private unpile({ geometry: g }: Pile) { for (const k in g.attributes) g.deleteAttribute(k); g.dispose(); }
   /** Lets go of its levels. The model itself is whoever's who made this. */
-  dispose() { this.gone = true; if (this.fine) finery.forget(this.fine); this.unpile(this.light); }
+  dispose() { this.gone = true; if (this.fine) finery.forget(this.fine); if (this.light) this.unpile(this.light); }
 }
 const nothing = () => {}, shed = (m: Hide) => { m.geometry.dispose(); m.material.map?.dispose(); m.material.normalMap?.dispose(); m.material.dispose(); };
 /** Up to how many pixels tall each level is used at `high`, for scripts/check-lods.ts. */
