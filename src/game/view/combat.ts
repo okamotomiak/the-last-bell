@@ -138,7 +138,6 @@ function stance(type: string, w: Arms, t: number, half: number, met: boolean, sh
   if (w.board === 'tower') burden(t);
   if (w.two) {
     if (type === 'troll') wield(LOW[0] + .02 * drift, LOW[1] + .02 * breath, LOW[2], LOW[3] + .05 * sway, LOW[4], 0);
-    
     else if (type === 'knight') longGuard(t, free, close, breath, sway, drift);
     else guards(type, t, close);
   } else {
@@ -480,7 +479,7 @@ function kick(type: string, p: number, half: number, blocked: boolean) {
 export function combat(type: string, sweep: boolean, p: number, d: Duel, k: number, seed: number, tick: number, walk: number) {
   const w = ARMS[type], ready = d.ready; if (!w || !(ready > 0) && !sweep) return;
   const t = tick / 60 * (.92 + .16 * seed) + seed * 40, half = Math.max(.3, d.gap * .5 / k), swing = sweep || !!d.swing;
-  stance(type, w, t, half, SHIELDED.has(d.foe), d.short ?? 0, BIG.has(d.foe) ? 0 : d.cut ? seg(d.since!, RUNS_ON, RUNS_ON + 40) : 1); if (type === 'guard' && d.foe === 'golem') F[GS] += .15; /* at arm's length: seized and thrown, it swings round with him and does not whip over */ F0.set(F); gives = catches = 0;
+  stance(type, w, t, half, SHIELDED.has(d.foe), d.short ?? 0, BIG.has(d.foe) ? 0 : (d.cut ? seg(d.since!, RUNS_ON, RUNS_ON + 40) : 1) * (1 - clamp(d.own || 0, 0, 1)) /* out of a blow he comes back to the plain guard first */); if (type === 'guard' && d.foe === 'golem') F[GS] += .15; /* at arm's length: seized and thrown, it swings round with him and does not whip over */ F0.set(F); gives = catches = 0;
   const kicking = !sweep && d.swing?.kick;
   if (d.swing && !sweep && !kicking) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
