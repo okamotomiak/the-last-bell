@@ -65,6 +65,7 @@ export function runes(o: Told, hp: number) {
 }
 
 // Cracks run through the stone where the noise crosses its middle, wider and further as it is hurt.
+function runeLight(m: T.MeshStandardMaterial) { m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1;\n#endif'); }; m.customProgramCacheKey = () => 'golem-runes'; }
 function crack(m: T.MeshStandardMaterial, hurt: { value: number }, power: { value: number }) {
   m.onBeforeCompile = s => {
     s.uniforms.uHurt = hurt; s.uniforms.uPower = power; s.uniforms.uN = uniforms.uN;
@@ -77,7 +78,8 @@ function crack(m: T.MeshStandardMaterial, hurt: { value: number }, power: { valu
         float far = line / slope, wide = .008 + .014 * uHurt, run = smoothstep(1. - uHurt * .8, 1.06 - uHurt * .8, where + .24) * step(.001, uHurt);
         gCrack = (1. - smoothstep(wide * .5, wide, far)) * run; gCore = (1. - smoothstep(0., wide * .4, far)) * run;
         diffuseColor.rgb *= 1. - .88 * gCrack;`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.09, .85, .52) * gCore * smoothstep(.35, .9, uHurt) * uPower * .5;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.09, .85, .52) * gCore * smoothstep(.35, .9, uHurt) * uPower * .5;')
+      .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1 * gCore * uHurt * uPower;\n#endif'); // see airGlow.ts
   };
   m.customProgramCacheKey = () => 'golem-stone';
 }
@@ -168,7 +170,7 @@ class Golem {
   private hurt = { value: 0 }; private power = { value: 1 }; private stir = { value: .004 }; private skins: T.SkinnedMesh[] = []; lod = new T.LOD(); bent: Bent; hands: Hands;
   constructor(kit: Kit) {
     this.root = clone(kit.root); const bones = kit.skeleton.bones.map(b => this.root.getObjectByName(b.name) as T.Bone), skeleton = new T.Skeleton(bones, kit.skeleton.boneInverses);
-    this.mats = kit.mats.map(m => m.clone()); crack(this.mats[0], this.hurt, this.power); sway(this.mats[2], this.stir);
+    this.mats = kit.mats.map(m => m.clone()); crack(this.mats[0], this.hurt, this.power); sway(this.mats[2], this.stir); runeLight(this.mats[1]);
     kit.levels.forEach((g, i) => {
       const s = new T.SkinnedMesh(g, i ? this.mats.slice(0, 3) : this.mats); s.bind(skeleton, kit.bind); s.boundingSphere = g.boundingSphere!.clone();
       s.castShadow = s.receiveShadow = true; s.raycast = () => {}; this.skins.push(s); this.lod.addLevel(s, [0, 17, 36][i], .06);

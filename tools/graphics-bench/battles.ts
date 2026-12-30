@@ -48,6 +48,7 @@ const sky = (weather: Scenario['weather'], more: Partial<Scenario> = {}): (() =>
 Object.assign(MAKE, {
   river: () => { const v = newSurvival('normal', 5, 'classic', false, 'ford'), s = { ...survivalScenario(v), weather: { sky: 'day', rain: 0, wind: [1.5, .5] }, duration: 90 } as Scenario; return { s, b: bp(s, [], men(['guard', 'archer', 'knight'], 12, 6, 14)), t: 20 }; }, mill: under('edrun-mill', {}, 16), sea: under('lantern', { sky: 'day' }, 16), dawn: sky({ sky: 'dawn', rain: 0, wind: [1.4, .5] }), dusk: sky({ sky: 'dusk', rain: 0, wind: [2, .4] }),
   rain: sky({ sky: 'storm', rain: .8, wind: [2.5, 1] }), snow: sky({ sky: 'day', rain: 0, wind: [1.6, .4] }, { snow: true }), night: sky({ sky: 'night', rain: 0, wind: [1.2, .4] }),
+  golem: () => { const s = yard({ ...big, seed: 77, weather: { sky: 'night', rain: 0, wind: [1.2, .4] }, groups: [{ t: 0, count: 2, type: 'golem' }] }); return { s, b: bp(s, [], men(['vanguard'], 10, 2, 14, 1.8)), t: 14 }; },
   blaze: () => { const m = MAKE.fire(); return { ...m, s: { ...m.s, weather: { sky: 'day', rain: 0, wind: [2.5, 1] } } }; },
 });
 MAKE.long = () => { throw new Error('made apart'); };

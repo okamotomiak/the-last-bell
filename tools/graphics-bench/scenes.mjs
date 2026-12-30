@@ -22,5 +22,6 @@ export const SCENES = {
   rain:     { play: 'rain', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
   snow:     { play: 'snow', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
   night:    { play: 'night', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  golem:    { play: 'golem', from: 640, step: 2, cam: [-3, 3.4, 4, -7.6, 2, 13] },
   blaze:    { play: 'blaze', from: 700, step: 2, cam: [8, 8, 15, 0, 1, 0] },
 };

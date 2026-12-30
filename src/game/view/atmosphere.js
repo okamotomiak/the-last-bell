@@ -3,6 +3,7 @@
 import * as T from 'three';
 import { clouds, lighting, composite } from './skylight.js';
 import { grade, grading } from './grade.js';
+import { glow } from './airGlow.ts';
 
 const U = (value) => ({ value });
 const vec = (...xyz) => new T.Vector3(...xyz);
@@ -159,7 +160,9 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     steps: U(32),
   };
   const surface = { image: U(null), airLight: U(null), solarTint: U(vec(1, 0.65, 0.31)), hasAir: U(true) };
-  const last = yard ? grade((material, to) => { renderer.setRenderTarget(to); const clear = renderer.autoClear; renderer.autoClear = !material.transparent; plane.material = material; renderer.render(screen, ortho); renderer.autoClear = clear; }) : null;
+  const last = yard ? grade((material, to) => { renderer.setRenderTarget(to); const clear = renderer.autoClear; renderer.autoClear = !material.transparent && !to.scissorTest; plane.material = material; renderer.render(screen, ortho); renderer.autoClear = clear; }, (to) => {
+    to.scissorTest = false; renderer.setRenderTarget(to); renderer.getClearColor(paper); const see = renderer.getClearAlpha(); renderer.setClearColor(0, 0); renderer.clear(); renderer.setClearColor(paper, see);
+  }) : null;
   if (last) Object.assign(surface, last.uniforms);
   const scatter = new T.ShaderMaterial({
     uniforms: v,
@@ -265,6 +268,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     renderer.render(screen, ortho);
   }
   function draw(scene, camera, world, time, options = {}) {
+    if (yard) glow.forget();
     const { glass, focus, dusk = 0, cut = false, battle = false, calm = false, shot = '' } = options;
     const raw = () => (glass ? glass.shoot(scene, camera, focus, dusk) : renderer.render(scene, camera));
     const sun = world?.sun,
@@ -386,6 +390,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
       }
     }
   }
+  const paper = new T.Color();
   const gold = vec(1, 0.65, 0.31),
     rainColor = vec(0.52, 0.69, 0.84),
     rainHaze = vec(0.21, 0.26, 0.31),

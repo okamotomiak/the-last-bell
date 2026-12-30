@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { Glow, burning, glow, lanterns, panes } from '../src/game/view/airGlow.ts';
+
+const eye = () => { const c = new THREE.PerspectiveCamera(45, 16 / 9, .15, 900); c.position.set(0, 2, 20); c.lookAt(0, 2, 0); c.updateMatrixWorld(); return c; };
+test('a torch across the yard glows, a dark yard costs nothing', () => {
+  const g = new Glow(), c = eye(); g.begin(c); assert.equal(g.strength, 0);
+  g.at(3, 2, 0, .3); assert.equal(g.strength, 1);
+  const x = new THREE.Vector3(3, 2, 0).project(c).x * .5 + .5; assert.ok(g.x0 < x && g.x1 > x && g.x1 - g.x0 < .05 && g.y0 < .5 && g.y1 > .5);
+  g.begin(c); assert.equal(g.strength, 0, 'nothing is remembered');
+});
+test('what is behind the eye or beside the picture does not count, and what is around the eye fills it', () => {
+  const g = new Glow(), c = eye(); g.begin(c); g.at(0, 2, 40, 1); g.at(30, 2, 0, 1); g.at(6, 2, 20, .3); assert.equal(g.strength, 0);
+  g.at(0, 2, 20.2, 1); assert.deepEqual([g.x0, g.y0, g.x1, g.y1, g.strength], [0, 0, 1, 1, 1]);
+});
+test('a far spark fades in instead of popping', () => {
+  const g = new Glow(), c = eye(), at = (r: number) => { g.begin(c); g.at(0, 2, 0, r); return g.strength; };
+  let last = 0; const all = Array.from({ length: 60 }, (_, i) => at(i * .002)); for (const k of all) { assert.ok(k >= last && k - last < .2, `${last} to ${k}`); last = k; } assert.equal(all[0], 0); assert.equal(last, 1);
+});
+test('of the particles only those that shine count', () => {
+  const g = new Glow(), c = eye(), P = [0, 2, 0, .3, 5, 2, 0, .3], S = new Array(8).fill(0), C = [.5, .4, .3, 1, 2, 1, .2, 1];
+  g.begin(c); g.sparks(P, S, C, [0, 0, 0, 0, 2, 0, 0, 0], 2); assert.equal(g.strength, 0);
+  g.sparks(P, S, C, [0, 0, 0, 0, 1, 0, 1, 0], 2); assert.equal(g.strength, 1); assert.ok(g.x0 > .55, 'only around the flame');
+});
+test('lit panes are found in a shape, at the hours when lamps burn', () => {
+  const box = new THREE.BoxGeometry(1, 1, 1), n = box.attributes.position.count, kind = (k: number) => { const g = box.clone(); g.setAttribute('aS', new THREE.Float32BufferAttribute(new Array(n * 4).fill(k), 4)); return g; };
+  assert.equal(panes(kind(2)), null); assert.ok(panes(kind(8))!.radius > .8);
+  const m = new THREE.Mesh(kind(8)); m.position.set(0, 2, 0); m.updateMatrixWorld(); const c = eye();
+  lanterns(m.geometry, m, .25); glow.begin(c); assert.equal(glow.strength, 0, 'by day');
+  lanterns(m.geometry, m, 4); glow.begin(c); assert.equal(glow.strength, 1, 'at night'); glow.begin(c); assert.equal(glow.strength, 0);
+  const many = new THREE.InstancedMesh(box.clone(), undefined, 2); many.setMatrixAt(0, new THREE.Matrix4().setPosition(0, 2, 0)); many.setMatrixAt(1, new THREE.Matrix4().setPosition(1, 2, 0));
+  burning(many, .5); glow.begin(c); assert.equal(glow.strength, 1);
+  many.geometry.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0]), 4)); burning(many, .5); glow.begin(c); assert.equal(glow.strength, 0, 'cold coals');
+});
