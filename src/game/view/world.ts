@@ -2,6 +2,7 @@
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
+import { keepShadows } from './shadowCache.ts';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import { waterline } from '../coast.ts';
@@ -560,7 +561,8 @@ export class World {
     const stones = dressing(all, f, this.look, this.shore.ford); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
   }
   /** A tiny copy of the sky that metal can mirror. */
-  bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
+  private shade?: () => void;
+  bake(gl: THREE.WebGLRenderer) { this.shade?.(); this.shade = keepShadows(gl, this.sun); const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
   private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => t.as !== 'hill' && Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = s.snow ? 0 : high ? 3400 : 900;
@@ -844,6 +846,6 @@ export class World {
     g.end();
     this.detailedGrass?.end();
   }
-  dispose() { for (const b of this.bankParts) b.dispose(); if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
+  dispose() { this.shade?.(); for (const b of this.bankParts) b.dispose(); if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
 }
 const V = new THREE.Vector3(), TONES = ['#748443', '#898745', '#667939', '#988453'].map(C);

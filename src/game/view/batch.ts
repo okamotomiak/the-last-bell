@@ -4,6 +4,7 @@ import type { StainLayer } from './blood.ts';
 import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
+import { Sent } from './sent.ts';
 
 /** In place of heat: one of ours, drawn with a light along the edge so they stand out from stone. */
 export const HOME = -9;
@@ -16,7 +17,7 @@ export const pen = {
 const BIG = new THREE.Sphere(new THREE.Vector3(), 1e5);
 export class Batch {
   stain?: StainLayer;
-  mesh: THREE.InstancedMesh; n = 0; private cap: number; private at: THREE.InstancedBufferAttribute[] = [];
+  mesh: THREE.InstancedMesh; n = 0; private cap: number; private at: THREE.InstancedBufferAttribute[] = []; private sent: Sent[] = [];
   constructor(geo: THREE.BufferGeometry, o: { cap?: number; mat?: THREE.Material; cast?: boolean; receive?: boolean } = {}) {
     this.cap = o.cap ?? 32; this.mesh = new THREE.InstancedMesh(geo, o.mat ?? fx, this.cap);
     const m = this.mesh; m.castShadow = o.cast ?? true; m.receiveShadow = o.receive ?? true; m.frustumCulled = false; m.boundingSphere = BIG; m.customDepthMaterial = depth; m.raycast = () => {}; m.visible = false; m.count = 0; m.matrixAutoUpdate = false;
@@ -25,7 +26,7 @@ export class Batch {
   private grow(cap: number) {
     const g = this.mesh.geometry, mk = (n: number, old?: THREE.InstancedBufferAttribute) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * n), n); a.setUsage(THREE.DynamicDrawUsage); if (old) (a.array as Float32Array).set(old.array as Float32Array); return a; };
     const [M, C, A, B] = this.at; this.cap = cap; this.mesh.dispose();
-    this.at = [mk(16, M), mk(3, C), mk(4, A), mk(4, B)]; this.mesh.instanceMatrix = this.at[0];
+    this.at = [mk(16, M), mk(3, C), mk(4, A), mk(4, B)]; this.sent = this.at.map(() => new Sent()); this.mesh.instanceMatrix = this.at[0];
     g.setAttribute('iCol', this.at[1]); g.setAttribute('iA', this.at[2]); g.setAttribute('iB', this.at[3]);
   }
   // The pack owns the shared model. Each batch owns its instance buffers,
@@ -54,7 +55,7 @@ export class Batch {
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
     this.stain?.end(this.n);
-    for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
+    for (const [i, a] of this.at.entries()) this.sent[i].send(a, this.n);
   }
   /** For scenery that never moves. */
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
