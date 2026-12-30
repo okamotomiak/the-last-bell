@@ -33,6 +33,7 @@ import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
+import { RIDER, pageOfKind, powerOf, worthText } from './power.ts';
 
 export type Fact = [label: string, value: string];
 export interface Uses { label: string; /** what wears it out */ note: string; /** does it hurt your own side */ own: string; safe: boolean }
@@ -85,13 +86,16 @@ const add = (group: Group, id: string, name: string, icon: string, facts: Fact[]
 /** What it takes to have this in the Long Siege. */
 const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [...(unlockAfter(k)?[['In Survival','After wave '+unlockAfter(k)] as Fact]:[]), ['In the Long Siege', k === 'longbow' ? priceText(trainingPrice(k)) + ' per pair' : priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
 const piece = (group: Group, k: Kind, more: Fact[], t: Text) => add(group, k, SPEC[k].name, k, [['Cost', price(SPEC[k].cost)], ...(SPEC[k].mat === 'trap' || isStairs(k) ? [] : [['Weight', kg(weight(k))] as Fact]), ['Size', size(k)], ...more, ...long(k)], t);
-const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k) && !unlockAfter(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost * hireCount(k)) + (k === 'longbow' ? ' per pair' : '') : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
+/** The power score (power.ts) of somebody who fights, and what each credit buys of it. */
+const might = (k: UnitKind | RaiderType): Fact[] => { const p = powerOf(pageOfKind(k)); return !p ? [['Power score', `Counted with the ${UNIT_SPEC[RIDER[k] as RaiderType].name.toLowerCase()}`]] : [['Power score', p.power.toLocaleString('en-US')], ...(p.worth === null ? [] : [['Power score / cost', worthText(p.worth)] as Fact])]; };
+const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.includes(k) && !unlockAfter(k); add('people', k, UNIT_SPEC[k].name, k, [['Cost', !away ? price(UNIT_SPEC[k].cost * hireCount(k)) + (k === 'longbow' ? ' per pair' : '') : k === 'villager' ? `${BASE.grow} food, by themselves` : priceText(PRICE[k])], ['Health', `${UNIT_SPEC[k].hp} hits`], ...might(k), ...more, ...(away ? [...long(k).slice(1), ['Found in', 'The Long Siege'] as Fact] : long(k))], t); };
 const house = (k: BuildingKind, more: Fact[], t: Text) => { const s = SITE[k]; add('village', k, SPEC[k].name, k, [...long(k).map(([a, b]): Fact => [a === 'In the Long Siege' ? 'Cost' : a, b]), ['Goes up in', sec(s.build)], ['Workers', s.hands ? String(s.hands) : 'None'], ...(s.makes ? [['Brings in', `${s.rate} ${s.makes} a second`] as Fact] : []), ...more, ['Found in', 'The Long Siege']], t); };
 const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'ladder' ? 'ladderman' : k,
   RAIDERS[k].name, k === 'crew' ? 'people' : k, [
     ['Health', `${FOLK[k].hp} hits`],
     ['Speed', FOLK[k].pace === 1 ? `${m(TUNE.raiderSpeed)} a second` : `${Math.round(FOLK[k].pace * 100)}% of a footman`],
     ['Wave cost', `${TROOP_COST[k]} points` + (k === 'dornak' ? ' with riders' : '')],
+    ...might(k),
     ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
     ...more,
   ], t);
@@ -981,7 +985,7 @@ raider('wyvern', [['Army', 'Fantasy'], ['Lands beside', 'Your engines']], {
 });
 
 // ---- help from outside, and mounts ----
-const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...more], t);
+const helper = (k: RaiderType, more: Fact[], t: Text) => add('people', k, RAIDERS[k].name, k, [['Health', `${FOLK[k].hp} hits`], ['Wave cost', `${TROOP_COST[k]} points, it comes with its rider or a call`], ['Kill XP', String(bodyCost(k))], ...might(k), ...more], t);
 const calling = (who: 'horn' | 'eagle'): Fact[] => [['In Survival', `${price(CALLS[who].price)}, for one battle`], ['In the Long Siege', `${priceText(HELP[who].price)}, again after ${HELP[who].rest} s`]];
 helper('reliefCavalry', [...calling('horn'), ['Plate armour', 'Stops most arrows and all thrown knives']], {
   what: 'Blow the horn, and six knights gallop in from behind the raiders.',

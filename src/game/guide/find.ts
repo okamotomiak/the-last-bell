@@ -4,6 +4,9 @@ import { armyName } from '../../sim/armies.ts';
 import { COMMANDER, TOPICS, type Topic } from './commander.ts';
 import { ENTRIES, GROUPS, entryOf, type Entry, type Group } from './entries.ts';
 
+/** The page of charts, Power.tsx. */
+export const POWER: Topic = { id: 'power', name: 'Power charts', face: '/ui/units/knight.webp', line: 'Every fighter compared by power, price, toughness, damage and duels won.' };
+
 /** The raiders in smaller sets, in reading order. The test fails when one is left out. */
 export const SETS: [name: string, ids: string[]][] = [
   ['Rank and file', ['footman', 'axeman', 'shield', 'blackKnight', 'ladderman', 'crew', 'torch', 'orc', 'zombie']],
@@ -44,6 +47,7 @@ const ALSO: Record<string, string> = {
 };
 const plain = (t: string) => t.toLowerCase().replace(/\[([^\]|]*)\|[^\]]*\]/g, '$1').replace(/\(?\{\w+\}\)?/g, '').replace(/[’']/g, '').replace(/\s+/g, ' ');
 const INDEX: { e: Entry | Topic; name: string; also: string; lines: (readonly [string, string])[] }[] = [...PAGES.map(e => ({ e, name: plain(e.name), also: plain(`${ALSO[e.id] ?? ''} ${GROUPS[e.group as Group].name}`), lines: [e.what, ...e.how, ...e.good, ...e.bad, ...e.steps].map(t => [t, plain(t)] as const) })),
+  { e: POWER, name: plain(POWER.name), also: 'score cost value strength stats statistics compare graphs numbers balance', lines: [[POWER.line, plain(POWER.line)]] },
   ...TOPICS.map(e => ({ e, name: plain(e.name), also: plain(`${COMMANDER} captain ai scouts strategy plan`), lines: [[e.line, plain(e.line)] as const] }))];
 export interface Hit { page: Entry | Topic; /** the line it was found in, when the name does not say why it is here */ line?: string }
 /** Pages that hold every word typed: names first, then other words for them, then what the pages say. */
