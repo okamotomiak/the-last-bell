@@ -2,6 +2,7 @@
 // only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
 // Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
 import { isBow, isKnight, label, type V3 } from './model.ts';
+import { FLIGHT_SPEED as SPEED } from './roster.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { land, lift, under, unseen } from './irregulars.ts';
@@ -14,7 +15,7 @@ import { able, type Person, type Units } from './units.ts';
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
 export const WING = { fly: ANIM.wall, dive: ANIM.roof, land: ANIM.work, clutch: ANIM.crank, shove: ANIM.sweep } as const;
 export const FLOCK = 5, BATS_STAY = 20 * HZ, DAZED = 55, LONELY = 2.4;
-const SPEED: Record<string, number> = { batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 }, ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
+const ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
 export const flyer = (u: { type: string }) => u.type in SPEED;
 export const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && !(u.mem.ride && sheltered(us, o)) && pick(o));

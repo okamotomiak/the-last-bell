@@ -16,6 +16,7 @@ Open **Trap designer** from the title screen for a clean bench or from a yard to
 The field guide has a **Trap designer** group with a page for each trigger, device and line tool. **How these work** in the designer opens it. The design on the bench is set aside and comes back when the guide closes. Each page has an example trap that the player can open whole or build step by step.
 
 - The examples are in `src/game/mechanismPlans.ts`, under the id of the page. The picture on the page, the designer and the tests all use the same plan.
+- Add three illustrated moments to `src/game/guide/stories.ts` for each example. Link them to events in the demo so that the pictures still jump to the right action if the timing changes. `tests/guide.test.ts` checks the artwork and plays each demo to verify the order of those events.
 - A new kind in `fittings` needs a page in `entries.ts`, an example and a demo. `tests/mechanism-guide.test.ts` fails until it has them, and runs every example from several starting places.
 - Raiders walk round anything that hangs below head height, so hold a swinging load higher than that.
 

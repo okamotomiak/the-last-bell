@@ -1,6 +1,6 @@
 // Makes the woodcuts for guide pages and panels that had only a photograph or a painted icon: cut from the sheets in public/woodcuts, or drawn here in the same ink.
 // node scripts/guide-woodcuts.mjs [ids…] writes public/ui/guide/*.webp and needs playwright, which is not a dependency of the game (CUTS in src/game/portraits.ts names them).
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH ?? 'playwright');
 
@@ -53,7 +53,11 @@ const CLEAR = 'tree-mark';
 const RED_CART = 'raidVolley';
 
 const uri = f => `data:image/webp;base64,${readFileSync(f).toString('base64')}`;
-const only = process.argv.slice(2), todo = [...Object.keys(CUT), ...Object.keys(DRAWN), RED_CART].filter(id => !only.length || only.includes(id));
+// Existing guide portraits may be custom illustrations. Only replace an existing file by explicit request.
+const only = process.argv.slice(2);
+const todo = [...Object.keys(CUT), ...Object.keys(DRAWN), RED_CART].filter(id =>
+  only.length ? only.includes(id) : !existsSync(`public/ui/guide/${id}.webp`));
+if (!todo.length) process.exit(0);
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), page = await browser.newPage();
 for (const id of todo) {
   const c = CUT[id], svg = DRAWN[id] && `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE * 4}" height="${SIZE * 4}" viewBox="0 0 176 176">${id === CLEAR ? '' : `<rect width="176" height="176" fill="${PAPER}"/>`}<g stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${id.endsWith('orse') ? '' : 'transform="translate(10 10) scale(.886)"'}>${DRAWN[id]}</g></svg>`;

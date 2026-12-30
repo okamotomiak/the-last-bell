@@ -10,13 +10,15 @@ import { SMASH, SWEEPS } from '../../sim/clubs.ts';
 import { POWDER } from '../../sim/fuse.ts';
 import { ACT } from '../../sim/golem.ts';
 import { isBlade, isPlated, UNIT_SPEC, type FieldKind } from '../../sim/model.ts';
-import { FOLK, bodyShape, isMount, isRaiderKind } from '../../sim/roster.ts';
+import { hardwareCost, type Animal } from '../../sim/fittings.ts';
+import { FLIGHT_SPEED, FOLK, bodyShape, isMount, isRaiderKind } from '../../sim/roster.ts';
 import { LONGBOW_REACH, REACH, SIGHT } from '../../sim/ranges.ts';
 import { SHIELDS } from '../../sim/shields.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { CALLS } from '../../sim/survival.ts';
 import { HZ, TUNE } from '../../sim/tune.ts';
 import { CLAWS } from '../../sim/zombear.ts';
+import { animals, MOUNT, travelsOn, travelSpeed } from './combatBase.ts';
 import { MEASURED } from './powerMeasured.ts';
 
 const PI = Math.PI;
@@ -34,9 +36,8 @@ export const BLOWS = {
   pike: { harm: 2, hits: .72, every: 66, reach: 3 }, saddle: { harm: 1, hits: .62, every: 62, reach: 2.05 }, thrust: .62,
   claws: { harm: 3 }, troll: { harm: 2, every: 103, reach: 2.35, arc: 1.234 }, giant: { harm: 2 },
   golem: { harm: 3, reach: 3.5, arc: 1.318, slam: 3, slamEvery: 14 * HZ }, dornak: { harm: 2, every: 5 * HZ, area: 2.7 * 2.7, reach: 3.3, stomp: 2, stompEvery: 9 * HZ, under: 1.7, riders: 3 },
-  talons: { every: 130, harpy: 1, eagle: 2 }, wyvern: { harm: 2, bite: 80, wing: 96, reach: 2.6 }, bat: { harm: 1, hits: .05, every: 96, swarm: 5 }, keg: { harm: 2, reach: 1.5 },
+  talons: { every: 130, harpy: 1, eagle: 2 }, wyvern: { harm: 2, bite: 80, wing: 96, reach: 2.6 }, bat: { harm: 1, hits: .05, every: 96, swarm: 5 }, keg: { harm: 2, reach: 1.5, blast: 2.7 },
   bow: { archer: 2.88, longbow: 3.4, raider: 190 / HZ, saddle: 224 / HZ }, /** how often an arrow finds a gap in plate */ plate: .08, bolt: 3,
-  flight: { batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 } as Partial<Record<FieldKind, number>>,
 } as const;
 /** The share of an arrow and of a blade that gets into bark and hide. A heavy blow always counts in full. */
 export const HIDES: Partial<Record<Scored, readonly [arrow: number, blade: number]>> = { golem: [.15, .22], dornak: [.5, .35] };
@@ -49,8 +50,6 @@ export const SKILLS: Partial<Record<Scored, readonly string[]>> = {
   batSwarm: ['spoils aim'], dornak: ['breaks walls'], orc: ['breaks walls', 'kicks foes back'], troll: ['breaks walls'], golem: ['breaks walls', 'never flees'], powderGoblin: ['blows up walls'], siegeGiant: ['breaks walls', 'throws stones'],
   necromancer: ['raises the fallen'], harpy: ['carries people off'], wyvern: ['tears up engines', 'never flees'], zombie: ['never flees'], zombear: ['climbs walls', 'never flees'],
 };
-const MOUNT: Partial<Record<Scored, 'warhorse' | 'bayHorse' | 'griffin'>> = { reliefCavalry: 'warhorse', mountedArcher: 'bayHorse', griffinKnight: 'griffin' };
-
 const dps = (b: { harm: number; hits?: number; every: number }) => b.harm * (b.hits ?? 1) * HZ / b.every;
 /** How many people a blow over so many square metres is counted for. */
 const crowd = (area: number) => Math.min(WEIGHTS.crowd, Math.max(1, area / WEIGHTS.area));
@@ -107,33 +106,43 @@ function toughness(k: Scored): number {
   const hp = UNIT_SPEC[k].hp * (k === 'batSwarm' ? BLOWS.bat.swarm : 1) + (m ? FOLK[m].hp : 0) + (k === 'dornak' ? BLOWS.dornak.riders * FOLK.bowman.hp : 0);
   return hp / ((arrow + blade + 1) / 3);
 }
-/** Metres a second, on the mount if there is one. */
-function speed(k: Scored): number { const on = MOUNT[k] ?? k; return BLOWS.flight[on] ?? (bodyShape(on).size ? .88 : 1) * TUNE.raiderSpeed * (isRaiderKind(on) ? FOLK[on].pace : 1); }
 /** Credits for one of them: the Sandbox price for raiders, which is on the castle's scale, and a share of the call for those who answer one. Null for villagers, who cost none. */
 const credits = (k: Scored) => (k === 'reliefCavalry' ? CALLS.horn.price / RELIEF.knights : k === 'giantEagle' ? CALLS.eagle.price / 2 : UNIT_SPEC[k].cost) || null;
 
 export interface Power {
-  kind: Scored; /** its page */ id: string; own: boolean;
+  kind: Scored | Animal; /** its page */ id: string; own: boolean;
   tough: number; attack: number; /** factors, 1 for a footman */ reach: number; move: number; skill: number; skills: readonly string[];
   power: number; cost: number | null; /** power for each credit */ worth: number | null; /** damage a second for each credit, on one target */ harm: number | null; /** share of its test duels won */ duels: number | null;
 }
-const HOME = ['archer', 'longbow', 'crossbow', 'guard', 'mason', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'villager', 'reliefCavalry', 'giantEagle'];
-const raw = (k: Scored) => {
-  const W = WEIGHTS, r = reach(k), v = speed(k), skills = SKILLS[k] ?? [], tough = toughness(k), hits = attack(k), far = 1 + Math.max(0, r - W.arm) / W.reach;
-  const move = (v / TUNE.raiderSpeed) ** W.pace * ((MOUNT[k] ?? k) in BLOWS.flight ? W.flies : 1), skill = 1 + W.skill * skills.length;
-  return { tough, attack: hits, reach: far, move, skill, skills, all: Math.sqrt(tough * hits * far) * move * skill };
-};
+const HOME = ['dog', 'bear', 'archer', 'longbow', 'crossbow', 'guard', 'mason', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'villager', 'reliefCavalry', 'giantEagle'];
+function factors(tough: number, attack: number, range: number, speed: number, flies: boolean, skills: readonly string[]) {
+  const W = WEIGHTS;
+  const reach = 1 + Math.max(0, range - W.arm) / W.reach;
+  const move = (speed / TUNE.raiderSpeed) ** W.pace * (flies ? W.flies : 1);
+  const skill = 1 + W.skill * skills.length;
+  return { tough, attack, reach, move, skill, skills, all: Math.sqrt(tough * attack * reach) * move * skill };
+}
+const raw = (k: Scored) => factors(toughness(k), attack(k), reach(k), travelSpeed(k), travelsOn(k) in FLIGHT_SPEED, SKILLS[k] ?? []);
 const FOOTMAN = raw('footman').all;
-export const pageOfKind = (k: FieldKind) => (k === 'ladder' ? 'ladderman' : k);
-/** Everybody who fights, in the order of the game's own list. */
-export const POWERS: Power[] = (Object.keys(UNIT_SPEC) as FieldKind[]).filter((k): k is Scored => !isMount(k)).map(kind => {
-  const { all, ...r } = raw(kind), power = Math.round(100 * all / FOOTMAN), cost = credits(kind), one = main(kind);
-  return { kind, id: pageOfKind(kind), own: HOME.includes(kind), ...r, power, cost, worth: cost && power / cost, harm: cost && one !== null ? one / cost : null, duels: MEASURED.duels[kind] ?? null };
-});
+export const pageOfKind = (k: FieldKind | Animal) => (k === 'ladder' ? 'ladderman' : k);
+function score(kind: Power['kind'], { all, ...parts }: ReturnType<typeof factors>, cost: number | null, one: number | null, duels: number | null): Power {
+  const power = Math.round(100 * all / FOOTMAN);
+  return { kind, id: pageOfKind(kind), own: HOME.includes(kind), ...parts, power, cost,
+    worth: cost === null ? null : power / cost, harm: cost !== null && one !== null ? one / cost : null, duels };
+}
+
+/** A single scale for troops, raiders and releases. Animals have no duel samples. */
+export const POWERS: Power[] = [
+  ...(Object.keys(UNIT_SPEC) as FieldKind[]).filter((k): k is Scored => !isMount(k))
+    .map(k => score(k, raw(k), credits(k), main(k), MEASURED.duels[k] ?? null)),
+  ...(Object.keys(animals) as Animal[]).map(kind => {
+    const { hp, speed, range, damage, interval } = animals[kind], bite = damage / interval;
+    return score(kind, factors(hp, bite, range, speed, false, []), hardwareCost({ kind }), bite, null);
+  }),
+];
 const BY = new Map(POWERS.map(p => [p.id, p]));
 export const powerOf = (id: string) => BY.get(id);
-/** Whom a mount is counted with. */
-export const RIDER: Record<string, string> = Object.fromEntries(Object.entries(MOUNT).map(([rider, m]) => [m, rider]));
+export { RIDER } from './combatBase.ts';
 /** Where one stands among all who have that number, 1 for the highest. */
 export const rank = (p: Power, of: 'power' | 'worth') => { const all = POWERS.filter(x => x[of] !== null); return [all.filter(x => x[of]! > p[of]!).length + 1, all.length] as const; };
 /** The value as it is shown everywhere. */

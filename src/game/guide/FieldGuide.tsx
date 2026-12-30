@@ -16,14 +16,13 @@ import { ENTRIES, GROUPS, entryOf, words, type Entry, type Group } from './entri
 import { ANSWERS, FOES, PAGES, POWER, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
 import { closeup } from '../view/closeup.ts';
 import { MODELS, modelOf, modelView } from './models.ts';
-import { cost } from '../../sim/model.ts';
-import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
 import { COMMANDER, TOPICS, topicOf, topicPortrait, type Plan, type Topic } from './commander.ts';
 import { CommanderPage, useRaidPlan } from './Commander.tsx';
-import { PowerCard, PowerPage } from './Power.tsx';
-import { powerOf } from './power.ts';
-import { benchShut, closeGuide, now, openGuide, tryExample, view } from './open.tsx';
+import { PowerPage } from './Power.tsx';
+import { EntryPage } from './EntryPage.tsx';
+import { storyCue, type StoryPanel } from './stories.ts';
+import { closeGuide, now, openGuide, view } from './open.tsx';
 
 type Mode = 'still' | 'model' | 'play';
 /** A second after the end, so the last thing that happened can be seen. */
@@ -61,24 +60,48 @@ function useDemo(id: string, mode: Mode) {
 }
 function Progress() { useTick(); const r = useGame.getState().rec, p = r ? (player.cursor - SETTLE) / Math.max(1, headTick(r) - SETTLE) : 0; return <div className="g-line" aria-hidden><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, p))})` }} /></div>; }
 
-function Picture({ id, name }: { id: string; name: string }) {
+function IllustratedPage({ e, go: navigate, spot }: PageProps) {
+  const { id, name } = e;
   const [want, setMode] = useState<Mode>('still'), has = MODELS.has(id), mode = want === 'model' && !has ? 'still' : want, { shown, bad } = useDemo(id, mode), { playing, rec, sel } = usePick('playing', 'rec', 'sel');
+  // From Full model the active recording is a turntable. Wait for the
+  // playable recording before resolving the chosen moment against its events.
+  const pending = useRef<{ id: string; panel: StoryPanel } | null>(null);
+  useEffect(() => {
+    const cue = pending.current;
+    if (!cue) return;
+    if (cue.id !== id || mode !== 'play' || bad) pending.current = null;
+    else if (shown === id && rec) {
+      pending.current = null;
+      jump(storyCue(cue.panel, rec.events) ?? SETTLE, true);
+    }
+  }, [id, mode, shown, rec, bad]);
   useEffect(() => { if (sel) useGame.setState({ sel: null }); }, [sel]); // a press on the picture picks nothing here
   // plays again after a rest, unless motion is unwelcome or the player paused it
   useEffect(() => { if (mode !== 'play' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; const t = setTimeout(() => start(id, 'play'), REST); return () => clearTimeout(t); }, [mode, playing, rec, id]);
   useEffect(() => { if (mode !== 'model' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; start(id, 'model'); }, [mode, playing, rec, id]);
-  const go = (m: Mode) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); start(id, m); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
+  const go = (m: Mode, cue?: number) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); if (cue === undefined) start(id, m); else jump(cue, true); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
   return (
-    <section className="g-view" aria-label={`${name} in the yard`}>
+    <><section className="g-view" aria-label={`${name} in the yard`}>
       {(!shown || bad) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
-        {mode === 'play' && <><B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} /><B n="turn" label="From the start" go={() => start(id, 'play')} /></>}
-        <B n="fit" label="Reset the view" k="yard" go={reset} />
+        <div className="g-play-tools">
+          {mode === 'play' && <>
+            <B n={playing ? 'pause' : 'play'} label={playing ? 'Pause' : 'Play'} go={() => (playing ? useGame.setState({ playing: false }) : over() ? start(id, 'play') : useGame.setState({ playing: true }))} />
+            <B n="turn" label="From the start" go={() => start(id, 'play')} />
+          </>}
+          <B n="fit" label="Reset the view" k="yard" go={reset} />
+        </div>
       </div>
       {mode === 'play' && <Progress />}
       {mode === 'model' && <p className="g-hint">{coarse() ? 'Drag to turn it. Use two fingers to come closer or move it.' : 'Drag to turn it, scroll to come closer, right-drag to move it.'}</p>}
     </section>
+    <EntryPage key={id} entry={e} go={navigate} spot={spot} demo={!bad && shown === key(id, mode)}
+      watch={panel => {
+        if (shown === id && rec) go('play', storyCue(panel, rec.events));
+        else { pending.current = { id, panel }; setMode('play'); }
+      }} />
+    </>
   );
 }
 
@@ -87,7 +110,8 @@ function Picture({ id, name }: { id: string; name: string }) {
 function Face({ e, size, plan }: { e: Entry | Topic; size: number; plan?: Plan }) { if ('face' in e) return <img className="g-face" src={plan ? topicPortrait(e, plan) : e.face} alt="" width={size} height={size} loading="lazy" />; const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
 const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : id === POWER.id ? POWER.name : topicOf(id)?.name ?? (isPage(id) ? entryOf(id).name : 'Front page'));
 type Go = (to: string, spot?: string) => void;
-const HAS = { example: 'g-example', stop: 'g-stop', how: 'g-how', steps: 'g-steps', good: 'g-good', bad: 'g-bad', power: 'g-power', also: 'g-also' } as const;
+type PageProps = { e: Entry; go: Go; spot: { current: string | undefined } };
+
 
 function Tags({ tag, set }: { tag: Tag | null; set: (t: Tag | null) => void }) {
   return <div className="g-tags" role="group" aria-label="Show only some raiders">{(Object.keys(TAGS) as Tag[]).map(t => <button type="button" key={t} aria-pressed={tag === t} onClick={() => set(tag === t ? null : t)}>{TAGS[t].name}</button>)}</div>;
@@ -100,8 +124,10 @@ function Front({ go, tag, setTag, plan }: { go: Go; plan: Plan; tag: Tag | null;
     <article className="g-page g-wide scroll" aria-labelledby="g-name" tabIndex={-1}>
       <h2 id="g-name" ref={head} tabIndex={-1} className="sr-only">Front page</h2>
       {f && <section className="g-now"><h3>{f.title}</h3><p>Open one to see how to stop it.</p><ul className="g-cards">{f.ids.map(id => card(entryOf(id), id === f.taker ? 'Took the bell' : 'How to stop it'))}</ul></section>}
-      <button type="button" className="g-tochart" onClick={() => go(CHART)}><Icon n="shield" size={30} /><span><b>What beats what</b>Every raider against everything you can build, on one page</span></button>
-      <button type="button" className="g-tochart" onClick={() => go(POWER.id)}><Icon n="research" size={30} /><span><b>{POWER.name}</b>{POWER.line}</span></button>
+      <div className="guide-charts">
+        <button type="button" className="g-tochart" onClick={() => go(CHART)}><Icon n="shield" size={30} /><span><b>What beats what</b>Find counters to every raider.</span></button>
+        <button type="button" className="g-tochart" onClick={() => go(POWER.id)}><Icon n="research" size={30} /><span><b>{POWER.name}</b>{POWER.line}</span></button>
+      </div>
       <section id="g-shelf-commander"><h3>{COMMANDER}</h3><p>Who leads the raiders, what they know of your castle, and whom they would send.</p><ul className="g-cards">{TOPICS.map(t => <li key={t.id}><button type="button" className="g-card" data-page={t.id} onClick={() => go(t.id)}><Face e={t} plan={plan} size={72} /><b>{t.name}</b></button></li>)}</ul></section>
       {SHELVES.map(s => <section key={s.group} id={`g-shelf-${s.group}`}><h3>{s.name} <small>{s.count}</small></h3>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}
         {s.sets.map((x, i) => { const list = x.pages.filter(e => s.group !== 'raiders' || tagged(e.id, tag)); return list.length > 0 && <div key={i}>{x.name && <h4>{x.name}</h4>}<ul className="g-cards">{list.map(e => card(e))}</ul></div>; })}</section>)}
@@ -119,37 +145,6 @@ function Chart({ go, tag, setTag }: { go: Go; tag: Tag | null; setTag: (t: Tag |
       <Tags tag={tag} set={setTag} />
       <div className="g-table scroll" tabIndex={0} role="region" aria-label="Matchups, scroll horizontally for more units"><table><thead><tr><th scope="col"><span>Raider</span> <span className="g-across" aria-hidden>↔</span></th>{tops.map(e => <th scope="col" key={e.id}><button type="button" onClick={() => go(e.id)}><Face e={e} size={40} /><span>{e.name}</span></button></th>)}</tr></thead>
         <tbody>{rows.map(r => <tr key={r.id}><th scope="row"><button type="button" onClick={() => go(r.id, 'stop')}><Face e={r} size={34} /><span>{r.name}</span></button></th>{tops.map(a => { const m = mark(r.id, a.id); return <td key={a.id}>{m && <button type="button" data-mark={m} aria-label={`${a.name} against ${r.name}: ${m === 'stops' ? 'works well' : 'wasted, or in danger'}`} title={`${a.name} against ${r.name}`} onClick={() => go(r.id, m === 'stops' ? 'stop' : 'good')} />}</td>; })}</tr>)}</tbody></table></div>
-    </article>
-  );
-}
-/** The example trap of a page about the Trap designer: the same one the picture shows. */
-function Example({ id }: { id: string }) {
-  const { plan, hint, opponent } = EXAMPLES[id], shut = benchShut(), open = (build?: boolean) => tryExample({ plan: structuredClone(plan), opponent, build });
-  return <section className="g-example" id="g-example"><h3>Example: {plan.name}</h3><p>{hint}</p>
-    <div><button type="button" onClick={() => open()} disabled={!!shut}><b>Open it</b>See every part, change it and test it</button><button type="button" onClick={() => open(true)} disabled={!!shut}><b>Build it step by step</b>Start empty, one part at a time</button></div>
-    <small>{shut ?? `${plan.pieces.length} parts, ${cost(plan)} credits. Opens in the Trap designer. Your yard is not changed.`}</small></section>;
-}
-/** The words about one thing. For raiders, how to stop them comes first. */
-function Words({ e, go, spot }: { e: Entry; go: Go; spot: { current: string | undefined } }) {
-  const id = e.id, g = GROUPS[e.group as Group], foe = e.group === 'raiders' || e.group === 'siege', touch = coarse(), own = useGame(q => q.own), say = (t: string) => words(t, touch, own), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null);
-  const jumpTo = (to: string, soft = true) => page.current?.querySelector(`#${to}`)?.scrollIntoView({ block: 'start', behavior: soft && !calm() ? 'smooth' : 'auto' });
-  useEffect(() => { page.current?.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); const to = spot.current as keyof typeof HAS | undefined; spot.current = undefined; if (to && !(to === 'stop' && foe)) jumpTo(HAS[to], false); }, [id]); // eslint-disable-line
-  const parts: [string, string][] = [...(foe ? [[HAS.stop, g.heads[2]] as [string, string]] : []), ...(EXAMPLES[id] ? [[HAS.example, 'Example trap'] as [string, string]] : []), [HAS.how, 'How it works'], [HAS.steps, g.heads[0]], [HAS.good, g.heads[1]], ...(foe ? [] : [[HAS.bad, g.heads[2]] as [string, string]]), ...(powerOf(id) ? [[HAS.power, 'Power score'] as [string, string]] : []), ...(e.also ? [[HAS.also, 'See also'] as [string, string]] : [])];
-  return (
-    <article ref={page} className="g-page scroll" aria-labelledby="g-name" tabIndex={-1}>
-      <header><Face e={e} size={64} /><div><p>{setOf(id) ?? g.name}</p><h2 id="g-name" ref={title} tabIndex={-1}>{e.name}</h2></div></header>
-      <p className="g-lead">{say(e.what)}</p>
-      <nav className="g-jump" aria-label="On this page">{parts.map(([to, name]) => <button type="button" key={to} onClick={() => jumpTo(to)}>{name}</button>)}</nav>
-      {EXAMPLES[id] && <Example id={id} />}
-      {foe && <section className="g-answer" id={HAS.stop}><h3>{g.heads[2]}</h3><ul>{e.bad.map(t => <li key={t}>{say(t)}</li>)}</ul></section>}
-      {e.uses && <div className="g-uses"><p data-often={!/once/i.test(e.uses.label)}><b>{e.uses.label}</b>{e.uses.note}</p><p data-safe={e.uses.safe}><b>{e.uses.safe ? 'Safe for your people' : 'Can hurt your people'}</b>{e.uses.own}</p></div>}
-      <dl className="g-facts">{e.facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      <h3 id={HAS.how}>How it works</h3>{e.how.map(t => <p key={t}>{say(t)}</p>)}
-      <h3 id={HAS.steps}>{g.heads[0]}</h3><ol>{e.steps.map(t => <li key={t}>{say(t)}</li>)}</ol>
-      <div className={foe ? 'g-two g-one' : 'g-two'}><section id={HAS.good} data-bad={foe || undefined}><h3>{g.heads[1]}</h3><ul>{e.good.map(t => <li key={t}>{say(t)}</li>)}</ul></section>{!foe && <section id={HAS.bad} data-bad><h3>{g.heads[2]}</h3><ul>{e.bad.map(t => <li key={t}>{say(t)}</li>)}</ul></section>}</div>
-      <PowerCard id={id} go={go} />
-      <aside className="g-know"><h3>Did you know?</h3><p>{e.know.text}</p><a href={e.know.url} target="_blank" rel="noopener noreferrer">Source: {e.know.source}</a></aside>
-      {e.also && <nav className="g-also" id={HAS.also} aria-label="Related pages"><h3>See also</h3><div>{e.also.map(entryOf).map(x => <button type="button" key={x.id} onClick={() => go(x.id)}><Face e={x} size={28} />{x.name}</button>)}</div></nav>}
     </article>
   );
 }
@@ -172,6 +167,7 @@ export default function FieldGuide() {
     const pressed = (k: KeyboardEvent) => {
       const el = k.target as HTMLElement, g = useGame.getState(); if (k.metaKey || k.ctrlKey || k.altKey || g.dialog) return;
       if (el === box.current) { if (k.key === 'Escape') { k.stopPropagation(); if (typed) setTyped(''); else el.blur(); } return; }
+      if (k.key === 'Escape' && el.closest('.p-plot[data-picked]')) return;
       if (typing(el) || (k.key !== 'Escape' && el.matches('input, [role=slider]'))) return; const m = meaning(k, 'build', g.own, g.single);
       const did = k.key === 'ArrowRight' && turns ? () => go(by(1).id) : k.key === 'ArrowLeft' && turns ? () => go(by(-1).id) : k.key === 'Backspace' ? back : k.key === '/' && single ? () => { setList(true); setTimeout(() => box.current?.focus()); } : k.key === 'Escape' ? () => (list ? setList(false) : closeGuide()) : m === 'yard' ? reset : m === 'focus' ? () => {} : null;
       if (!did) return; k.stopPropagation(); if (k.key.startsWith('Arrow') || k.key === '/' || k.key === 'Backspace') k.preventDefault(); did();
@@ -196,7 +192,7 @@ export default function FieldGuide() {
             {on && <>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}{s.sets.map((x, i) => { const pages = x.pages.filter(p => s.group !== 'raiders' || tagged(p.id, tag)); return pages.length > 0 && <div key={i}>{x.name && <h3>{x.name}</h3>}<ul>{pages.map(p => line(p))}</ul></div>; })}</>}</section>; })}</>}
       </nav>
       {list && <button type="button" className="g-shade" aria-label="Close the list" onClick={() => setList(false)} />}
-      {e ? <><Picture id={e.id} name={e.name} /><Words e={e} go={go} spot={spot} /></> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : id === POWER.id ? <PowerPage go={go} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
+      {e ? <IllustratedPage e={e} go={go} spot={spot} /> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : id === POWER.id ? <PowerPage go={go} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
     </div>
   );
 }

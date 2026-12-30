@@ -3,7 +3,7 @@ import { bodyCost, RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
 // What they decide to do lives in raiders.ts and defenders.ts. A brain sets `goal`, `state` and `pose`; this file carries it out.
 import { crawlStep, type Crawl } from './crawling.ts';
-import { BearCombat } from './bearCombat.ts';
+import { BEAR, BearCombat } from './bearCombat.ts';
 import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
@@ -50,7 +50,7 @@ import { loaded, scorched } from './demolition.ts';
 import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
-import { bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
+import { baseSpeed, bodyShape, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
 import { checkTeams, grips } from './takedown.ts';
 import { onBack } from './rear.ts';
 export { FOLK };
@@ -155,7 +155,7 @@ export class Units {
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
     const hh = wild ? wild.cut![1] / 2 - r : height;
-    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 230 : type === 'bayHorse' ? 200 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : type === 'vanguard' || type === 'demolitionist' ? 125 : big ? 112 : 78;
+    const mass = wild ? weightOfGear(wild) : unitMass(type, big);
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,
@@ -357,10 +357,10 @@ export class Units {
     const k = p.gear?.kind;
     if (!animal(k)) return;
     this.escaped.delete(p.id);
-    const bear = k === 'bear', hp = bear ? 9 : 3;
+    const bear = k === 'bear', hp = bear ? BEAR.hp : 3;
     const u = this.person(p.id, 'home', 'warg', p.x, p.y - p.cut![1]/2, p.z, hp, hp, bear, p.yaw*Math.PI/180, undefined, p);
     u.nerve = Infinity;
-    u.pace = bear ? 1.28 : 2.04;
+    u.pace = bear ? BEAR.pace : 2.04;
     this.note(u, 'wait', 'Waiting for a way out');
   }
 
@@ -413,7 +413,7 @@ export class Units {
     const pack = bear ? undefined : this.packs.of(u), lead = pack?.[0] ?? u, brute = (o: Person) => +!(pack && (o.type === 'warg' || o.type === 'zombear' || hulk(o.type)));
     const eligible = (o: Person) => !(bear && Number(o.mem.safeFromPin)>S.tick && (o.state==='fallen'||o.state==='recovering')) && !this.bears.held(o) && (pack ? o.side !== u.side || o.b.animal === 'bear' && !(S.tick < Number(o.mem.split)) : o.type !== 'warg' || o.side !== u.side && !o.b.animal) && !o.b.gone && o.state !== 'down' && !o.mem.hidden;
     const distance = (o: Person) => Math.hypot(u.x-o.x, u.z-o.z, (u.y-u.hh-u.r)-(o.y-o.hh-o.r));
-    const canStrike = (o: Person) => distance(o) <= (bear ? 1.53 : 1.06) && S.shots.sees(this.at(u), this.at(o));
+    const canStrike = (o: Person) => distance(o) <= (bear ? BEAR.reach : 1.06) && S.shots.sees(this.at(u), this.at(o));
     // Whoever has fallen behind keeps up with the rest of the pack.
     const mates = (o: Person) => !!pack?.some(d => d.mem.prey === o.id && Math.hypot(d.x-o.x, d.z-o.z) <= 11);
     let prey = this.find(String(u.mem.prey));
@@ -735,7 +735,7 @@ export class Units {
     }
     if (hop && !u.seat && !u.hold && this.scramble(u, feet)) return;
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * (running(u) ? SPRINT.pace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = baseSpeed(S.T.raiderSpeed, u.pace, u.size) * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * (running(u) ? SPRINT.pace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'zombear' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
