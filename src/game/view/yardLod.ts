@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
 import type { Reach } from './cull.ts';
 import { graphics } from '../graphics.ts';
+import type { List } from './lodPack.ts';
 
 /** One list: how far it strays, and where it stands in the index, whole and for each material. */
 export type Level = { off: number; start: number; count: number; groups: [start: number, count: number][] };
@@ -16,7 +17,7 @@ let ready = false; const waiting = MeshoptSimplifier.supported ? MeshoptSimplifi
 /** Settles once lists can be made. */
 export const simplifier = () => waiting;
 
-const made = new WeakMap<THREE.BufferAttribute, { index: THREE.BufferAttribute; levels: Level[] }>();
+const made = new WeakMap<THREE.BufferAttribute, { index: THREE.BufferAttribute; levels: Level[]; /** shorter still, for shadows, which have no picture on them */ cast?: Level[] }>();
 /** Puts the shorter lists behind the full one in the index of `g`. The same index is only ever worked out once. */
 export function coarser(g: THREE.BufferGeometry, /** whether its material reads a picture by `uv` */ pictured = true, /** whether others join on at its edge, which has to stay as it is */ joined = false): Level[] | undefined {
   const full = g.index; if (!full) return; let r = made.get(full);
@@ -42,6 +43,17 @@ export function coarser(g: THREE.BufferGeometry, /** whether its material reads 
   if (g.index !== r.index) { g.setIndex(r.index); g.setDrawRange(0, r.levels[0].count); }
   return r.levels;
 }
+/** Tells one packing of a model from another: lists of triangles are good only for the very corners they were made of. */
+export function print(g: THREE.BufferGeometry) {
+  let h = 2166136261; const p = g.attributes.position, x = g.index!; const add = (v: number) => { h = Math.imul(h ^ v, 16777619); };
+  for (let i = 0; i < x.count; i++) add(x.getX(i)); for (let i = 0; i < p.count; i++) { add(Math.round(p.getX(i) * 1e3)); add(Math.round(p.getY(i) * 1e3)); add(Math.round(p.getZ(i) * 1e3)); } return (h >>> 0).toString(36);
+}
+/** Puts lists made beforehand (scripts/make-siege-lods.ts) behind the full one: some to look at, and shorter ones for shadows. */
+export function lend(g: THREE.BufferGeometry, view: List[], cast: List[]) {
+  const full = g.index!, n = g.attributes.position.count, all = new (n > 65535 ? Uint32Array : Uint16Array)([full.count, ...[...view, ...cast].map(l => l.tris.length)].reduce((a, b) => a + b)); all.set(full.array); let end = full.count;
+  const take = (l: List[]): Level[] => [{ off: 0, start: 0, count: full.count, groups: [[0, full.count]] }, ...l.map(({ error, tris }): Level => { const start = end; all.set(tris, start); end += tris.length; return { off: error, start, count: tris.length, groups: [[start, tris.length]] }; })];
+  const levels = take(view), dark = take(cast), index = new THREE.BufferAttribute(all, 1); made.set(index, { index, levels, cast: dark }); g.setIndex(index); g.setDrawRange(0, full.count); return { levels, cast: dark };
+}
 /** The shortest list that strays by no more than `most`. */
 export function pickLevel(levels: Level[], most: number) { let l = levels[0]; for (const o of levels) if (o.off <= most) l = o; return l; }
 
@@ -53,8 +65,8 @@ const RIPPLES = 3;
 const size = new THREE.Vector2(), high = (gl: THREE.WebGLRenderer) => gl.getRenderTarget()?.viewport.w /* the mirror of the water fills only a part of its picture */ ?? gl.getDrawingBufferSize(size).y;
 /** Lets a mesh choose its list for every camera that looks at it. */
 export function chooses(mesh: THREE.Mesh, s: Reach) {
-  const take = (g: THREE.BufferGeometry, group: THREE.Group | null, by: (l: Level[]) => Level) => {
-    const r = g.index && made.get(g.index); if (!r || r.index !== g.index || r.levels.length < 2) return; const l = by(r.levels), o = group as unknown as THREE.GeometryGroup | null;
+  const take = (g: THREE.BufferGeometry, group: THREE.Group | null, by: (l: Level[]) => Level, dark = false) => {
+    const r = g.index && made.get(g.index); if (!r || r.index !== g.index || r.levels.length + (r.cast?.length ?? 1) < 3) return; const l = by(dark && r.cast || r.levels), o = group as unknown as THREE.GeometryGroup | null;
     g.setDrawRange(l.start, l.count); // what a material draws is cut to this as well
     if (o) { const i = g.groups.indexOf(o); if (i >= 0) [o.start, o.count] = l.groups[i]; }
   };
@@ -62,6 +74,6 @@ export function chooses(mesh: THREE.Mesh, s: Reach) {
   mesh.onBeforeRender = (gl, _, camera, g, __, group) => take(g, group, l => pickLevel(l, STRAY[graphics.now.detail] / graphics.ease * (mirrored(camera) ? RIPPLES : 1) * pixel(camera, high(gl), s)));
   mesh.onAfterRender = (_, __, ___, g, ____, group) => take(g, group, full);
   // The sun looks at everything from the same distance, one texel of its map after another.
-  mesh.onBeforeShadow = (gl, _, __, sun, g, ___, group) => take(g, group as unknown as THREE.Group | null, l => pickLevel(l, pixel(sun, high(gl), s)));
+  mesh.onBeforeShadow = (gl, _, __, sun, g, ___, group) => take(g, group as unknown as THREE.Group | null, l => pickLevel(l, pixel(sun, high(gl), s)), true);
   mesh.onAfterShadow = (_, __, ___, ____, g, _____, group) => take(g, group as unknown as THREE.Group | null, full);
 }

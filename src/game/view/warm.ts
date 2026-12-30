@@ -14,7 +14,7 @@ export function samples(map: T.Texture, poses: { value: T.DataTexture }): T.Inst
     const o = new T.InstancedMesh(g, m, 1); o.receiveShadow = true; o.frustumCulled = false; if (stain) new StainLayer(stain, new T.Vector4()).put(o, 0); return o;
   };
   const model = (name: string, side: T.Side = T.DoubleSide) => modelMaterial(new T.MeshStandardMaterial({ name, map, side }));
-  const actor = (role: Role) => { const m = model(role, role === 'warg' ? T.DoubleSide : T.FrontSide); animate(m, poses, false); vary(m, role, false); return mesh(m, 'actor'); };
+  const actor = (role: Role) => { const m = model(role, role === 'warg' ? T.DoubleSide : T.FrontSide); animate(m, poses, false, true); vary(m, role, false); return mesh(m, 'actor'); };
   const shield = model('round'); paintShield(shield, 'footman');
   return [...(['footman', 'orc', 'guard', 'warg'] as const).map(actor), mesh(shield, 'round'), mesh(model('sword'), 'sword'), mesh(model('quiver')), mesh(model('catapult')), mesh(model('boulder')), mesh(woodMaterial('timber')), mesh(cutMaterial('stone', new T.Color()))];
 }

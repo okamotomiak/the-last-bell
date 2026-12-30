@@ -50,7 +50,10 @@ Do these in this order. Each step reads what the one before it wrote.
 2. **Order its triangles:** `node scripts/order-triangles.mjs file.glb`. Compare with the old file: `node tools/graphics-bench/models.mjs old.glb new.glb`.
 3. **Split the equipment** if `field-kit.glb`, `retinue.glb` or `stonewatch.glb` changed: `node --experimental-strip-types --no-warnings scripts/pack-kit.mjs`.
 4. **Make its levels again** for a person, a beast or a piece of equipment: `npm i --no-save meshoptimizer && node --experimental-strip-types --no-warnings scripts/make-lods.ts [name]`, with `kit` for the equipment. A list that no longer fits is left alone and the model is drawn whole, which looks right but costs more, so nobody notices without looking.
-5. **Check:** `tests/lod.test.ts`, `tests/field-kit.test.ts` and `tests/kit-parts.test.ts`, then `scripts/check-lods.ts` for the outlines.
+   Siege machines (`public/siege/`) have a script of their own: `scripts/make-siege-lods.ts [name]`.
+5. **Check:** `tests/lod.test.ts`, `tests/siege-lod.test.ts`, `tests/field-kit.test.ts` and `tests/kit-parts.test.ts`, then `scripts/check-lods.ts` for the outlines.
+
+**Names of shader programs.** Three.js uses one program for all materials with the same `customProgramCacheKey`, whichever was compiled first. Whoever patches a shader adds to the key that is there already and never replaces it, and [[src/game/view/warm.ts|warm]] has to patch its stand-ins exactly as the yard patches the real ones. When it did not, people came out stretched in some battles and not in others, depending on what had loaded first. `tests/warm.test.ts` compares them.
 
 A new shape that shines has to tell `airGlow.ts`, or its glow is cut off. A new material goes through `modelMaterial`, `cutMaterial` or `woodMaterial`, so that it shares a program with the others.
 

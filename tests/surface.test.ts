@@ -6,7 +6,8 @@ import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
 import { SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
 import { bloodMaps } from '../src/game/view/blood.ts';
-import { ROLES } from '../src/game/view/variety.ts';
+import { animate } from '../src/game/view/actors.ts';
+import { ROLES, vary } from '../src/game/view/variety.ts';
 import { samples } from '../src/game/view/warm.ts';
 
 const shaderOf = (m: T.Material) => { const { vertexShader, fragmentShader, uniforms } = T.ShaderLib.standard, s = { vertexShader, fragmentShader, uniforms: { ...uniforms } }; m.onBeforeCompile(s as never, null as never); return s; };
@@ -56,5 +57,15 @@ test('one program for all blades, boards and bows, made before the first of them
     for (const k of ['folk', 'monster', 'guard', 'warg']) assert.ok(keys.includes(`lb-actor-var-${k}-stain-body`), k);
     for (const k of ['lb-shield-stain-kit', 'lb-stonewatch-stain-kit', 'lb-stonewatch', 'lb-grain', 'lb-shot', 'lb-wood', 'lb-cut']) assert.ok(keys.includes(k), k);
     assert.equal(new Set(keys).size, keys.length);
+  } finally { bloodMaps.tLarge.value = null; }
+});
+
+test('a stand-in for a person is made as people are, and what is made otherwise has another name', () => {
+  const map = new T.Texture(), poses = { value: new T.DataTexture() }; bloodMaps.tLarge.value = map;
+  const made = (row: boolean) => { const m = modelMaterial(new T.MeshStandardMaterial({ map })); animate(m, poses, false, row); vary(m, 'footman', false); return m; };
+  try {
+    const person = made(true), engine = made(false), stand = samples(map, poses)[0].material as T.Material;
+    assert.match(shaderOf(person).vertexShader, /instanceMatrix\[0\]\[0\]/); assert.doesNotMatch(shaderOf(stand).vertexShader, /return gl_InstanceID/, 'a person takes the row from the instance matrix');
+    assert.notEqual(person.customProgramCacheKey(), engine.customProgramCacheKey());
   } finally { bloodMaps.tLarge.value = null; }
 });

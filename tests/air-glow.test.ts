@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
 import { Glow, burning, glow, lanterns, panes } from '../src/game/view/airGlow.ts';
 
@@ -32,4 +33,15 @@ test('lit panes are found in a shape, at the hours when lamps burn', () => {
   const many = new THREE.InstancedMesh(box.clone(), undefined, 2); many.setMatrixAt(0, new THREE.Matrix4().setPosition(0, 2, 0)); many.setMatrixAt(1, new THREE.Matrix4().setPosition(1, 2, 0));
   burning(many, .5); glow.begin(c); assert.equal(glow.strength, 1);
   many.geometry.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0]), 4)); burning(many, .5); glow.begin(c); assert.equal(glow.strength, 0, 'cold coals');
+});
+
+test('a lit pane is told from a fire by how far it lifts alpha, and only its light is held down', () => {
+  const read = (f: string) => fs.readFileSync(new URL('../src/game/view/' + f, import.meta.url), 'utf8'), grade = read('grade.js'), material = read('material.ts');
+  const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const [, a, b] = grade.match(/hot=smoothstep\(([.\d]+),([.\d]+),s\.a-1\./)!.map(Number), [, c, d] = grade.match(/1\.-smoothstep\(([.\d]+),([.\d]+),s\.a-1\./)!.map(Number);
+  const lamp = +material.match(/fGlow = c \* uLamp; fLit = ([.\d]+)/)![1] * .1, fire = .1, seen = (lift: number) => step(a, b, lift), held = (lift: number) => 1 - step(c, d, lift);
+  assert.ok(seen(lamp) > .05 && seen(lamp) < .5, 'a lamp has a small halo'); assert.equal(held(lamp), 1);
+  assert.equal(seen(fire), 1); assert.equal(held(fire), 0);
+  const most = +grade.match(/const float LAMPS=([.\d]+)/)![1], shown = (l: number) => l - l * l / (l + most); // as in bloomed
+  assert.ok(shown(.02) > .017, 'one alone keeps nearly all of its light'); for (const l of [1, 10, 1000]) assert.ok(shown(l) < most, 'many together do not add up');
 });
