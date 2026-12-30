@@ -11,12 +11,12 @@ import { commandSays } from '../story.ts';
 export interface Topic { id: string; name: string; /** a picture under /ui */ face: string; /** one line, on the front page and for the search */ line: string }
 export const TOPICS: readonly Topic[] = [
   { id: 'plan', name: 'Plan a raid', face: 'commanders/classic-engineer', line: 'Set up a castle and see whom the enemy commander would send against it.' },
-  { id: 'fits', name: 'Who hurts which castle', face: 'icons/gate', line: 'Which raiders do most harm to timber, stone, open ground, archers and traps.' },
+  { id: 'fits', name: 'Who hurts which castle', face: 'build/gate', line: 'Which raiders do most harm to timber, stone, open ground, archers and traps.' },
   { id: 'waves', name: 'Who arrives when', face: 'raiders/footman', line: 'The wave in which each raider first comes, in Survival and The Long Siege.' },
   { id: 'six', name: 'The six commanders', face: 'commanders/classic-engineer', line: 'How each commander thinks, how to tell who leads the raid, and how to answer.' },
-  { id: 'learns', name: 'How they learn', face: 'icons/watchtower', line: 'What the scouts see, what a commander remembers, and when it is forgotten.' },
+  { id: 'learns', name: 'How they learn', face: 'build/watchtower', line: 'What the scouts see, what a commander remembers, and when it is forgotten.' },
   { id: 'field', name: 'On the field', face: 'raiders/axeman', line: 'How raiders choose the way in, and what a captain does for them.' },
-  { id: 'outwit', name: 'How to outwit them', face: 'icons/guard', line: 'What to build, when to build it, and where the commander is blind.' },
+  { id: 'outwit', name: 'How to outwit them', face: 'units/guard', line: 'What to build, when to build it, and where the commander is blind.' },
 ].map(t => ({ ...t, id: `commander-${t.id}`, face: `/ui/${t.face}.webp` }));
 export const COMMANDER = 'The enemy commander';
 export const topicOf = (id: string) => TOPICS.find(t => t.id === id) ?? null;
