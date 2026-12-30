@@ -7,6 +7,7 @@ import { graphics, MODEL_BUDGET } from '../src/game/graphics.ts';
 import { ActorBatch } from '../src/game/view/actors.ts';
 import { Batch } from '../src/game/view/batch.ts';
 import { DETAILED, DETAILED_KIT } from '../src/game/view/closeup.ts';
+import { prepareKit } from '../src/game/view/field-kit.ts';
 import { loader } from '../src/game/view/gltf.ts';
 import { aim, CAST, Crowd, finery, fits, Kin, mirrored, sight, solid, type Fine } from '../src/game/view/lod.ts';
 import { letGo, onLoan } from '../src/game/view/letGo.ts';
@@ -122,4 +123,21 @@ test('a canvas that is given up is no longer held by what the yard draws too', (
   const gl = onLoan({ render: () => { m.addEventListener('dispose', dead); own.addEventListener('dispose', dead); }, compile: () => { throw new Error('no'); }, dispose: () => heard.push('dispose'), forceContextLoss: () => heard.push('lost'), domElement: { isConnected: false } } as unknown as T.WebGLRenderer);
   gl.render(new T.Scene(), camera(4)); assert.throws(() => gl.compile(new T.Scene(), camera(4))); assert.equal(T.EventDispatcher.prototype.addEventListener, add, 'nothing is left behind, not even after a fault'); assert.ok(m.hasEventListener('dispose', dead));
   letGo(gl); assert.ok(!m.hasEventListener('dispose', dead) && !own.hasEventListener('dispose', dead)); assert.ok(m.hasEventListener('dispose', yards), 'the yard still listens'); assert.deepEqual(heard, ['dispose']);
+});
+test('lighter lists keep the picture where it was: no cross on a shield falls apart', async () => {
+  /** Places spread evenly over a mesh: where, which way it faces, and which spot of the picture is there. */
+  const spots = (g: T.BufferGeometry, tris: ArrayLike<number>, n: number) => {
+    const { position: p, normal, uv } = g.attributes, v = [0, 1, 2].map(() => new T.Vector3()), sums: number[] = [], out: number[][] = []; let sum = 0, t = 0;
+    for (let i = 0; i < tris.length; i += 3) { v.forEach((q, j) => q.fromBufferAttribute(p, tris[i + j])); sums.push(sum += v[1].sub(v[0]).cross(v[2].sub(v[0])).length()); }
+    for (let k = 0; k < n; k++) { while (sums[t] < (k + .5) / n * sum) t++; let a = k * .754877 % 1, b = k * .56984 % 1; if (a + b > 1) { a = 1 - a; b = 1 - b; } const w = [1 - a - b, a, b], o = Array<number>(8).fill(0); w.forEach((x, j) => { const c = tris[t * 3 + j]; for (let q = 0; q < 3; q++) { o[q] += x * p.getComponent(c, q); o[3 + q] += x * normal.getComponent(c, q); } o[6] += x * uv.getX(c); o[7] += x * uv.getY(c); }); out.push(o); }
+    return out;
+  };
+  /** The share of a lighter list where the picture is off by more than a twenty-fifth of its width. */
+  const off = (g: T.BufferGeometry, tris: ArrayLike<number>) => {
+    g.computeBoundingBox(); const cell = Math.max(...g.boundingBox!.getSize(new T.Vector3()).toArray()) / 30, at = (o: number[], d = [0, 0, 0]) => d.map((x, q) => Math.floor(o[q] / cell) + x).join(), near = new Map<string, number[][]>(); for (const o of spots(g, g.index!.array, 24000)) { const k = at(o); (near.get(k) ?? near.set(k, []).get(k)!).push(o); }
+    let bad = 0, all = 0; for (const o of spots(g, tris, 1200)) { let best = Infinity; for (let i = 0; i < 27; i++) for (const w of near.get(at(o, [i % 3 - 1, Math.floor(i / 3) % 3 - 1, Math.floor(i / 9) - 1])) ?? []) if (o[3] * w[3] + o[4] * w[4] + o[5] * w[5] > .3 && Math.hypot(o[0] - w[0], o[1] - w[1], o[2] - w[2]) < cell * .9) best = Math.min(best, Math.hypot(o[6] - w[6], o[7] - w[7])); if (best < Infinity) { all++; if (best > .04) bad++; } } return bad / all;
+  };
+  const lists = await listsOf('kit'), kit = prepareKit((await loader.loadAsync('/kit/people.glb')).scene);
+  for (const n of ['person_heater', 'person_round', 'person_tower']) for (const l of lists.get(n)!.lists) { const x = off(kit.get(n)!.geometry, l.tris); assert.ok(x < .06, `${n} ${l.tris.length / 3}: ${x}`); }
+  for (const n of ['guard', 'knight', 'orc']) { const { geometry } = await (new ActorBatch() as unknown as { ready(n: string, u: string, g: number): Promise<{ geometry: T.BufferGeometry }> }).ready(n, `/actors/${n}.glb`, 0); for (const l of (await listsOf(n)).get('')!.lists) { const x = off(geometry, l.tris); assert.ok(x < .06, `${n} ${l.tris.length / 3}: ${x}`); } }
 });
