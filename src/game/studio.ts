@@ -62,15 +62,15 @@ export interface Shoot {
 }
 /** The finished film, or null if it was ended before its time. Throws when it cannot be made. */
 export async function shootFilm(s: Shoot, over: () => boolean): Promise<File | null> {
-  const get = live.stage; if (!get) throw new Error('no yard'); const was = { quality: G().quality, size: get().size, dpr: get().viewport.dpr }, { width, height } = s;
+  const get = live.stage; if (!get) throw new Error('no yard'); const was = { quality: G().quality, drop: G().drop, size: get().size, dpr: get().viewport.dpr }, { width, height } = s;
   const fit = () => { const g = get(), c = g.gl.domElement; if (g.viewport.dpr !== 1) g.setDpr(1); if (g.size.width !== width || g.size.height !== height || c.width !== width || c.height !== height) g.setSize(width, height, 0, 0); };
   live.studio = true;
   try {
-    if (was.quality !== 'high' && !coarse()) G().set({ quality: 'high' });
+    if (!coarse() && (was.drop || !['high', 'ultra'].includes(was.quality))) G().set({ quality: was.quality === 'ultra' ? 'ultra' : 'high', drop: 0 });
     await rest(250); fit(); for (const t of s.peeks) { if (!s.running()) return null; player.cursor = t; player.jumped++; await rest(60); } await settled(); if (!s.running()) return null;
     const how = await writer(width, height); return how ? await byPicture(s, how, fit, over) : await byClock(s, fit, over);
   } finally {
-    live.studio = false; live.fade = 1; const g = get(); if (g.frameloop !== 'always') g.setFrameloop('always'); g.setDpr(was.dpr); g.setSize(was.size.width, was.size.height, was.size.top, was.size.left); g.invalidate(); if (G().quality !== was.quality) G().set({ quality: was.quality }); G().set({ filmed: 0 });
+    live.studio = false; live.fade = 1; const g = get(); if (g.frameloop !== 'always') g.setFrameloop('always'); g.setDpr(was.dpr); g.setSize(was.size.width, was.size.height, was.size.top, was.size.left); g.invalidate(); if (G().quality !== was.quality || G().drop !== was.drop) G().set({ quality: was.quality, drop: was.drop }); G().set({ filmed: 0 });
   }
 }
 async function byPicture(s: Shoot, how: VideoEncoderConfig, fit: () => void, over: () => boolean): Promise<File | null> {

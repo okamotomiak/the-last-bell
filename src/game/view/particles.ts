@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import type { Glow } from './airGlow.ts';
 import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
 import { WICK } from './footPoses.ts';
@@ -38,7 +39,7 @@ import { Batch, pen } from './batch.ts';
 import { ROCK } from './deaths.ts';
 import { near, shotOf } from './shot.ts';
 import { STRIKES as THROWN, lags, outBy, riddenOf, struckAt, thrownOn } from './ridden.ts';
-import { sole, stainHeight } from './contact.ts';
+import { floorsAt, heightOn, sole, type Floors } from './contact.ts';
 import { arrowGeo } from './shapes.ts';
 import type { Flame } from './painter.ts';
 import { HZ, QP, STRIDE, type BodyMeta, type SimEvent } from './types.ts';
@@ -217,6 +218,8 @@ export class Particles {
   rippleCount = 0;
   /** Where it is seen from: thick smoke is drawn from the back to the front. */
   readonly eye = new THREE.Vector3(); /** the way to the sun */ readonly sun = new THREE.Vector3(-11, 16, 8).normalize();
+  /** Tells the glow what shines among all this. */
+  shine(glow: Glow) { glow.sparks(this.a[0].array, this.a[1].array, this.a[2].array, this.a[3].array, this.n); }
   begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
@@ -713,22 +716,23 @@ export class Particles {
       }
     }
   }
+  private readonly floors = { n: 0, at: new Float64Array(640), ground: [] } as Floors;
   /** Blood on the ground first, then what is still in the air. Drips follow whoever is hurt, a pool grows under whoever falls. */
   private blood(r: Recording, tick: number, contacts?: Punctures) {
     this.punctures(r, tick, contacts); this.spurts(r, tick); this.fine = false; this.losses(r, tick);
-    const ix = indexOf(r), fi = frameAt(r, tick);
+    const ix = indexOf(r), fi = frameAt(r, tick), floors = floorsAt(r, tick, fi, this.floors);
     const mark = (x: number, base: number, z: number, radius: number, alpha: number, seed: number, large = false, whole: boolean | typeof WET = false) => {
       radius *= .78 + .32 * seed;
       const kind = whole === WET ? WET : bloodMaps.tLarge.value && !whole ? (large ? LARGE : FINE) : POOL;
       let size = kind < FINE ? radius : radius * 2.35;
-      let y = stainHeight(r, tick, fi, x, base, z, size);
+      let y = heightOn(r, floors, x, base, z, size);
       // Keep the core on narrow planks without projecting spray beyond their edges.
       if (y === null && size > radius) {
         size = radius;
-        y = stainHeight(r, tick, fi, x, base, z, size);
+        y = heightOn(r, floors, x, base, z, size);
       }
       // at the edge of the moat a pool stays as small as the ground it has, it does not vanish as it grows
-      for (let i = 0; large && y === null && i < 4; i++) y = stainHeight(r, tick, fi, x, base, z, size *= .75);
+      for (let i = 0; large && y === null && i < 4; i++) y = heightOn(r, floors, x, base, z, size *= .75);
       if (y !== null) for (let i = whole ? 2 : 1; i--;) this.put(kind, x, y + .012, z, size, whole ? BC.copy(this.tone).multiplyScalar(.5) : this.tone, alpha, 0, seed * 6.283, seed); // deep enough to hide the grass
     };
     for (const w of r.wounds ?? []) {

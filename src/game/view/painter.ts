@@ -1,3 +1,4 @@
+import { hypot2, hypot3 } from '../hypot.ts';
 import {dropped,pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { WargDuels } from './wargDuel.ts';
@@ -147,11 +148,11 @@ const DECK = new THREE.Color('#74503b');
 /** Whoever lay where one of the risen came from, with `at` left as he lay then. */
 function corpseOf(r: Recording, z: BodyMeta, at: Float32Array) {
   const f = frameAt(r, z.born), o = pose(r, z.slot, z.born + 2, frameAt(r, z.born + 2), at) ? [at[0], at[2]] : undefined; let near = 1, best: BodyMeta | undefined; if (!o) return;
-  for (const c of r.bodies) if (c?.kind === 'unit' && c !== z && c.type !== 'zombie' && !hulk(c.type) && c.slot >= 0 && c.born < z.born && c.died >= z.born && pose(r, c.slot, z.born, f, at) && Math.floor(at[8] + 1e-3) === ANIM.down) { const d = Math.hypot(at[0] - o[0], at[2] - o[1]); if (d < near) { near = d; best = c; } }
+  for (const c of r.bodies) if (c?.kind === 'unit' && c !== z && c.type !== 'zombie' && !hulk(c.type) && c.slot >= 0 && c.born < z.born && c.died >= z.born && pose(r, c.slot, z.born, f, at) && Math.floor(at[8] + 1e-3) === ANIM.down) { const d = hypot2(at[0] - o[0], at[2] - o[1]); if (d < near) { near = d; best = c; } }
   if (best) pose(r, best.slot, z.born, f, at); return best;
 }
 /** Got up again at the call of a necromancer: nothing is left lying there. */
-const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && Math.hypot(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
+const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && hypot2(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
@@ -509,7 +510,7 @@ export class Painter {
     }
   }
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b); const block = kit.get('body_crenel'); if (block) this.b.stone.install(block);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -702,7 +703,7 @@ export class Painter {
     pen.reset();
   }
 
-  private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
+  private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (hypot2(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
   private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; }
   private bellCord = new THREE.Vector3();
   private eastCord = new THREE.Vector3();
@@ -722,7 +723,7 @@ export class Painter {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - hypot3(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
     this.source = ignition ? root : undefined;
@@ -954,7 +955,7 @@ export class Painter {
         B.ladder.put(M.compose(P, Q, S.set(d[0] / 0.55, d[1], 1))); if (lit) this.burnAlong(lit, 1, d[1], 0.1, seed); break;
       }
       case 'stairs': { // a board for each step, two sloping strings under them and posts at the high end
-        const T = treads(d as V3), L = Math.hypot(d[1], d[2]) - 0.15, high = d[2] / 2 - 0.1, log = (x: number, y: number, z: number, len: number, w: number, tip: number) => { M.compose(V.set(x, y, z).applyQuaternion(Q).add(P), q2.copy(Q).multiply(tilt.setFromAxisAngle(U.set(1, 0, 0), tip)), S.set(w, len, w)); B.log.put(M); };
+        const T = treads(d as V3), L = hypot2(d[1], d[2]) - 0.15, high = d[2] / 2 - 0.1, log = (x: number, y: number, z: number, len: number, w: number, tip: number) => { M.compose(V.set(x, y, z).applyQuaternion(Q).add(P), q2.copy(Q).multiply(tilt.setFromAxisAngle(U.set(1, 0, 0), tip)), S.set(w, len, w)); B.log.put(M); };
         pen.tint(C.sawn, j); for (const t of T) { M.compose(V.set(0, t.c[1] + t.h[1] - 0.045, t.c[2]).applyQuaternion(Q).add(P), Q, S.set(d[0], 0.09, t.h[2] * 2 + 0.04)); B.slab.put(M); }
         pen.tint(C.barkB, j); for (const s of [-1, 1]) { log(s * (d[0] / 2 - 0.12), -0.2, -0.05, L, 0.085, Math.atan2(d[2], d[1])); log(s * (d[0] / 2 - 0.12), -0.05, high, d[1] - 0.1, 0.09, 0); if (T.length > 4) log(s * (d[0] / 2 - 0.12), -d[1] / 4 - 0.05, 0, d[1] / 2 - 0.1, 0.08, 0); }
         if (lit) this.blaze(b.id, lit, d, seed); break;
@@ -1020,7 +1021,7 @@ export class Painter {
   }
   private blaze(id: string, lit: number, d: readonly number[], seed: number) {
     const at = this.idx?.source(id, this.s.tick), n = Math.round(lit * 6), [x, y, z] = at ?? [0, -d[1] * 0.2, 0];
-    const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) - Math.hypot(q[0] - x, q[1] - y, q[2] - z))];
+    const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => hypot3(p[0] - x, p[1] - y, p[2] - z) - hypot3(q[0] - x, q[1] - y, q[2] - z))];
     for (let i = 0; i < n; i++) { V.set(all[i][0], all[i][1], all[i][2]).applyQuaternion(Q).add(P); this.flame(V.x, V.y, V.z, 0.35 + lit * 0.6, 0.18 + lit * 0.22, (seed + i * 0.21) % 1); }
   }
   private burnAlong(lit: number, axis: number, L: number, r: number, seed: number) { if (lit < 0.03) return; const n = L > 1.6 ? 3 : L > 0.8 ? 2 : 1; for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * L; V.set(axis ? 0 : t, axis ? t : 0, 0).applyQuaternion(Q).add(P); this.flame(V.x, V.y + 0.05, V.z, lit, r, (seed + i * 0.317) % 1); } }
@@ -1217,7 +1218,7 @@ export class Painter {
     const o = slot * STRIDE; let going: number | undefined;
     for (let i = this.fi; i >= 0 && r.frames[i].n > slot && tick - r.frames[i].tick < 20 * HZ; i--) {
       const { xf, tick: at } = r.frames[i], dx = x - xf[o] / QP, dz = z - xf[o + 2] / QP;
-      if (going === undefined && tick - at >= 24) going = Math.hypot(dx, dz) > .12 ? Math.atan2(dx, dz) : NaN;
+      if (going === undefined && tick - at >= 24) going = hypot2(dx, dz) > .12 ? Math.atan2(dx, dz) : NaN;
       if (1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2) < .8) continue;
       const age = tick - at, yaw = 2 * Math.atan2(xf[o + 4], xf[o + 6]), by = going === undefined || going !== going ? 0 : Math.atan2(Math.sin(going - yaw), Math.cos(going - yaw));
       this.lying.yaw = yaw + by * THREE.MathUtils.smoothstep(age, 24, 70); this.lying.spill = THREE.MathUtils.smoothstep(age, 0, 14) * (1 - THREE.MathUtils.smoothstep(age, 30, 58)); return this.lying;
@@ -1261,7 +1262,7 @@ export class Painter {
     const r = this.s.rec!, b = this.whose, t = this.s.tick - ago, q = this.prior, from = Math.round(t + (.4 - u) * ACT.grab), key = `${b.id} ${Math.round(from / 8)}`; let slot = this.preys.get(key);
     if (slot === undefined) {
       slot = -1; const f = frameAt(r, from); if (pose(r, b.slot, from, f, q)) { const yaw = 2 * Math.atan2(q[4], q[6]), x = q[0] + Math.sin(yaw) * 2.2, z = q[2] + Math.cos(yaw) * 2.2; let near = 1.7;
-        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = Math.hypot(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
+        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = hypot2(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
       this.preys.set(key, slot);
     }
     if (slot < 0 || !pose(r, slot, t, frameAt(r, t), q)) return false;
@@ -1388,7 +1389,7 @@ export class Painter {
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     // A warg eases from one gait to the next, or it would drop out of a gallop into standing within a tick: its speed is that of the last two fifths of a second.
-    if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = Math.hypot(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
+    if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = hypot2(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
     if (riding > .5) speed = 0; if (s.rec) { faces(s.rec, b, s.tick, a); if (b.type === 'stealthGrappler') poised(s.rec, b, s.tick, a); if (swats(b) || b.type === 'stealthGrappler') Q.set(a[3], a[4], a[5], a[6]); }
     const acts = !!s.rec && !this.peeks && acting(s.rec, b.slot, s.tick); let jumped = false;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
@@ -1399,7 +1400,7 @@ export class Painter {
       }
       this.follow(b, w, s.tick, frameAt(s.rec, s.tick), seed);
     } else {
-      const step=Math.hypot(a[0]-w.x,a[2]-w.z);
+      const step=hypot2(a[0]-w.x,a[2]-w.z);
       if(w.tick>=0 && step<.6) { w.d+=dtick<0?-step:step; w.phase+=(dtick<0?-step:step)/wargStride(speed); }
       if (s.rec && b.slot >= 0) { let feet = this.steps.get(b.slot); if (!feet) this.steps.set(b.slot, feet = new Footfalls(wargStride)); w.phase = feet.at(s.rec.frames, b.slot, frameAt(s.rec, s.tick), s.tick); }
     }
@@ -1572,8 +1573,8 @@ export class Painter {
     let o = this.posts.get(slot); if (!work && !o) return; const own = 2 * Math.atan2(facing.y, facing.w), wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
     const x = work ? work.at.x - at.x : 0, z = work ? work.at.z - at.z : 0, yaw = work ? wrap(work.yaw - own) : 0; if (!o) this.posts.set(slot, o = { x: 0, z: 0, yaw: 0, tick: p[0], idle: true, right: new THREE.Vector3(), left: new THREE.Vector3(), on: [0, 0] });
     const ticks = tick - o.tick, snap = ticks < 0 || ticks > 40; o.tick = tick;
-    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
-    if (!work && Math.hypot(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
+    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = hypot2(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
+    if (!work && hypot2(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
     at.x += o.x; at.z += o.z; facing.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), o.yaw)); if (work) { follows(work, o, ticks, snap, o.idle); fits(work, at, own + o.yaw, K); this.engines.props(work.props, work.n); } o.idle = !work;
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
@@ -1597,7 +1598,7 @@ export class Painter {
         const g = gripOf(r, s), low = s.from[1] - 1.45, feet: number[] = []; let on = false;
         for (const id of new Set([s.by, ...ix.borrowed.keys()])) { // everybody whose hands are on this rope
           const o = r.bodies[ix.slot.get(id) ?? -1], c = this.cast; if (!o || tick >= o.died || tick < o.born || hookOf(ix, id, tick) !== s || !pose(r, o.slot, tick, frameAt(r, tick), c)) continue;
-          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
+          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && hypot2(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
         }
         feet.sort((p, q) => q - p); // from hand to hand down the rope, and only what is under the lowest of them hangs slack
         const way = feet.length ? feet.flatMap((y, i) => ropeOver(V.y, g.deep, low, y, holdsAt(riseOf(s, y) / .96), this.s.time).slice(i ? 2 : 0, i < feet.length - 1 ? -6 : undefined)) : ropeOver(V.y, g.deep, low);

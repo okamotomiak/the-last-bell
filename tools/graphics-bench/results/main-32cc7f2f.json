@@ -1,0 +1,569 @@
+{
+ "empty": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.53,
+  "low1": 0.51,
+  "frameMs": 1903,
+  "cpuMs": 5.13,
+  "cpuP95": 6,
+  "gpuMs": 1897.9,
+  "coldWorstMs": 3034.8,
+  "coldWorstCpu": 361.7,
+  "calls": 92,
+  "tris": 633008,
+  "by": {
+   "2048x2048": [
+    30,
+    147493
+   ],
+   "960x540": [
+    53,
+    485497
+   ]
+  },
+  "texMB": 341.6,
+  "bufMB": 7.2,
+  "programs": 35,
+  "uploadKB": 2,
+  "netMB": 30.68,
+  "firstMs": 1714,
+  "cam": [
+   3.6,
+   9.4,
+   14.2,
+   0,
+   0,
+   0
+  ],
+  "errors": []
+ },
+ "castle": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.14,
+  "low1": 0.13,
+  "frameMs": 6992.9,
+  "cpuMs": 26.61,
+  "cpuP95": 41.7,
+  "gpuMs": 6966.3,
+  "coldWorstMs": 11743.7,
+  "coldWorstCpu": 2010.7,
+  "calls": 255,
+  "tris": 4548069,
+  "by": {
+   "2048x2048": [
+    58,
+    1205883
+   ],
+   "960x540": [
+    96,
+    1747879
+   ],
+   "640x384": [
+    92,
+    1594661
+   ]
+  },
+  "texMB": 427.4,
+  "bufMB": 50.2,
+  "programs": 62,
+  "uploadKB": 306,
+  "netMB": 38.42,
+  "firstMs": 3183,
+  "cam": [
+   14,
+   16,
+   20,
+   0,
+   2,
+   -8
+  ],
+  "errors": []
+ },
+ "men50": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.34,
+  "low1": 0.32,
+  "frameMs": 2976.6,
+  "cpuMs": 29.18,
+  "cpuP95": 50.3,
+  "gpuMs": 2947.4,
+  "coldWorstMs": 7260,
+  "coldWorstCpu": 1982.2,
+  "calls": 176,
+  "tris": 1987530,
+  "by": {
+   "2048x2048": [
+    72,
+    776407
+   ],
+   "960x540": [
+    95,
+    1211104
+   ]
+  },
+  "texMB": 419.9,
+  "bufMB": 20.7,
+  "programs": 65,
+  "uploadKB": 418,
+  "netMB": 34.83,
+  "firstMs": 2753,
+  "cam": [
+   6,
+   9,
+   17,
+   0,
+   0.5,
+   3
+  ],
+  "errors": []
+ },
+ "men100": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.29,
+  "low1": 0.27,
+  "frameMs": 3427.6,
+  "cpuMs": 37.58,
+  "cpuP95": 55.9,
+  "gpuMs": 3390,
+  "coldWorstMs": 7531,
+  "coldWorstCpu": 2044.1,
+  "calls": 194,
+  "tris": 3217479,
+  "by": {
+   "2048x2048": [
+    80,
+    1371937
+   ],
+   "960x540": [
+    105,
+    1845715
+   ]
+  },
+  "texMB": 427.9,
+  "bufMB": 23.1,
+  "programs": 65,
+  "uploadKB": 561,
+  "netMB": 35.11,
+  "firstMs": 2821,
+  "cam": [
+   8,
+   12,
+   21,
+   0,
+   0.5,
+   3
+  ],
+  "errors": []
+ },
+ "men200": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.22,
+  "low1": 0.21,
+  "frameMs": 4575.4,
+  "cpuMs": 59.96,
+  "cpuP95": 81,
+  "gpuMs": 4515.5,
+  "coldWorstMs": 7098.8,
+  "coldWorstCpu": 1855.9,
+  "calls": 199,
+  "tris": 5385685,
+  "by": {
+   "2048x2048": [
+    82,
+    2451447
+   ],
+   "960x540": [
+    108,
+    2934444
+   ]
+  },
+  "texMB": 428.1,
+  "bufMB": 24.1,
+  "programs": 65,
+  "uploadKB": 794,
+  "netMB": 35.09,
+  "firstMs": 5553,
+  "cam": [
+   10,
+   16,
+   27,
+   0,
+   0.5,
+   3
+  ],
+  "errors": []
+ },
+ "towers": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.26,
+  "low1": 0.25,
+  "frameMs": 3902.5,
+  "cpuMs": 27.7,
+  "cpuP95": 32.8,
+  "gpuMs": 3874.8,
+  "coldWorstMs": 7254.9,
+  "coldWorstCpu": 1961,
+  "calls": 190,
+  "tris": 2961134,
+  "by": {
+   "2048x2048": [
+    76,
+    1237566
+   ],
+   "960x540": [
+    105,
+    1709624
+   ]
+  },
+  "texMB": 538,
+  "bufMB": 46.5,
+  "programs": 64,
+  "uploadKB": 611,
+  "netMB": 43.9,
+  "firstMs": 3943,
+  "cam": [
+   15,
+   11,
+   20,
+   0,
+   2.5,
+   3
+  ],
+  "errors": []
+ },
+ "giants": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.32,
+  "low1": 0.31,
+  "frameMs": 3089.6,
+  "cpuMs": 13.89,
+  "cpuP95": 18.1,
+  "gpuMs": 3075.7,
+  "coldWorstMs": 5445.7,
+  "coldWorstCpu": 1335.1,
+  "calls": 138,
+  "tris": 1298543,
+  "by": {
+   "2048x2048": [
+    55,
+    441199
+   ],
+   "960x540": [
+    74,
+    856883
+   ]
+  },
+  "texMB": 358.4,
+  "bufMB": 11.6,
+  "programs": 51,
+  "uploadKB": 262,
+  "netMB": 32.22,
+  "firstMs": 1845,
+  "cam": [
+   6,
+   5,
+   14,
+   0,
+   1.6,
+   4
+  ],
+  "errors": []
+ },
+ "collapse": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.36,
+  "low1": 0.34,
+  "frameMs": 2816,
+  "cpuMs": 17.7,
+  "cpuP95": 21.4,
+  "gpuMs": 2798.3,
+  "coldWorstMs": 4740.6,
+  "coldWorstCpu": 981.8,
+  "calls": 144,
+  "tris": 1576042,
+  "by": {
+   "2048x2048": [
+    56,
+    577927
+   ],
+   "960x540": [
+    79,
+    998087
+   ]
+  },
+  "texMB": 357.5,
+  "bufMB": 34.3,
+  "programs": 54,
+  "uploadKB": 367,
+  "netMB": 31.27,
+  "firstMs": 3102,
+  "cam": [
+   7,
+   6,
+   14,
+   0,
+   1.6,
+   -1
+  ],
+  "errors": []
+ },
+ "fire": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.31,
+  "low1": 0.3,
+  "frameMs": 3250.4,
+  "cpuMs": 21.72,
+  "cpuP95": 28.6,
+  "gpuMs": 3228.6,
+  "coldWorstMs": 7185.4,
+  "coldWorstCpu": 1639.3,
+  "calls": 160,
+  "tris": 2274797,
+  "by": {
+   "2048x2048": [
+    62,
+    911023
+   ],
+   "960x540": [
+    91,
+    1363608
+   ]
+  },
+  "texMB": 432.1,
+  "bufMB": 14.8,
+  "programs": 61,
+  "uploadKB": 320,
+  "netMB": 32.23,
+  "firstMs": 2605,
+  "cam": [
+   8,
+   8,
+   15,
+   0,
+   1,
+   0
+  ],
+  "errors": []
+ },
+ "water": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.25,
+  "low1": 0.24,
+  "frameMs": 3978.8,
+  "cpuMs": 16.94,
+  "cpuP95": 23.8,
+  "gpuMs": 3961.8,
+  "coldWorstMs": 8099,
+  "coldWorstCpu": 1224.7,
+  "calls": 247,
+  "tris": 2115909,
+  "by": {
+   "2048x2048": [
+    50,
+    307618
+   ],
+   "960x540": [
+    96,
+    908613
+   ],
+   "640x384": [
+    92,
+    899861
+   ]
+  },
+  "texMB": 428.3,
+  "bufMB": 12.6,
+  "programs": 54,
+  "uploadKB": 134,
+  "netMB": 33.61,
+  "firstMs": 1983,
+  "cam": [
+   7,
+   7,
+   13,
+   0,
+   0,
+   1
+  ],
+  "errors": []
+ },
+ "closeup": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.27,
+  "low1": 0.26,
+  "frameMs": 3754.7,
+  "cpuMs": 37.86,
+  "cpuP95": 42.9,
+  "gpuMs": 3716.8,
+  "coldWorstMs": 8872.5,
+  "coldWorstCpu": 2582,
+  "calls": 183,
+  "tris": 3050131,
+  "by": {
+   "2048x2048": [
+    80,
+    1372073
+   ],
+   "960x540": [
+    94,
+    1677984
+   ]
+  },
+  "texMB": 427.9,
+  "bufMB": 23.1,
+  "programs": 65,
+  "uploadKB": 544,
+  "netMB": 35.14,
+  "firstMs": 2987,
+  "cam": [
+   0.839129958857934,
+   1.5,
+   3.665096523340148,
+   -1.008,
+   1.25,
+   3.2199999999999998
+  ],
+  "errors": []
+ },
+ "giantface": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.37,
+  "low1": 0.36,
+  "frameMs": 2722.2,
+  "cpuMs": 14.36,
+  "cpuP95": 16.8,
+  "gpuMs": 2707.8,
+  "coldWorstMs": 3313.9,
+  "coldWorstCpu": 412.6,
+  "calls": 125,
+  "tris": 1092171,
+  "by": {
+   "2048x2048": [
+    55,
+    441199
+   ],
+   "960x540": [
+    61,
+    650974
+   ]
+  },
+  "texMB": 358.4,
+  "bufMB": 11.6,
+  "programs": 51,
+  "uploadKB": 257,
+  "netMB": 32.24,
+  "firstMs": 1766,
+  "cam": [
+   -3.8618036114698686,
+   2.35,
+   8.99934628685276,
+   -1.059,
+   2.1,
+   10.924
+  ],
+  "errors": []
+ },
+ "long": {
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "q": "high",
+  "size": [
+   960,
+   540
+  ],
+  "fps": 0.3,
+  "low1": 0.3,
+  "frameMs": 3301.9,
+  "cpuMs": 19.14,
+  "cpuP95": 21.4,
+  "gpuMs": 3282.8,
+  "coldWorstMs": 9231.3,
+  "coldWorstCpu": 2588,
+  "calls": 241,
+  "tris": 1951100,
+  "by": {
+   "2048x2048": [
+    100,
+    825730
+   ],
+   "960x540": [
+    132,
+    1125352
+   ]
+  },
+  "texMB": 467.3,
+  "bufMB": 31.3,
+  "programs": 62,
+  "uploadKB": 327,
+  "netMB": 33.4,
+  "firstMs": 2386,
+  "cam": [
+   16,
+   18,
+   26,
+   0,
+   0,
+   0
+  ],
+  "errors": []
+ }
+}

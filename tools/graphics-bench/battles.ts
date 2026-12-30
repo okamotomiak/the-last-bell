@@ -7,7 +7,9 @@ import { play } from '../../tests/long.lab.ts';
 import { newRecording, type Recording } from '../../src/game/recording.ts';
 import { autoFasten, KINDS, restY, SPEC, type Blueprint, type Fighter, type Piece, type Scenario, type Unit } from '../../src/sim/model.ts';
 import { SCENARIOS } from '../../src/sim/scenarios.ts';
-import { CASTLES } from '../../src/sim/challenges/castles.ts';
+import { CASTLES, FORTS } from '../../src/sim/challenges/castles.ts';
+import { defense } from '../../tests/campaign-designs.ts';
+import { newSurvival, survivalScenario } from '../../src/sim/survival.ts';
 import { longScenario } from '../../src/sim/village.ts';
 import { Simulation, type SimOptions } from '../../src/sim/sim.ts';
 import { HZ, type Command } from '../../src/sim/tune.ts';
@@ -36,11 +38,26 @@ export const MAKE: Record<string, () => Made> = {
     return { s, b: bp(s, wall(8, 13, -2.4), men(['archer', 'guard', 'crossbow'], 20, -5)), t: 20 };
   },
   giants: () => { const s = yard({ ...big, seed: 77, groups: [{ t: 0, count: 3, type: 'siegeGiant' }, { t: 0, count: 1, type: 'troll' }] }); return { s, b: bp(s, [], men(['vanguard'], 12, 2, 14, 1.8)), t: 18 }; },
+  beasts: () => { const raid: Fighter[] = ['warg', 'wyvern', 'zombear', 'zombie', 'dornak', 'mountedArcher', 'stealthGrappler', 'sapper', 'powderGoblin', 'torch', 'necromancer', 'harpy', 'captain', 'troll', 'siegeGiant', 'ladder', 'crew', 'orcbow'], s = yard({ ...big, seed: 5, groups: raid.map((type, i) => ({ t: .1 * i, type: type as 'orc', count: i < 14 ? 2 : 1 })) });
+    return { s, b: bp(s, [], men(['griffinKnight', 'demolitionist', 'vanguard', 'mason', 'villager', 'longbow'], 18, 1, 22, 1.8)), t: 14 }; },
   collapse: () => { const s = yard({ ...big, seed: 9, terrain: CREST, groups: [{ t: 2, count: 14, type: 'footman' }], impacts: [2, 3.2, 4.4, 5.6, 6.8].map((t, i) => ({ t, from: [i * 2 - 4, 4, 22], target: [i * 1.6 - 3.2, 1.6, -2], mass: 520, flight: 1 })) as Scenario['impacts'] }); return { s, b: bp(s, [...wall(9, 13, -2.4), ...wall(6, 11, .4)], men(['archer', 'guard'], 12, -5)), t: 12 }; },
   fire: () => { const s = yard({ ...big, seed: 23, weather: { sky: 'night', rain: 0, wind: [2.5, 1] }, groups: [{ t: 0, count: 12, type: 'torch' }, { t: 0, count: 6, type: 'powderGoblin' }, { t: 1, count: 12, type: 'footman' }] });
     const posts: Piece[] = [-1, 1.5].flatMap((z, k) => Array.from({ length: 22 }, (_, i): Piece => ({ id: `post-${k * 22 + i + 1}`, kind: 'post', x: (i - 10.5) * .8, y: SPEC.post.size[1] / 2, z, yaw: 0 }))); return { s, b: bp(s, posts, men(['archer', 'guard'], 12, -4), 'rope'), t: 26 }; },
   water: () => { const s = SCENARIOS.moat ?? CASTLES.narrows; const b = s.starter; return { s: { ...s, duration: 60 }, b, t: 16 }; },
+  frost: () => ({ s: FORTS.frost, b: FORTS.frost.starter, t: 16 }),
+  narrows: () => { const p = CASTLE_PLANS.narrows.best; return { s: CASTLES.narrows, b: p.bp, t: 20, script: p.script }; },
+  keep: () => campaign('edrun-keep'), eyrie: () => campaign('edrun-eyrie'), harl: () => campaign('edrun-harl'),
 };
+const campaign = (id: string): Made => { const s = SCENARIOS[id]; return { s, b: defense(s), t: 16 }; };
+/** Weather, water and fire that the first battles leave out. Each is a plain fight on a known map, long enough to have something going on. */
+const under = (id: string, weather: Partial<Scenario['weather'] & object>, t: number, more: Partial<Scenario> = {}): (() => Made) => () => { const s = { ...SCENARIOS[id], ...more, duration: 90 } as Scenario; s.weather = { rain: 0, wind: [2, .6], sky: 'day', ...s.weather, ...weather }; return { s, b: { ...s.starter, scenario: s.id, seed: s.seed }, t }; };
+const sky = (weather: Scenario['weather'], more: Partial<Scenario> = {}): (() => Made) => () => { const { s, b } = open(50), y = { ...s, ...more, weather }; return { s: y, b, t: 10 }; };
+Object.assign(MAKE, {
+  river: () => { const v = newSurvival('normal', 5, 'classic', false, 'ford'), s = { ...survivalScenario(v), weather: { sky: 'day', rain: 0, wind: [1.5, .5] }, duration: 90 } as Scenario; return { s, b: bp(s, [], men(['guard', 'archer', 'knight'], 12, 6, 14)), t: 20 }; }, mill: under('edrun-mill', {}, 16), sea: under('lantern', { sky: 'day' }, 16), dawn: sky({ sky: 'dawn', rain: 0, wind: [1.4, .5] }), dusk: sky({ sky: 'dusk', rain: 0, wind: [2, .4] }),
+  rain: sky({ sky: 'storm', rain: .8, wind: [2.5, 1] }), snow: sky({ sky: 'day', rain: 0, wind: [1.6, .4] }, { snow: true }), night: sky({ sky: 'night', rain: 0, wind: [1.2, .4] }),
+  golem: () => { const s = yard({ ...big, seed: 77, weather: { sky: 'night', rain: 0, wind: [1.2, .4] }, groups: [{ t: 0, count: 2, type: 'golem' }] }); return { s, b: bp(s, [], men(['vanguard'], 10, 2, 14, 1.8)), t: 14 }; },
+  blaze: () => { const m = MAKE.fire(); return { ...m, s: { ...m.s, weather: { sky: 'day', rain: 0, wind: [2.5, 1] } } }; },
+});
 MAKE.long = () => { throw new Error('made apart'); };
 const settled = () => { // some minutes of a plain player's Long Siege with full stores, and then the raid that comes
   const { save, reason, wave } = play('easy', +(process.env.SEED ?? 3), 'timber', +(process.env.MINUTES ?? 9), false, undefined, { wood: 2500, stone: 1500, food: 2500 }); console.log(`  settled: ${reason}, wave ${wave}`); const { village, blueprint } = save as unknown as { village: Parameters<typeof longScenario>[0]; blueprint: Blueprint };

@@ -1,9 +1,11 @@
 // One patched standard material draws almost everything. Geometry says what a surface is made of, instances say how worn, burnt, selected or faded it is.
+import { lanterns } from './airGlow.ts';
 import { SAG } from '../../sim/ruinCells.ts';
 import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
 import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
+import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORMAL, SURFACE_SKIN, SURFACE_LEAF, SURFACE_EDGE } from './surface.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
@@ -95,10 +97,12 @@ vA = iA; vB = iB; vLN = normal;
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
 #endif
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
+/** Alpha over 1 tells the last pass what shines, see grade.js. */
+const LIT = '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1 * min(1., fLit);\n#endif';
 const FRAG_HEAD = /* glsl */ `
 uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce;
 varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
-float fRough, fMetal; vec3 fGlow;
+float fRough, fMetal; vec3 fGlow; /* light of its own, which the last pass spreads */ float fLit;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
 // Clear blue ice with milky clouds and white cracks inside, and snow on whatever faces up. s is 2 for cut blocks, 7 for the glacier.
@@ -133,12 +137,13 @@ const ICE = /* glsl */ `
 const FRAG = /* glsl */ `
 if (vBuild < 0.) discard;
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
+if (vB.x < -0.01 && bayer(gl_FragCoord.xy) >= -vB.x) discard; // the other half of a mixed level, see lod.ts
 {
   vec3 c = vCol;
   #ifdef LB_MODEL
     c *= diffuseColor.rgb;
   #endif
-  vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0);
+  vec3 P = vLocal; float s = floor(vS.x + .5), seed = vA.z, wear = vA.x; fRough = 0.92; fMetal = 0.0; fGlow = vec3(0.0); fLit = 0.;
   float n = texture(uN, P * 0.11 + seed).r;
   bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
   if (ice) {${ICE}
@@ -200,7 +205,7 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     float st = texture(uN, vec3(P.xz * 0.012, P.y * 0.07) + 0.2).r, b = texture(uN, P * 0.35).r, big = texture(uN, P * 0.02 + 0.4).r;
     c *= 0.6 + 0.45 * st + 0.2 * b + 0.25 * big;
     float top = smoothstep(0.62, 0.86, vWN.y + (n - 0.5) * 0.35); c = mix(c, vec3(0.16, 0.175, 0.075) * (0.75 + 0.6 * b), top * 0.85);
-  } else if (s > 7.5 && s < 8.5) fGlow = c * uLamp;
+  } else if (s > 7.5 && s < 8.5) { fGlow = c * uLamp; fLit = 1.; }
   else if (s == 11.) { // straw laid down the slope: vS.y says which way the ridge runs
     float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
@@ -284,6 +289,7 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
     fRough = mix(fRough, .98, ch);
   }
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
+  fLit += dot(fGlow, vec3(1.));
   float ht = vB.w < -5. ? 0. : abs(vB.w);
   if (vB.w < -5.) {
     #ifdef FLAT_SHADED
@@ -309,30 +315,7 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
   diffuseColor.rgb = c;
 }`;
-// The y channel of *plain* painted meshes is a finish mask. Negative
-// values permit metal, positive values mark leather or sawn wood. Native
-// PBR assets keep their supplied maps. No replacement albedo or extra fetch.
-const FINISH = /* glsl */ `
-if (vS.x < .5) {
-  vec3 pigment = diffuseColor.rgb;
-  float high = max(pigment.r,max(pigment.g,pigment.b));
-  float low = min(pigment.r,min(pigment.g,pigment.b));
-  float neutral = 1.-smoothstep(.22,.49,(high-low)/max(.02,high));
-  float steel = max(0.,-vS.y)*neutral*smoothstep(.021,.12,high);
-  float leather = clamp(vS.y,0.,1.)*(1.-step(1.5,vS.y))*smoothstep(.009,.07,pigment.r-pigment.b);
-  float wood = step(1.5,vS.y);
-  metalnessFactor = mix(metalnessFactor,.78,steel);
-  roughnessFactor = mix(roughnessFactor,.42+.11*low,steel);
-  roughnessFactor = mix(roughnessFactor,.59+.08*low,leather);
-  if (wood>.5) {
-    float grain = texture(uN,vLocal*vec3(.64,.045,.64)).r;
-    diffuseColor.rgb *= .94 + .12*grain;
-    roughnessFactor = .71+.12*grain;
-  }
-} else if (abs(vS.x-1.) < .5) roughnessFactor = min(roughnessFactor,.81);
-if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
-roughnessFactor *= 1.0-uWet*.39;
-`;
+// The y channel of *plain* painted meshes is a finish mask. Negative values permit metal, positive values mark leather or sawn wood, see surface.ts.
 // Textured meshes use the same shader effects as procedural pieces. Keep the
 // PBR maps and apply damage, wetness and placement feedback over the albedo.
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
@@ -345,8 +328,8 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
     m.metalness = 0;
   }
   const grain = !GRAINED.has(m.name) ? 0 : m.name === 'farm' ? 2 : m.name === 'camp' ? 3 : m.name === 'house' || m.name === 'store' || m.name === 'lumber' ? 4 : 1;
-  if (grain) m.defines.LB_GRAIN = grain;
-  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch' + grain;
+  if (grain) m.defines.LB_GRAIN = 1;
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : grain ? 'lb-grain' : 'lb-stonewatch';
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
@@ -357,7 +340,7 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
   if (grain) {
     const surface = m.onBeforeCompile;
     m.onBeforeCompile = (s, gl) => {
-      surface.call(m, s, gl);
+      surface.call(m, s, gl); s.uniforms.uGrain = { value: grain };
       s.fragmentShader = s.fragmentShader.replace('#include <common>', GRAIN_HEAD + '#include <common>').replace('#include <map_fragment>', '#include <map_fragment>' + GRAIN_COLOR)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + GRAIN_NORMAL);
     };
@@ -423,16 +406,20 @@ export function woodMaterial(name: string) {
 }
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, field, textured ? null : cut);
+    Object.assign(s.uniforms, uniforms, field, textured ? surfaces : cut, textured ? { uSort: { value: sortOf(m.name) } } : { uSkin: surfaces.uSkin });
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' : FIELD_HEAD) + FRAG_HEAD)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
+      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' + SURFACE_HEAD : 'uniform float uSkin;\n' + FIELD_HEAD) + FRAG_HEAD)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? SURFACE_NORMAL : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')
-      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + FINISH : 'float metalnessFactor = fMetal;')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
+      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + SURFACE_FINISH : 'float metalnessFactor = fMetal;')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;')
+      .replace('#include <opaque_fragment>', LIT);
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>' + SURFACE_LEAF + (textured ? SURFACE_SKIN : ''));
+    if (textured) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + SURFACE_EDGE);
   };
+  m.onBeforeRender = (_gl, _s, _c, g, o) => lanterns(g, o, uniforms.uLamp.value);
   return m;
 }
 export const fx = patch(new THREE.MeshStandardMaterial({ flatShading: true }));

@@ -238,7 +238,7 @@ export const FIELD_NORMAL = TANGENT + /* glsl */ `
 /** Models whose own picture covers a whole house or engine, so that it is soft up close: 768 pixels for all four walls and the roof. */
 export const GRAINED = new Set(['house', 'healer', 'study', 'store', 'lumber', 'quarry', 'farm', 'village-town', 'camp', 'gate', 'gate-leaf', 'bridge', 'bridge-leaf', 'ram', 'tower', 'trebuchet', 'catapult', 'mangonel', 'ballista', 'barrel', 'crate']);
 export const GRAIN_HEAD = /* glsl */ `
-uniform highp sampler2DArray fieldColor, fieldDetail; uniform bool fieldReady; vec2 grainUV = vec2(0.), bump = vec2(0.);
+uniform int uGrain; uniform highp sampler2DArray fieldColor; vec2 grainUV = vec2(0.), bump = vec2(0.);
 `;
 /** The field sheet over the picture of a model. The colour there says what it is: pale is plaster or canvas, grey is stone, brown is wood, and all of a field is soil. */
 export const GRAIN_COLOR = /* glsl */ `
@@ -246,11 +246,11 @@ if (fieldReady) {
   vec3 p = vLocal, nn = normalize(vLN), way = abs(nn), a = diffuseColor.rgb;
   float high = max(a.r, max(a.g, a.b)), sat = (high - min(a.r, min(a.g, a.b))) / max(.02, high), scale = .9, strong = .6, layer = 0.;
   float roof = step(.3, nn.y) * step(nn.y, .93) * step(1.1, p.y);
-  bool farm = LB_GRAIN == 2;
+  bool farm = uGrain == 2;
   if (farm && sat > .72 && high > .16) { layer = 5.; strong = 1.; diffuseColor.rgb = vec3(dot(a, vec3(.3, .59, .11))) * vec3(.86, .6, .4); }
   else if (farm) { layer = 5.; scale = .8; strong = 1.; diffuseColor.rgb *= vec3(.62, .56, .5); }
-  else if (LB_GRAIN == 3 && high > .3) { layer = 4.; scale = 2.4; strong = .5; }
-  else if (roof > .5 && sat > .3 && LB_GRAIN == 4) { layer = 8.; scale = 1.25; strong = .85; }
+  else if (uGrain == 3 && high > .3) { layer = 4.; scale = 2.4; strong = .5; }
+  else if (roof > .5 && sat > .3 && uGrain == 4) { layer = 8.; scale = 1.25; strong = .85; }
   else if (high > .36 && sat < .55) { layer = 9.; scale = .8; strong = .85; }
   else if (sat < .22) { layer = 1.; scale = .9; strong = .7; }
   // upright on walls, down the slope on roofs

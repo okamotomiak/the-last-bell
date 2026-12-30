@@ -32,12 +32,12 @@ const header = /* glsl */ `
     uniform float atlasView, rise;
     uniform vec2 riseOffset;
     #ifdef SKY_REFLECTION
-      uniform float mirror;
+      uniform float mirror; uniform vec4 pane;
       uniform sampler2D tDiffuse;
       uniform mat4 textureMatrix;
     #endif
   #else
-    uniform float uWet, mirror;
+    uniform float uWet, mirror; uniform vec4 pane;
     uniform vec3 uWind;
     uniform vec2 reach;
     uniform sampler2D tDiffuse;
@@ -167,8 +167,8 @@ const color = /* glsl */ `
   float bend = sin(60.*R.z+9.*p.x)*.024+.025*sin(R.x*87.);
   sky = mix(vec3(.045,.099,.049),sky,smoothstep(.11,.32,R.y+bend));
   #if defined(MIRROR) && !defined(SKY_REFLECTION)
-    vec2 uv = riverProjection.xy/max(riverProjection.w,.001)+N.xz*vec2(.08,.18);
-    sky = mix(sky,texture2D(tDiffuse,clamp(uv,.003,.997)).rgb,mirror*.64);
+    vec2 uv = riverProjection.xy/max(riverProjection.w,.001)+N.xz*vec2(.08,.18)*pane.xy;
+    sky = mix(sky,texture2D(tDiffuse,clamp(uv,vec2(.003),pane.zw-.003)).rgb,mirror*.64);
   #endif
   float shallow = exp(-d*density*3.8);
   #ifdef SIMPLE
@@ -198,6 +198,7 @@ const color = /* glsl */ `
   #ifdef SHORE
     float clear = exp(-5.*max(0.,fathom));
     diffuseColor.a = max(min(foam,.65),1.-clear*(1.-.055-.88*fres))*smoothstep(.0,.035,fathom);
+    diffuseColor.rgb += vec3(.62,.58,.45)*sunNet(p,V,fathom,uWet,uTime)*(1.-fres)*(1.-min(1.,1.6*foam));
     if (diffuseColor.a < .004) discard;
   #endif
 `;
@@ -229,9 +230,9 @@ export function riverShader(impacts: string) {
             #else
               vec4 pr = riverProjection;
             #endif
-            vec2 coord = pr.xy/max(.001,pr.w)+N.xz*vec2(.066,.25);
-            float edge = 1.-smoothstep(.472,.524,max(abs(coord.x-.5),abs(coord.y-.5)));
-            if(mirror>0.) environment = mix(environment,texture2D(tDiffuse,clamp(coord,.002,.998)).rgb,mirror*edge);
+            vec2 coord = pr.xy/max(.001,pr.w)+N.xz*vec2(.066,.25)*pane.xy;
+            float edge = 1.-smoothstep(.472,.524,max(abs(coord.x/pane.z-.5),abs(coord.y/pane.w-.5)));
+            if(mirror>0.) environment = mix(environment,texture2D(tDiffuse,clamp(coord,vec2(.002),pane.zw-.002)).rgb,mirror*edge);
           #endif
           float amount = clamp(.075+.79*fres+.18*pow(1.-nv,2.),.06,.87);
           outgoingLight=mix(outgoingLight,environment,amount*skyMix*(1.-min(.72,foam))*(.4+.60*smoothstep(.0,.18,d)));

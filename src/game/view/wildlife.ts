@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Closeup, DETAILED } from './closeup.ts';
+import { Kin } from './lod.ts';
 import { loader, Retry } from './gltf.ts';
 import { AnimalMotion,mouth } from './animalMotion.ts';
 import { animalModel,type AnimalModel,type Beast,type Body } from './beastRig.ts';
@@ -58,7 +59,7 @@ export function coat(mat:T.MeshStandardMaterial,k:Beast,stamp:T.Vector4,own?:str
 type Instance={mesh:AnimalModel;stamp:T.Vector4;jaw:T.Matrix4;cap?:ReturnType<typeof capMesh>};
 /** A limb or a head lying about: the hide with its raw end. */
 type Part={skin:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>;end:T.Mesh};
-type Pack={base?:Body; near?:Closeup<Body>; asked?:boolean; retry?:Retry; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
+type Pack={base?:Body; near?:Closeup<Body>; /** its levels */ kin?:Kin; asked?:boolean; retry?:Retry; pool:Instance[];used:number;cuts?:Cuts;/** stands in for one that is needed as it was at another moment */ still?:AnimalModel;parts:Part[];shown:number};
 const was=new Float32Array(POSE),seen=new T.Vector3(),trunk=new T.Vector3();
 const herdAsked=new WeakSet<Recording>();
 export class Wildlife {
@@ -91,6 +92,7 @@ export class Wildlife {
       const base=scene.children[0] as Body;
       if(!this.packs.has(k)||!base.userData.joints){this.free(base);return}
       pack.base=base;
+      pack.kin=new Kin(k,base,DETAILED.has(k)?()=>loader.loadAsync('/campaign/detail/'+k+'.glb').then(({scene})=>scene.children[0] as Body):undefined);
       this.redraw?.();
     }).catch(e=>{
       console.warn('Using fallback quadruped until its model loads',e);
@@ -148,6 +150,7 @@ export class Wildlife {
       }
     }
     if(item.cap)item.cap.visible=!!cut&&!ghost;
+    pack.kin?.fit(mesh,selected);
     return true;
   }
   private stump(id:string,p:T.Vector3,tick:number){
@@ -183,7 +186,7 @@ export class Wildlife {
   }
   dispose(){
     for(const pack of this.packs.values()){
-      pack.near?.end();
+      pack.near?.end(); pack.kin?.dispose();
       if(pack.base)this.free(pack.base);
       this.clear(pack);
     }

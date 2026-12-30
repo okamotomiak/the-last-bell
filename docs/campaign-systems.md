@@ -18,6 +18,8 @@ For final shots, prioritize the highest-quality available meshes, textures, skin
 
 Keep battle frame budgets and quality settings independent of the film renderer. Preserve the cue IDs and recorded dialogue clock in [[src/game/campaign/reel.ts|the reel]] and [[src/game/campaign/playback.ts|playback]]. Check voice and lip sync, captions, pause, resume, seek, skip, mute, replay and live fallback before accepting any recut.
 
+For levels of detail, culling, shadows, graphics settings, loading and what to run after a model changes, see [[docs/rendering|the rendering guide]].
+
 ## Where to make a change
 
 | Player experience | Start here | Preserve |
@@ -42,6 +44,14 @@ The campaign and battlefield each own one atmosphere per renderer. Use the share
 High uses 2048-wide panoramas and a reduced light buffer capped at 640 pixels across during play or 980 for film. Medium uses 1024-wide skies and 14 shadow samples. Low keeps moving skies and sky reflections without the extra lighting or planar passes. The existing quality selector sets a ceiling. Two slow 1.25-second windows step the effect down one level until the renderer is recreated. The overview fades out the planar mirror above the river to avoid rendering a second landscape from high altitude.
 
 Use [[art/sky/bake.py|the sky baker]] with the original Sky Lab folder as its one argument to regenerate the four logarithmic JPEGs. Input files are storm.bin and gold.bin, each 3072 by 768 linear RGBA16F. Keep the scanlines in source order and disable texture flipping and sRGB conversion. See [[public/fx/sky-credits.txt|sky sources]] and [[tests/sky.test.ts|sky tests]]. The existing water normals, impact buffers and collision planes stay in place. To check a change, seek through the Greywater crossing, follow the second abbey card back to the atlas, and compare Lantern Hill at dawn and at night.
+
+### Air and light in a battle
+
+A battle draws one half-size picture, [[src/game/view/airPass.js|the air pass]], with contact shading, cloud shade and sunlit air in its channels, and the last pass spreads it with the full depth beside it. [[src/game/view/airGlow.ts|The glow]] is asked first whether anything in view shines: without a flame, torch, spark, lit pane, coal or rune its passes are left out, and otherwise they are drawn only around the lights. A new thing that shines must tell it, or its glow is cut off. [[src/game/view/mood.ts|The moods]] hold the mist, sunbeams and tone of each weather. [[src/game/view/murk.ts|The murk]] is a small map from above of dust and smoke, worked out from the recording and the tick alone. All of them follow `graphics.now` (`bloom`, `occlusion`, `volumetrics`, `reflections`).
+
+[[src/game/view/mirror.ts|The water's mirror]] measures how much of the picture is water, draws only that part, and nothing below 0.3 percent. While it draws, `mirror.now` and the camera's `userData.mirror` are true. Put a costly model on layer `DRAWN` and its cheap stand-in on layer `REFLECTED` to swap them in the water, or set `userData.unmirrored` to leave something out. Tests: `tests/air-glow.test.ts`, `tests/murk.test.ts`, `tests/mirror.test.ts`.
+
+Milliseconds a picture at 960 × 540 on high, in SwiftShader software rendering, which exaggerates full-screen passes. The game before this work was timed twice, to show the noise, and after it once: plain day 2464 and 2438, then 2450; dawn 3070 and 3005, then 3074; fire 2801 and 2773, then 2743; river 4078 and 4055, then 3971. Only the river moved by more than twice the noise. The plain day has eight draw calls fewer but is not measurably faster there. No graphics card has been timed.
 
 ## Wildlife and weather
 
@@ -109,6 +119,13 @@ On the original Mac, the optional experiment folders under `~/Documents/Codex/20
 - [[src/game/view/footfalls.ts|Stride distance]], [[src/game/view/contact.ts|ground contact]], [[src/game/view/duels.ts|duel poses]], [[src/game/view/ladder-grips.ts|ladder grips]] and [[src/game/view/work.ts|station tools]] follow recorded movement. Check animation at the same tick during normal play, slow motion and rewind.
 - [[src/game/view/axles.ts|Wheel rotation]] and [[src/game/view/launch.ts|throwing strokes]] interpolate recorded action. [[src/game/view/wreck.ts|Cosmetic debris]] uses a separate physics world. Keep gameplay damage and collisions in the simulation. [[src/game/view/cinema.ts|Collapse highlights]] read the recording.
 - [[src/game/music.ts|Music]], [[src/game/sound.ts|effects and mixing]] and [[src/game/voice.ts|battle callouts]] handle battlefield audio. Use the campaign reel for story dialogue. Check that pausing, skipping or replaying a scene leaves no previous voice playing.
+
+### Levels of detail
+
+- [[src/game/view/lod.ts|Levels of detail]] choose for every person, weapon and beast, each picture, the lightest list of triangles that lies less than about a pixel off the whole model. It depends on the camera and on nothing before it. `Crowd` shares an instanced batch out over its levels, `Kin` does it for beasts with a skeleton of their own, and `finery` fetches the detailed models one at a time within `MODEL_BUDGET`.
+- The lists are in `public/lod/`. They are over the corners of the shipped models, so after packing any of `public/actors/`, `public/campaign/detail/`, `public/kit/`, `reinforce-kit.glb` or `lance.glb` anew, run `npm i --no-save meshoptimizer && node --experimental-strip-types --no-warnings scripts/make-lods.ts [name]`. A list that does not fit its model is left alone and that model is drawn whole. `tests/lod.test.ts` tells.
+- `scripts/check-lods.ts` compares the outlines of all levels on poses from recorded battles. `?whole` in the address draws everybody whole, to compare. `tools/graphics-bench/who.mjs` counts who is drawn with how many triangles.
+- Without a camera, as in tests, and in the field guide everybody is drawn by the one mesh of the batch as before.
 
 ## Verify a handoff
 

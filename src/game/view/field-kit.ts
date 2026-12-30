@@ -4,6 +4,7 @@ import * as T from 'three';
 import { wedgeGeo } from './shapes.ts';
 import { Closeup, DETAILED_KIT } from './closeup.ts';
 import { loader } from './gltf.ts';
+import { Crowd, lists, solid } from './lod.ts';
 import { cutMaterial, modelMaterial, S, woodMaterial } from './material.ts';
 import { blockGeo, loadCut } from './cutStone.ts';
 import { loadWood, TIMBER } from './timberSkin.ts';
@@ -104,11 +105,22 @@ export function prepareKit(scene: T.Object3D): Retinue {
   return kit;
 }
 
+/** A list for a shape that has none: every corner in its turn. */
+export const inOrder = (g: T.BufferGeometry) => Array.from({ length: g.attributes.position.count }, (_, i) => i);
+/** Lighter and detailed models of a thing for everybody by how near they are, see lod.ts. */
+export function level(batch: Batch, name: string) {
+  batch.crowd?.dispose(); batch.crowd = undefined; if (typeof window === 'undefined') return; const crowd = batch.crowd = new Crowd(batch.mesh, solid(batch.mesh), DETAILED_KIT.has(name) ? { name: 'kit/' + name, free: f => { f.geometry.dispose(); f.map?.dispose(); }, fetch: async () => {
+    const [gltf, l] = await Promise.all([loader.loadAsync('/campaign/detail/kit/' + name + '.glb'), lists('detail/kit', name)]), fine = prepareKit(gltf.scene).get(name); if (!fine) throw Error('Missing ' + name);
+    // Only its shape and its picture: the rest is done to the light one already.
+    const mat = fine.materials[0] as T.MeshStandardMaterial, { map } = mat; mat.dispose(); return { geometry: fine.geometry, map, lists: l };
+  } } : undefined);
+  void lists('kit', name).then(l => { if (batch.crowd === crowd) crowd.give(l); });
+}
 export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Batch>, /** what else is done to a model of this kit */ looks?: (name: string, m: Model) => void) {
   for (const [key, batch] of Object.entries(batches)) {
     const name = prefix + '_' + key, model = kit.get(name);
     if (!model || batch.fit === model) continue;
-    batch.install(batch.fit = model); batch.ask = undefined;
+    level(batch, name); batch.install(batch.fit = model); batch.ask = undefined; // in this order, or the batch makes shorter lists of its own
     if (!DETAILED_KIT.has(name)) continue;
     let worn = model;
     batch.near = new Closeup<Model>('kit/' + name, {

@@ -1,6 +1,6 @@
 // node tools/graphics-bench/bench.mjs http://localhost:3000 out.json [scene,scene…] [--q high] [--frames 24] [--shots folder] [--size 960x540]
 // Every scene gets a fresh page. Counts are exact. Times are only as good as the graphics card behind the browser: the report says which one it was.
-import fs from 'node:fs'; import { createRequire } from 'node:module'; import { SCENES } from './scenes.mjs';
+import fs from 'node:fs'; import { createRequire } from 'node:module'; import { BUILD, SCENES } from './scenes.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright'), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const [url, out, names] = process.argv.slice(2), here = n => new URL(n, import.meta.url).pathname, CACHE = process.env.BENCH_CACHE ?? here('cache');
 const list = names && !names.startsWith('--') ? names.split(',') : Object.keys(SCENES), N = +arg('frames', 24), shots = arg('shots'), Q = arg('q', 'high'), [vw, vh] = arg('size', '960x540').split('x').map(Number);
@@ -17,6 +17,7 @@ for (const name of list) {
   // a close shot stands beside the right pair of fighters, wherever they are at that moment
   const cam = S.cam ?? await p.evaluate(({ near, who, from }) => { const r = lb.useGame.getState().rec, f = r.frames.findLast(f => f.tick <= from), U = r.bodies.filter(b => b.kind === 'unit' && b.born <= from && b.died > from), at = b => [f.xf[b.slot * 10] / 500, f.xf[b.slot * 10 + 1] / 500, f.xf[b.slot * 10 + 2] / 500]; let best = null, d = 1e9; for (const a of U) { if (who ? a.type !== who : a.side !== 'home') continue; for (const c of U) { if (c.side === a.side) continue; const p = at(a), q = at(c), e = Math.hypot(p[0] - q[0], p[2] - q[2]); if (e < d && p.every(Number.isFinite)) { d = e; best = [p, q]; } } } const [p, q] = best, x = (p[0] + q[0]) / 2, z = (p[2] + q[2]) / 2, a = Math.atan2(q[0] - p[0], q[2] - p[2]) + 1.3, y = who ? 2.1 : 1.25; return [x + Math.sin(a) * near, y + .25, z + Math.cos(a) * near, x, y, z]; }, S);
   await p.evaluate(v => { __probe.view = v; let t = lb.player.cursor; Object.defineProperty(lb.player, 'cursor', { get: () => t, set: () => {}, configurable: true }); __probe.seek = v => { t = v; }; }, cam);
+  if (S.build) await p.evaluate(BUILD);
   const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && (open > 0 || Date.now() - last < 1500)) await p.waitForTimeout(200); }; await quiet();
   await p.evaluate(() => { __probe.free = false; }); await p.waitForTimeout(400);
   const one = (t, keep) => p.evaluate(([t, keep]) => { const P = __probe, gl = P.gl.getContext(), px = new Uint8Array(4); P.zero(); P.seek(t); const a = P.now(); P.tick(); const b = P.now(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = P.now(); let u; if (keep) u = P.gl.domElement.toDataURL('image/jpeg', .93); return { cpu: b - a, all: c - a, ...structuredClone(P.n), u }; }, [t, keep]);

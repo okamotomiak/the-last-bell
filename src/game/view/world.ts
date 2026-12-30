@@ -2,6 +2,8 @@
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
+import { Cells } from './cull.ts';
+import { keepShadows } from './shadowCache.ts';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
 import { waterline } from '../coast.ts';
@@ -219,6 +221,8 @@ function fir(high: boolean) {
 let iceOf: World | undefined;
 /** Trodden, churned and dug snow. */
 const SLUSH = ['#b9cad5', '#a3b8c6', '#8ea6b6'];
+/** The side of a patch of loose grass that is drawn or left out as one. */
+const GROVE = 20;
 export class World {
   water?: ReturnType<typeof waterSurface>;
   /** Everything that turns a square hole into a bank with water in it. */
@@ -244,7 +248,7 @@ export class World {
   private old?: OldCastle;
   private lit: Flame[] = [];
   get hearths() { return this.old?.hearths ?? []; }
-  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
+  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Cells | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
   private scenery = new Map<string, THREE.Matrix4[]>();
   private fallback: Batch[] = [];
@@ -253,7 +257,7 @@ export class World {
   private sceneryReady = false;
   private shelves: Batch[] = [];
   private stones: THREE.Matrix4[] = [];
-  private detailedGrass?: Batch;
+  private detailedGrass?: Cells;
   private readonly fullFoliage: boolean;
   private meadow?: ReturnType<typeof meadow>;
   private forest?: ReturnType<typeof woodland>;
@@ -301,7 +305,7 @@ export class World {
     if (kit.has('land_grass')) {
       // Preserve the thin blades between rich clumps. Use the same grooming
       // pass for both so late loads never grow through already placed pieces.
-      this.detailedGrass = add(new Batch(new THREE.BufferGeometry(), { cap: 96, cast: false }));
+      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), GROVE, { cast: false }));
       this.detailedGrass.install(kit.get('land_grass')!);
       this.groom(this.occupied);
     }
@@ -325,6 +329,7 @@ export class World {
       });
     }
   }
+  private spread(c: Cells) { this.common.add(c.mesh); this.junk.push(c); return c; }
   private fly(kit: import('./retinue.ts').Retinue) {
     const ours = kit.get('land_flag'), theirs = kit.get('land_raider');
     if (!ours || !theirs || this.raiderCloth) return;
@@ -451,7 +456,7 @@ export class World {
     // The picture of clouds is left out where a flat, smoky sky of the place's own is wanted; the renderer keeps the plain dome for 'night'.
     if (place?.overcast) this.w = { ...w, sky: 'night' };
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 20), dm); this.dome.frustumCulled = false; this.dome.renderOrder = -10; this.dome.raycast = () => {}; g.add(this.dome); this.junk.push(dm, this.dome.geometry);
-    const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + (hasLandscape(s) ? 6 : 3.5); this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; sc.mapSize.setScalar(high ? 2048 : 1024); Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; sc.radius = 2.2; g.add(this.sun, this.sun.target);
+    const span = Math.max(y.x1 - y.x0, y.z1 - y.z0) / 2 + (hasLandscape(s) ? 6 : 3.5); this.sun.position.set(cx + K.sun[0] * (s.view ? 3.6 : 1.5), K.sun[1] * (s.view ? 3.6 : 1.5), cz + K.sun[2] * (s.view ? 3.6 : 1.5)); this.sun.target.position.set(cx, 0, cz); this.sun.color.set(K.light); this.sun.intensity = K.power; this.sun.castShadow = true; const sc = this.sun.shadow; Object.assign(sc.camera, { left: -span, right: span, top: span, bottom: -span, near: 1, far: s.view ? 170 : 80 }); sc.camera.updateProjectionMatrix(); sc.bias = -0.0005; sc.normalBias = 0.035; this.finest = high ? 4096 : 1024; g.add(this.sun, this.sun.target);
     this.hemi.color.set(K.fill); this.hemi.groundColor.set(K.under); this.hemi.intensity = K.amb; g.add(this.hemi); for (let i = 0; i < 4; i++) { const p = new THREE.PointLight('#ff9a4a', 0, 11, 1.7); this.points.push(p); g.add(p); }
     uniforms.uLamp.value = K.lamp; uniforms.uWet.value = icy ? 0 : Math.min(1, w.rain * 1.1); uniforms.uWind.value.set(w.wind[0], 0, w.wind[1]).multiplyScalar(1 / 9); if (uniforms.uWind.value.length() < 0.16) uniforms.uWind.value.set(0.15, 0, 0.06); air.uLight.value.set(K.light).lerp(C('#ffffff'), 0.55).multiplyScalar(K.power * 0.1).add(C(K.fill).multiplyScalar(K.amb * 0.16));
     g.add(this.common);
@@ -567,7 +572,10 @@ export class World {
     const stones = dressing(all, f, this.look, this.shore.ford); if (stones) put(Batch.still(stones, { mat: fxCloth, cast: this.fullFoliage }));
   }
   /** A tiny copy of the sky that metal can mirror. */
-  bake(gl: THREE.WebGLRenderer) { const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); f.geometry.dispose(); for (const m of [d, f]) (m.material as THREE.Material).dispose(); return t.texture; }
+  private shade?: () => void;
+  /** The most texels the sun's shadow map may have to a side. */
+  private finest = 4096;
+  bake(gl: THREE.WebGLRenderer) { this.shade?.(); this.shade = keepShadows(gl, this.sun, this.finest); const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); f.geometry.dispose(); for (const m of [d, f]) (m.material as THREE.Material).dispose(); return t.texture; }
   private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => t.as !== 'hill' && Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = s.snow ? 0 : high ? 3400 : 900;
@@ -624,7 +632,7 @@ export class World {
       this.junk.push(this.meadow);
     }
     this.tufts = M;
-    this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth }));
+    this.grassB = this.spread(new Cells(grassGeo(), GROVE, { cast: false, mat: fxCloth }));
     this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.
@@ -740,8 +748,9 @@ export class World {
   }
   /** t is the view clock in seconds. Reduced motion keeps the sky from flashing. */
   /** The same forecast drives wind, wet surfaces, lighting and the simulation. */
+  turn?: { rain: number; dusk: number };
   season(seed: number, seconds: number) {
-    const { rain, wind, dusk } = forecast(seed, seconds), D = SKY.day, K = rain ? SKY.storm : SKY.dusk, mix = rain + dusk;
+    const { rain, wind, dusk } = this.turn = forecast(seed, seconds), D = SKY.day, K = rain ? SKY.storm : SKY.dusk, mix = rain + dusk;
     const sky = (this.dome.material as THREE.ShaderMaterial).uniforms;
     for (const key of ['top','mid','low','disc'] as const) sky[key].value.set(D[key]).lerp(this.palette.set(K[key]),mix);
     sky.cloud.value = rain; sky.stars.value = dusk * 0.25;
@@ -851,6 +860,6 @@ export class World {
     g.end();
     this.detailedGrass?.end();
   }
-  dispose() { for (const b of this.bankParts) b.dispose(); if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
+  dispose() { this.shade?.(); for (const b of this.bankParts) b.dispose(); if (iceOf === this) { uniforms.uIce.value = 0; snowbound(false); } for (const j of this.junk) j.dispose(); this.sun.dispose(); }
 }
 const V = new THREE.Vector3(), TONES = ['#748443', '#898745', '#667939', '#988453'].map(C);

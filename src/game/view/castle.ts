@@ -254,6 +254,7 @@ export class CastleView {
       ),
     );
     this.intact = Batch.still(geo, { cast: high });
+    this.radial.bounded = this.rectangular.bounded = this.trim.bounded = true;
     this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = this.trim.mesh.castShadow = high;
     this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh, this.trim.mesh);
     this.stamp();
@@ -262,6 +263,8 @@ export class CastleView {
   install(models: Pick<Stonewatch, 'Ashlar' | 'Wedge'>) {
     this.rectangular.install(models.Ashlar);
     this.trim.install(models.Ashlar);
+    // Without the chamfer round each stone a tower loses its dark joints, all of it at once.
+    this.radial.whole = true;
     this.radial.install(models.Wedge);
     this.clad(this.coat);
   }

@@ -1,5 +1,6 @@
 // The held collision box is at chest height. Fit the visible rails over
 // the carriers' heads, using the same transform for the ladder and palms.
+import { hypot2, hypot3 } from '../hypot.ts';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { ANIM, QP, STRIDE } from '../../sim/tune.ts';
 import { grips, TUG } from '../../sim/ladders.ts';
@@ -235,7 +236,7 @@ export class LadderGrips {
     let near = Infinity, side = 1;
     for (const b of idx.raiders) {
       if (!alive(b, t) || !pose(r, b.slot, t, fi, sample)) continue;
-      const d = Math.hypot(sample[0] - x, sample[2] - z); if (d >= near) continue; near = d;
+      const d = hypot2(sample[0] - x, sample[2] - z); if (d >= near) continue; near = d;
       point.set(0, 0, 1).applyQuaternion(rotation.fromArray(sample, 3));
       const ahead = toSide.dot(point); side = Math.abs(ahead) > .5 ? Math.sign(ahead) : Math.sign(toSide.z * point.x - toSide.x * point.z) || 1;
     }
@@ -377,7 +378,7 @@ export class LadderGrips {
           goal.copy(center).addScaledVector(along, on).addScaledVector(right, h.rail * .24).sub(hold.foot).applyAxisAngle(up, -hold.yaw);
           // They can bend for it, but not grow. The sim brings a ladder on beside its bearers and then draws it to them: they keep an arm out to it,
           // but nobody runs with an arm twisted behind his back.
-          h.near = (over || again || goal.z > (h.near ? -.17 : -.02) * tall) && Math.hypot(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : rails.hauled || again ? .72 : h.near ? .56 : .5) * tall;
+          h.near = (over || again || goal.z > (h.near ? -.17 : -.02) * tall) && hypot3(goal.x - side * .22 * tall, Math.max(0, goal.y - 1.38 * tall), goal.z) < (tick < rails.born + 30 ? 1.4 : rails.hauled || again ? .72 : h.near ? .56 : .5) * tall;
           // Once he lets go, the hand comes down from where it was. It does not follow a rail on behind him.
           if (h.near || !(h.part > 0) || goal.z > -.17 * tall) {
             if (h.part > 0 && tick >= b.born + 3 && goal.distanceTo(h.at) > .16) { h.from.multiplyScalar(1 - ease(h.age / TAKE)).add(h.at).sub(goal); h.age = 0; }
@@ -405,7 +406,7 @@ export class LadderGrips {
       return Math.max(.6 * ease((steep - .19) / .2) * (1 - ease((steep - .75) / .17)), .9 * ease((steep - .8) / .1) * ease(down / .05));
     }
     const u = ((tick / TUG + .3) % 1) - .3, from = tick - u * TUG, a = frameAt(r, from), b = frameAt(r, from + 12); if (!pose(r, rails.slot, from, a, sample)) return 0;
-    const x = sample[0], z = sample[2]; if (!pose(r, rails.slot, from + 12, b, sample) || Math.hypot(sample[0] - x, sample[2] - z) < .03) return 0;
+    const x = sample[0], z = sample[2]; if (!pose(r, rails.slot, from + 12, b, sample) || hypot2(sample[0] - x, sample[2] - z) < .03) return 0;
     return ease((u + .25) / .28) * (1 - ease((u - .42) / .25));
   }
 

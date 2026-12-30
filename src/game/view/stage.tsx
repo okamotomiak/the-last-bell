@@ -24,7 +24,7 @@ import { flow, waterAt, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt,
 import { onward, ambience, play, heft, preload, sizeHeard, soundOf, strainSound, throat } from '../sound.ts';
 import { heard, shout, shoutOf, yell } from '../voice.ts';
 import { loadAt } from './demolitionRig.ts';
-import { camOf, advance, pauseAtBell, open4work, player, turnOver, useGame } from '../store.ts';
+import { camOf, advance, pauseAtBell, open4work, player, presetOf, turnOver, useGame } from '../store.ts';
 import { landHeight } from './world.ts';
 import { isDown } from '../story.ts';
 import { hallOf, laterOf, preyOf, squadOf } from '../squad.ts';
@@ -35,19 +35,25 @@ import { calm, live, usePicked } from './live.ts';
 import { boundsOf } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
+import { Governor } from '../governor.ts';
+import { graphics } from '../graphics.ts';
 import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
+import { aim, finery, sight } from './lod.ts';
 import { DRAWN, Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit, partFile, PARTS } from './field-kit.ts';
 import { ahead, arrivals } from '../arrivals.ts';
 import { expectedFiles } from './expected.ts';
-import { Warm } from './warm.ts';
+import { Prepare } from './prepare.ts';
 import { Sheets } from './sheet.ts';
 import { loadCharred } from './timberSkin.ts';
 import { loadEarth } from './earth.ts';
 import { loadField, loadSoil } from './field.ts';
 import { uniforms } from './material.ts';
+import { practising } from './headsman.ts';
+import { Rest } from './rest.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
+import { Murk } from './murk.ts';
 import { Particles, planted } from './particles.ts';
 import { knocks } from './pikework.ts';
 import { rideOf } from './riding.ts';
@@ -55,6 +61,8 @@ import { LEAD, slowAt } from './response.ts';
 import { HZ, tickOf } from './types.ts';
 import { WIDE } from './operator.ts';
 import { atmosphere } from './atmosphere.js';
+import { loadBlood } from './blood.ts';
+import { warm } from './warm.ts';
 import { World } from './world.ts';
 
 /** Small things a player may build that a yard rarely has from the start. */
@@ -87,13 +95,13 @@ function landings(r: Recording, tick: number) {
 }
 export interface Still { bp: Blueprint; /** ditches including the ones under bridges */ dug: Rect[]; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
-  const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
+  const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), preset = useGame(presetOf), fine = useGame(q => q.fine), quality = preset === 'ultra' ? 'high' : preset, high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
-  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
-  const warm = useMemo(() => new Warm(gl), [gl]); useEffect(() => () => warm.dispose(), [warm]);
+  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), murk = useMemo(() => new Murk(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const prepare = useMemo(() => new Prepare(gl), [gl]); useEffect(() => () => prepare.dispose(), [prepare]);
   useEffect(() => {
     let current = true;
-    arrivals.begin(); warm.begin();
+    arrivals.begin(); prepare.begin();
     // Whatever stands in the yard is asked for by whoever draws it first. This only gets the things that every yard has on their way before that.
     painter.workshop(() => current);
     void arrivals.hold(loadSoil(world.soils));
@@ -101,7 +109,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     painter.want('yard'); world.hurry();
     live.kit = arrivals.hold(loadKit(...world.parts).then(kit => { if (current) world.installKit(kit); }).catch(error => console.warn('Using standard equipment', error)));
     return () => { current = false; };
-  }, [painter, world, warm]);
+  }, [painter, world, prepare]);
   // Everybody who is still to come, and what the player may build next, once the yard itself is complete.
   useEffect(() => {
     const coming = expectedFiles(s);
@@ -109,7 +117,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     arrivals.later(() => ahead(...coming)); arrivals.later(loadCharred); arrivals.later(loadEarth); if (heard.current) arrivals.later(preload);
     arrivals.later(() => ahead(...PARTS.filter(p => p !== 'castle').map(partFile), partFile('figures'), ...LATER));
   }, [s, world, painter]);
-  useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
+  useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); murk.dispose(); }, [painter, fx, marks, murk]);
   useEffect(() => () => ranges.dispose(), [ranges]);
   useEffect(() => { live.stage = get; return () => { live.stage = null; }; }, [get]);
   const air = useRef<ReturnType<typeof atmosphere> | null>(null);
@@ -117,24 +125,26 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     const pass = atmosphere(gl, quality, 'all', undefined, true);
     air.current = pass; live.air = pass.ready;
     return () => { air.current = null; pass.dispose(); };
-  }, [gl, world, quality, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
+  }, [gl, world, preset, fine, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
   const show = (raw: number) => {
     if (!air.current) return gl.render(scene, camera);
+    const w = uniforms.uWind.value; murk.fill(rec && !building ? rec : null, player.cursor, [w.x * 9, w.z * 9], s.snow || s.land === 'ice' ? .5 : 1 - Math.min(1, uniforms.uWet.value * 1.4), painter.flames, painter.nFlames);
     if (!live.studio) air.current.observe(raw);
     air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
-      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
+      air: { murk, shine: fx, runes: painter.glows, nRunes: painter.nGlows, flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
   };
   // Render after all camera, particle and picking updates. The native draw
   // remains available while the sky textures load and on low-end hardware.
   useFrame((_, raw) => {
     gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
     Sheets.fit();
-    if (!arrivals.ready && !live.studio && (arrivals.early || !arrivals.late)) { const all = warm.step(scene as THREE.Scene, camera, arrivals.early ? undefined : () => show(raw)); if (arrivals.early || !all) return; }
+    if (!arrivals.ready && !live.studio && (arrivals.early || !arrivals.late)) { const all = prepare.step(scene as THREE.Scene, camera, arrivals.early ? undefined : () => show(raw)); if (arrivals.early || !all) return; }
     arrivals.drawn();
     show(raw);
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);
+  useEffect(() => { let gone = false, drop = () => {}; void live.kit?.then(() => painter.people.gore ? loadBlood() : undefined).then(() => { if (!gone) drop = warm(gl, scene as THREE.Scene, camera); }); return () => { gone = true; drop(); }; }, [world, painter, gl, scene, camera]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.
   const waiting = building || !rec?.frames.length;
@@ -147,7 +157,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   // sounds wait for the first touch, as browsers want it, and for the yard
   const heard = useRef(false);
   useEffect(() => { /* the click that opened the yard counts */ if (navigator.userActivation?.hasBeenActive) { heard.current = true; arrivals.later(preload); return; } const go = () => { heard.current = true; arrivals.later(preload); }; addEventListener('pointerdown', go, { once: true }); addEventListener('keydown', go, { once: true }); return () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); }; }, []);
-  const slow = useRef({ t: 0, n: 0, bad: 0, done: 0 }), setDpr = useThree(q => q.setDpr);
+  const pace = useMemo(() => new Governor(), []), setDpr = useThree(q => q.setDpr);
   const waitingParts=useMemo(()=>bp.pieces.filter(p=>p.inactive).map(p=>pieceThing(p,2)),[bp]);
   const ghostThings = useRef<{ of: unknown; list: Thing[] }>({ of: null, list: [] });
   useFrame((_, raw) => {
@@ -160,8 +170,9 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       if (endless && g.phase === 'run') turnOver(player.cursor);
       onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera, player.cursor, play, by => { live.shake = Math.max(live.shake, by); }); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
-    // slow for six seconds running: drop a level once, then the pixel ratio
-    const f = slow.current; if (raw < 0.5 && f.done < 2 && !live.studio) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality !== 'low') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
+    // too slow: distant detail goes first, then a preset at a time, then sharpness. A film keeps everything.
+    const turn = g.auto && !live.studio ? pace.see(raw, presetOf(g) === 'low') : null; graphics.ease = g.auto && !live.studio ? pace.ease : 1;
+    if (turn === 'preset') { g.set({ drop: g.drop + 1 }); g.say('Graphics lowered to keep the yard moving smoothly. You can change this in Settings.'); } else if (turn === 'pixels') setDpr(1);
     live.t += dt * rate; const t = live.t, w = uniforms.uWind.value; uniforms.uTime.value = t % 1000;
     const village = r?.scenario.village ?? s.village;
     const rain = village ? world.season(village.seed, village.time + (r ? player.cursor / HZ : 0)) : s.weather?.rain ?? 0;
@@ -171,7 +182,11 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     const yaw = Math.atan2(-w.z, w.x); if (ghostThings.current.of !== live.ghosts) ghostThings.current = { of: live.ghosts, list: live.ghosts.flatMap(x => { const k = x.error ? 2 : 1; return x.piece ? [pieceThing(x.piece, k)] : x.unit ? [unitThing(x.unit, k)] : []; }) };
     if (r) flow(r, player.cursor);
     painter.reduced = painter.people.reduced = fx.reduced = g.reducedFX;
-    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r && !live.clean && live.film === null ? targetAt(r, player.cursor) : null; st.bare = camOf(g) === 'movie' || g.cinema; const cut = live.clean || live.film !== null || st.bare ? Infinity : cutAt(g.bp, g.up); st.cut = cut === Infinity ? undefined : cut; st.overlay = g.overlay && !!r && !live.clean; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position; painter.paint(st, world.column);
+    painter.people.gore = fx.gore = g.gore; st.time = t; st.dt = r && !g.playing ? 1 : dt; st.tick = r ? player.cursor : 0; st.rec = r; st.still = still.things; st.ghosts = building || open4work(g) ? waitingParts.length?(ghostThings.current.list.length?[...waitingParts,...ghostThings.current.list]:waitingParts):ghostThings.current.list : []; st.blueprint = r ? r.blueprint : still.bp; st.ties = r ? runTies : still.ties; st.sel = live.clean || g.sel === g.star && camOf(g) === 'follow' ? null : g.sel; st.eyes = painter.people.eyes = live.eyes; st.target = r && !live.clean && live.film === null ? targetAt(r, player.cursor) : null; st.bare = camOf(g) === 'movie' || g.cinema; const cut = live.clean || live.film !== null || st.bare ? Infinity : cutAt(g.bp, g.up); st.cut = cut === Infinity ? undefined : cut; st.overlay = g.overlay && !!r && !live.clean; st.only = only; st.wind = yaw; st.lens = live.film === null && camOf(g) !== 'movie' ? null : camera.position; st.hide = live.hide; st.picked = picked; const hall = hallOf(g), site = hall && g.ledger!.sites[hall], pc = hall && g.bp.pieces.find(p => p.id === hall); st.flag = !site || !pc || live.film !== null || live.clean ? null : site.flag ?? [pc.x + Math.sin((pc.yaw * Math.PI) / 180) * 3.4, 0, pc.z + Math.cos((pc.yaw * Math.PI) / 180) * 3.4]; painter.engines.view = camera.position;
+    // Paused, with the camera at rest: what was painted last still stands, and nothing of it has to be sent to the card again.
+    if (!r || !rest.still([r, r.frames.length, r.bodies.length, r.events.length, r.commands.length, rev, st.tick, st.time, st.blueprint, st.ties, st.ghosts, st.sel, st.target, st.overlay, st.only, st.wind, st.hide, st.picked, !st.lens, st.cut, st.bare, String(st.flag), g.quality, graphics.now.detail, graphics.ease, gl.domElement.height, g.gore, g.reducedFX, ...camera.matrixWorld.elements, ...camera.projectionMatrix.elements], g.playing || !!live.eyes || live.film !== null || finery.busy /* somebody's detailed model is on its way, and is mixed in when it comes */ || practising())) {
+      const pool = world.water?.mesh; aim(camera, gl.domElement.height, { sun: world.sun, mirror: pool?.visible && 'getReflectionCamera' in pool ? pool.position.y : undefined }); painter.paint(st, world.column); sight.on = false;
+    }
     const ft = r ? player.cursor / HZ : t;
     // The stream stays under the brushwork. Filling a tile mustn't grow an earth bank through its sides.
     world.dig?.(r ? (waterAt(r, player.cursor, true) ?? NOWATER).filter(m => 'id' in m) : still.dug);

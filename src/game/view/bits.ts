@@ -5,15 +5,23 @@ import { BITS, bitMiddle, type Bit, type BitKind } from '../../sim/wreckage.ts';
 
 type Row = number[];
 const PER = new Set(['iCol', 'iA', 'iB', 'iBow']);
+/** A model's corners, every number of each in one row. Bits of the same model are cut one after another, so the last one is kept. */
+let read: { of: THREE.BufferGeometry; count: number; rows: Row[] } | undefined;
+function rowsOf(source: THREE.BufferGeometry, attrs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[]): Row[] {
+  const { count } = attrs[0]; if (read?.of === source && read.count === count) return read.rows; const rows: Row[] = Array.from({ length: count }, () => []);
+  for (const a of attrs) for (let j = 0; j < a.itemSize; j++) for (let i = 0; i < count; i++) rows[i].push(a.getComponent(i, j));
+  read = { of: source, count, rows }; return rows;
+}
 /** Cuts one bit out of a whole model. The result lies the way its body does: length along x, middle at the origin. Cut faces are closed, and paler where the wood tore. */
 export function cutBit(source: THREE.BufferGeometry, bit: Bit): THREE.BufferGeometry {
   const names = Object.keys(source.attributes).filter(k => !PER.has(k)), attrs = names.map(k => source.getAttribute(k)), offs: number[] = []; let width = 0; for (const a of attrs) { offs.push(width); width += a.itemSize; }
-  const o = (k: string) => offs[names.indexOf(k)] ?? -1, oP = o('position'), oN = o('normal'), oC = o('aCol'), read = (i: number): Row => attrs.flatMap(a => Array.from({ length: a.itemSize }, (_, j) => a.getComponent(i, j)));
+  const o = (k: string) => offs[names.indexOf(k)] ?? -1, oP = o('position'), oN = o('normal'), oC = o('aCol'), corners = rowsOf(source, attrs), { index } = source;
   const long = bit.upright ? 1 : 0, across = bit.upright ? 0 : 2, planes = [[across, bit.lo[across], 1], [across, bit.hi[across], -1], [long, bit.lo[long], 1], [long, bit.hi[long], -1]] as const;
-  let tris: Row[][] = []; const n = source.index?.count ?? attrs[0].count; for (let i = 0; i < n; i += 3) tris.push([0, 1, 2].map(k => read(source.index ? source.index.getX(i + k) : i + k)));
+  let tris: Row[][] = []; const n = index?.count ?? attrs[0].count; for (let i = 0; i < n; i += 3) tris.push(index ? [corners[index.getX(i)], corners[index.getX(i + 1)], corners[index.getX(i + 2)]] : [corners[i], corners[i + 1], corners[i + 2]]);
   for (const [axis, at, side] of planes) {
     const next: Row[][] = [], edge: [Row, Row][] = [], far = (v: Row) => (v[oP + axis] - at) * side;
     for (const t of tris) {
+      const inside = +(far(t[0]) >= 0) + +(far(t[1]) >= 0) + +(far(t[2]) >= 0); if (!inside) continue; if (inside === 3) { next.push(t); continue; } // most of them are not cut at all
       const poly: Row[] = [], seam: Row[] = [];
       for (let k = 0; k < 3; k++) { const a = t[k], b = t[(k + 1) % 3], da = far(a), db = far(b); if (da >= 0) poly.push(a); if (da >= 0 !== db >= 0) { const u = da / (da - db), c = a.map((x, j) => x + (b[j] - x) * u); poly.push(c); seam.push(c); } }
       for (let k = 2; k < poly.length; k++) next.push([poly[0], poly[k - 1], poly[k]]);
@@ -31,7 +39,7 @@ export function cutBit(source: THREE.BufferGeometry, bit: Bit): THREE.BufferGeom
     tris = next;
   }
   const geo = new THREE.BufferGeometry(), rows = tris.flat();
-  names.forEach((k, i) => geo.setAttribute(k, new THREE.Float32BufferAttribute(rows.flatMap(v => v.slice(offs[i], offs[i] + attrs[i].itemSize)), attrs[i].itemSize)));
+  names.forEach((k, i) => { const { itemSize } = attrs[i], from = offs[i], to = new Float32Array(rows.length * itemSize); let at = 0; for (const v of rows) for (let j = 0; j < itemSize; j++) to[at++] = v[from + j]; geo.setAttribute(k, new THREE.BufferAttribute(to, itemSize)); });
   const c = bitMiddle(bit); geo.translate(-c[0], -c[1], -c[2]); if (bit.upright) geo.rotateZ(-Math.PI / 2);
   geo.addGroup(0, rows.length, 0); return geo;
 }

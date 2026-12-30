@@ -5,7 +5,10 @@ import { SHORE_HEAD, type Shore } from './shore.ts';
 import { iceFront, offshore } from '../coast.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { mirrored } from './lod.ts';
 import { DRAWN } from './marks.ts';
+import { Pace, REFLECTED, crop, shown, waterSeen, without } from './mirror.ts';
+import { graphics } from '../graphics.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOAT, type Rect, type Scenario } from '../../sim/model.ts';
 import { uniforms } from './material.ts';
@@ -149,6 +152,7 @@ const fragmentShader = /* glsl */ `
   #include <shadowmap_pars_fragment>
   #include <shadowmask_pars_fragment>
   uniform sampler2D tDiffuse, surfMap;
+  uniform vec4 pane; // the reflection may be of a part of the picture and fill a part of its own: how much ripples bend it, and where it ends
   uniform float uTime, uWet, light, mirror, baked;
     uniform int hitCount;
     uniform vec4 hits[4];
@@ -260,8 +264,8 @@ const fragmentShader = /* glsl */ `
     #ifdef MIRROR
       if (mirror > .0) {
         vec2 base = projected.xy/max(.001,projected.w);
-        vec2 offset = n.xz*vec2(.049,.119)*(.45+.55*closeUp);
-        vec2 sampleAt = clamp(base+offset,.003,.997);
+        vec2 offset = n.xz*vec2(.049,.119)*(.45+.55*closeUp)*pane.xy;
+        vec2 sampleAt = clamp(base+offset,vec2(.003),pane.zw-.003);
         vec2 blur = vec2(.0014,.0023)*(1.+.5*uWet);
         vec3 image = .5*texture2D(tDiffuse,sampleAt).rgb +
           .25*(texture2D(tDiffuse,sampleAt+blur).rgb+texture2D(tDiffuse,sampleAt-blur).rgb);
@@ -319,6 +323,7 @@ const fragmentShader = /* glsl */ `
         float clear = exp(-SHORE_MURK*max(0.,fathom)), seen = (1.-reflectivity)*clear;
         cover = max(lace,1.-seen)*smoothstep(.0,.035,fathom);
         water = max(vec3(0.),water-bed*seen*(1.-lace))/max(.05,1.-seen*(1.-lace));
+        water += sunC*sunNet(p,view,fathom,uWet,t)*(.4+.6*shade)*(1.-reflectivity)*(1.-lace)*.3;
         if (cover < .004) discard;
       }
     #endif
@@ -360,6 +365,8 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     mat.transparent = true;
     // before the spray, the blood and everything else that lies on the water
     mesh.renderOrder = -1;
+    // a clear river shows the sun's net on its bed, the sea a softer one, a muddy moat hardly any; the moon none
+    shore.uniforms.shoreSun.value = quality === 'low' ? 0 : T.MathUtils.smoothstep(sky.power, 1.6, 2.6) * (shore.ford ? 1 : kind === 'sea' ? .7 : .22);
   }
   if (river) {
     Object.assign(mat.uniforms, T.UniformsUtils.clone(T.ShaderLib.standard.uniforms));
@@ -369,10 +376,10 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
   }
   if (atlas) mat.defines.ATLAS = 1;
   const light = .14 + .86 * sky.power / 3.5;
-  const mirror = { value: 1 };
+  const mirror = { value: 1 }, pane = { value: new T.Vector4(1, 1, 1, 1) };
   const hitCount = { value: 0 }, hits: { value: Float32Array } = { value: new Float32Array(16) };
   Object.assign(mat.uniforms, T.UniformsUtils.clone(T.UniformsLib.fog), T.UniformsUtils.clone(T.UniformsLib.lights), {
-    hitCount, hits, mirror, uTime: time, uWet: atlas ? { value: 0 } : uniforms.uWet,
+    hitCount, hits, mirror, pane, uTime: time, uWet: atlas ? { value: 0 } : uniforms.uWet,
     uWind: atlas ? { value: new T.Vector3(.16,0,.05) } : uniforms.uWind,
     sky: { value: new T.Color(sky.mid) }, horizon: { value: new T.Color(sky.low) },
     sunC: { value: new T.Color(sky.light).multiplyScalar(light) }, sunD: { value: new T.Vector3(...sky.sun) },
@@ -414,7 +421,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     }
     // This reflection runs before renderer.render updates the main camera.
     camera.updateMatrixWorld();
-    projected.getReflectionCamera(camera).layers.disable(DRAWN);
+    mirrored(projected.getReflectionCamera(camera));
     mesh.visible = false;
     try {
       projected.onBeforeRender(renderer,scene,camera,projected.geometry,projected.material as T.Material,null!);
@@ -423,13 +430,19 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     }
   }
   if (mesh instanceof Reflector) {
-    const reflect = mesh.onBeforeRender;
+    const reflect = mesh.onBeforeRender, eye = new T.PerspectiveCamera(), pace = new Pace(), fit = new T.Matrix4(), size = new T.Vector2(), target = mesh.getRenderTarget(), matrix = mat.uniforms.textureMatrix.value as T.Matrix4;
     mesh.onBeforeRender = function (renderer, scene, camera, geo, material, group) {
       // Never project a stale reflection from below the plane.
       const height = camera.position.y - mesh.position.y;
-      mirror.value = tier ? T.MathUtils.smoothstep(height, .02, .45) : 0;
-      mesh.getReflectionCamera(camera).layers.disable(DRAWN);
-      if (mirror.value > 0) reflect.call(mesh, renderer, scene, camera, geo, material, group);
+      const seen = tier && graphics.now.reflections && height > .02 ? waterSeen(camera, mesh) : null;
+      mirror.value = seen ? T.MathUtils.smoothstep(height, .02, .45) * shown(seen.share) : 0;
+      if (!seen || mirror.value <= 0 || pace.rests(seen.share, time.value, camera)) return;
+      // Only as much of the view as has water in it, and no larger than it is seen.
+      renderer.getDrawingBufferSize(size); const { width, height: tall, sx, sy } = crop(camera, seen, eye, size.x, size.y, target);
+      target.viewport.set(0, 0, width, tall); target.scissor.copy(target.viewport); target.scissorTest = true;
+      const below = mesh.getReflectionCamera(eye); below.layers.mask = camera.layers.mask; below.layers.disable(DRAWN); below.layers.enable(REFLECTED); below.userData.mirror = below.matrixAutoUpdate = true;
+      without(scene, () => reflect.call(mesh, renderer, scene, eye, geo, material, group));
+      const u = width / target.width, v = tall / target.height; matrix.premultiply(fit.makeScale(u, v, 1)); pane.value.set(sx * u, sy * v, u, v);
     };
   }
 

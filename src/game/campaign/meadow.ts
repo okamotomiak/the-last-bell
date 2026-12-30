@@ -4,6 +4,7 @@
 import * as T from 'three';
 import { windGLSL } from './wind.js';
 import { hash } from '../../sim/math.ts';
+import { mirrored } from '../view/yardLod.ts';
 
 const habits = {
   lawn: [
@@ -40,12 +41,21 @@ export interface Tuft {
   kind: Grass;
 }
 
+/** Beyond this a blade is thinner than a pixel. Fewer are drawn there, and wider by as much, so that they cover the same ground. */
+const FULL = 12, FEWEST = 0.3;
+/** What part of its blades a clump keeps this far away. */
+export const kept = (away: number) => Math.min(1, Math.max(FEWEST, FULL / Math.max(away, 0.01)));
+
 function blades(kind: Grass, high: boolean) {
   const p: number[] = [],
     color: number[] = [],
     n: number[] = [],
     indices: number[] = [],
-    flex: number[] = [];
+    flex: number[] = [],
+    // half the width at each corner, to either side
+    side: number[] = [],
+    // where in the index each blade ends
+    ends: number[] = [];
   let seed = Object.keys(habits).indexOf(kind) * 1000;
   const next = () => hash(++seed, 903);
   const sample = (q: number[]) => {
@@ -75,6 +85,8 @@ function blades(kind: Grass, high: boolean) {
       const glow = lum * brightness;
       color.push(glow * (0.53 + t * 0.74), glow, glow * (1.19 - t * 0.36));
       flex.push(t * t * Math.min(h * 6, 1.22));
+      // the tip of a second shoot leans that far, it is not that wide
+      side.push(Math.abs(s) > 0.02 ? 0 : s);
     };
     const middle = length * sample(bend);
     push(0, 0, -w, -0.019, 0.085);
@@ -101,11 +113,13 @@ function blades(kind: Grass, high: boolean) {
         indices.push(k, k + 1, k + 2);
       }
     }
+    ends.push(indices.length);
   }
   const g = new T.BufferGeometry();
-  for (const [k, a] of Object.entries({ position: p, color, normal: n, flex }))
-    g.setAttribute(k, new T.Float32BufferAttribute(a, k === 'flex' ? 1 : 3));
+  for (const [k, a] of Object.entries({ position: p, color, normal: n, flex, side }))
+    g.setAttribute(k, new T.Float32BufferAttribute(a, k === 'flex' || k === 'side' ? 1 : 3));
   g.setIndex(indices);
+  g.userData.ends = ends;
   return g;
 }
 
@@ -117,7 +131,7 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
     shader.uniforms.meadowRange = { value: range };
     shader.vertexShader =
       windGLSL +
-      'attribute float flex; uniform float meadowTime, meadowRange;\n' +
+      'attribute float flex, side; uniform float meadowTime, meadowRange;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
@@ -129,6 +143,8 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
      wave=mix(wave,filmGust(root.x+31.+.32*(root.z-9.38),meadowTime)-.4,inField);
      float farFade=smoothstep(.57,1.,distance(cameraPosition,root)/meadowRange);
      vec2 drift=vec2(.037,.012)*(wave+.27)*flex;
+     // Those that are left stand in for the rest.
+     transformed.xz+=normalize(vec2(-normal.z,normal.x)+1e-6)*side*(1./clamp(${FULL.toFixed(1)}/distance(cameraPosition,root),${FEWEST},1.)-1.);
      // Invert the yaw so each blade bends with the same passing gust.
      transformed.xz+=vec2(dot(instanceMatrix[0].xz,drift),dot(instanceMatrix[2].xz,drift));
      transformed.y=mix(transformed.y,-.1,farFade);
@@ -150,6 +166,7 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
   const batches: T.InstancedMesh[] = [];
   const beds: { mesh: T.InstancedMesh; list: Tuft[]; gone: Uint8Array }[] = [];
   const m = new T.Matrix4(),
+    eye = new T.Vector3(),
     c = new T.Color();
   for (const list of groups.values()) {
     const kind = list[0].kind;
@@ -173,6 +190,12 @@ export function meadow(parent: T.Object3D, plants: Tuft[], high: boolean, range:
       mesh.setColorAt(i, c.set(t.tint).multiplyScalar(0.74 + 0.55 * hash(t.z, t.x)));
     });
     mesh.computeBoundingSphere();
+    mesh.onBeforeRender = (_, __, camera, g) => {
+      const { center, radius } = mesh.boundingSphere!, ends = g.userData.ends as number[];
+      const some = kept(eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(center) - radius) * (mirrored(camera) ? 0.5 : 1);
+      g.setDrawRange(0, ends[Math.ceil(some * ends.length) - 1]);
+    };
+    mesh.onAfterRender = (_, __, ___, g) => g.setDrawRange(0, Infinity);
     parent.add(mesh);
     batches.push(mesh);
     beds.push({ mesh, list, gone: new Uint8Array(list.length) });

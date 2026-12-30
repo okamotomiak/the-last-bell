@@ -4,14 +4,14 @@ import { Canvas } from '@react-three/fiber';
 import { useRef, useState, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { Scenario } from '../sim/model.ts';
-import { useGame } from './store.ts';
+import { presetOf, useGame } from './store.ts';
 import { CameraRig } from './view/camera.tsx';
 import { Pointer } from './view/editor.tsx';
 import { GroundMarks } from './view/ground-marks.tsx';
 import { Stage } from './view/stage.tsx';
 
 export default function Scene({ scenario, children }: { scenario: Scenario; children?: ReactNode }) {
-  const high = useGame(s => s.quality) === 'high', tags = useRef<HTMLDivElement>(null), hidden = useGame(s => s.screen) === 'title'; // the bell tower covers the yard, so it rests
+  const high = useGame(s => ['high', 'ultra'].includes(presetOf(s))), tags = useRef<HTMLDivElement>(null), hidden = useGame(s => s.screen) === 'title'; // the bell tower covers the yard, so it rests
   // nothing of it is built, or fetched, until somebody goes there for the first time
   const [met, meet] = useState(!hidden); if (!met && !hidden) meet(true);
   return (

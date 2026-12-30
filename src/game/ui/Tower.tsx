@@ -10,7 +10,7 @@ import { defenses } from '../campaign/journey.ts';
 import { openGuide } from '../guide/open.tsx';
 import { play } from '../sound.ts';
 import { me, playAs, players, storage } from '../storage.ts';
-import { modeOf, useGame } from '../store.ts';
+import { modeOf, presetOf, useGame } from '../store.ts';
 import { ahead, saving } from '../arrivals.ts';
 import { loadKit } from '../view/field-kit.ts';
 import { loadSoil } from '../view/field.ts';
@@ -29,7 +29,7 @@ export function Tower() {
   useEffect(() => { void players().then(l => { const p = l.find(p => p.id === me); if (p) setWho(p.name); else if (storage.usable) void playAs(''); }); }, [dialog]); // read again after a new name
   useEffect(() => {
     try {
-      view.current = raiseTower(canvas.current!, { wins, high: useGame.getState().quality === 'high', calm, from, toll: loud => play('bell', loud, 0, 0.8), say: setNote, place: (r, x, y, w, h, squash, slope) => { const s = signs.current.get(r)?.style; if (s) { s.transform = `translate(${(x - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px) skewY(${Math.atan(slope).toFixed(4)}rad) scaleX(${squash.toFixed(4)})`; s.width = `${w.toFixed(1)}px`; s.height = `${h.toFixed(1)}px`; } } });
+      view.current = raiseTower(canvas.current!, { wins, high: ['high', 'ultra'].includes(presetOf(useGame.getState())), calm, from, toll: loud => play('bell', loud, 0, 0.8), say: setNote, place: (r, x, y, w, h, squash, slope) => { const s = signs.current.get(r)?.style; if (s) { s.transform = `translate(${(x - w / 2).toFixed(1)}px, ${(y - h / 2).toFixed(1)}px) skewY(${Math.atan(slope).toFixed(4)}rad) scaleX(${squash.toFixed(4)})`; s.width = `${w.toFixed(1)}px`; s.height = `${h.toFixed(1)}px`; } } });
       setStands(true);
     } catch (e) { console.warn('Showing the menu without the tower', e); setStands(false); }
     return () => { view.current?.dispose(); view.current = null; };

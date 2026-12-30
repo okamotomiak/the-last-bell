@@ -1,12 +1,13 @@
 // What a pikeman's body does with four metres of ash when something heavy runs onto the point: read off the recording, so that it is the same whenever one looks.
+import { hypot2 } from '../hypot.ts';
 import { ANIM, HZ, QS, STRIDE, type BodyMeta } from '../../sim/tune.ts';
-import { frameAt, indexOf, pose, POSE, since, type Recording } from '../recording.ts';
+import { frameAt, indexOf, peopleOf, pose, POSE, since, whereabouts, type Recording } from '../recording.ts';
 import { GP, GW, GX, GY, GZ, HP, HW, HY, J, PL, PR, LH, LK, RH, RK, TP, TR, TY, sway } from './people.ts';
 
 const clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
 /** Somebody has run onto a pike. That is a hit nobody drew back for. */
 export interface Knock { tick: number; slot: number }
-const known = new WeakMap<Recording, { n: number; list: Knock[] }>(), A = new Float32Array(POSE), B = new Float32Array(POSE);
+const known = new WeakMap<Recording, { n: number; list: Knock[] }>(), A = new Float32Array(POSE), B = new Float32Array(POSE), AT = new Float32Array(2);
 export function knocks(r: Recording) {
   const all = indexOf(r).exchanges; let k = known.get(r); if (!k || k.n > all.length) known.set(r, k = { n: 0, list: [] });
   for (; k.n < all.length; k.n++) {
@@ -23,7 +24,7 @@ export interface Pike { jolt: number; age: number; low: boolean; mates: number[]
 export function pikeOf(r: Recording, b: BodyMeta, tick: number, code: number): Pike {
   const p: Pike = { jolt: 0, age: LONG, low: false, mates: [], mine: false, near: 0, took: 0 }, list = knocks(r);
   for (let i = since(list, tick - LONG - 14); i < list.length && list[i].tick <= tick; i++) {
-    const k = list[i]; let n = tick - k.tick, by = 1; if (k.slot !== b.slot) { if (r.bodies[k.slot]?.side !== b.side || !pose(r, b.slot, k.tick, frameAt(r, k.tick), A) || !pose(r, k.slot, k.tick, frameAt(r, k.tick), B) || Math.hypot(A[0] - B[0], A[2] - B[2]) > 1.6) continue; by = .7; n -= 4 + Math.floor((b.slot * .618 + k.tick * .37) % 1 * 10); /* it comes to each of them a little later than to him, and never to two at once */ if (n < 0) continue; }
+    const k = list[i]; let n = tick - k.tick, by = 1; if (k.slot !== b.slot) { if (r.bodies[k.slot]?.side !== b.side || !pose(r, b.slot, k.tick, frameAt(r, k.tick), A) || !pose(r, k.slot, k.tick, frameAt(r, k.tick), B) || hypot2(A[0] - B[0], A[2] - B[2]) > 1.6) continue; by = .7; n -= 4 + Math.floor((b.slot * .618 + k.tick * .37) % 1 * 10); /* it comes to each of them a little later than to him, and never to two at once */ if (n < 0) continue; }
     const at = by * seg(n, -2, 3) * (1 - seg(n, 18, LONG)); if (at >= p.jolt) { p.jolt = at; p.took = by; p.age = n; p.mine = k.slot === b.slot; }
   }
   if (code === ANIM.wall || code === ANIM.roof || code === ANIM.move) for (let i = frameAt(r, tick), end = i - 50; i >= 0 && i > end; i--) { const c = codeAt(r, b.slot, i), q = Math.floor(c + 1e-3); if (q === ANIM.strike || (q === ANIM.wall || q === ANIM.roof) && c - q > .4) { p.low = true; break; } }
@@ -39,13 +40,17 @@ export function leaves(r: Recording, slot: number, tick: number) {
 function aims(r: Recording, b: BodyMeta, tick: number) {
   const all = indexOf(r).exchanges; for (let i = since(all, tick + 1) - 1; i >= 0 && all[i].tick > tick - 66; i--) {
     const e = all[i]; if (e.from !== b.slot || e.result !== 'windup') continue; const t = Math.min(tick, e.tick + 37), fi = frameAt(r, t); if (!pose(r, b.slot, tick, frameAt(r, tick), A) || !pose(r, e.to, t, fi, B)) return;
-    const f = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])), x = B[0] - A[0], z = B[2] - A[2], turn = Math.atan2(x, z) - f; return { turn: clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -.6, .6), far: Math.hypot(x, z), high: B[1] + .15 - A[1] + b.dims[0] + b.dims[1] };
+    const f = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])), x = B[0] - A[0], z = B[2] - A[2], turn = Math.atan2(x, z) - f; return { turn: clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -.6, .6), far: hypot2(x, z), high: B[1] + .15 - A[1] + b.dims[0] + b.dims[1] };
   }
 }
 /** How close the nearest of the others has come before him. */
 function nears(r: Recording, b: BodyMeta, tick: number) {
   const fi = frameAt(r, tick); if (!pose(r, b.slot, tick, fi, A)) return 0; const f = Math.atan2(2 * (A[3] * A[5] + A[4] * A[6]), 1 - 2 * (A[3] * A[3] + A[4] * A[4])), s = Math.sin(f), c = Math.cos(f); let near = 0;
-  for (const o of r.bodies) { if (!o || o.kind !== 'unit' || o.side === b.side || o.born > tick || o.died <= tick || !pose(r, o.slot, tick, fi, B) || Math.floor(B[8] + 1e-3) === ANIM.down) continue; const x = B[0] - A[0], z = B[2] - A[2], ahead = x * s + z * c; if (ahead > 0) near = Math.max(near, (1 - seg(Math.hypot(x, z), 4, 9)) * seg(ahead / Math.hypot(x, z), .3, .8)); }
+  for (const n of peopleOf(r)) {
+    const o = r.bodies[n]; if (o.side === b.side || o.born > tick || o.died <= tick || !whereabouts(r, o.slot, tick, fi, AT)) continue;
+    const x = AT[0] - A[0], z = AT[1] - A[2], ahead = x * s + z * c; if (ahead <= 0 || x * x + z * z > 82) continue; if (!pose(r, o.slot, tick, fi, B) || Math.floor(B[8] + 1e-3) === ANIM.down) continue;
+    const far = hypot2(x, z); near = Math.max(near, (1 - seg(far, 4, 9)) * seg(ahead / far, .3, .8));
+  }
   return near;
 }
 /** The breath they take on their feet once the shock is over, 0 to 1. */

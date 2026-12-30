@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { woodland } from '../../campaign/woodland.ts';
 import { Batch, pen } from '../batch.ts';
+import { tiles } from '../cull.ts';
 import { pitted } from '../pitfall.ts';
 
 const { sin, cos, abs, min, max, PI, hypot, floor } = Math;
@@ -190,9 +191,11 @@ export function ground(kit, { height, paint, grass = '#7f8f4c', grass2 = '#a39a5
   };
   m.customProgramCacheKey = () => 'ground';
   pitted(m);
-  const mesh = new T.Mesh(g, m);
-  mesh.receiveShadow = true;
-  return mesh;
+  // Four parts each way, with as many triangles in each.
+  const part = (k) => Math.floor((k * 4) / n);
+  const land = tiles(g, (v) => part(v % (n + 1)) * 4 + part(Math.floor(v / (n + 1))), m);
+  g.dispose();
+  return land;
 }
 /** Running water. `spans` go along the river, each from the near bank to the far one. `rise` lifts the middle of a span. */
 export function river(spans, { color = '#22383d', flow = [0.02, 0], opacity = 0.86, rough = 0.1 } = {}) {
