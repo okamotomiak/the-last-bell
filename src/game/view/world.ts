@@ -1,4 +1,5 @@
 // The yard around the fight: light, sky, land, water, weather and scenery. Built once per challenge, animated by uniforms.
+import { graphics } from '../graphics.ts';
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
@@ -223,6 +224,8 @@ let iceOf: World | undefined;
 const SLUSH = ['#b9cad5', '#a3b8c6', '#8ea6b6'];
 /** The side of a patch of loose grass that is drawn or left out as one. */
 const GROVE = 20;
+/** On Low the grass is one mesh: what the squares save there is less than their calls cost. */
+const grove = () => graphics.now.detail ? GROVE : Infinity;
 export class World {
   water?: ReturnType<typeof waterSurface>;
   /** Everything that turns a square hole into a bank with water in it. */
@@ -305,7 +308,7 @@ export class World {
     if (kit.has('land_grass')) {
       // Preserve the thin blades between rich clumps. Use the same grooming
       // pass for both so late loads never grow through already placed pieces.
-      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), GROVE, { cast: false }));
+      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), grove(), { cast: false }));
       this.detailedGrass.install(kit.get('land_grass')!);
       this.groom(this.occupied);
     }
@@ -632,7 +635,7 @@ export class World {
       this.junk.push(this.meadow);
     }
     this.tufts = M;
-    this.grassB = this.spread(new Cells(grassGeo(), GROVE, { cast: false, mat: fxCloth }));
+    this.grassB = this.spread(new Cells(grassGeo(), grove(), { cast: false, mat: fxCloth }));
     this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.
