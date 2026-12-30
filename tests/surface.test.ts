@@ -4,7 +4,7 @@ import * as T from 'three';
 import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
-import { SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
+import { HULK_SKIN, SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
 import { bloodMaps } from '../src/game/view/blood.ts';
 import { animate } from '../src/game/view/actors.ts';
 import { ROLES, vary } from '../src/game/view/variety.ts';
@@ -68,4 +68,11 @@ test('a stand-in for a person is made as people are, and what is made otherwise 
     assert.match(shaderOf(person).vertexShader, /instanceMatrix\[0\]\[0\]/); assert.doesNotMatch(shaderOf(stand).vertexShader, /return gl_InstanceID/, 'a person takes the row from the instance matrix');
     assert.notEqual(person.customProgramCacheKey(), engine.customProgramCacheKey());
   } finally { bloodMaps.tLarge.value = null; }
+});
+
+test("a giant's red cloth is not taken for skin, nor his skin for cloth", () => {
+  const step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, [a, b, c, d] = HULK_SKIN.map(Number), skin = (red: number) => step(a, b, red) * (1 - step(c, d, red));
+  for (const red of [1.53, 1.69]) assert.ok(skin(red) > .95, `an arm, ${red}`);
+  for (const red of [2.58, 3.48, 4.18]) assert.ok(skin(red) < .01, `the skirt, ${red}`);
+  const s = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant' }))); assert.ok(s.fragmentShader.includes(`smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]},pigment.r`));
 });
