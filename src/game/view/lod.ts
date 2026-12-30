@@ -8,6 +8,7 @@ import { graphics, MODEL_BUDGET, type Step } from '../graphics.ts';
 import { affordable, closeup } from './closeup.ts';
 import { DRAWN } from './marks.ts';
 import { unpackLists, type Lists } from './lodPack.ts';
+import { uniforms } from './material.ts';
 import { Sent } from './sent.ts';
 
 /** Only shadows and what is mirrored in water see this layer: everybody who is needed there, with a light model. */
@@ -160,7 +161,9 @@ export class Crowd {
     if (!sight.on || closeup.on) { this.rest(); return false; }
     if (this.of !== this.mesh.geometry) this.build(); const { levels } = this; if (!levels.length) { this.rest(); return false; }
     if (this.a.length < n) { const cap = Math.max(n, this.a.length * 2); this.a = new Int8Array(cap); this.b = new Int8Array(cap); this.t = new Float32Array(cap); this.c = new Int8Array(cap); }
-    const { a, b, t, c, count, to } = this, L = levels.length, off = slack(), { iA, iB } = this.mesh.geometry.attributes, ghosts = iB?.array, first = levels.findIndex(l => !l.fine), mixed = this.worn ? Math.min(1, ++this.since / COMES) : 1, casts = this.mesh.castShadow && (sight.shades || sight.mirror === sight.mirror);
+    const { a, b, t, c, count, to } = this, L = levels.length, off = slack(), { iA, iB } = this.mesh.geometry.attributes, ghosts = iB?.array, first = levels.findIndex(l => !l.fine), mixed = this.worn ? Math.fround(Math.min(1, ++this.since / COMES)) : 1, /** which of them are mixed because the detailed one has just come */ comes = (i: number) => mixed < 1 && levels[a[i]].fine && t[i] === mixed ? 2 : 0, casts = this.mesh.castShadow && (sight.shades || sight.mirror === sight.mirror);
+    // Half and half is every other pixel, which shows on a bright blade. So the grid goes round by one pixel a picture, and the eye sees the mean.
+    if (mixed < 1) uniforms.uMix.value.set(this.since >> 1 & 1, (this.since + 1) >> 1 & 1);
     count.length = 2 * L; count.fill(0); let most = 0;
     for (let i = 0; i < n; i++) {
       this.rows.ball(i, ball); const { x, y, z, r, size } = ball, inside = seen(x, y, z, r), shaded = casts && shades(x, y, z, r); a[i] = b[i] = c[i] = -1; t[i] = 1; if (!inside && !shaded) continue;
@@ -179,11 +182,11 @@ export class Crowd {
     const home = (l: number) => { while (to[l] !== l) l = to[l]; return l; };
     count.fill(0); for (let i = 0; i < n; i++) { if (a[i] >= 0) { a[i] = home(a[i]); b[i] = t[i] < 1 ? home(b[i]) : a[i]; count[a[i]]++; if (b[i] !== a[i]) count[b[i]]++; } if (c[i] >= 0) count[c[i] = home(c[i])]++; }
     this.mesh.layers.mask = 0; const heaps: (Heap | undefined)[] = []; for (let l = 0; l < 2 * L; l++) { const list = l < L ? this.near : this.far; if (count[l]) heaps[l] = this.heap(list, l % L, count[l], l >= L); else if (list[l % L]) { list[l % L].mesh.visible = false; list[l % L].mesh.count = 0; } }
-    for (let i = 0; i < n; i++) { if (a[i] >= 0) { const two = b[i] !== a[i]; this.stamp(heaps[a[i]]!, i, levels[a[i]].fine, two ? 1 - t[i] : 0); if (two) this.stamp(heaps[b[i]]!, i, levels[b[i]].fine, t[i] - 1); } if (c[i] >= 0) this.stamp(heaps[c[i]]!, i, false, 0); }
+    for (let i = 0; i < n; i++) { if (a[i] >= 0) { const two = b[i] !== a[i]; this.stamp(heaps[a[i]]!, i, levels[a[i]].fine, two ? 1 - t[i] + comes(i) : 0); if (two) this.stamp(heaps[b[i]]!, i, levels[b[i]].fine, t[i] - 1 - comes(i)); } if (c[i] >= 0) this.stamp(heaps[c[i]]!, i, false, 0); }
     for (const h of heaps) if (h) { h.mesh.count = h.n; h.mesh.visible = h.n > 0; /* what stands still is not handed over again, and so its shadow can be kept */ for (const at of h.at.values()) { let s = h.sent.get(at); if (!s) h.sent.set(at, s = new Sent()); s.send(at, h.n); } }
     return true;
   }
-  /** Copies the ith into a heap. fades: the pixels it leaves out, or with a minus the only ones it has. */
+  /** Copies the ith into a heap. fades: the pixels it leaves out, or with a minus the only ones it has. Two more for a model that has just come. */
   private stamp(h: Heap, i: number, fine: boolean, fades: number) {
     const j = h.n++, { mesh } = this;
     for (const [k, to] of h.at) { const from = (k === 'instanceMatrix' ? mesh.instanceMatrix : mesh.geometry.attributes[k]).array, s = to.itemSize, out = to.array; for (let q = 0; q < s; q++) out[j * s + q] = from[i * s + q]; if (k === 'iB' && fades) out[j * 4] = fades; }

@@ -24,7 +24,7 @@ function noiseTexture() {
   return t;
 }
 export const uniforms = {
-  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, /** 1 where every stone is a block of ice */ uIce: { value: 0 }, uLamp: { value: 1 },
+  uN: { value: noiseTexture() }, uTime: { value: 0 }, uWind: { value: new THREE.Vector3(0.3, 0, 0.1) }, uWet: { value: 0 }, /** 1 where every stone is a block of ice */ uIce: { value: 0 }, uLamp: { value: 1 }, /** how far the grid has moved in which new models are mixed in */ uMix: { value: new THREE.Vector2() },
 };
 /** Parts of a building carry -(stage + 2 * loss) in aS.w, and the building says how far along it is as bite = progress - 200.
  * A part drops into place at its stage. Loss 1 to 9 means it falls off past that many tenths of wear, 10 means it only stands while work goes on. */
@@ -100,7 +100,7 @@ vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 /** Alpha over 1 tells the last pass what shines, see grade.js. */
 const LIT = '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1 * min(1., fLit);\n#endif';
 const FRAG_HEAD = /* glsl */ `
-uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce;
+uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce; uniform vec2 uMix;
 varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
 float fRough, fMetal; vec3 fGlow; /* light of its own, which the last pass spreads */ float fLit;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
@@ -136,8 +136,10 @@ const ICE = /* glsl */ `
     fRough = mix(.2 + .32 * n, .95, laid);`;
 const FRAG = /* glsl */ `
 if (vBuild < 0.) discard;
-if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
-if (vB.x < -0.01 && bayer(gl_FragCoord.xy) >= -vB.x) discard; // the other half of a mixed level, see lod.ts
+{ // with a minus it is the other half of a mixed level, and with two more a model that has only just come, see lod.ts: its grid moves on with every picture
+  float part = abs(vB.x), y = bayer(gl_FragCoord.xy + (part > 1.5 ? uMix : vec2(0.0))); if (part > 1.5) part -= 2.0;
+  if (part > 0.01 && (vB.x > 0.0 ? y < part : y >= part)) discard;
+}
 {
   vec3 c = vCol;
   #ifdef LB_MODEL
