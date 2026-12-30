@@ -5,7 +5,8 @@ import { XP, depth, effect, grade, level, paths, pending, readCareer } from '../
 import { kindName, label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
-import { commandSays } from '../story.ts';
+import { commanderPortrait } from '../portraits.ts';
+import { commanderOf, commandSays, type CommandIntel } from '../story.ts';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { B } from './bits.tsx';
@@ -16,11 +17,16 @@ const marks = {
   longbow:['target','timer','eye'], archer:['target','timer','eye'], crossbow:['target','gear','store'],
   guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
 };
-type Plans = Parameters<typeof commandSays>[0];
 /** What is known of the raiders' plans. */
-export function Scouts({ of }: { of: Plans | null }) {
-  const lines = of ? commandSays(of) : []; if (!lines.length) return null;
-  return <p className="scout-note"><UnitIcon n="captain" size={26}/><span><b>Word from the road</b><br/>{lines.join(' ')}{canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}</span></p>;
+export function Scouts({ of }: { of: CommandIntel | null }) {
+  if (!of) return null;
+  const lines = commandSays(of), commander = commanderOf(of);
+  if (!lines.length) return null;
+  return <p className="scout-note">
+    {commander ? <img className="unit-icon" src={commanderPortrait(commander.army, commander.style)} width={56} height={56} alt="" /> : <UnitIcon n="zombie" size={44} />}
+    <b>Word from the road</b><br/>{lines.join(' ')}
+    {commander && canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}
+  </p>;
 }
 
 export function Company({initial}:{initial?:string}) {

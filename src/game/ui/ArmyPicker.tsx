@@ -1,4 +1,5 @@
 import { ARMIES, armyName, type Army } from '../../sim/armies.ts';
+import { commanderPortrait } from '../portraits.ts';
 import { UnitIcon } from './icons.tsx';
 
 const descriptions = {
@@ -21,7 +22,7 @@ export function NoMercy({ army, on, set }: { army: Army; on: boolean; set: (on: 
   const dead = army === 'zombies';
   return <fieldset className="army-picker">
     <legend>Extra challenge</legend>
-    <div><button type="button" aria-pressed={on} disabled={dead} onClick={() => set(!on)}><UnitIcon n="captain" size={26} />No mercy</button></div>
+    <div><button type="button" aria-pressed={on} disabled={dead} onClick={() => set(!on)}>{dead ? <UnitIcon n="zombie" size={26} /> : <img className="unit-icon" src={commanderPortrait(army, 'engineer')} alt="" width={26} height={26} />}No mercy</button></div>
     <p>{dead ? 'The dead have no captain, so they cannot plan.' : 'The enemy commander always sends whatever hurts your castle most. Scores are kept apart.'}</p>
   </fieldset>;
 }
