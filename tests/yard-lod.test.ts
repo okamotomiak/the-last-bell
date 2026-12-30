@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, pen } from '../src/game/view/batch.ts';
 import { Reach } from '../src/game/view/cull.ts';
+import { blockGeo } from '../src/game/view/cutStone.ts';
+import { stoneModel } from '../src/game/view/stonewatch.ts';
 import { coarser, pickLevel, pixel, simplifier } from '../src/game/view/yardLod.ts';
 import { graphics } from '../src/game/graphics.ts';
 
@@ -40,4 +42,16 @@ test('a list never runs from one piece of the texture into another, and what the
   const g = ball().toNonIndexed(), uv = g.attributes.uv as THREE.BufferAttribute, p = g.attributes.position; for (let t = 0; t < p.count; t += 3) { const up = p.getY(t) + p.getY(t + 1) + p.getY(t + 2) > 0; for (let i = t; i < t + 3; i++) uv.setY(i, uv.getY(i) * .4 + (up ? .6 : 0)); }
   const one = mergeVertices(g), l = coarser(one)!, x = one.index!, side = (i: number) => one.attributes.uv.getY(x.getX(i)) > .5; assert.ok(l.length > 1); for (let i = 0; i < x.count; i += 3) assert.ok(side(i) === side(i + 1) && side(i) === side(i + 2));
   const own = Batch.still(ball()); assert.equal(own.mesh.geometry.index!.count, ball().index!.count);
+});
+test('a cut stone keeps its rounded edges from any distance and on the weakest machine, and casts the shadow of a closed box', () => {
+  const b = new Batch(new THREE.BufferGeometry()); b.bounded = true; b.install(stoneModel(blockGeo(), new THREE.MeshStandardMaterial(), 1)); b.begin(); pen.reset(); b.put(new THREE.Matrix4()); b.end();
+  const g = b.mesh.geometry, all = blockGeo().index!.count, group = g.groups[0] as unknown as THREE.Group, mat = b.mesh.material as THREE.Material; graphics.use('low'); graphics.ease = .4;
+  for (const z of [3, 30, 300]) { b.mesh.onBeforeRender(gl, null!, cam(z), g, mat, group); assert.equal(drawn(g, g.groups[0]), all, `at ${z}`); b.mesh.onAfterRender(gl, null!, cam(z), g, mat, group); }
+  graphics.use('high'); graphics.ease = 1; const sun = cam(300), look = { ...gl, getRenderTarget: () => ({ height: 1000, viewport: { w: 1000 } }) } as unknown as THREE.WebGLRenderer;
+  b.mesh.onBeforeShadow(look, null!, null!, sun, g, mat, group); const { start, count } = g.groups[0]; assert.equal(count, 36); assert.equal(drawn(g, g.groups[0]), 36);
+  // with the rounding on: closed, facing outwards, and no larger than the block
+  const P = g.attributes.position, O = g.attributes.aOff, at = (i: number) => new THREE.Vector3().fromBufferAttribute(P, i).add(new THREE.Vector3().fromBufferAttribute(O, i)), key = (v: THREE.Vector3) => v.toArray().map(x => x.toFixed(4)).join(), edges = new Map<string, number>(); let volume = 0;
+  for (let t = start; t < start + count; t += 3) { const [p, q, r] = [0, 1, 2].map(k => at(g.index!.getX(t + k))); volume += p.dot(q.clone().cross(r)) / 6; for (const [x, y] of [[p, q], [q, r], [r, p]]) { const e = [key(x), key(y)]; edges.set(e.join('|'), (edges.get(e.join('|')) ?? 0) + 1); } }
+  for (const e of edges.keys()) assert.equal(edges.get(e.split('|').reverse().join('|')), 1); assert.ok(volume > .85 && volume <= 1, `${volume}`);
+  b.mesh.onAfterShadow(look, null!, null!, sun, g, mat, group); assert.deepEqual([g.groups[0].start, g.groups[0].count], [0, all]);
 });
