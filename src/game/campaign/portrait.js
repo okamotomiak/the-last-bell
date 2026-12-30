@@ -25,7 +25,7 @@ export function decodeFace(buffer) {
 export async function loadPortrait(key, signal, loader) {
   const path = '/campaign/faces/' + key;
   if (key.startsWith('iris')) {
-    const tex = await loader.loadAsync(path + '.png');
+    const tex = await loader.loadAsync(path + '.webp');
     tex.colorSpace = T.SRGBColorSpace;
     return tex;
   }

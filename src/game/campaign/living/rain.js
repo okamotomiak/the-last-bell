@@ -21,7 +21,7 @@ async function pack() {
         if (!response.ok) throw new Error('Missing rain bake');
         return (a[n] = rainFrames(await response.arrayBuffer()));
       }
-      let tx = await loader.loadAsync(base + n + (n === 'sky' ? '.jpg' : '.png'));
+      let tx = await loader.loadAsync(base + n + (n === 'sky' ? '.jpg' : '.webp'));
       a[n] = tx;
       tx.wrapS = tx.wrapT = T.MirroredRepeatWrapping;
       if (n === 'sky') {
