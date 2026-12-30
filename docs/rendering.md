@@ -38,7 +38,9 @@ Layers: `DRAWN` (1) is seen by the camera only. Layer 2, called `CAST` in `lod.t
 
 ## Loading
 
-[[src/game/arrivals.ts|arrivals]] counts what a yard still waits for. The cover stays until it is complete, for six seconds at most. Whatever the first picture needs has to be fetched through `arrivals.hold`, and whatever can wait goes into `arrivals.later`, which works while the page is idle. Equipment is fetched in packs (`public/kit`) by whoever draws it first. While the cover is up, the programs and textures of the yard are handed to the graphics card a few at a time, in very small pictures, so that the first real picture does not have to do it all in one go. With 8 GB of memory or more, and no touch screen, the title gets a yard ready behind it in the same way.
+[[src/game/arrivals.ts|arrivals]] counts what a yard still waits for. The cover stays until it is complete: six seconds at most for the files, and twelve for what follows. Under it [[src/game/view/prepare.ts|prepare]] takes what stands in the yard through the graphics card a few things at a time, drawn into a tiny hidden picture, so that the first real picture does not halt the page. Whatever the first picture needs has to be fetched through `arrivals.hold`, and whatever can wait goes into `arrivals.later`, which works while the page is idle. Equipment is fetched in packs (`public/kit`) by whoever draws it first. [[src/game/view/warm.ts|warm]] makes the shader programs of a battle ahead of time, for fighters who are still to come.
+
+While somebody looks at the title, a yard is got ready behind it in the same way (`behind` in the store, `roomy` in arrivals). It is never drawn there. It takes about 230 MB more of textures, so machines with less than 8 GB, touch screens and people who save data get only the files.
 
 ## After a model changes
 
