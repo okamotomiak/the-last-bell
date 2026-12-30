@@ -103,7 +103,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   // Everybody who is still to come, and what the player may build next, once the yard itself is complete.
   useEffect(() => {
     const coming = expectedFiles(s);
-    arrivals.later(() => { if (s.groups.length || s.engines?.length) painter.want('people'); if (s.engines?.length || s.impacts.length) painter.want('engines'); });
+    arrivals.later(() => { if (s.groups.length || s.engines?.length) { painter.want('people'); painter.want('figures'); } if (s.engines?.length || s.impacts.length) painter.want('engines'); });
     arrivals.later(() => ahead(...coming)); arrivals.later(loadCharred); arrivals.later(loadEarth); if (heard.current) arrivals.later(preload);
     arrivals.later(() => ahead(...PARTS.filter(p => p !== 'castle').map(partFile), partFile('figures'), ...LATER));
   }, [s, world, painter]);

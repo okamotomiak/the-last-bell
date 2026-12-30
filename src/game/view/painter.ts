@@ -520,13 +520,13 @@ export class Painter {
   }
   /** Everything is fetched when it is first drawn: `active` until the painter is let go, `redraw` where nobody draws all the time. */
   workshop(active:()=>boolean,redraw?:()=>void) {
-    const kits = new Map<Part, () => void>(), b = this.b;
+    const kits = new Map<Part | 'figures', () => void>(), b = this.b;
     // whoever could not get theirs asks again with the next picture, a while later
     const ask = (batches: Batch[], what: string, get: () => Promise<unknown>) => { let on = false; const retry = new Retry(), go = () => { if (on || !active()) return; on = true; get().then(() => { if (active()) redraw?.(); }).catch(error => { console.warn('Still drawing the built-in ' + what, error); retry.later(() => { on = false; for (const x of batches) if (!x.fit) x.ask = go; }); }); }; for (const x of batches) x.ask = go; return go; };
     const part = (p: Part, batches: Batch[]) => kits.set(p, ask(batches, p, () => loadKit(p).then(kit => { if (active()) this.installKit(kit); })));
     part('yard', Object.values(b)); part('town', this.buildings.all); part('engines', this.engines.kitted);
     const mine = Object.entries(this.people.gearing), worn = mine.filter(([k]) => FIGURES.has(k)).map(([, x]) => x);
-    part('people', mine.filter(([k]) => !FIGURES.has(k)).map(([, x]) => x)); ask(worn, 'figures', () => loadRetinue().then(models => { if (active()) this.people.install(models); }));
+    part('people', mine.filter(([k]) => !FIGURES.has(k)).map(([, x]) => x)); kits.set('figures', ask(worn, 'figures', () => loadRetinue().then(models => { if (active()) this.people.install(models); })));
 
     this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
     ask([b.cartFrame, b.cartBase, b.cartBed, b.cartWheel, b.cartCaster], 'cart', () => loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
@@ -559,7 +559,7 @@ export class Painter {
     this.detailed = true;
   }
   /** Fetches a part of the kit before anything of it is in sight. */
-  want: (p: Part) => void = () => {};
+  want: (p: Part | 'figures') => void = () => {};
   get batches(): Batch[] { return [...Object.values(this.b), ...this.bits.all, ...this.engines.all, ...this.people.all, ...this.buildings.all]; }
   private cartTracks: Track[] = [];
   private stations = new Stations();
