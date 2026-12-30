@@ -77,6 +77,7 @@ export const labels: Record<Tool, string> = {
   joint: 'Join',
   spikes: 'Spikes',
   entry: 'Raider',
+  route: 'Draw path',
 };
 export function ToolChoice({ tool, t, choose, mark, requirement }: { tool: Tool; t: Tool; choose: () => void; mark?: boolean; requirement?: string }) {
   return (

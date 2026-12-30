@@ -18,6 +18,12 @@ export function buildArea(yard?: Pick<Yard, 'sc' | 'centre'>): Rect {
   const { sc: { build: b }, centre: c } = yard;
   return { x0: round(b.x0 - c.x), x1: round(b.x1 - c.x), z0: round(b.z0 - c.z), z1: round(b.z1 - c.z) };
 }
+/** Test raiders may walk outside the build zone, but must stay in the yard. */
+export function pathFits(points: V3[], yard?: Pick<Yard, 'sc' | 'centre'>) {
+  return points.every(([x, , z]) => yard
+    ? inRect(yard.sc.yard, x + yard.centre.x, z + yard.centre.z)
+    : inRect(bench.build, x, z, .01));
+}
 /** Why an edit takes something out of that ground, or null. What was already outside may still be moved, so it can be brought back. */
 export function outsideError(was: Blueprint, next: Blueprint, yard?: Pick<Yard, 'sc' | 'centre'>): string | null {
   const area = buildArea(yard), sc = yard?.sc ?? bench, c = yard?.centre ?? { x: 0, z: 0 };
@@ -102,6 +108,13 @@ export function yardFit(
 
 /** A test inside the yard, in the yard's own coordinates. `at` is where the middle of the bench is. */
 export type Site = { bp: Blueprint; sc: Scenario; at: V3; yard: Yard };
+/** The start and every bend move with the trap when it is tested in a yard. */
+export function testEntry(scout?: V3, route?: V3[], site?: Site) {
+  if (!scout) return {};
+  if (!site) return { scout, route };
+  const shift = ([x, , z]: V3): V3 => [x + site.at[0], 0, z + site.at[2]];
+  return { scout: shift(scout), route: route?.map(shift) };
+}
 /** The draft standing in the yard with everything that is already there, but without its raiders or its rules.
  * The draft keeps its names, so ropes can still be picked and cut. The yard's parts are renumbered instead. */
 export function testSite(draft: Blueprint, yard: Yard): Site {

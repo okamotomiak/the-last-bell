@@ -71,6 +71,8 @@ export interface Person {
   size: number; r: number; hh: number; mass: number; seed: number; state: AgentState; reason: string; since: number;
   /** Where the brain wants to be. null means stay put, except raiders, who head for the bell. */
   goal: Goal | null; path: number[]; pi: number; ok: boolean; pathCost: number; pathOpt: PathOptions; plannedAt: number;
+  /** Only set on workshop recruits. Each walks the same line at their own pace. */
+  testRoute?: { points: V3[]; next: number };
   /** over a rail, or over a stone, which ends `end` higher than it began */
   crawl?: Crawl;
   vault?: {start: number; duration: number; floor:number; rise:number; dx:number; dz:number; end?:number};
@@ -524,6 +526,26 @@ export class Units {
       if (!u.b.animal && u.state === 'retreat' && S.tick > SETTLE) { const p = this.at(u), e = S.s.entry; if (S.nav.cell(p[0], p[2]) < 0 || (p[2] > e.z1 - 2 && p[0] > e.x0 - 2 && p[0] < e.x1 + 2)) { S.later(() => S.remove(u.b)); continue; } }
       if (this.duels.busy(u) || this.packs.busy(u) || this.skies.busy(u)) { this.show(u); continue; }
       if (u.b.animal) { this.hunt(u); this.show(u); continue; }
+      // A test route replaces tactical decisions until the last point. Falls,
+      // recovery and holds still interrupt the walk, and panic can end it.
+      if (u.testRoute && u.state !== 'retreat') {
+        const route = u.testRoute;
+        // A group must be able to turn shoulder to shoulder. Otherwise the
+        // rear rank circles back to touch a point occupied by its neighbour.
+        const reach = this.list.some(o => o !== u && o.testRoute?.points === route.points &&
+          !o.b.gone && Math.hypot(o.x - u.x, o.z - u.z) < 1.2) ? .5 : .18;
+        while (route.next < route.points.length) {
+          const [x, , z] = route.points[route.next];
+          if (Math.hypot(x - u.x, z - u.z) > reach) break;
+          route.next++;
+        }
+        if (route.next < route.points.length) {
+          this.note(u, 'seek', 'Following the test path');
+          this.show(u);
+          continue;
+        }
+        u.testRoute = undefined;
+      }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
         if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !isMount(u.type)) this.grab(u);
@@ -677,6 +699,14 @@ export class Units {
     const sd = u.seat ? Math.hypot(u.seat[0] - p.x, u.seat[2] - p.z) : 9; let gain = 1;
     if (u.mem.out) wz = 1; // riding off, over the edge of the yard
     else if (u.hold > 0) u.hold--; // rooted to the spot: aiming, chopping, snared
+    else if (u.testRoute && u.state !== 'retreat') {
+      // Aim directly so pathfinding cannot detour around the selected trigger.
+      // The ordinary steering forces and collisions below still apply.
+      const [x, , z] = u.testRoute.points[u.testRoute.next];
+      const d = Math.hypot(x - p.x, z - p.z) || 1;
+      wx = (x - p.x) / d;
+      wz = (z - p.z) / d;
+    }
     else if (sd < 1.2) { if (sd > 0.04) { wx = (u.seat![0] - p.x) / sd; wz = (u.seat![2] - p.z) / sd; gain = Math.min(1, sd * 3); if (S.s.hills) { const up = S.floor(p.x + wx * 0.4, p.z + wz * 0.4) - feet; hop = up > 0.06 && up < 0.45; } /* a step of the slope */ } }
     else if (n.aloft(here) && feet > n.height[here] - 0.3) { const e = S.body(n.names[n.top[here]]), c = e ? S.pos(e) : B, d = Math.hypot(p.x - c[0], p.z - c[2]) || 1; wx = (p.x - c[0]) / d; wz = (p.z - c[2]) / d || 1; } // thrown up there: straight off again
     else if (u.mem.aims !== undefined && S.tick - Number(u.mem.aims) < 2) { const dx = Number(u.mem.ax) - p.x, dz = Number(u.mem.az) - p.z, d = Math.hypot(dx, dz) || 1; wx = dx / d; wz = dz / d; } // a knight's horse with somebody straight before it
