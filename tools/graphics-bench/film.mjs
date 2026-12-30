@@ -5,12 +5,12 @@ const { chromium } = createRequire(import.meta.url)('playwright'), arg = (k, d) 
 const [url, out, names] = process.argv.slice(2), here = n => new URL(n, import.meta.url).pathname, CACHE = process.env.BENCH_CACHE ?? here('cache'), stills = +arg('stills', 0), Q = arg('q', 'high'), FPS = 30;
 // keys: when (0 to 1), eye x y z, looked at x y z. With `who` both are measured from that fighter, who is followed smoothly.
 export const SHOTS = {
-  army:     { play: 'men200', from: 420, s: 8, keys: [[0, 13, 15, 26, 0, .5, 4], [.35, 9, 9, 19, 0, .8, 5], [1, 3.2, 1.9, 9.6, -.6, 1.1, 5]] },
-  melee:    { play: 'men100', from: 520, s: 5, keys: [[0, 4.5, 2.4, 9, 0, 1, 4.5], [1, 2, 1.7, 7.4, -1, 1.1, 4]] },
+  army:     { play: 'men200', from: 420, s: 8, keys: [[0, 13, 15, 26, 0, .5, 4], [.35, 9, 9, 19, 0, .8, 5], [1, 6, 3.6, 13, 0, 1, 5]] },
+  melee:    { play: 'men100', from: 520, s: 5, keys: [[0, 4.5, 2.4, 9, 0, 1, 4.5], [1, 5.6, 2.6, 7.4, .4, 1, 3.6]] },
   giants:   { play: 'giants', from: 420, s: 7, who: 'siegeGiant', keys: [[0, 5.5, 2.2, 6, 0, 1.6, 0], [1, 3.4, 1.4, 3.6, 0, 1.9, 0]] },
-  towers:   { play: 'towers', from: 480, s: 5, keys: [[0, 14, 7, 21, 1, 3, 6], [1, 9, 4, 17, 2, 3, 5]] },
+  towers:   { play: 'towers', from: 480, s: 5, keys: [[0, -17, 9, 22, 1, 2.5, 7], [1, -14, 5, 15, 1, 2.8, 6]] },
   collapse: { play: 'collapse', from: 170, s: 5, keys: [[0, 7, 4, 10, 0, 1.6, -1.5], [1, 4.5, 2.4, 6.5, 0, 1.3, -1.5]] },
-  fire:     { play: 'fire', from: 760, s: 5, keys: [[0, 8, 5, 12, 0, 1, 1], [1, 4, 2.2, 7, -2, 1.2, .5]] },
+  fire:     { play: 'fire', from: 760, s: 5, keys: [[0, 2, 4, -7, -5, 1, 0], [1, -2.4, 2.3, -4.6, -7, 1.2, .2]] },
   water:    { play: 'water', from: 420, s: 5, keys: [[0, 7, 5, 12, 0, 0, 2], [1, 4, 2.4, 8.5, -.5, .3, 2]] },
   castle:   { play: 'castle', from: 900, s: 5, keys: [[0, 18, 16, 24, 0, 2, -8], [1, 9, 9, 12, 0, 3, -9]] },
 };
@@ -25,7 +25,7 @@ for (const name of names && !names.startsWith('--') ? names.split(',') : Object.
   await p.addStyleTag({ content: 'main{position:fixed!important;inset:0!important} main *:has(canvas),main canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' });
   // where the followed fighter is, averaged over a second so the camera does not shake with every step
   const path = S.who && await p.evaluate(({ who, from, N }) => { const r = lb.useGame.getState().rec, b = r.bodies.find(b => b.kind === 'unit' && b.type === who && b.died > from + N * 2) ?? r.bodies.find(b => b.type === who), at = t => { const f = r.frames.findLast(f => f.tick <= t); return [f.xf[b.slot * 10] / 500, 0, f.xf[b.slot * 10 + 2] / 500]; }; return Array.from({ length: N }, (_, i) => { const s = [0, 0, 0]; for (let k = -6; k <= 6; k++) at(from + i * 2 + k * 10).forEach((v, j) => { s[j] += v / 13; }); return s; }); }, { who: S.who, from: S.from, N });
-  await p.evaluate(() => { lb.live.clean = true; let t = lb.player.cursor; Object.defineProperty(lb.player, 'cursor', { get: () => t, set: () => {}, configurable: true }); __probe.seek = v => { t = v; }; }); await quiet(); await p.evaluate(() => { __probe.free = false; }); await p.waitForTimeout(300);
+  await p.evaluate(() => { lb.live.clean = true; lb.useGame.setState({ cinema: true }); let t = lb.player.cursor; Object.defineProperty(lb.player, 'cursor', { get: () => t, set: () => {}, configurable: true }); __probe.seek = v => { t = v; }; }); await quiet(); await p.evaluate(() => { __probe.free = false; }); await p.waitForTimeout(300);
   const one = (i, ms, keep) => { const v = camAt(S.keys, i / (N - 1)), o = path?.[i] ?? [0, 0, 0]; return p.evaluate(([v, t, ms, keep]) => { __probe.view = v; __probe.seek(t); __probe.tick(ms); const c = __probe.gl.domElement; return keep ? c.toDataURL('image/jpeg', .94) : (__probe.gl.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)), null); }, [v.map((x, j) => x + o[j % 3]), S.from + i * 2, ms, keep]); };
   const list = stills ? Array.from({ length: stills }, (_, i) => Math.round(i * (N - 1) / (stills - 1))) : Array.from({ length: N }, (_, i) => i), save = i => `${dir}/${String(i).padStart(4, '0')}.jpg`;
   for (let i = 0; i < 6; i++) await one(list[0], 16); await quiet(); for (let i = 0; i < 4; i++) await one(list[0], 16);
