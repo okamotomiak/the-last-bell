@@ -8,7 +8,7 @@ const { chromium } = createRequire(import.meta.url)('playwright'), arg = (k, d) 
 const [url, out, names] = process.argv.slice(2), here = n => new URL(n, import.meta.url).pathname, CACHE = process.env.BENCH_CACHE ?? here('cache');
 const [vw, vh] = arg('size', '640x360').split('x').map(Number), MBIT = +arg('mbit', 40), MS = +arg('ms', 30), Q = arg('q', 'high'), shots = arg('shots'), WAIT = +arg('wait', 45) * 1000, TAIL = +arg('tail', 5), ALL = process.argv.includes('--all'), EVERY = +arg('every', 700);
 /** What a visitor does once the title answers. The press comes first, as a click also starts whatever waits for one. */
-const press = `dispatchEvent(new PointerEvent('pointerdown'))`;
+const press = `lb.useGame.setState({ auto: false }); dispatchEvent(new PointerEvent('pointerdown'))`; // and no setting is lowered on the way, as every machine that draws in software is too slow
 const SCENES = {
   title: { at: '/?debug' },
   sandbox: { at: '/?debug', go: `${press}; lb.useGame.getState().open('sandbox')` },

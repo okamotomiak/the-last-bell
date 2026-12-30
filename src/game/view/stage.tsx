@@ -171,7 +171,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera, player.cursor, play, by => { live.shake = Math.max(live.shake, by); }); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
     // too slow: distant detail goes first, then a preset at a time, then sharpness. A film keeps everything.
-    const turn = g.auto && !live.studio ? pace.see(raw, presetOf(g) === 'low') : null; graphics.ease = g.auto && !live.studio ? pace.ease : 1;
+    const turn = g.auto && !live.studio && arrivals.ready /* the pictures under the cover are slow on purpose */ ? pace.see(raw, presetOf(g) === 'low') : null; graphics.ease = g.auto && !live.studio ? pace.ease : 1;
     if (turn === 'preset') { g.set({ drop: g.drop + 1 }); g.say('Graphics lowered to keep the yard moving smoothly. You can change this in Settings.'); } else if (turn === 'pixels') setDpr(1);
     live.t += dt * rate; const t = live.t, w = uniforms.uWind.value; uniforms.uTime.value = t % 1000;
     const village = r?.scenario.village ?? s.village;
