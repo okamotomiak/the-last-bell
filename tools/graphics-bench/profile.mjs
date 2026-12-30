@@ -1,5 +1,5 @@
 // Where the JavaScript of a frame goes. Build with names kept (experimental.turbopackMinify: false) or the list is unreadable.
-// node tools/graphics-bench/profile.mjs http://localhost:4700 men100,collapse [--frames 60] [--top 40] [--paused] [--first]
+// node tools/graphics-bench/profile.mjs http://localhost:4700 men100,collapse [--frames 60] [--top 40] [--paused] [--first] [--in name,name] [--by name,name]
 import { arg, browser, open } from './page.mjs';
 const [url, names] = process.argv.slice(2), N = +arg('frames', 60), TOP = +arg('top', 40), paused = process.argv.includes('--paused'), b = await browser();
 for (const name of names.split(',')) {
@@ -14,6 +14,18 @@ for (const name of names.split(',')) {
   (function walk(n, path) { const s = n.selfSize; bytes += s; const k = key(n.callFrame); mem.set(k, (mem.get(k) ?? 0) + s / 1024 / N); for (const c of n.children) walk(c, path); })(heap.head);
   const A = list(mem), avg = ms.reduce((a, x) => a + x, 0) / N;
   console.log(`\n== ${name}${paused ? ' paused' : ''}: ${avg.toFixed(2)} ms a frame under the profiler, worst ${Math.max(...ms).toFixed(1)}, ${(bytes / 1024 / N).toFixed(0)} KB allocated a frame ${errors.join('|')}\n${'self ms'.padEnd(46)}${'total ms'.padEnd(46)}KB a frame`);
-  for (let i = 0; i < TOP; i++) console.log([L, R, A].map(l => l[i] ? `${l[i][1].toFixed(2).padStart(6)} ${l[i][0]}`.slice(0, 44).padEnd(46) : ''.padEnd(46)).join('')); await ctx.close();
+  for (let i = 0; i < TOP; i++) console.log([L, R, A].map(l => l[i] ? `${l[i][1].toFixed(2).padStart(6)} ${l[i][0]}`.slice(0, 44).padEnd(46) : ''.padEnd(46)).join('')); 
+  // --in name,name: what those call, and which lines of them take the time
+  for (const want of (arg('in', '') || '').split(',').filter(Boolean)) {
+    const kids = new Map(), lines = new Map(); let all = 0; profile.samples.forEach((id, i) => { const t = profile.timeDeltas[i] / 1000 / N; let n = by.get(id), child = null, hit; for (; n; n = by.get(up.get(n.id))) { if (n.callFrame.functionName === want) hit = child ?? '(itself)'; child = key(n.callFrame); } if (hit) { kids.set(hit, (kids.get(hit) ?? 0) + t); all += t; } });
+    for (const n of profile.nodes) if (n.callFrame.functionName === want) for (const l of n.positionTicks ?? []) lines.set(l.line, (lines.get(l.line) ?? 0) + l.ticks);
+    const sum = [...lines.values()].reduce((a, x) => a + x, 0); console.log(`\n${want}: ${all.toFixed(2)} ms\n` + list(kids).map(([k, t]) => `  ${t.toFixed(2)} ${k}`).slice(0, 36).join('\n') + '\n  own lines of the built file: ' + list(lines).slice(0, 14).map(([l, t]) => `${l} ${(t / sum * 100).toFixed(0)}%`).join(', '));
+  }
+  // --by name,name: who has those allocate
+  for (const want of (arg('by', '') || '').split(',').filter(Boolean)) {
+    const who = new Map(); (function walk(n, path) { if (n.callFrame.functionName === want && n.selfSize) { const k = path.slice(-3).reverse().join(' < '); who.set(k, (who.get(k) ?? 0) + n.selfSize / 1024 / N); } for (const c of n.children) walk(c, [...path, key(n.callFrame)]); })(heap.head, []);
+    console.log(`\n${want}, KB a frame, asked for by\n` + list(who).slice(0, 25).map(([k, t]) => `  ${t.toFixed(1)} ${k}`).join('\n'));
+  }
+  await ctx.close();
 }
 await b.close();

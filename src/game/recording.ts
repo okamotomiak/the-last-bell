@@ -747,8 +747,13 @@ export function capLeader(r: Recording, tick: number, east?: boolean): { id: str
     }
   return best;
 }
-/** The original piece an id belongs to: post-6ab came from post-6. */
-export const rootId = (id: string) => /^(frame-)?[a-z]+(-[a-z]+)?-\d+/.exec(id)?.[0] ?? id;
+const roots = new Map<string, string>();
+/** The original piece an id belongs to: post-6ab came from post-6. Asked for every piece and person of every picture, so each is worked out once. */
+export function rootId(id: string) {
+  let root = roots.get(id); if (root !== undefined) return root;
+  if (roots.size > 5e4) roots.clear();
+  roots.set(id, root = /^(frame-)?[a-z]+(-[a-z]+)?-\d+/.exec(id)?.[0] ?? id); return root;
+}
 
 /** What one engine, trap or person did to others up to a tick. Stones and bolts count for whoever threw them. */
 export interface Deeds { shots: number; downed: string[]; hurt: string[]; wrecked: string[]; parts: { id: string; what: string }[]; damaged: string[]; broke: string[]; lit: string[]; own: string[] }
