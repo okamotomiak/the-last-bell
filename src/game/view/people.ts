@@ -2140,6 +2140,24 @@ export class PeopleArt {
     else if (code === ANIM.carry) this.put(this.goods(seed), GM, null);
     else if (digs && (code === ANIM.work || code === ANIM.strike)) this.put('mattock', GM, null);
   }
+  /** The linen on the forearm in M2: wound onto the one, unrolled from the hand of the other. Kept out of `draw`, which must stay small (tests/shooting.test.ts). */
+  private bandaged(code: number, prog: number) {
+    if (code !== ANIM.patient && code !== ANIM.bandage) return;
+    const wrapped = seg(prog, .2, .69);
+    if (code === ANIM.patient && wrapped > .01) {
+      // Wind along the arm from the wrist, keeping the inner edge fixed.
+      joint(M3, M2, 0, -FA + .04 + .07 * wrapped, 0);
+      const radius = .77 + .11 * wrapped;
+      this.put('dressing', M3.scale(SV.set(radius, wrapped, radius)), null);
+    } else if (code === ANIM.bandage && wrapped < .99) {
+      this.put('dressing', joint(M3, M2, 0, -FA - .045, 0, 0, 0, 0, .68 * (1 - wrapped)), null);
+    }
+  }
+  /** A skirt hangs from the hips and shortens as they sink. */
+  private skirted(P: Float32Array, pelvis: number, walked: number, speed: number, colour: THREE.Color | null, j: number) {
+    const up = (pelvis - 0.24) / (HIP - 0.24);
+    joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(walked * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, colour, j);
+  }
   /** The upper half of a body cut in two slides off the legs. R0 is where the feet are, PV the hips. */
   private halve(fate: Fate, tick: number, pelvis: number, K: number, sword: boolean, floor?: number) {
     // The legs hang from the feet and the chest from PV, so the cut is just PV leaving.
@@ -2503,7 +2521,7 @@ export class PeopleArt {
       } else this.put(x.s, x.s === 'bannerPole' ? this.poleAt(w, apart ? fate : undefined, K, floor, down ? 1 : flop) : PV, x.c, j);
       pen.bite = bite;
     }
-    if (!actor && L.skirt) { const up = (pelvis - 0.24) / (HIP - 0.24); joint(M3, R0, 0, pelvis, 0, P[TP] * 0.3 - clamp(-P[RH] - P[LH], 0, 2) * 0.22, P[TY] * 0.5, Math.sin(w.d * 4.6) * 0.04 * clamp(speed, 0, 1)); M3.scale(SV.set(1 + (1 - up) * 0.3, up, 1 + (1 - up) * 0.75)); this.put('skirt', M3, L.K, j); }
+    if (!actor && L.skirt) this.skirted(P, pelvis, w.d, speed, L.K, j);
     if (fate?.neck === undefined) joint(M1, PV, 0, 0.58, 0.01, P[HP] - P[TP] * 0.5, P[HW]); else this.limpHead(M1, PV, P, snapped(PV, tick, fate, seed));
     gait?.hang(M1, 'head', PV, 'chest');
     this.grasp?.tilt(M1, PV); this.looks(owner);
@@ -2695,17 +2713,7 @@ export class PeopleArt {
       if (!sleeve) this.marks(arm, 1, M2, -0.04, -0.18, 0.06);
       const hand = r ? HR : HL;
       joint(hand, M2, 0, -FA, 0, (r ? P[WR] : P[WL]) + nod);
-      if (r && against && !sleeve && (code === ANIM.patient || code === ANIM.bandage)) {
-        const wrapped = seg(prog, .2, .69);
-        if (code === ANIM.patient && wrapped > .01) {
-          // Wind along the arm from the wrist, keeping the inner edge fixed.
-          joint(M3, M2, 0, -FA + .04 + .07 * wrapped, 0);
-          const radius = .77 + .11 * wrapped;
-          this.put('dressing', M3.scale(SV.set(radius, wrapped, radius)), null);
-        } else if (code === ANIM.bandage && wrapped < .99) {
-          this.put('dressing', joint(M3, M2, 0, -FA - .045, 0, 0, 0, 0, .68 * (1 - wrapped)), null);
-        }
-      }
+      if (r && against && !sleeve) this.bandaged(code, prog);
       if (settling < 1 && r && led && !bar && !against && type === 'villager' && code !== ANIM.carry) {
         // The tool comes along in the hand that reaches the work first.
         this.held(type, r, code, P, slide); T.applyMatrix4(PV);
