@@ -655,7 +655,7 @@ function animalReset(kind: 'dog' | 'bear') {
 gear('bear', 'Bear', 'troll', [['Health', '9, a footman has 3'], ['Works', 'Until it falls or runs off']], {
   what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
   how: ['It stays in its pen until something opens or breaks it. Then it goes for the nearest person it can reach.', 'When nobody is near it runs away. So do not open the pen too early.', 'It goes for your people as gladly as for theirs.'],
-  steps: ['Open Plans and choose Bear pen, or open the example below. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],
+  steps: ['Open Plans and choose Bear pen, or open the example above. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],
   good: ['A squad that has just come through a gap', 'A yard where your own people stay on the walls', 'Buying time when the wall is down'],
   bad: ['Guards beside the gate', 'A pen of thin posts with a gap in it', 'Letting it out when nobody is near. It runs away'], also: ['dog', 'slide', 'trip', 'zombear'],
   uses: { label: spent, note: animalReset('bear'), own: 'It attacks your people too.', safe: false },

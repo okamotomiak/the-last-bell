@@ -21,6 +21,7 @@ import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
 import { COMMANDER, TOPICS, topicOf, topicPortrait, type Plan, type Topic } from './commander.ts';
 import { CommanderPage, useRaidPlan } from './Commander.tsx';
+import { BearPage } from './BearPage.tsx';
 import { benchShut, closeGuide, now, openGuide, tryExample, view } from './open.tsx';
 
 type Mode = 'still' | 'model' | 'play';
@@ -59,15 +60,16 @@ function useDemo(id: string, mode: Mode) {
 }
 function Progress() { useTick(); const r = useGame.getState().rec, p = r ? (player.cursor - SETTLE) / Math.max(1, headTick(r) - SETTLE) : 0; return <div className="g-line" aria-hidden><i style={{ transform: `scaleX(${Math.max(0, Math.min(1, p))})` }} /></div>; }
 
-function Picture({ id, name }: { id: string; name: string }) {
+function IllustratedPage({ e, go: navigate, spot }: PageProps) {
+  const { id, name } = e;
   const [want, setMode] = useState<Mode>('still'), has = MODELS.has(id), mode = want === 'model' && !has ? 'still' : want, { shown, bad } = useDemo(id, mode), { playing, rec, sel } = usePick('playing', 'rec', 'sel');
   useEffect(() => { if (sel) useGame.setState({ sel: null }); }, [sel]); // a press on the picture picks nothing here
   // plays again after a rest, unless motion is unwelcome or the player paused it
   useEffect(() => { if (mode !== 'play' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; const t = setTimeout(() => start(id, 'play'), REST); return () => clearTimeout(t); }, [mode, playing, rec, id]);
   useEffect(() => { if (mode !== 'model' || playing || !rec || player.cursor < headTick(rec) - 1 || calm()) return; start(id, 'model'); }, [mode, playing, rec, id]);
-  const go = (m: Mode) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); start(id, m); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
+  const go = (m: Mode, cue?: number) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); if (cue === undefined) start(id, m); else jump(cue, true); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
   return (
-    <section className="g-view" aria-label={`${name} in the yard`}>
+    <><section className="g-view" aria-label={`${name} in the yard`}>
       {(!shown || bad) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
@@ -77,6 +79,10 @@ function Picture({ id, name }: { id: string; name: string }) {
       {mode === 'play' && <Progress />}
       {mode === 'model' && <p className="g-hint">{coarse() ? 'Drag to turn it. Use two fingers to come closer or move it.' : 'Drag to turn it, scroll to come closer, right-drag to move it.'}</p>}
     </section>
+    {id === 'bear'
+      ? <BearPage go={navigate} spot={spot} demo={shown === id ? rec : null} watch={tick => go('play', tick)} />
+      : <Words e={e} go={navigate} spot={spot} />}
+    </>
   );
 }
 
@@ -85,6 +91,7 @@ function Picture({ id, name }: { id: string; name: string }) {
 function Face({ e, size, plan }: { e: Entry | Topic; size: number; plan?: Plan }) { if ('face' in e) return <img className="g-face" src={plan ? topicPortrait(e, plan) : e.face} alt="" width={size} height={size} loading="lazy" />; const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
 const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : topicOf(id)?.name ?? (isPage(id) ? entryOf(id).name : 'Front page'));
 type Go = (to: string, spot?: string) => void;
+type PageProps = { e: Entry; go: Go; spot: { current: string | undefined } };
 const HAS = { example: 'g-example', stop: 'g-stop', how: 'g-how', steps: 'g-steps', good: 'g-good', bad: 'g-bad', also: 'g-also' } as const;
 
 function Tags({ tag, set }: { tag: Tag | null; set: (t: Tag | null) => void }) {
@@ -127,7 +134,7 @@ function Example({ id }: { id: string }) {
     <small>{shut ?? `${plan.pieces.length} parts, ${cost(plan)} credits. Opens in the Trap designer. Your yard is not changed.`}</small></section>;
 }
 /** The words about one thing. For raiders, how to stop them comes first. */
-function Words({ e, go, spot }: { e: Entry; go: Go; spot: { current: string | undefined } }) {
+function Words({ e, go, spot }: PageProps) {
   const id = e.id, g = GROUPS[e.group as Group], foe = e.group === 'raiders' || e.group === 'siege', touch = coarse(), own = useGame(q => q.own), say = (t: string) => words(t, touch, own), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null);
   const jumpTo = (to: string, soft = true) => page.current?.querySelector(`#${to}`)?.scrollIntoView({ block: 'start', behavior: soft && !calm() ? 'smooth' : 'auto' });
   useEffect(() => { page.current?.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); const to = spot.current as keyof typeof HAS | undefined; spot.current = undefined; if (to && !(to === 'stop' && foe)) jumpTo(HAS[to], false); }, [id]); // eslint-disable-line
@@ -192,7 +199,7 @@ export default function FieldGuide() {
             {on && <>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}{s.sets.map((x, i) => { const pages = x.pages.filter(p => s.group !== 'raiders' || tagged(p.id, tag)); return pages.length > 0 && <div key={i}>{x.name && <h3>{x.name}</h3>}<ul>{pages.map(p => line(p))}</ul></div>; })}</>}</section>; })}</>}
       </nav>
       {list && <button type="button" className="g-shade" aria-label="Close the list" onClick={() => setList(false)} />}
-      {e ? <><Picture id={e.id} name={e.name} /><Words e={e} go={go} spot={spot} /></> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
+      {e ? <IllustratedPage e={e} go={go} spot={spot} /> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
     </div>
   );
 }
