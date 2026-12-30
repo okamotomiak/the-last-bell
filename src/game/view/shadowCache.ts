@@ -2,6 +2,7 @@
 // Every picture starts from a copy of that and adds only what moves. The result is the same map, depth for depth: a cast shadow is the nearest of
 // them all, in whatever order they are drawn. So nobody can tell from a picture what was kept and what was not, and a replay looks as it did.
 import * as THREE from 'three';
+import { graphics, type Step } from '../graphics.ts';
 import { depth } from './material.ts';
 
 /** Pictures something has to stay the same before its shadow is kept, and the longest it can be made to wait after it keeps changing its mind. */
@@ -53,12 +54,23 @@ export function sign(o: THREE.Mesh): number[] | null {
   return s;
 }
 
+/** How many texels the sun's map has to a side, for a box that wide. An ordinary yard has one to a pixel from the usual camera at 2048; a castle, three times as wide, does not. */
+export const texels = (step: Step, wide: number, most = 4096) => Math.min(most, step < 3 ? [1024, 1536, 2048][step] : THREE.MathUtils.clamp(Math.ceil(wide / .01 / 1024) * 1024, 2048, 4096));
+/** How far its edges are spread, in texels. A finer map has sharper edges, but not as much sharper as it is finer, or they would look cut out. */
+export const spreadOf = (size: number) => 2.2 * Math.sqrt(size / 2048);
+
 /** Keeps the still part of the sun's shadow map on one renderer. Call the result to let go of it. */
-export function keepShadows(gl: THREE.WebGLRenderer, sun: THREE.DirectionalLight): () => void {
+export function keepShadows(gl: THREE.WebGLRenderer, sun: THREE.DirectionalLight, /** no more texels to a side than this */ most = 4096): () => void {
   const map = gl.shadowMap, draw = map.render, clear = gl.clear, still = new Settled<THREE.Mesh>(); let kept: THREE.WebGLRenderTarget | null = null, frame: number[] = [], lost = false;
   // Nobody reads the colours of a shadow map, so one byte of them does in place of four.
   const flat = (w: number, h: number) => { const t = new THREE.WebGLRenderTarget(w, h, { format: THREE.RedFormat }), d = t.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); d.format = THREE.DepthFormat; return t; };
-  if (!sun.shadow.map && map.type === THREE.PCFShadowMap) { const t = flat(sun.shadow.mapSize.x, sun.shadow.mapSize.y), d = t.depthTexture!; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; sun.shadow.map = t; }
+  /** A map as fine as the setting asks for now. */
+  const fit = () => {
+    const S = sun.shadow, size = texels(graphics.now.shadows, S.camera.right - S.camera.left, Math.min(most, gl.capabilities.maxTextureSize)); if (S.map && S.mapSize.x === size) return;
+    S.map?.depthTexture?.dispose(); S.map?.dispose(); S.map = null; S.mapSize.setScalar(size); S.radius = spreadOf(size);
+    if (map.type === THREE.PCFShadowMap) { const t = flat(size, size), d = t.depthTexture!; d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; S.map = t; }
+  };
+  fit();
   const drop = () => { kept?.depthTexture?.dispose(); kept?.dispose(); kept = null; still.forget(); }, gone = () => { lost = true; };
   const ctx = gl.getContext() as WebGL2RenderingContext, fbo = (t: THREE.WebGLRenderTarget) => (gl.properties.get(t) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer;
   const copy = (from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget) => {
@@ -70,6 +82,7 @@ export function keepShadows(gl: THREE.WebGLRenderer, sun: THREE.DirectionalLight
   const render: typeof draw = function (lights, scene, camera) {
     const args: Parameters<typeof draw> = [lights, scene, camera], S = sun.shadow;
     if (!map.enabled || (!map.autoUpdate && !map.needsUpdate) || lights.length !== 1 || lights[0] !== sun || !S.autoUpdate) return draw.apply(map, args);
+    fit();
     const all: THREE.Mesh[] = [], signs: [THREE.Mesh, number[] | null][] = [];
     scene.traverseVisible(o => { const m = o as THREE.Mesh; if (m.isMesh && m.castShadow) { all.push(m); signs.push([m, sign(m)]); } });
     const c = S.camera, here = [...sun.matrixWorld.elements.slice(12, 15), ...sun.target.matrixWorld.elements.slice(12, 15), c.left, c.right, c.top, c.bottom, c.near, c.far, S.mapSize.x, S.mapSize.y, camera.layers.mask, map.type];

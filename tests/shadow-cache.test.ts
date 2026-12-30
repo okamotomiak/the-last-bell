@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { Batch, pen } from '../src/game/view/batch.ts';
 import { depth } from '../src/game/view/material.ts';
-import { LONGEST, Settled, sign, WAIT } from '../src/game/view/shadowCache.ts';
+import { LONGEST, Settled, sign, texels, WAIT } from '../src/game/view/shadowCache.ts';
 
 const box = () => { const g = new THREE.BoxGeometry(); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4)); return g; };
 const stamp = (b: Batch, ...xs: number[]) => { b.begin(); pen.reset(); for (const x of xs) b.put(new THREE.Matrix4().makeTranslation(x, 0, 0)); b.end(); };
@@ -32,4 +32,8 @@ test('what moves without changing its buffers is never kept', () => {
   assert.ok(sign(still.mesh)); assert.equal(sign(flag.mesh), null, 'cloth in the wind'); assert.equal(still.mesh.customDepthMaterial, depth);
   const own = new THREE.Mesh(box()); assert.ok(sign(own)); own.customDepthMaterial = new THREE.MeshDepthMaterial(); assert.equal(sign(own), null, 'a depth shader nobody here knows');
   const s = sign(still.mesh)!; stamp(still, 2); assert.notDeepEqual(sign(still.mesh), s); const t = sign(still.mesh)!; still.mesh.geometry.setDrawRange(0, 6); assert.notDeepEqual(sign(still.mesh), t);
+});
+test('the shadow map is as fine as the setting asks, and only a wide yard gets the largest', () => {
+  assert.deepEqual(([0, 1, 2, 3] as const).map(k => texels(k, 28)), [1024, 1536, 2048, 3072]); assert.equal(texels(3, 83), 4096); assert.equal(texels(2, 83), 2048);
+  assert.equal(texels(3, 83, 1024), 1024, 'never more than the machine or the simple look allows');
 });
