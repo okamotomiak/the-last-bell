@@ -35,6 +35,8 @@ export const isMount = (type: string) => type === 'warhorse' || type === 'bayHor
 export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(FOLK, type);
 
 export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
+/** Metres per second before individual variation, terrain, fatigue or injuries. */
+export const baseSpeed = (speed: number, pace: number, size: number) => (size ? 0.88 : 1) * speed * pace;
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
 /** Bodies that are not built like a person: size on the walk grid, radius, half height. */
 const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], vanguard: [1, .34, .34], demolitionist: [1, .34, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };

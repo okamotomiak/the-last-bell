@@ -4,7 +4,10 @@ import {clawless} from './limbs.ts';
 
 // One clock drives both sides of a hold. Damage is split across contact and
 // two delayed bites, giving a nearby ally time to take the bear off its prey.
-export const BEAR = {rush:44, drag:23, plant:50, first:72, last:114, end:126, recoil:59};
+export const BEAR = {
+  hp: 9, pace: 1.28, reach: 1.53, swipe: 72, damage: 3, bracedDamage: 2,
+  rush:44, drag:23, plant:50, first:72, last:114, end:126, recoil:59,
+};
 type Hold = {bear:Person; prey:Person; start:number};
 const rescuers=new Set(['footman','axeman','shield','captain','guard','knight','blackKnight','orc']);
 const standing=(p:Person)=>!p.b.gone && p.hp>0 && !p.mem.hidden &&
@@ -135,7 +138,7 @@ export class BearCombat {
     }
     const weak=clawless(b),charge=!!b.mem.rush && !weak;
     us.note(b,'fight',(charge?'Charging ':'Swiping at ')+us.name(p));
-    us.swing(b,charge?BEAR.rush:72,ANIM.strike,()=>{
+    us.swing(b,charge?BEAR.rush:BEAR.swipe,ANIM.strike,()=>{
       if(!valid()||this.held(p))return;
       const heavy=p.type==='knight'||p.type==='shield'||p.type==='guard'||p.type==='troll'||p.type==='zombear';
       const brace=heavy && p.limp>=.94 && p.hp>p.maxHp*.5;
@@ -152,7 +155,7 @@ export class BearCombat {
       }else{
         const force=brace?1.5:heavy?2.45:3.45;
         if(p.type!=='golem'&&p.type!=='dornak')impulse(p,x*force*(weak?.6:1),z*force*(weak?.6:1));
-        us.hurt(p,(brace?2:3)-+weak,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
+        us.hurt(p,(brace?BEAR.bracedDamage:BEAR.damage)-+weak,b.id,(charge?'Charged by ':'Struck by ')+us.name(b),'cut');
         if(p.hp>0 && !brace && !weak && p.size<2)us.topple(p,'Knocked over by '+us.name(b),b.id);
       }
     },p,charge?'rush':undefined);

@@ -33,6 +33,7 @@ import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
+import { bearStats } from './bearStats.ts';
 
 export type Fact = [label: string, value: string];
 export interface Uses { label: string; /** what wears it out */ note: string; /** does it hurt your own side */ own: string; safe: boolean }
@@ -652,7 +653,7 @@ function animalReset(kind: 'dog' | 'bear') {
   const cost = hardwareCost({ kind });
   return `Replacing each released ${kind} costs ${cost} credits in Survival or ${cost} food in the Long Siege. You pay even if it survives.`;
 }
-gear('bear', 'Bear', 'troll', [['Health', '9 HP'], ['Works', 'Until it falls or runs off']], {
+gear('bear', 'Bear', 'troll', [...Object.entries(bearStats), ['Works', 'Until it falls or runs off']], {
   what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
   how: ['It stays in its pen until something opens or breaks it. Then it goes for the nearest person it can reach.', 'When nobody is near it runs away. So do not open the pen too early.', 'It goes for your people as gladly as for theirs.'],
   steps: ['Open Plans and choose Bear pen, or open the example above. It comes with walls, a gate and a trip line.', 'Turn the gate toward the raiders and put the line where they will walk.', 'To build your own, look for Wild animals under Mechanisms. Close the pen on every side with posts and use a Rail gate as the door.', 'Run a Cord from the trigger to the gate and test with a squad.'],

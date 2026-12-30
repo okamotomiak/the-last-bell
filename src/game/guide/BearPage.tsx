@@ -7,6 +7,7 @@ import { guidePicture } from '../portraits.ts';
 import type { Recording } from '../recording.ts';
 import { Icon } from '../ui/icons.tsx';
 import { entryOf } from './entries.ts';
+import { BearCombatPanel } from './BearCombatPanel.tsx';
 import { benchShut, tryExample } from './open.tsx';
 import './bear.css';
 
@@ -68,6 +69,7 @@ export function BearPage({ go, spot, demo, watch }: Props) {
         <img src={guidePicture(id)!} alt="" width={44} height={44} />
       </button>)}</span>
     </div>
+    <BearCombatPanel go={go} />
     <section id="g-example" className="bear-example">
       <div className="bear-heading"><h3>{plan.name}</h3><span>{plan.pieces.length} parts · {cost(plan)} credits</span></div>
       <div className="bear-story" aria-label="Watch the trap in action" role="group">
