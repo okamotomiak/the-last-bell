@@ -178,7 +178,7 @@ function villager(code: number, p: number, go: number, time: number, seed: numbe
     // in a long skirt not quite down on the heels
     const low = man ? .3 : .098, held = man ? .06 : .004; lay('villager.Duck', Math.min(low, since / 140) + held * (1 + Math.sin(time * 1.4 + seed * 20)) * seg(since, 30, 60), 1);
   }
-  else if (code === ANIM.work || code === ANIM.strike) { const [name] = turns(CHOPS, 3, time, seed); lay(name, struck(name, p), .5, .5, 0); }
+  else if (code === ANIM.work) { const [name] = turns(CHOPS, 3, time, seed); lay(name, struck(name, p), .5, .5, 0); }
   else if (code === ANIM.carry && cue === 'sack') { burden.what = 'sack'; burden.wide = .22; lay('farmer.Lift_Sack', u, 1); }
   else if (code === ANIM.water && p > .5 && p < .7) lay('villager.Lift_Bucket', (p - .5) / .19, 1);
   else if (code === ANIM.water && p >= .7 && p < .89) lay('villager.Set_Down_Bucket', (p - .7) / .18, 1);

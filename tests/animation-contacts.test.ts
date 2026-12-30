@@ -8,6 +8,7 @@ import { D, RAPIER, Simulation, man, stones, yard } from './people.lab.ts';
 import { build, DESIGNS } from './early.answers.ts';
 import { plan, row } from '../src/sim/layout.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
+import { longScenario, newVillage } from '../src/sim/village.ts';
 import { MOAT, type Scenario, type Blueprint } from '../src/sim/model.ts';
 import { frameAt, indexOf, newRecording, pose, POSE, type Recording } from '../src/game/recording.ts';
 import { Painter } from '../src/game/view/painter.ts';
@@ -231,4 +232,65 @@ test('a recorded offshore stone splashes once while a stone on the approach stay
   assert.deepEqual(impacts.map(t => t.slot), [slots[0]]);
   assert.equal(impacts[0].p[1], MOAT.water);
   assert.deepEqual(indexOf(r).thumps.filter(t => t.water), impacts);
+});
+
+test('a rescue replay wraps the recorded patient, frees both hands and clears the dressing after treatment', () => {
+  const { blueprint, village } = newVillage('normal', 5);
+  village.grow = 1000;
+  const r = record(blueprint, longScenario(village), 420, sim => {
+    for (let i = 0; i < 60; i++) sim.step();
+    sim.units.find('guard-1')!.hp = 1;
+    sim.command({ type: 'stay', ids: ['guard-1'], hold: true });
+    sim.command({ type: 'priority', id: 'villager-1', job: 'rescue', value: 'prefer' });
+  });
+  const start = r.notes.find(n => n.patient === 'guard-1');
+  assert.equal(start?.id, 'villager-1');
+  const p = new Painter();
+  try {
+    const { dressing, mattock, mallet } = p.people.gearing;
+    for (const offset of [60, 150, 56]) {
+      const tick = start!.tick + offset;
+      draw(p, r, tick);
+      assert.equal(mattock.n + mallet.n, 0);
+      if (offset === 150) { assert.equal(dressing.n, 0); continue; }
+      assert.equal(dressing.n, 2, 'the helper has the roll and the patient wears the linen');
+      const a = new Matrix4(), b = new Matrix4();
+      dressing.mesh.getMatrixAt(0, a); dressing.mesh.getMatrixAt(1, b);
+      assert.ok(new Vector3().setFromMatrixPosition(a).distanceTo(new Vector3().setFromMatrixPosition(b)) < .35);
+    }
+  } finally { p.dispose(); }
+});
+
+test('a rallied villager brings the mattock down to the raider on the recorded hit', () => {
+  const { blueprint, village } = newVillage('normal', 5);
+  village.grow = 1000;
+  blueprint.units = blueprint.units.filter(u => u.kind === 'villager');
+  const r = record(blueprint, longScenario(village), 340, sim => {
+    for (let i = 0; i < 60; i++) sim.step();
+    sim.units.recruit('footman', 0, 1.8);
+    sim.units.recruit('footman', 2, 2.3);
+    for (let i = 60; i < 235; i++) sim.step();
+    sim.command({ type: 'alarm', mode: 'rally' });
+  });
+  const hit = r.events.find(e => e.id === 'footman-1' && e.other?.startsWith('villager-'));
+  assert.ok(hit);
+  const a = new Float32Array(POSE), slot = indexOf(r).slot.get(hit.id)!;
+  assert.ok(pose(r, slot, hit.tick, frameAt(r, hit.tick), a));
+  const p = new Painter();
+  try {
+    const tool = p.people.gearing.mattock, m = new Matrix4(), head = new Vector3();
+    const distance = (tick: number) => {
+      draw(p, r, tick);
+      assert.ok(tool.n > 0);
+      let nearest = Infinity;
+      for (let i = 0; i < tool.n; i++) {
+        tool.mesh.getMatrixAt(i, m);
+        head.set(0, 0, .5).applyMatrix4(m);
+        nearest = Math.min(nearest, Math.hypot(head.x - a[0], head.y - a[1] - .28, head.z - a[2]));
+      }
+      return nearest;
+    };
+    assert.ok(distance(hit.tick - 15) > .5, 'wind-up clears the opponent');
+    assert.ok(distance(hit.tick) < .4, 'contact at chest height');
+  } finally { p.dispose(); }
 });

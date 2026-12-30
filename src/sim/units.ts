@@ -549,13 +549,13 @@ export class Units {
   private show(u: Person) { if (!u.pose && loaded(u)) { u.pose = ANIM.carry; u.poseT = 0; } u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
 
   // ---- routes ----
-  note(u: Person, state: AgentState, reason: string, route = false) {
+  note(u: Person, state: AgentState, reason: string, route = false, patient?: string) {
     // A reachable chase, a fight (including pack duels), or a way out spends
     // this animal. Keep that fact even if it later waits for another target.
     if (u.b.animal && (state === 'seek' || state === 'fight' || state === 'retreat')) u.mem.loosed = 1;
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
-    this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts,
+    this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts, ...(patient && { patient }),
       ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
@@ -1109,7 +1109,7 @@ export class Units {
     }
     this.contribution(u,amount,by);
     const chip = u.type === 'golem' && !off && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
-    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
+    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; S.realm?.injured(u); let says = '';
     if (u.b.animal === 'bear') this.bears.interrupted(this, u, by);
     const source = S.body(by), attacker = source?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;
