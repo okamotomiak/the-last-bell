@@ -125,7 +125,7 @@ if (vS.x < .5) {
   if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
   roughnessFactor *= 1.0-uWet*.39;
 }
-#if defined(LB_CUT) || defined(LB_WOOD) || defined(LB_GRAIN) || defined(USE_NORMALMAP)
+#if defined(LB_CUT) || defined(LB_WOOD) || defined(LB_GRAIN)
 #ifdef LB_CUT
 if (uIce < .5 && vS.z < .5) {
 #else
