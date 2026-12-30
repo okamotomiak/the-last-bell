@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { BufferGeometry, MeshStandardMaterial } from 'three';
 import { parts } from '../scripts/pack-kit.mjs';
 import { FIGURES } from '../src/game/view/retinue.ts';
 import { expectedFiles, YARD } from '../src/game/view/expected.ts';
+import { Column } from '../src/game/view/column.ts';
+import type { Retinue } from '../src/game/view/retinue.ts';
+import { CAMPAIGN } from '../src/sim/campaign.ts';
 import { TIMBER } from '../src/game/view/timberSkin.ts';
 import { arrivals } from '../src/game/arrivals.ts';
 
@@ -46,6 +50,15 @@ test('whoever is on the way in a siege has a file that exists', () => {
   const types = ['axeman', 'orc', 'orcbow', 'knight', 'griffinKnight', 'reliefCavalry', 'warg', 'troll', 'golem', 'necromancer', 'zombie', 'batSwarm', 'horseArcher', 'mountedArcher', 'blackKnight', 'harpy', 'wyvern', 'dornak', 'zombear', 'sapper', 'powderGoblin'];
   const files = expectedFiles({ groups: types.map(type => ({ t: 0, count: 1, type })), engines: ['catapult', 'trebuchet', 'ballista', 'mangonel', 'volley', 'ram', 'tower', 'bastion', 'rocks'].map(type => ({ id: type, type, x: 0, z: 0, t: 0 })) } as unknown as Parameters<typeof expectedFiles>[0]);
   for (const f of [...files, ...YARD]) assert.ok(fs.existsSync(new URL('../public' + f, import.meta.url)), f); assert.ok(files.length > 20);
+});
+
+test('a column asks for every file its models are in, on every map that has one', () => {
+  let maps = 0; const names = (p: string) => open(read(`kit/${p}.glb`)).json.nodes.map(n => n.name), wheels = new Set<string>();
+  for (const c of Object.values(CAMPAIGN)) if (c.convoy || c.campaignSite) {
+    const s = c.campaignSite ? { ...c, id: c.campaignSite } : c, column = new Column(s), has = new Set(['yard', 'land', ...column.parts].flatMap(names)), missing = new Set<string>(); maps++;
+    column.installKit({ get: (k: string) => { if (!has.has(k)) missing.add(k); if (k === 'engine_ramWheels') wheels.add(s.id); return { geometry: new BufferGeometry(), materials: [new MeshStandardMaterial()] }; } } as unknown as Retinue); assert.deepEqual([...missing], [], c.id);
+  }
+  assert.ok(maps > 5 && wheels.size, `${maps} maps`);
 });
 
 test('a yard is complete once nothing is on its way and it has been drawn, and only then goes on with the rest', async () => {

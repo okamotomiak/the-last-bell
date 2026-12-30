@@ -221,9 +221,9 @@ export class SiegeBatch extends Batch {
       surface.side = T.DoubleSide;
       if (!surface.roughnessMap) surface.roughness = 0.8;
       this.surface = surface;
-      animate(modelMaterial(surface), this.texture, false);
+      animate(modelMaterial(surface), this.texture, false, false);
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
-      animate(this.shadow, this.texture, true);
+      animate(this.shadow, this.texture, true, false);
       this.mesh.customDepthMaterial = this.shadow;
       this.install({ geometry: g, materials: [surface] }, true);
       this.mesh.boundingSphere = this.reach;

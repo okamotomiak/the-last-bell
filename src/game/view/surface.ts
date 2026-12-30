@@ -48,6 +48,8 @@ export function thinness(g: THREE.BufferGeometry, from = 18, to = 60): Float32Ar
 /** Painted people are of no kind of their own (S.plain), which leaves the channel for it free up to a half: that is where the thinness goes, as sixteen channels are all some devices have. */
 export function thin(g: THREE.BufferGeometry) { const at = thinness(g), what = g.attributes.aS; for (let i = 0; i < at.length; i++) what.setX(i, at[i] * .45); }
 
+/** How much redder than green the hide of something big is: from the first to the second it begins to count as skin, and from the third to the fourth it is red cloth, which is matt and has no pores. */
+export const HULK_SKIN = ['1.05', '1.3', '1.9', '2.5'] as const;
 export const SURFACE_HEAD = /* glsl */ `
 uniform int uSort; uniform float uSkin, uSnow, uRelief; uniform highp sampler2DArray fieldDetail; uniform bool fieldReady;
 /** 1 close to the eye, 0 where a man is a hundred pixels tall or less */
@@ -66,7 +68,7 @@ if (vS.x < .5) {
   float steel = max(0.,-vS.y)*neutral*smoothstep(.021,.12,high);
   float leather = clamp(vS.y,0.,1.)*(1.-step(1.5,vS.y))*smoothstep(.009,.07,pigment.r-pigment.b);
   float wood = step(1.5,vS.y);
-  if (lbSkin < 0.) lbSkin = uSort == 0 ? 0. : uSort == 3 ? .8 * smoothstep(1.05,1.3,pigment.r/(pigment.g+.003)) : smoothstep(1.05,1.42,pigment.r/(pigment.g+.003)) * (1.-smoothstep(2.1,2.9,pigment.r/(pigment.g+.002))) * max(smoothstep(.8,.86,P.y)*smoothstep(-.013,.02,P.z), smoothstep(.17,.237,abs(P.x)));
+  if (lbSkin < 0.) lbSkin = uSort == 0 ? 0. : uSort == 3 ? .8 * smoothstep(${HULK_SKIN[0]},${HULK_SKIN[1]},pigment.r/(pigment.g+.003)) * (1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]},pigment.r/(pigment.g+.003))) : smoothstep(1.05,1.42,pigment.r/(pigment.g+.003)) * (1.-smoothstep(2.1,2.9,pigment.r/(pigment.g+.002))) * max(smoothstep(.8,.86,P.y)*smoothstep(-.013,.02,P.z), smoothstep(.17,.237,abs(P.x)));
   lbSkin *= 1. - max(steel, leather); lbHair *= 1. - lbSkin;
   metalnessFactor = mix(metalnessFactor,.78,steel);
   #ifndef USE_ROUGHNESSMAP
@@ -95,7 +97,7 @@ if (vS.x < .5) {
     if (wood > .5) { layer = 0.; per = 2.6; strong = .8; }
     else if (steel > .3 || uSort == 0 && vS.y < -.5 /* a dark blade or the paint on a shield: nothing woven */) { layer = 2.; per = 4.2; strong = .24; }
     else if (leather > .3) { layer = 3.; per = 7.; strong = .95; }
-    else if (lbSkin > .5) { layer = 3.; per = uSort == 1 ? 13. : uSort == 3 ? 3.4 : 8.; strong = uSort == 1 ? .26 : uSort == 3 ? .9 : .55; }
+    else if (lbSkin > .5) { layer = 3.; per = uSort == 1 ? 13. : uSort == 3 ? 3.4 : 8.; strong = uSort == 1 ? .2 : uSort == 3 ? .34 : .3; }
     else if (lbHair > .4) { layer = 10.; per = 6.5; strong = .8; }
     vec2 to = vec2(per, -per); vec3 r = textureGrad(fieldDetail, vec3(q * to + fract(seed * vec2(7.31, 13.7)), layer), qx * to, qy * to).rgb;
     vec2 l = (r.rg - .502) * 1.7 * strong; float tone = 1. + (r.b - .65) * -.5 * strong;
@@ -103,10 +105,10 @@ if (vS.x < .5) {
     lbRise = -vec2(dot(l, qx), dot(l, qy)) * lbNear;
     #ifdef USE_MAP
       // folds, seams, scales and rivets are painted light on dark, so the picture says how high they stand
-      vec2 mx = dFdx(vMapUv), my = dFdy(vMapUv); const vec3 luma = vec3(.3, .59, .11);
+      vec2 mx = dFdx(vMapUv), my = dFdy(vMapUv); const vec3 luma = vec3(.3, .59, .11); // the .04 keeps the grain of nearly black fur and mail from standing up as peaks
       if (uRelief > 1.5) {
-      float h = sqrt(dot(textureGrad(map, vMapUv, mx, my).rgb, luma)), deep = (lbSkin > .5 ? uSort == 3 ? .03 : .008 : wood > .5 ? .008 : .02) * lbNear;
-      lbRise += clamp(vec2(sqrt(dot(textureGrad(map, vMapUv + mx, mx, my).rgb, luma)), sqrt(dot(textureGrad(map, vMapUv + my, mx, my).rgb, luma))) - h, -.12, .12) * deep;
+      float h = sqrt(dot(textureGrad(map, vMapUv, mx, my).rgb, luma) + .04), deep = (lbSkin > .5 ? uSort == 3 ? .014 : .008 : wood > .5 ? .008 : uSort == 3 ? .011 : .02) * lbNear;
+      lbRise += clamp(vec2(sqrt(dot(textureGrad(map, vMapUv + mx, mx, my).rgb, luma) + .04), sqrt(dot(textureGrad(map, vMapUv + my, mx, my).rgb, luma) + .04)) - h, -.12, .12) * deep;
       }
     #endif
     diffuseColor.rgb *= mix(1., tone, lbNear);
@@ -153,8 +155,11 @@ if (uIce < .5 && uSort == 0 && vS.x < 2.5) {
 /** Leans the normal by what the relief says, on a body in any pose: how the place on the model runs across the screen is all it takes. After the normal maps. */
 export const SURFACE_NORMAL = /* glsl */ `
 if (lbNear > .01 && dot(lbRise, lbRise) > 0.) {
+  // no steeper than a fold is, and what is finer than a pixel makes the surface duller instead of making single pixels flash
+  lbRise *= .6 / max(.6, length(lbRise / max(vec2(1e-6), vec2(length(dFdx(vViewPosition)), length(dFdy(vViewPosition))))));
   vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1) * faceDirection;
   normal = normalize(abs(det) * normal - sign(det) * (lbRise.x * r1 + lbRise.y * r2));
+  vec3 leans = normal - nonPerturbedNormal, nx = dFdx(leans), ny = dFdy(leans); roughnessFactor = min(1., sqrt(roughnessFactor * roughnessFactor + min(.35, .5 * (dot(nx, nx) + dot(ny, ny)))));
 }
 if (uSnow > .5 && uSort > 0) {
   float lies = smoothstep(.55, .9, dot(normal, viewMatrix[1].xyz) + .5 * (texture(uN, vLocal * .5 + vA.z).r - .5)) * .24 * (1. - max(lbSkin, 0.));
@@ -187,10 +192,10 @@ export const SURFACE_LEAF = /* glsl */ `
 if (abs(vS.x - 9.) < .5 && uSkin > .5) reflectedLight.directDiffuse += directLight.color * max(0., -dot(geometryNormal, directLight.direction)) * vec3(.52, .6, .16) * BRDF_Lambert(material.diffuseContribution);
 #endif
 `;
-/** The sky along the edges of cloth, hair and steel, where one looks across them: as bright as the sky itself there, so nothing glows in the dark. After all light is in. */
+/** (It goes by the shape of the body and not by the relief, or every pore would have an edge.) The sky along the edges of cloth, hair and steel, where one looks across them: as bright as the sky itself there, so nothing glows in the dark. After all light is in. */
 export const SURFACE_EDGE = /* glsl */ `
 if (lbEdge > .01) {
-  float across = 1. - saturate(dot(geometryNormal, geometryViewDir)); across *= across;
-  reflectedLight.indirectSpecular += (irradiance + iblIrradiance) * RECIPROCAL_PI * lbEdge * across * across * smoothstep(-.7, .5, dot(geometryNormal, viewMatrix[1].xyz)) * mix(vec3(1.), sqrt(diffuseColor.rgb), .5);
+  float across = 1. - saturate(dot(nonPerturbedNormal, geometryViewDir)); across *= across;
+  reflectedLight.indirectSpecular += (irradiance + iblIrradiance) * RECIPROCAL_PI * lbEdge * across * across * smoothstep(-.7, .5, dot(geometryNormal, viewMatrix[1].xyz)) * mix(vec3(1.), sqrt(diffuseColor.rgb), .5 + .4 * max(lbHair, 0.));
 }
 `;
