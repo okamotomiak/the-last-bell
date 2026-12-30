@@ -138,9 +138,9 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
     Sheets.fit();
-    const unseen = useGame.getState().screen === 'title'; // got ready behind the title, however long it takes
-    if (!arrivals.ready && !live.studio && (arrivals.early || unseen || !arrivals.late)) { const all = prepare.step(scene as THREE.Scene, camera, arrivals.early ? undefined : () => show(raw)); if (arrivals.early || !all) return; }
-    arrivals.drawn();
+    let whole = false; const unseen = useGame.getState().screen === 'title'; // got ready behind the title, however long it takes
+    if (!arrivals.ready && !live.studio && (arrivals.early || unseen || !arrivals.late)) { const all = prepare.step(scene as THREE.Scene, camera, arrivals.early ? undefined : () => show(raw)); if (arrivals.early || !all) return; whole = true; }
+    arrivals.drawn(); if (whole && arrivals.ready && !unseen) return; // the whole picture is on the canvas already: the cover can go without waiting for another
     if (unseen) { if (arrivals.ready) useGame.setState({ behind: 'done' }); return; }
     show(raw);
   }, 1);

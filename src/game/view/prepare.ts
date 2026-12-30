@@ -5,9 +5,9 @@ import * as THREE from 'three';
 type Drawn = THREE.Object3D & { material: THREE.Material | THREE.Material[]; geometry: THREE.BufferGeometry; count?: number };
 type Inside = { currentProgram?: { id: number; isReady(): boolean } };
 /** How long one turn may keep the page busy before it stops asking for more, ms. */
-const TURN = 7;
+const TURN = 30;
 /** Ways of drawing that are new to the card, and things drawn in a way it knows, before it is asked whether it is done. */
-const NEW = 4, KNOWN = 40;
+const NEW = 8, KNOWN = 40;
 const drawable = (o: THREE.Object3D): o is Drawn => { const d = o as Drawn & { isMesh?: boolean; isPoints?: boolean; isLine?: boolean; isSprite?: boolean }; return !!(d.isMesh || d.isPoints || d.isLine || d.isSprite) && !!d.material && d.count !== 0 && !!d.geometry; };
 /** Something to hand to compile() that holds just this one thing. */
 const alone = (o: THREE.Object3D) => ({ traverse: (f: (o: THREE.Object3D) => void) => f(o), traverseVisible: () => {} }) as unknown as THREE.Object3D;
@@ -35,18 +35,17 @@ export class Prepare {
   }
   /** One turn. Says whether everything in sight has been through. */
   step(scene: THREE.Scene, camera: THREE.Camera, /** the whole way from the scene to the screen, for once everything has been through and the yard is about to be shown */ whole?: () => void): boolean {
-    if (!this.idle) return false;
-    const { gl } = this, from = performance.now(), before = gl.getRenderTarget(), fresh: Drawn[] = [];
+    const { gl, idle } = this, from = performance.now(), before = gl.getRenderTarget(), fresh: Drawn[] = [];
     // The same kind of picture as the real one is drawn into first, as that is part of what a shader is built for.
     this.target ??= new THREE.WebGLRenderTarget(32, 18, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(32, 18), samples: Math.min(2, gl.capabilities.maxSamples) });
     scene.traverseVisible(o => { if (drawable(o) && this.did.get(o) !== this.key(o) && !this.asked.includes(o)) fresh.push(o); });
     gl.setRenderTarget(this.target);
     try {
       for (const o of fresh) { if (performance.now() - from > TURN) break; gl.compile(alone(o), camera, scene); this.asked.push(o); }
-      const now = this.some();
+      const now = idle ? this.some() : []; // shaders are asked for all the while, but nothing more is drawn until the card is done
       if (now.length) { this.asked = this.asked.filter(o => !now.includes(o)); this.draw(scene, now, () => gl.render(scene, camera)); for (const o of now) this.did.set(o, this.key(o)); }
     } finally { gl.setRenderTarget(before); }
-    if (fresh.length || this.asked.length) return false; if (this.through || !whole) return true;
+    if (!idle || fresh.length || this.asked.length) return false; if (this.through || !whole) return true;
     this.through = true; this.draw(scene, [], whole); return false;
   }
   /** Only these, with all the light there is. The rest is on no layer for as long. */

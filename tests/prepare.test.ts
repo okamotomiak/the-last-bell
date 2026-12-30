@@ -19,7 +19,7 @@ const run = (p: Prepare, s: THREE.Scene, whole?: () => void) => { let n = 0; whi
 test('everything in the yard goes through once, a few new ways of drawing at a time, and the whole picture last', () => {
   const f = fake(), p = new Prepare(f.gl), s = yard(30); let whole = 0;
   run(p, s, () => { whole++; assert.equal(f.drawn.flat().length, 30); });
-  assert.equal(whole, 1); assert.equal(new Set(f.drawn.flat()).size, 30); assert.ok(f.drawn.every(d => d.length > 0 && d.length <= 4), f.drawn.map(d => d.length).join());
+  assert.equal(whole, 1); assert.equal(new Set(f.drawn.flat()).size, 30); assert.deepEqual(f.drawn.map(d => d.length), [8, 8, 8, 6]);
   assert.ok(s.children.every(o => o.layers.mask === 1)); assert.equal(f.target, null);
   assert.ok(p.step(s, new THREE.PerspectiveCamera(), () => { whole++; })); assert.equal(whole, 1);
 });
@@ -28,7 +28,7 @@ test('things drawn in a way the card knows already go through together', () => {
 });
 test('nothing more is asked of a card that is still busy, or of a shader that is still being made', () => {
   const f = fake(), p = new Prepare(f.gl), s = yard(20), c = new THREE.PerspectiveCamera();
-  f.linked = false; for (let i = 0; i < 9; i++) assert.equal(p.step(s, c), false); assert.equal(f.drawn.length, 0);
+  f.linked = false; for (let i = 0; i < 9; i++) assert.equal(p.step(s, c), false); assert.equal(f.drawn.length, 0); assert.equal(f.made.length, 20);
   f.linked = true; p.step(s, c); f.done = false; for (let i = 0; i < 9; i++) assert.equal(p.step(s, c), false); assert.equal(f.drawn.length, 1);
   f.done = true; run(p, s); assert.equal(new Set(f.drawn.flat()).size, 20);
 });
