@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { graphics } from '../src/game/graphics.ts';
+import { field } from '../src/game/view/field.ts';
+import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
+import { SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
+import { bloodMaps } from '../src/game/view/blood.ts';
+import { ROLES } from '../src/game/view/variety.ts';
+import { samples } from '../src/game/view/warm.ts';
+
+const shaderOf = (m: T.Material) => { const { vertexShader, fragmentShader, uniforms } = T.ShaderLib.standard, s = { vertexShader, fragmentShader, uniforms: { ...uniforms } }; m.onBeforeCompile(s as never, null as never); return s; };
+
+test('everybody with a face has skin of some sort, and things have none', () => {
+  for (const r of ROLES) assert.ok(sortOf(r) > 0, r);
+  assert.equal(sortOf('siegeGiant'), SORT.hulk); assert.equal(sortOf('sword'), SORT.thing); assert.equal(sortOf('boulder'), SORT.thing);
+});
+
+test('settings and weather are read at each picture, without a new program', () => {
+  const was = graphics.now.skin, soil = field.uSoil.value, s = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'orc' })));
+  assert.equal((s.uniforms.uSort as T.IUniform).value, SORT.orc);
+  try { for (const n of [0, 1, 2, 3] as const) { graphics.now.skin = n; assert.equal((s.uniforms.uSkin as T.IUniform).value, n); }
+    field.uSoil.value = 0; assert.equal(surface.uSnow.value, 1); field.uSoil.value = -1; assert.equal(surface.uSnow.value, 0); } finally { graphics.now.skin = was; field.uSoil.value = soil; }
+});
+
+test('a finger is thin and a chest is not', () => {
+  const ball = (r: number) => { const t = thinness(new T.SphereGeometry(r, 24, 16)); return t.reduce((a, b) => a + b) / t.length; };
+  assert.ok(ball(.01) > .95, 'a nose'); assert.ok(ball(.15) < .01, 'a chest'); assert.ok(ball(.03) > ball(.05));
+  const hollow = new T.SphereGeometry(.01, 24, 16); hollow.scale(-1, 1, 1); const n = hollow.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+  assert.ok(Math.max(...thinness(hollow)) < .01, 'the inside of a mouth is not');
+});
+
+test('thinness goes where it leaves painted people what they were', () => {
+  const g = new T.SphereGeometry(.01, 12, 8), n = g.attributes.position.count; g.setAttribute('aS', new T.BufferAttribute(new Float32Array(n * 4).fill(-1), 4)); thin(g);
+  for (let i = 0; i < n; i++) { const x = g.attributes.aS.getX(i); assert.ok(x >= 0 && x < .5); assert.equal(g.attributes.aS.getY(i), -1); }
+});
+
+test('every piece of the surface finds its place in the shader of three', () => {
+  for (const m of [modelMaterial(new T.MeshStandardMaterial({ name: 'knight' })), modelMaterial(new T.MeshStandardMaterial({ name: 'farm' })), cutMaterial('stone', new T.Color()), woodMaterial('timber')]) {
+    const f = shaderOf(m).fragmentShader; for (const mark of ['float lbNear', 'float steel =', 'faceDirection;\n  normal = normalize(abs(det)', 'vec3 inside =', 'float across = 1. - saturate']) assert.equal(f.split(mark).length, 2, `${m.name}: ${mark}`);
+    assert.equal([...f.matchAll(/uniform[^;]*\bfieldDetail\b/g)].length, 1, m.name);
+  }
+  assert.ok(shaderOf(fx).fragmentShader.includes('uniform float uSkin') && shaderOf(fx).fragmentShader.includes('vS.x - 9.'));
+});
+
+test('houses, camps and farms share one program and keep their own cover', () => {
+  const made = ['house', 'camp', 'farm', 'gate'].map(name => modelMaterial(new T.MeshStandardMaterial({ name })));
+  assert.equal(new Set(made.map(m => m.customProgramCacheKey() + JSON.stringify(m.defines) + shaderOf(m).fragmentShader)).size, 1);
+  assert.deepEqual(made.map(m => (shaderOf(m).uniforms as Record<string, T.IUniform>).uGrain.value), [4, 3, 2, 1]);
+});
+
+test('one program for all blades, boards and bows, made before the first of them is drawn', () => {
+  const map = new T.Texture(), poses = { value: new T.DataTexture() }; bloodMaps.tLarge.value = map;
+  try {
+    const all = samples(map, poses).map(o => o.material as T.Material), keys = all.map(m => m.customProgramCacheKey());
+    for (const k of ['folk', 'monster', 'guard', 'warg']) assert.ok(keys.includes(`lb-actor-var-${k}-stain-body`), k);
+    for (const k of ['lb-shield-stain-kit', 'lb-stonewatch-stain-kit', 'lb-stonewatch', 'lb-grain', 'lb-shot', 'lb-wood', 'lb-cut']) assert.ok(keys.includes(k), k);
+    assert.equal(new Set(keys).size, keys.length);
+  } finally { bloodMaps.tLarge.value = null; }
+});

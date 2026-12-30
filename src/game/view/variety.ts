@@ -141,7 +141,7 @@ function paintFor(role: Role) {
   if (k > .1) base = mix(base, (k == 1. ? vec3(.4, .33, .25) : vec3(.75, .64, .47)) * l * 6., fur * .84);
   if (idx == 4. || idx == 8. || idx == 11.) base *= .7 + .3 * smoothstep(-.35, .7, sin(z * 69. + y * 30. + n * 80.));
   bool mouth = z > .29 && ((red > green * 2.5 && red > .07) || l > .53 || l < .009);
-  diffuseColor.rgb = mouth ? a : mix(a, base, .91);`;
+  diffuseColor.rgb = mouth ? a : mix(a, base, .91); lbSkin = mouth ? .7 : .8 * smoothstep(.1, .4, vS.x); lbHair = 1.;`;
 
   const TROLL = is('troll'), ORC = is('orc'), KIN = R('orcUngar orcKael'), DEAD = is('zombie');
   const MONSTER = /* glsl */ `
@@ -165,7 +165,7 @@ function paintFor(role: Role) {
   if (!dead && idx != 3. && idx != 7. && y > .833 && z > .03 && stripe && l > .033 && head > .49) flesh = mix(flesh, (idx < 5. ? vec3(.29, .042, .012) : idx < 9. ? vec3(.035, .034, .028) : vec3(.71, .635, .48)) * l * 2., .88);
   vec3 cloth = dead ? mix(steel, coat, .36) : troll ? mix(hairTone, steel * .6, .24) : mix(coat, steel, .12);
   vec3 other = mix(a, cloth * l * 4.3, .72 * smoothstep(.28, .45, y) * (kin ? 1. - .8 * smoothstep(.12, .24, l) : 1.));
-  diffuseColor.rgb = mix(other, mix(a, flesh, .89), mask);`;
+  diffuseColor.rgb = mix(other, mix(a, flesh, .89), mask); lbSkin = mask;`;
 
   const FOLK = /* glsl */ `
   float n = sin(y * 147. + sin(z * 134.) + sin(x * 183.) + idx) * .003 + sin(z * 63. + y * 132.) * .003;
@@ -221,16 +221,17 @@ function paintFor(role: Role) {
   paint = mix(paint, (hem ? trim : base) * l * (hem ? 3. : (${R('villager crossbow')} ? 2.48 : 6.8)), wool * .94);
   float skinMask = max(faceArea, hands) * warm * (1. - smoothstep(2.1, 2.9, red / (green + .002))) * smoothstep(.012, .065, l);
   if (${R('torch shield knight')}) skinMask = 0.;
+  lbSkin = skinMask;
   paint = mix(paint, a * mix(skinTone, vec3(.75, .45, .28), .23) / vec3(.75, .45, .28), skinMask);
   if (${R('axeman crew crossbow villager mason footman ladder captain bowman goodwife')}) {
     float beard = (1. - smoothstep(.076, .24, l)) * warm * weight * smoothstep(.80, .84, y) * (1. - smoothstep(.879, .918, y));
     if (${is('goodwife')}) beard = (1. - smoothstep(.082, .19, l)) * smoothstep(.021, .042, x) * smoothstep(.6, .82, y) * warm;
-    paint = mix(paint, hairTone * l * 4.7, beard * .91);
+    paint = mix(paint, hairTone * l * 4.7, beard * .91); lbHair = beard; lbSkin *= 1. - beard;
   }
   if (${R('ladder crew mason footman crossbow axeman bowman villager')}) {
     float shadow = 1. - smoothstep(.835, .887 + n * .72, y + .36 * (.015 - x));
     float hairMask = shadow * faceArea * smoothstep(.796, .844, y) * (1. - smoothstep(.033, .042, x)) * (1. - metal);
-    paint = mix(paint, hairTone * l * 3.1, hairMask * (k == 2. ? .87 : .4));
+    paint = mix(paint, hairTone * l * 3.1, hairMask * (k == 2. ? .87 : .4)); lbHair = max(lbHair, hairMask * .5);
   }
   bool band = (abs(y - (.919 + .009 * k)) < .004 && k != 1.) || (x < .004 && y > .9 && mod(idx, 2.) == 0.) || (x > .074 && abs(y - .813) < .006 && k > 1.);
   if (${R('knight captain')}) band = band || ((abs(y - .636) < .003 || abs(y - .666) < .003) && k == 2. && x > .09);
@@ -246,19 +247,21 @@ function paintFor(role: Role) {
     diffuseColor.rgb = (band ? trim : steel) * lum * 1.85;
   } else if (y > .823 && y < .91 && x < .042 && z > .024 && a.r > a.g * 1.18) {
     float beard = (1. - smoothstep(.863, .878, y)) * smoothstep(.005, .05, .068 - lum);
-    diffuseColor.rgb = mix(a * skinTone / vec3(.77, .53, .36), hairTone * (.12 + lum * 3.3), beard);
+    diffuseColor.rgb = mix(a * skinTone / vec3(.77, .53, .36), hairTone * (.12 + lum * 3.3), beard); lbSkin = 1. - beard; lbHair = beard;
   } else if (y > .345 && y < .805 && a.b > a.r * 1.4 && a.g > a.r * 1.35) diffuseColor.rgb = coat * min(2., lum * 14.);
   else if (y > .52 && y < .79 && lum > .34 && x < .07 && (i == 3 || i == 5 || i == 9 || i == 11)) diffuseColor.rgb = a * trim;`;
 
   return /* glsl */ `
   bool lbLongbow = vLook >= 12.;
-  if (vLook > .5) {
+  { // the first look keeps its picture as it is, and only learns where its skin and hair are
+    lbSkin = 0.;
     int i = int(mod(vLook, 12.) + .5); float idx = float(i);
     vec3 loc = lbLoc, a = diffuseColor.rgb; float l = dot(a, vec3(.3, .59, .11)); float x = abs(loc.x), y = loc.y, z = loc.z;
     float red = a.r, green = a.g, blue = a.b;
     float k = mod(idx, 4.);
     vec3 coat = uCoat[i], steel = uSteel[i], trim = uTrim[i], skinTone = uSkinTone[i], hairTone = uHairTone[i], linen = uLinen[i];
     ${{ warg: WARG, guard: GUARD, monster: MONSTER, folk: FOLK }[family(role)]}
+    if (vLook < .5) diffuseColor.rgb = a;
   }`;
 }
 
@@ -305,7 +308,7 @@ if (red > green * 2.55 && red > blue * 2.25) {
 }`;
 export function paintShield(mat: T.Material, role: Role) {
   const previous = mat.onBeforeCompile, values = palette(role);
-  mat.customProgramCacheKey = () => 'lb-shield-' + role;
+  mat.customProgramCacheKey = () => 'lb-shield'; // whose it is comes with uRole
   mat.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
     Object.assign(shader.uniforms, values);
@@ -318,7 +321,7 @@ if (vLook > .5) {
   vec3 loc = lbLoc, a = diffuseColor.rgb; float l = dot(a, vec3(.3, .59, .11)); float x = abs(loc.x), y = loc.y;
   float red = a.r, green = a.g, blue = a.b, k = mod(idx, 4.);
   vec3 coat = uCoat[i], steel = uSteel[i], trim = uTrim[i];
-  ${role === 'guard' ? HEATER : BOARD}
+  if (uRole == ${ROLES.indexOf('guard')}) {${HEATER}} else {${BOARD}}
 }`);
   };
   mat.needsUpdate = true;
