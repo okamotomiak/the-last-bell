@@ -18,6 +18,8 @@ export const sortOf = (name: string): number => BEINGS[name] ?? SORT.thing;
 /** Settings and weather as every shader reads them: asked for at each picture, so a change needs no new program. */
 export const surface = {
   uSkin: { get value() { return graphics.now.skin; } },
+  /** how much relief close up: none, the material's own, and what the picture shows as well */
+  uRelief: { get value() { return Math.min(2, graphics.now.textures); } },
   /** 1 where snow lies */
   uSnow: { get value() { return field.uSoil.value === 0 ? 1 : 0; } },
   fieldColor: field.fieldColor, fieldDetail: field.fieldDetail, fieldReady: field.fieldReady,
@@ -47,7 +49,7 @@ export function thinness(g: THREE.BufferGeometry, from = 18, to = 60): Float32Ar
 export function thin(g: THREE.BufferGeometry) { const at = thinness(g), what = g.attributes.aS; for (let i = 0; i < at.length; i++) what.setX(i, at[i] * .45); }
 
 export const SURFACE_HEAD = /* glsl */ `
-uniform int uSort; uniform float uSkin, uSnow; uniform highp sampler2DArray fieldDetail; uniform bool fieldReady;
+uniform int uSort; uniform float uSkin, uSnow, uRelief; uniform highp sampler2DArray fieldDetail; uniform bool fieldReady;
 /** 1 close to the eye, 0 where a man is a hundred pixels tall or less */
 float lbNear = 0.;
 /** How much of this spot is bare skin and hair. variety.ts says so where it paints somebody, below 0 it is guessed. */
@@ -86,7 +88,7 @@ if (vS.x < .5) {
   vec3 lbX = dFdx(P), lbY = dFdy(P);
   lbNear = 1. - smoothstep(.006, .0135, length(abs(lbX) + abs(lbY)));
   #if !defined(USE_NORMALMAP) && !defined(LB_GRAIN)
-  if (lbNear > .01 && fieldReady && (uSort > 0 || abs(vS.y) > .5)) {
+  if (uRelief > .5 && lbNear > .01 && fieldReady && (uSort > 0 || abs(vS.y) > .5)) {
     vec3 way = abs(vLN); int side = way.y > max(way.x, way.z) ? 1 : way.x > way.z ? 0 : 2;
     vec2 q = side == 0 ? P.zy : side == 1 ? P.xz : P.xy, qx = side == 0 ? lbX.zy : side == 1 ? lbX.xz : lbX.xy, qy = side == 0 ? lbY.zy : side == 1 ? lbY.xz : lbY.xy;
     float layer = 11., per = 5.5, strong = .85;
@@ -102,8 +104,10 @@ if (vS.x < .5) {
     #ifdef USE_MAP
       // folds, seams, scales and rivets are painted light on dark, so the picture says how high they stand
       vec2 mx = dFdx(vMapUv), my = dFdy(vMapUv); const vec3 luma = vec3(.3, .59, .11);
+      if (uRelief > 1.5) {
       float h = sqrt(dot(textureGrad(map, vMapUv, mx, my).rgb, luma)), deep = (lbSkin > .5 ? uSort == 3 ? .03 : .008 : wood > .5 ? .008 : .02) * lbNear;
       lbRise += clamp(vec2(sqrt(dot(textureGrad(map, vMapUv + mx, mx, my).rgb, luma)), sqrt(dot(textureGrad(map, vMapUv + my, mx, my).rgb, luma))) - h, -.12, .12) * deep;
+      }
     #endif
     diffuseColor.rgb *= mix(1., tone, lbNear);
     float patchy = texture(uN, P * .55 + seed).r, own = fract(seed * 23.7);
