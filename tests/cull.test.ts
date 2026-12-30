@@ -27,6 +27,9 @@ test('cells hold the same stamps as one batch, each where it belongs, through ch
   const model = { geometry: box().scale(3, 3, 3), materials: [new THREE.MeshStandardMaterial()] }, was = [...c.all][0].mesh.boundingSphere!.radius; c.install(model); assert.ok([...c.all][0].mesh.boundingSphere!.radius > was);
   stamp(at.slice(0, 5)); assert.equal(held(), 5); stamp(at); assert.equal(held(), 300); assert.equal([...c.all].length, n);
 });
+test('a square without end holds everything in one mesh, on both sides of the middle', () => {
+  const at = some(300, 9), c = new Cells(box(), Infinity); c.begin(); for (const m of at) c.put(m); c.end(); assert.ok(at.some(m => m.elements[12] < 0) && at.some(m => m.elements[12] > 0)); assert.equal([...c.all].length, 1); assert.equal([...c.all][0].mesh.count, 300);
+});
 test('ground cut into parts keeps every triangle, joins at the edges at every distance, and knows where each part is', async () => {
   await simplifier(); const n = 48, g = new THREE.PlaneGeometry(60, 60, n, n).rotateX(-Math.PI / 2), p = g.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * .3) * 2 + Math.cos(p.getZ(i) * .21)); g.computeVertexNormals();
   const side = (v: number) => Math.min(3, Math.floor(v * 4 / n)), land = tiles(g, v => side(v % (n + 1)) * 4 + side(Math.floor(v / (n + 1))), new THREE.MeshBasicMaterial()).children as THREE.Mesh[]; assert.equal(land.length, 16);
