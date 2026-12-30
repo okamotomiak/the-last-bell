@@ -282,7 +282,7 @@ function vibration(age: number, frequency = .31, decay = 14) {
 /** Ticks the dead are still drawn for once the battle has let go of them. */
 const LIE = 720;
 /** Ticks walked again after a seek. */
-const REHEARSAL = 240, /** and tick by tick, until nothing of where his boots stood before that is left in how he stands */ RETRACED = 600;
+const REHEARSAL = 240, /** and tick by tick, until nothing of where his boots stood before that is left in how he stands */ RETRACED = 600, /** and his arms with it for the last of them */ ARMED = 12;
 const UNIT = new THREE.Matrix4(), BENT = new THREE.Matrix4(), TORN = new THREE.Quaternion(), OUT_HIGH = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2), OUT_LOW = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2), QUARTER = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
 const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new THREE.Vector3();
 /** Roofs without their covering, and the coverings, empty until roofSkins.ts has the pictures. */
@@ -455,8 +455,11 @@ export class Painter {
       if (b.type === 'stealthGrappler') takesKnife(r, this.idx, b.id, b.slot, t, at);
       const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); const haul = b.side !== 'home' ? haulOf(r, this.idx!, b, at, t, tall / 1.74, seed) : undefined; takesHaul(haul); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
       this.people.paired = acting(r, b.slot, t); this.people.leansOn = careHands(r, this.idx!, b, at, code, t);
+      // The last few with his arms and what he holds as well, where nobody sees it: how far that is kept off his own body goes on from one tick to the next.
+      const arms = exact && until - t <= ARMED, look = arms ? { ...pen } : undefined, n = arms ? this.list.map(b => b.n) : undefined, was = this.people.hidden, heard = this.people.noises.length; if (arms) { this.people.rehearsing = false; this.people.hidden = true; }
       this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : heavy && this.plate.by > .3 || code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         gets || heavy ? 0 : flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, exact && flop < .1 && code === ANIM.move ? this.leans(r, b.slot, t) : undefined, undefined, haulBar(haul), lame ? undefined : duel, undefined, job ?? lame);
+      if (arms) { this.people.rehearsing = true; this.people.hidden = was; this.people.noises.length = heard; this.list.forEach((b, i) => { b.n = n![i]; }); Object.assign(pen, look); }
       forget();
     }
     this.people.rehearsing = false; this.people.whirl = whirl; this.overWall.nPrints = nPrints;

@@ -259,7 +259,7 @@ function strike(type: string, w: Arms, p: number, d: Duel, half: number, k: numb
     Only a blow that goes home: one that a shield or a blade stops keeps him upright behind his own sword. */
 function whole(type: string, p: number, back: number) {
   const load = back * (1 - seg(p, .3, .47)), down = seg(p, .36, .56) * (1 - seg(p, .74, .98));
-  if (PLATED.has(type)) { F[OZ] += .12 * down - .1 * load; F[HY] += .06 * down - .03 * load; F[TP] += .24 * down - .05 * load; }
+  if (PLATED.has(type)) { F[OZ] += .12 * down - .1 * load; F[HY] += .035 * down - .03 * load; F[TP] += .24 * seg(p, .36, .5) * (1 - seg(p, .56, .8)) - .05 * load; }
   else { F[OW] += .08 * down - .22 * load; F[TY] += .06 * down - .2 * load; F[OZ] -= .05 * load; F[HY] += .02 * load; }
   F[HP] = -F[TP] * .45; F[HW] = -clamp((F[OW] + F[TY]) * .85, -1.15, 1.15);
 }
@@ -479,7 +479,7 @@ function kick(type: string, p: number, half: number, blocked: boolean) {
 export function combat(type: string, sweep: boolean, p: number, d: Duel, k: number, seed: number, tick: number, walk: number) {
   const w = ARMS[type], ready = d.ready; if (!w || !(ready > 0) && !sweep) return;
   const t = tick / 60 * (.92 + .16 * seed) + seed * 40, half = Math.max(.3, d.gap * .5 / k), swing = sweep || !!d.swing;
-  stance(type, w, t, half, SHIELDED.has(d.foe), d.short ?? 0, BIG.has(d.foe) ? 0 : (d.cut ? seg(d.since!, RUNS_ON, RUNS_ON + 40) : 1) * (1 - clamp(d.own || 0, 0, 1)) /* out of a blow he comes back to the plain guard first */); if (type === 'guard' && d.foe === 'golem') F[GS] += .15; /* at arm's length: seized and thrown, it swings round with him and does not whip over */ F0.set(F); gives = catches = 0;
+  stance(type, w, t, half, SHIELDED.has(d.foe), d.short ?? 0, BIG.has(d.foe) ? 0 : (d.last ? seg(d.since!, RUNS_ON, RUNS_ON + 40) : 1) * (1 - clamp(d.own || 0, 0, 1)) /* out of a blow he comes back to the plain guard first */); if (type === 'guard' && d.foe === 'golem') F[GS] += .15; /* at arm's length: seized and thrown, it swings round with him and does not whip over */ if (d.last && PLATED.has(type)) F[TP] -= .3 * seg(d.since!, 3, 22) * (1 - seg(d.since!, 40, 75)); /* he heaves all that weight back up off a blow that went home */ F0.set(F); gives = catches = 0;
   const kicking = !sweep && d.swing?.kick;
   if (d.swing && !sweep && !kicking) strike(type, w, p, d, half, k);
   if (d.incoming && !d.bite) ward(type, w, d, half, k, swing ? seg(p, .3, .5) * (1 - seg(p, .57, .7)) : 0, tick);
