@@ -305,7 +305,7 @@ if (red > green * 2.55 && red > blue * 2.25) {
 }`;
 export function paintShield(mat: T.Material, role: Role) {
   const previous = mat.onBeforeCompile, values = palette(role);
-  mat.customProgramCacheKey = () => 'lb-shield-' + role;
+  mat.customProgramCacheKey = () => 'lb-shield'; // whose it is comes with uRole
   mat.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
     Object.assign(shader.uniforms, values);
@@ -318,7 +318,7 @@ if (vLook > .5) {
   vec3 loc = lbLoc, a = diffuseColor.rgb; float l = dot(a, vec3(.3, .59, .11)); float x = abs(loc.x), y = loc.y;
   float red = a.r, green = a.g, blue = a.b, k = mod(idx, 4.);
   vec3 coat = uCoat[i], steel = uSteel[i], trim = uTrim[i];
-  ${role === 'guard' ? HEATER : BOARD}
+  if (uRole == ${ROLES.indexOf('guard')}) {${HEATER}} else {${BOARD}}
 }`);
   };
   mat.needsUpdate = true;

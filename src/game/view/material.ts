@@ -345,8 +345,8 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
     m.metalness = 0;
   }
   const grain = !GRAINED.has(m.name) ? 0 : m.name === 'farm' ? 2 : m.name === 'camp' ? 3 : m.name === 'house' || m.name === 'store' || m.name === 'lumber' ? 4 : 1;
-  if (grain) m.defines.LB_GRAIN = grain;
-  m.customProgramCacheKey = () => shot ? 'lb-shot' : 'lb-stonewatch' + grain;
+  if (grain) m.defines.LB_GRAIN = 1;
+  m.customProgramCacheKey = () => shot ? 'lb-shot' : grain ? 'lb-grain' : 'lb-stonewatch';
   // The game uses lower sky fill than the asset viewer, especially in rain.
   // Lift the albedo before the wear and selection passes, never the whole scene.
   if (m.name === 'Smoked oak' || m.name === 'Heartwood') m.color.multiplyScalar(3.15);
@@ -357,7 +357,7 @@ export function modelMaterial(m: THREE.MeshStandardMaterial) {
   if (grain) {
     const surface = m.onBeforeCompile;
     m.onBeforeCompile = (s, gl) => {
-      surface.call(m, s, gl);
+      surface.call(m, s, gl); s.uniforms.uGrain = { value: grain };
       s.fragmentShader = s.fragmentShader.replace('#include <common>', GRAIN_HEAD + '#include <common>').replace('#include <map_fragment>', '#include <map_fragment>' + GRAIN_COLOR)
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + GRAIN_NORMAL);
     };
