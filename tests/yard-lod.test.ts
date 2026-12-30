@@ -10,7 +10,7 @@ import { graphics } from '../src/game/graphics.ts';
 await simplifier();
 const ball = (two = false) => { const g = new THREE.SphereGeometry(1, 40, 30); if (two) { g.clearGroups(); const n = g.index!.count, h = Math.floor(n / 6) * 3; g.addGroup(0, h, 0); g.addGroup(h, n - h, 1); } return g; };
 const cam = (z: number) => { const c = new THREE.PerspectiveCamera(40, 1, .1, 1000); c.position.z = z; c.updateMatrixWorld(); return c; };
-const gl = { getRenderTarget: () => ({ height: 1000 }) } as unknown as THREE.WebGLRenderer;
+const gl = { getRenderTarget: () => ({ height: 1000, viewport: { w: 1000 } }) } as unknown as THREE.WebGLRenderer;
 
 test('shorter lists follow the full one, stray further each time, and come out the same twice', () => {
   for (const two of [false, true]) {
