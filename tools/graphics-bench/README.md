@@ -64,3 +64,14 @@ node tools/graphics-bench/walk.mjs http://localhost:4700 --rounds 3
 ## Models
 
 `models.mjs` without files lists every model that is not compressed, holds vertices twice or draws its triangles in a poor order. With two files it compares them: raw, gzip and brotli sizes, and the largest difference in any decoded value.
+
+## Film
+
+`film.mjs` draws eight shots of the recorded battles picture by picture, always with the same moving cameras, so that two builds can be shown side by side:
+
+```sh
+node tools/graphics-bench/film.mjs http://localhost:4700 before army,giants      # before/army/0000.jpg and so on, 30 to the second
+node tools/graphics-bench/film.mjs http://localhost:4700 before --stills 3 --width 480   # only a few, to try a camera
+```
+
+It goes on where it was stopped, leaving out the pictures that are there already. On a machine without a graphics card a picture takes several seconds. The film shows how a build looks, and says nothing about how smoothly it runs.

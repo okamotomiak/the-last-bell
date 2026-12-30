@@ -63,3 +63,56 @@
   .wave-room b { gap: 2px; }
   .wave-room .build-icon { width: 26px; height: 26px; }
 }
+
+.wave-badges {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.15;
+  color: #ffce7e;
+  padding-inline: 3px;
+}
+.wave-scout .scout-note { margin: 4px 4px 0; }
+.wave-scout .about { display: flex; }
+.wave-scout .wave-badges { margin-top: 5px; padding: 0; }
+.wave-badge, .wave-voice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.wave-badge { width: 42px; height: 42px; }
+.wave-badge:first-child { margin-left: auto; }
+.wave-badge img { border-radius: 50%; box-shadow: 0 1px 3px #160c06; }
+.wave-badge img + img { margin-left: -14px; }
+.wave-voice {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #da9f42;
+  background: #302317;
+  color: #ffe0a0;
+}
+:is(.wave-badge, .wave-voice):is(:hover, :focus-visible) {
+  outline: 2px solid var(--color-ochre);
+  outline-offset: 1px;
+  filter: brightness(1.12);
+}
+.wave-tip {
+  position: fixed;
+  z-index: 100;
+  pointer-events: none;
+  width: min(240px, calc(100vw - 16px));
+  padding: 9px 12px;
+  border: 1px solid #d39b4c;
+  border-radius: 5px;
+  color: #fff1d6;
+  background: #19232d;
+  box-shadow: inset 0 0 0 2px #302317, 0 3px 8px #120b0688;
+  font-size: 16px;
+  line-height: 1.25;
+}
+.wave-tip strong, .wave-tip small { display: block; color: #ffce7e; }
+.wave-tip strong { font: 600 18px var(--font-display), serif; margin-bottom: 3px; }
+.wave-tip small { margin-top: 5px; }

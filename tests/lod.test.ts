@@ -65,6 +65,12 @@ test('the same place gives the same picture, whatever was looked at before', () 
   for (const z of [60, -40, 2, 200]) { aim(camera(z, z / 9), 720, { sun: s }); b.picture(); } aim(camera(6), 1080, { sun: s }); assert.deepEqual(b.picture(), now); off(); a.b.dispose(); b.b.dispose();
 });
 
+test('those who stand still are not handed to the graphics card again, so their shadows can be kept', () => {
+  const at: [number, number, number][] = [[0, 1, 0], [2, 1, -26], [0, 1, -60]], { b, picture } = yard(at); aim(camera(6), 1080, { sun: sun() }); picture(); picture();
+  const versions = () => (b.mesh.children as T.InstancedMesh[]).filter(m => m.visible).map(m => [m.instanceMatrix.version, (m.geometry.attributes.iA as T.BufferAttribute).version]), before = versions(); picture(); assert.deepEqual(versions(), before);
+  at[0] = [.5, 1, 0]; picture(); assert.notDeepEqual(versions(), before); off(); b.dispose();
+});
+
 test('who is out of sight is left out, but not while their shadow falls into the picture or water mirrors them', () => {
   // the camera looks down -z; the sun stands behind it on the right
   const s = sun(); s.position.set(0, 20, 40); const behind = yard([[0, 3, 9]]), far = yard([[90, 1, 9]]); aim(camera(6), 1080, { sun: s, low: 0 });

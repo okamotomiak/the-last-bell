@@ -185,6 +185,8 @@ export interface State {
   loaded: boolean;
   /** the yard being prepared behind the cover, or null */
   entering: string | null;
+  /** the yard behind the title, for whoever goes to one next: not begun, being got ready, or complete */
+  behind: 'none' | 'begun' | 'done';
   tag: ReturnType<typeof import('./preview.ts').preview>;
   set: (p: Partial<State>) => void;
   pref: (p: Partial<Pick<State, (typeof PREFS)[number]>>) => void;
@@ -376,7 +378,7 @@ export const useGame = create<State>((set, get) => {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, early: { survival: null, long: null }, brink: { survival: null, long: null }, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, raidPaths: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, pauseOnBell: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
-    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', fine: {}, auto: true, drop: 0, pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
+    behind: 'none', quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', fine: {}, auto: true, drop: 0, pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
