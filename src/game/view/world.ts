@@ -2,6 +2,7 @@
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
+import { Cells } from './cull.ts';
 import { keepShadows } from './shadowCache.ts';
 import { MOAT, aabbHalf, inRect, obb, type Box, type Piece, type Rect, type Scenario, type V3, type Weather } from '../../sim/model.ts';
 import { clamp, hash } from '../../sim/math.ts';
@@ -220,6 +221,8 @@ function fir(high: boolean) {
 let iceOf: World | undefined;
 /** Trodden, churned and dug snow. */
 const SLUSH = ['#b9cad5', '#a3b8c6', '#8ea6b6'];
+/** The side of a patch of loose grass that is drawn or left out as one. */
+const GROVE = 20;
 export class World {
   water?: ReturnType<typeof waterSurface>;
   /** Everything that turns a square hole into a bank with water in it. */
@@ -245,7 +248,7 @@ export class World {
   private old?: OldCastle;
   private lit: Flame[] = [];
   get hearths() { return this.old?.hearths ?? []; }
-  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Batch | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
+  group = new THREE.Group(); sun = new THREE.DirectionalLight(); hemi = new THREE.HemisphereLight(); points: THREE.PointLight[] = []; fog: THREE.Fog; sky: Sky; torches: Flame[] = []; env: THREE.Texture | null = null; private rain: THREE.LineSegments | THREE.Points | null = null; private dome: THREE.Mesh; private junk: { dispose(): void }[] = []; private flash = 0; private grassB: Cells | null = null; private tufts: THREE.Matrix4[] = []; private cloth: Batch; private clothAt: { m: THREE.Matrix4; c: THREE.Color; turn: boolean; k: number; h?: number; p: V3 }[] = []; private w: Weather; s: Scenario;
   // Fitted scenery reuses the exact placement transforms of its fallback.
   private scenery = new Map<string, THREE.Matrix4[]>();
   private fallback: Batch[] = [];
@@ -254,7 +257,7 @@ export class World {
   private sceneryReady = false;
   private shelves: Batch[] = [];
   private stones: THREE.Matrix4[] = [];
-  private detailedGrass?: Batch;
+  private detailedGrass?: Cells;
   private readonly fullFoliage: boolean;
   private meadow?: ReturnType<typeof meadow>;
   private forest?: ReturnType<typeof woodland>;
@@ -295,7 +298,7 @@ export class World {
     if (kit.has('land_grass')) {
       // Preserve the thin blades between rich clumps. Use the same grooming
       // pass for both so late loads never grow through already placed pieces.
-      this.detailedGrass = add(new Batch(new THREE.BufferGeometry(), { cap: 96, cast: false }));
+      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), GROVE, { cast: false }));
       this.detailedGrass.install(kit.get('land_grass')!);
       this.groom(this.occupied);
     }
@@ -319,6 +322,7 @@ export class World {
       });
     }
   }
+  private spread(c: Cells) { this.common.add(c.mesh); this.junk.push(c); return c; }
   private fly(kit: import('./retinue.ts').Retinue) {
     const ours = kit.get('land_flag'), theirs = kit.get('land_raider');
     if (!ours || !theirs || this.raiderCloth) return;
@@ -619,7 +623,7 @@ export class World {
       this.junk.push(this.meadow);
     }
     this.tufts = M;
-    this.grassB = add(new Batch(grassGeo(), { cap: Math.max(1, M.length), cast: false, mat: fxCloth }));
+    this.grassB = this.spread(new Cells(grassGeo(), GROVE, { cast: false, mat: fxCloth }));
     this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.

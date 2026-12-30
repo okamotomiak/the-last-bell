@@ -358,7 +358,7 @@ export class BuildingArt {
   /** the parts a broken building comes apart into, and what stands without them */
   readonly ruins = new RuinArt();
   group = new THREE.Group(); private b = {} as Record<BuildingKind, Batch>; private l = {} as Record<Live, Batch>; private m = new THREE.Matrix4(); private n = new THREE.Matrix4(); private v = new THREE.Vector3();
-  constructor() { for (const k in BUILD) this.b[k as BuildingKind] = new Batch(kit(BUILD[k as BuildingKind]), { cap: 4 }); for (const k in live) this.l[k as Live] = new Batch(live[k as Live](), { cap: 8, mat: k === 'crops' || k === 'flag' ? fxCloth : undefined, cast: k !== 'rope' }); this.group.add(...this.all.map(b => b.mesh)); }
+  constructor() { for (const k in BUILD) this.b[k as BuildingKind] = new Batch(kit(BUILD[k as BuildingKind]), { cap: 4 }); for (const k in live) this.l[k as Live] = new Batch(live[k as Live](), { cap: 8, mat: k === 'crops' || k === 'flag' ? fxCloth : undefined, cast: k !== 'rope' }); for (const b of this.all) b.bounded = true; this.group.add(...this.all.map(b => b.mesh)); }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'live', this.l);
     fitKit(kit, 'town', this.finished);

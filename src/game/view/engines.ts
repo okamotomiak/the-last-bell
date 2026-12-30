@@ -360,7 +360,7 @@ export class EngineArt {
   private fittedWeight = false;
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
   constructor() {
-    for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); this.group.add(...this.all.map(b => b.mesh));
+    for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); for (const b of [...Object.values(this.f), ...Object.values(this.p), this.fittings, this.links, this.cord]) b.bounded = true; this.group.add(...this.all.map(b => b.mesh));
   }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'engine', this.f);

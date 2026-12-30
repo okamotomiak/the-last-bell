@@ -254,6 +254,7 @@ export class CastleView {
       ),
     );
     this.intact = Batch.still(geo, { cast: high });
+    this.radial.bounded = this.rectangular.bounded = this.trim.bounded = true;
     this.radial.mesh.castShadow = this.rectangular.mesh.castShadow = this.trim.mesh.castShadow = high;
     this.group.add(this.intact.mesh, this.rectangular.mesh, this.radial.mesh, this.trim.mesh);
     this.stamp();
