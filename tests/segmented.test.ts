@@ -5,7 +5,7 @@ import { TowerCrossing } from '../src/game/view/engines.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix4, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { articulate, fitHulls, SiegeBatch, type SiegeKind } from '../src/game/view/siege.ts';
@@ -73,6 +73,11 @@ for (const [name, [count, storeys]] of Object.entries(COUNTS)) {
   const groups = fitHulls(g, mesh.userData.groups);
   test(name + ' uses one atlas, bounded rigid groups, aligned hubs and a continuous joint', () => {
     assert.equal(mesh.userData.count, count);
+    if (look) {
+      assert.ok(mesh.material instanceof MeshStandardMaterial);
+      assert.ok(mesh.material.map && mesh.material.normalMap && mesh.material.roughnessMap);
+      assert.equal(mesh.material.roughnessMap, mesh.material.metalnessMap);
+    }
     assert.ok(groups.length <= 32);
     assert.equal(new Set(groups.map((s) => s.label)).size, groups.length);
     assert.ok(g.index!.count / 3 <= (kind === 'bastion' ? 35000 : 32000));

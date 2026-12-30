@@ -131,11 +131,17 @@ export function fitHulls(geometry: T.BufferGeometry, groups: { label: string; bi
 }
 
 type Fall = { motion: Breakaway; tick: number; bit: number };
+function disposeSurface(surface: T.MeshStandardMaterial) {
+  // glTF packs roughness and metalness into the same texture.
+  for (const map of new Set([surface.map, surface.normalMap, surface.roughnessMap, surface.metalnessMap])) map?.dispose();
+  surface.dispose();
+}
+
 export class SiegeBatch extends Batch {
   private matrices = new Map<string, T.Matrix4>();
   private texture = { value: palette(4) };
   private shadow = new T.MeshDepthMaterial();
-  private surface = new T.MeshStandardMaterial({ side: T.DoubleSide, roughness: 0.8 });
+  private surface?: T.MeshStandardMaterial;
   private R?: Awaited<ReturnType<typeof loadPhysics>>;
   private segments: Segment[] = [];
   private requested = false;
@@ -160,16 +166,18 @@ export class SiegeBatch extends Batch {
     try {
       const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + (this.look?.model ?? this.type) + '.glb'), loadPhysics()]);
       const part = asset.scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-      const g = part.geometry,
-        map = part.material.map;
-      part.material.dispose();
+      const { geometry: g, material: surface } = part;
       if (id !== this.generation) {
         g.dispose();
-        map?.dispose();
+        disposeSurface(surface);
         return;
       }
       const groups = fitHulls(g, part.userData.groups);
-      if (!map || !groups.length || groups.length > size || !g.index) throw Error('Invalid siege pack');
+      if (!surface.map || !groups.length || groups.length > size || !g.index) {
+        g.dispose();
+        disposeSurface(surface);
+        throw Error('Invalid siege pack');
+      }
       const n = g.attributes.position.count,
         flags = new T.BufferAttribute(new Float32Array(n * 4), 4);
       for (let i = 0; i < n; i++) {
@@ -192,12 +200,15 @@ export class SiegeBatch extends Batch {
       g.setAttribute('aCol', new T.BufferAttribute(tone, 3));
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index.count, 0);
-      this.surface.map = map;
-      animate(modelMaterial(this.surface), this.texture, false);
+      // Keep the tower's baked relief and iron finish, and the old finish on plain engines.
+      surface.side = T.DoubleSide;
+      if (!surface.roughnessMap) surface.roughness = 0.8;
+      this.surface = surface;
+      animate(modelMaterial(surface), this.texture, false);
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
       animate(this.shadow, this.texture, true);
       this.mesh.customDepthMaterial = this.shadow;
-      this.install({ geometry: g, materials: [this.surface] });
+      this.install({ geometry: g, materials: [surface] });
       g.dispose();
       for (const g of groups) this.matrices.set(g.label, M());
       this.R = R;
@@ -349,8 +360,8 @@ export class SiegeBatch extends Batch {
     this.segments = [];
     this.matrices.clear();
     this.texture.value.dispose();
-    this.surface.map?.dispose();
-    this.surface.dispose();
+    if (this.surface) disposeSurface(this.surface);
+    this.surface = undefined;
     this.shadow.dispose();
     super.dispose();
   }
