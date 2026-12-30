@@ -73,7 +73,7 @@ for (const f of (await readdir(new URL(root + '/actors/'))).filter(f => f.endsWi
 }
 if (wanted('kit')) {
   const kit: Parameters<typeof save>[1] = {};
-  for (const url of ['/field-kit.glb', '/reinforce-kit.glb', '/lance.glb']) for (const [name, { geometry }] of prepareKit((await open(url)).scene)) if (geometry.index && geometry.index.count > 900 && /^(person|part|engine)_/.test(name)) { const m = model(geometry, KIT); if (m.lists.length) kit[name] = m; else console.log('nothing lighter:', name, geometry.index.count / 3); }
+  for (const url of [...['yard', 'people', 'engines', 'town', 'land'].map(p => `/kit/${p}.glb`) /* the packs the game itself loads, see scripts/pack-kit.mjs */, '/reinforce-kit.glb', '/lance.glb']) for (const [name, { geometry }] of prepareKit((await open(url)).scene)) if (geometry.index && geometry.index.count > 900 && /^(person|part|engine)_/.test(name)) { const m = model(geometry, KIT); if (m.lists.length) kit[name] = m; else console.log('nothing lighter:', name, geometry.index.count / 3); }
   // The beards and plumes of the guards are made in the game, and are far finer than anybody can see.
   for (let i = 0; i < 12; i++) { const g = guardGear(i); if (g) kit['trim_' + i] = model(g, TRIM); }
   { const k = new Kit(); paviseShape(k); const g = k.done(); g.setIndex(inOrder(g)); kit.made_pavise = model(g, KIT); }

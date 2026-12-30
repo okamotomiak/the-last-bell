@@ -11,7 +11,7 @@ import { banksOf, sheets, waterSurface, type WaterQuality } from './water.ts';
 import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
-import { field as soilField } from './field.ts';
+import { field as soilField, SOILS } from './field.ts';
 import { air, snowbound } from './particles.ts';
 import { Clods, earth, Patches } from './earth.ts';
 import { pitted } from './pitfall.ts';
@@ -273,6 +273,13 @@ export class World {
         .setPosition(x, y, z),
     );
   }
+  private get scanned() { return this.s.land !== 'ice' && !!(this.column || this.fullFoliage); }
+  /** Gets the plants and rock on their way together with the kit, though they are only put up after it. */
+  hurry() { if (typeof Image === 'undefined') return; void foliageMap(); if (this.scanned) void outcropMap(); }
+  /** The parts of the kit that stand about here. */
+  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.castle || this.column ? ['castle' as const] : [])]; }
+  /** How much of the ground's pictures this country shows. */
+  get soils() { const { s } = this, low = chapter(s.id) ? 1.1 : .5; return s.id === 'edrun-tower' ? SOILS.marble : s.terrain.some(t => t.h[1] < low) ? SOILS.steps : s.snow || s.land === 'ice' || s.land === 'sea' ? SOILS.far : SOILS.hills; }
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.sceneryReady) return;
     this.castle?.installKit(kit);
@@ -310,7 +317,7 @@ export class World {
       this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
       const ledge = kit.get('land_crag')?.geometry;
       // The rock scan is over a megabyte, so phones only fetch it for the campaign.
-      const stone = (this.s.land !== 'ice' && (this.column || this.fullFoliage) ? outcropMap() : Promise.resolve(null)).then((atlas) => {
+      const stone = (this.scanned ? outcropMap() : Promise.resolve(null)).then((atlas) => {
         if (!active || !atlas) return ledge;
         return this.dressRocks(atlas) ?? ledge;
       });
@@ -568,7 +575,7 @@ export class World {
   private shade?: () => void;
   /** The most texels the sun's shadow map may have to a side. */
   private finest = 4096;
-  bake(gl: THREE.WebGLRenderer) { this.shade?.(); this.shade = keepShadows(gl, this.sun, this.finest); const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); return t.texture; }
+  bake(gl: THREE.WebGLRenderer) { this.shade?.(); this.shade = keepShadows(gl, this.sun, this.finest); const p = new THREE.PMREMGenerator(gl), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, (this.dome.material as THREE.ShaderMaterial).clone()), f = new THREE.Mesh(new THREE.CircleGeometry(9, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: this.sky.under })); (d.material as THREE.ShaderMaterial).vertexShader = 'varying vec3 vD; void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'; f.position.y = -0.5; s.add(d, f); const t = p.fromScene(s, 0.03); this.env = t.texture; this.junk.push(t); p.dispose(); f.geometry.dispose(); for (const m of [d, f]) (m.material as THREE.Material).dispose(); return t.texture; }
   private clear(x: number, z: number, pad: number) { const s = this.s; return !taken(s, x, z, pad) && !s.terrain.some(t => t.as !== 'hill' && Math.abs(x - t.c[0]) < t.h[0] + pad && Math.abs(z - t.c[2]) < t.h[2] + pad) && !(s.moats ?? []).some(m => inRect(m, x, z, pad)) && Math.hypot(x - s.bell[0], z - s.bell[2]) > s.ring + 0.5; }
   private scatter(add: (b: Batch) => Batch, high: boolean, ground: THREE.BufferGeometry) {
     const s = this.s, y = s.yard, M: THREE.Matrix4[] = [], q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), k = new THREE.Vector3(), n = s.snow ? 0 : high ? 3400 : 900;

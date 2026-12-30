@@ -3,16 +3,18 @@
 // charred.webp holds the same four burnt, line for line, so fire turns one into the other where it stands: see vA.y in material.ts.
 import * as THREE from 'three';
 import { hash } from '../../sim/math.ts';
-import { sheet } from './field.ts';
+import { swap } from './field.ts';
+import { Sheets, sheet } from './sheet.ts';
 
 export const wood = { woodColor: { value: null as THREE.DataArrayTexture | null }, woodRelief: { value: null as THREE.DataArrayTexture | null }, woodCharred: { value: null as THREE.DataArrayTexture | null }, woodReady: { value: false } };
-let pending: Promise<void> | undefined;
+const sound = new Sheets(async () => {
+  const [color, relief] = await Promise.all([sheet('/surfaces/wood.webp', 4, 1024, true), sheet('/surfaces/wood-relief.webp', 4, 1024)]);
+  const old = swap([wood.woodColor, color], [wood.woodRelief, relief]); wood.woodReady.value = true; return old;
+}), burnt = new Sheets(async () => swap([wood.woodCharred, await sheet('/surfaces/charred.webp', 4, 512, true)]));
 /** Never fails: without its maps wood is drawn in one plain colour. */
-export function loadWood(): Promise<void> {
-  if (typeof document === 'undefined') return Promise.resolve();
-  return pending ??= Promise.all([sheet('/surfaces/wood.webp', 4, 1024, true), sheet('/surfaces/wood-relief.webp', 4, 1024), sheet('/surfaces/charred.webp', 4, 512, true)]).then(([color, relief, charred]) => { wood.woodCharred.value = charred; wood.woodColor.value = color; wood.woodRelief.value = relief; wood.woodReady.value = true; })
-    .catch(error => { pending = undefined; console.warn('Using plain wood', error); });
-}
+export const loadWood = () => sound.load().catch(error => console.warn('Using plain wood', error));
+/** Until this is there, burnt wood is simply black. */
+export const loadCharred = () => burnt.load().catch(error => console.warn('Burnt wood stays black', error));
 
 /** What a corner belongs to, in the first channel of aWood. The second is the place of its board across the grain, in the unit piece, the third tells the boards of a piece apart. */
 const KIND = { log: 0, board: 1, grey: 2, pole: 3, fitting: 4 } as const;

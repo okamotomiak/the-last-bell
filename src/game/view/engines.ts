@@ -378,6 +378,7 @@ export class EngineArt {
     fitKit(kit, 'part', this.p);
     this.fittedWeight = kit.has('part_weight');
   }
+  /** The older wheels and ram of public/retinue.glb, which the yard no longer fetches: the kit has finer ones. */
   install(models: import('./retinue.ts').Retinue) {
     for (const name of ['ramWheels', 'towerWheels', 'catapultWheels']) {
       const model = models.get(name);
@@ -386,6 +387,8 @@ export class EngineArt {
     const log = models.get('ramLog');
     if (log) this.p.ramLog.install(log);
   }
+  /** Whatever has its model in the kit. */
+  get kitted() { return [...Object.values(this.f), ...Object.values(this.p)]; }
   get all() { return [...Object.values(this.f), ...Object.values(this.p), ...Object.values(this.packs), ...this.towers.values(), this.fittings, this.links, this.cord]; }
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }

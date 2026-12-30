@@ -41,10 +41,13 @@ import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
 import { aim, finery, sight } from './lod.ts';
 import { DRAWN, Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
-import { loadKit } from './field-kit.ts';
-import { loadRetinue } from './retinue.ts';
+import { loadKit, partFile, PARTS } from './field-kit.ts';
+import { ahead, arrivals } from '../arrivals.ts';
+import { expectedFiles } from './expected.ts';
+import { Sheets } from './sheet.ts';
+import { loadCharred } from './timberSkin.ts';
+import { loadEarth } from './earth.ts';
 import { loadField, loadSoil } from './field.ts';
-import { loadStonewatch } from './stonewatch.ts';
 import { uniforms } from './material.ts';
 import { practising } from './headsman.ts';
 import { Rest } from './rest.ts';
@@ -61,6 +64,10 @@ import { loadBlood } from './blood.ts';
 import { warm } from './warm.ts';
 import { World } from './world.ts';
 
+/** Small things a player may build that a yard rarely has from the start. */
+const LATER = ['Trolley', 'Wheel', 'Barrel', 'Bow'].map(n => `/workshop/${n}.glb`).concat(['clay', 'iron', 'coals'].map(n => `/workshop/${n}.webp`), ['hide', 'slate'].flatMap(n => ['', '-normal', '-orm'].map(e => `/roofs/${n}${e}.webp`)));
+// from the start, as the first pictures are asked for while the yard is still being put together
+arrivals.watch(THREE.DefaultLoadingManager as Parameters<typeof arrivals.watch>[0]);
 /** how fast a siege with nothing going on runs */
 const SKIP = 14;
 const V = new THREE.Vector3(), Q = new THREE.Quaternion(), buf = new Float32Array(POSE), AX: V3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
@@ -92,26 +99,22 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), murk = useMemo(() => new Murk(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
-    painter.workshop(()=>current);
-    const people = loadRetinue().then(models => {
-      if (!current) return;
-      painter.people.install(models);
-      painter.engines.install(models);
-    }).catch(error => console.warn('Using built-in figures and equipment', error));
-    void loadSoil();
-    loadField().catch(error => console.warn('Using built-in surface colours', error));
-    const castle = loadStonewatch().then(models => {
-      if (!current) return;
-      painter.install(models);
-      world.castle?.install(models);
-    }).catch(error => console.warn('Using the built-in castle meshes', error));
-    // Start all three downloads together. Apply the detailed equipment last,
-    // even when a cached GLB finishes before its fallback.
-    live.kit = Promise.all([loadKit(), people, castle]).then(([kit]) => {
-      if (current) { painter.installKit(kit); world.installKit(kit); }
-    }).catch(error => console.warn('Using standard equipment', error));
+    arrivals.begin();
+    // Whatever stands in the yard is asked for by whoever draws it first. This only gets the things that every yard has on their way before that.
+    painter.workshop(() => current);
+    void arrivals.hold(loadSoil(world.soils));
+    void arrivals.hold(loadField().catch(error => console.warn('Using built-in surface colours', error)));
+    painter.want('yard'); world.hurry();
+    live.kit = arrivals.hold(loadKit(...world.parts).then(kit => { if (current) world.installKit(kit); }).catch(error => console.warn('Using standard equipment', error)));
     return () => { current = false; };
   }, [painter, world]);
+  // Everybody who is still to come, and what the player may build next, once the yard itself is complete.
+  useEffect(() => {
+    const coming = expectedFiles(s);
+    arrivals.later(() => { if (s.groups.length || s.engines?.length) { painter.want('people'); painter.want('figures'); } if (s.engines?.length || s.impacts.length) painter.want('engines'); });
+    arrivals.later(() => ahead(...coming)); arrivals.later(loadCharred); arrivals.later(loadEarth); if (heard.current) arrivals.later(preload);
+    arrivals.later(() => ahead(...PARTS.filter(p => p !== 'castle').map(partFile), partFile('figures'), ...LATER));
+  }, [s, world, painter]);
   useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); murk.dispose(); }, [painter, fx, marks, murk]);
   useEffect(() => () => ranges.dispose(), [ranges]);
   useEffect(() => { live.stage = get; return () => { live.stage = null; }; }, [get]);
@@ -125,6 +128,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   // remains available while the sky textures load and on low-end hardware.
   useFrame((_, raw) => {
     gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
+    const { early } = arrivals; arrivals.drawn(); Sheets.fit(); if (early && !live.studio) return;
     if (!air.current) return gl.render(scene, camera);
     const w = uniforms.uWind.value; murk.fill(rec && !building ? rec : null, player.cursor, [w.x * 9, w.z * 9], s.snow || s.land === 'ice' ? .5 : 1 - Math.min(1, uniforms.uWet.value * 1.4), painter.flames, painter.nFlames);
     if (!live.studio) air.current.observe(raw);
@@ -143,7 +147,9 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useEffect(() => world.groom((rec ? rec.blueprint : bp).pieces), [world, rec, bp, rev]);
   const picked = usePicked();
   const st = useMemo<PaintState>(() => ({ time: 0, dt: 0, tick: 0, rec: null, still: [], ghosts: [], blueprint: bp, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), []); // eslint-disable-line
-  useEffect(() => { addEventListener('pointerdown', preload, { once: true }); addEventListener('keydown', preload, { once: true }); return () => { removeEventListener('pointerdown', preload); removeEventListener('keydown', preload); }; }, []);
+  // sounds wait for the first touch, as browsers want it, and for the yard
+  const heard = useRef(false);
+  useEffect(() => { /* the click that opened the yard counts */ if (navigator.userActivation?.hasBeenActive) { heard.current = true; arrivals.later(preload); return; } const go = () => { heard.current = true; arrivals.later(preload); }; addEventListener('pointerdown', go, { once: true }); addEventListener('keydown', go, { once: true }); return () => { removeEventListener('pointerdown', go); removeEventListener('keydown', go); }; }, []);
   const pace = useMemo(() => new Governor(), []), setDpr = useThree(q => q.setDpr);
   const waitingParts=useMemo(()=>bp.pieces.filter(p=>p.inactive).map(p=>pieceThing(p,2)),[bp]);
   const ghostThings = useRef<{ of: unknown; list: Thing[] }>({ of: null, list: [] });
