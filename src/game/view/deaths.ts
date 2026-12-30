@@ -22,6 +22,7 @@ import { giantAct } from './reinforcePoses.ts';
 import { REELS } from './giantFall.ts';
 import { drops } from './zombiePoses.ts';
 import { riddenOf, STRIKES as THROWN } from './ridden.ts';
+import { felledOf, landsAt } from './plateFell.ts';
 import { downAt, falling, shotOf, sooner, sprawls, struck, type Shot } from './shot.ts';
 
 const seg = (x: number, a: number, b: number) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -353,6 +354,7 @@ export function grounded(r: Recording, id: string): number | undefined {
   if (riddenOf(r, r.bodies[slot])) return k.at = down + THROWN;
   if (hulk(r.bodies[slot].type) && pulledDown(ix, slot, down)) return k.at = down + FLAT;
   if (r.bodies[slot].type === 'troll' && kneels(r, id, down)) return k.at = down + SUNK;
+  const fells = shot && felledOf(r, r.bodies[slot]); if (fells) return k.at = landsAt(r, fells);
   if (k.at !== undefined) return k.at; const o = slot * STRIDE, start = r.frames[frameAt(r, down)];
   // A dead bear is drawn falling by its own clock, not by its short round body in the battle. Off a wall the two come down together.
   if (r.bodies[slot].type === 'zombear' && start.xf[o + 1] < 0) return; // it dies swimming and sinks: nothing hits the ground

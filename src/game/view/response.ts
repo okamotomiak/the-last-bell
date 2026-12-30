@@ -25,6 +25,14 @@ export function rungOffset(distance: number, pitch: number, left: boolean) {
   return (.25 - t + rise(2 * t - 1)) * 2 * pitch;
 }
 
+/** From the boots to the hands along a ladder, in metres. */
+const APART = 1.13;
+/** The same for somebody in plate: hands and boots take turns, and each has hold for three quarters of a stride. */
+export function heavyRung(distance: number, pitch: number, left: boolean, hand: boolean) {
+  const e = APART / pitch + .5, turn = (e - Math.round(e)) * (hand ? .7 : -.3), from = (left ? .75 : -.25) + turn, phase = (distance / pitch - from) / 2, n = Math.floor(phase);
+  return (2 * n + (left ? 1.5 : .5) + 2 * rise((phase - n - .75) * 4)) * pitch - distance;
+}
+
 export function heaveAt(tick: number, seed = .5) {
   return .5 - .5 * Math.cos(tick / HZ * 5.8 + (seed - .5) * .65);
 }
