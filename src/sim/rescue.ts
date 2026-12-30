@@ -134,20 +134,21 @@ export class Rescue {
         return walk(door, 'Going for first aid', .45);
       }
       if (helping) {
-        if (near) { u.pose = ANIM.push; u.poseT = S.tick % HZ / HZ; }
+        if (near) { u.pose = ANIM.escort; u.poseT = S.tick % HZ / HZ; }
         return walk(U.at(patient), 'Helping ' + label(patient.id) + ' to shelter', .45);
       }
     }
     if (helping && !near) return walk(U.at(patient), 'Going to help ' + label(patient.id), .45);
     U.go(u, null); U.root(u);
     u.face = U.at(helping ? patient : helper);
+    const duration = 2 * HZ, progress = v.bandaging / duration;
     if (!helping) {
-      u.pose = ANIM.cower; u.poseT = .45;
+      u.pose = near ? ANIM.patient : ANIM.cower; u.poseT = near ? progress : .45;
       U.note(u, 'guard', near ? 'Receiving first aid' : 'Waiting for first aid');
     } else {
-      u.pose = ANIM.push; u.poseT = S.tick % HZ / HZ;
-      U.note(u, 'repair', 'Bandaging ' + label(patient.id));
-      if (++v.bandaging >= 2 * HZ) {
+      u.pose = ANIM.bandage; u.poseT = progress;
+      U.note(u, 'repair', 'Bandaging ' + label(patient.id), false, patient.id);
+      if (++v.bandaging >= duration) {
         if (!r.fighting()) {
           r.rescueDone(helper, patient);
           if (wounded(patient)) (r.s.treated ??= {})[patient.id] = patient.hp;

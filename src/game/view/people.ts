@@ -14,6 +14,7 @@ import { flung, lets, struckDown } from './unhorsed.ts';
 import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
+import { cinch, dressing } from './firstAid.ts';
 import { braced, act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { actorName, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
@@ -213,7 +214,12 @@ const shapes = {
   heater: () => kit(k => { shieldGrip(k); const o: [number, number][] = [[-0.24, 0.32], [0.24, 0.32], [0.23, 0.02], [0.14, -0.22], [0, -0.38], [-0.14, -0.22], [-0.23, 0.02]]; for (let i = 0; i < o.length; i++) { const a = o[i], b = o[(i + 1) % o.length]; k.raw([[0, 0, 0.055], [b[0], b[1], 0], [a[0], a[1], 0]], { c: '#ffffff', tint: true }).raw([[0, 0, -0.005], [a[0], a[1], 0], [b[0], b[1], 0]], { c: COL.dark }).bar([a[0], a[1], 0], [b[0], b[1], 0], 0.016, { c: COL.ironL, s: 'iron' }, 4); } k.box(0.075, 0.5, 0.02, { c: COL.chalk, at: [0, 0.02, 0.05] }, 0.004).box(0.32, 0.075, 0.02, { c: COL.chalk, at: [0, 0.1, 0.05] }, 0.004); }),
   bannerPole: () => kit(k => k.pole(0.018, 0.022, 2.1, 6, { c: COL.dark, s: 'wood', at: [0, 1.15, -0.2] }).box(0.05, 0.14, 0.05, { c: COL.ochre, s: 'bronze', at: [0, 2.24, -0.2] }, 0.018)),
   banner: () => kit(k => { k.cloth(0.62, 0.8, { c: '#ffffff', tint: true }, 'tail'); }),
-  sash: () => kit(k => k.box(0.07, 0.66, 0.36, { c: COL.chalk, at: [0, 0.27, 0], r: [0, 0, 0.68] }, 0.02)),
+  // The old solid diagonal crossed the inside of the chest and projected
+  // through armour. Overlap two open linen strips around the ribs instead.
+  sash: () => kit(k => k.geo(lathe([[.19, -.036], [.209, -.03], [.213, .031], [.19, .034]], 18, .82),
+    { c: '#c6b796', at: [0, .25, 0], r: [.04, 0, -.14] })
+    .geo(lathe([[.19, -.03], [.216, -.024], [.215, .024], [.19, .028]], 18, .82),
+      { c: '#ecdfbf', at: [0, .28, 0], r: [-.03, 0, -.04] })),
   // ---- the people of the Long Siege ----
   straw: () => kit(k => k.geo(lathe([[0.33, 0.16], [0.24, 0.2], [0.15, 0.215], [0.14, 0.31], [0.08, 0.35], [0, 0.355]], 11), { c: '#dcb565', s: 'thatch' }).geo(lathe([[0.15, 0.205], [0.235, 0.188], [0.328, 0.148], [0.335, 0.162]], 11), { c: '#b8904a', s: 'thatch' }).geo(lathe([[0.152, 0.215], [0.153, 0.25]], 11), { c: '#ffffff', tint: true })),
   scarf: () => kit(k => k.geo(lathe([[0.125, -0.01], [0.15, 0.06], [0.155, 0.16], [0.132, 0.25], [0.06, 0.295], [0, 0.3]], 9), { c: '#ffffff', tint: true, at: [0, 0, -0.022] }).ball(0.035, { c: '#e6e0d4', tint: true, at: [0, 0.05, -0.17] }, 0).geo(new THREE.ConeGeometry(0.055, 0.17, 4), { c: '#e6e0d4', tint: true, at: [0.035, -0.03, -0.185], r: [0.25, 0, 0.3] }).geo(new THREE.ConeGeometry(0.05, 0.14, 4), { c: '#d8d0c2', tint: true, at: [-0.04, -0.02, -0.18], r: [0.2, 0, -0.35] })),
@@ -224,6 +230,9 @@ const shapes = {
   smock: () => kit(k => { for (const s of [-1, 1]) k.box(0.035, 0.36, 0.025, { c: COL.dark, s: 'skin', at: [s * 0.085, 0.3, 0.148], r: [-0.06, 0, s * -0.09] }, 0.006); k.box(0.11, 0.13, 0.07, { c: COL.hide, s: 'skin', at: [0.2, -0.06, 0.06], r: [0, 0.9, 0.06] }, 0.02).box(0.1, 0.05, 0.02, { c: COL.dark, s: 'skin', at: [0.225, -0.025, 0.09], r: [0, 0.9, 0.06] }, 0.006); }),
   skirt: () => kit(k => { const p: [number, number][] = [[0.345, -0.58], [0.335, -0.5], [0.3, -0.26], [0.25, -0.08], [0.19, 0.05]]; k.geo(lathe(p, 11, 0.9), { c: '#ffffff', tint: true }).geo(lathe([[0.35, -0.59], [0.347, -0.53]], 11, 0.9), { c: '#cfc6b6', tint: true }); const A = (x: number, i: number) => { const r = p[i][0] + 0.016; return [x * r * 0.95, p[i][1] + (i ? 0 : 0.11), Math.sqrt(1 - x * x * 0.8) * r * 0.93]; }; for (let i = 0; i < 4; i++) for (const [a, b] of [[-0.62, 0], [0, 0.62]]) k.raw([A(a, i), A(b, i), A(b, i + 1), A(a, i), A(b, i + 1), A(a, i + 1)], { c: COL.chalk }); }),
   mattock: () => kit(k => { k.pole(0.02, 0.026, 0.96, 6, { c: COL.sawn, s: 'wood', ax: 2, at: [0, 0, 0.06], r: [PI / 2, 0, 0] }).box(0.065, 0.1, 0.085, { c: COL.iron, s: 'iron', at: [0, 0, 0.5] }, 0.012).geo(new THREE.ConeGeometry(0.034, 0.27, 4), { c: COL.ironL, s: 'iron', at: [0, 0.17, 0.485], r: [-0.14, 0, 0] }).box(0.1, 0.17, 0.022, { c: COL.ironL, s: 'iron', at: [0, -0.12, 0.49], r: [-0.14, 0, 0] }, 0.006).box(0.112, 0.045, 0.014, { c: '#b9c6cd', s: 'iron', at: [0, -0.215, 0.476], r: [-0.14, 0, 0] }, 0.004); }),
+  dressing: () => kit(k => k.pole(.088, .085, .14, 12, { c: '#c7b68f' })
+    .pole(.092, .09, .055, 12, { c: '#fff1cf', at: [0, .035, 0], r: [0, 0, .12] })
+    .pole(.094, .092, .056, 12, { c: '#ebdcba', at: [0, -.019, 0], r: [.15, 0, -.12] })),
   mallet: () => kit(k => k.pole(0.018, 0.02, 0.4, 6, { c: COL.cutWood, s: 'wood', ax: 2, at: [0, 0, 0.12], r: [PI / 2, 0, 0] }).pole(0.06, 0.06, 0.18, 8, { c: COL.sawnB, s: 'wood', at: [0, 0, 0.32] }).pole(0.064, 0.064, 0.025, 8, { c: COL.iron, s: 'iron', at: [0, -0.06, 0.32] }).pole(0.064, 0.064, 0.025, 8, { c: COL.iron, s: 'iron', at: [0, 0.06, 0.32] })),
   load: () => kit(k => k.pole(0.1, 0.11, 1.1, 8, { c: COL.bark, s: 'wood', ax: 2, r: [PI / 2, 0, 0] }).pole(0.086, 0.086, 1.11, 8, { c: COL.cutWood, s: 'wood', ax: 2, r: [PI / 2, 0, 0] }).pole(0.014, 0.022, 0.12, 5, { c: COL.bark, s: 'wood', at: [0.06, 0.12, 0.24], r: [0, 0, -0.4] })),
   bucket: () => kit(k => {
@@ -287,7 +296,8 @@ const shapes = {
     for (const [a, long] of [[0.4, 0.032], [2.3, 0.018], [4.4, 0.025]]) k.geo(new THREE.ConeGeometry(0.0115, long, 3), { c: '#d8c8a8', s: 'skin', at: [Math.sin(a) * 0.01, -0.12 - long / 2, Math.cos(a) * 0.01], r: [PI, 0, 0] }); k.pole(0.011, 0.011, 0.008, 5, { c: '#4a0908', s: 'skin', at: [0, -0.121, 0] }); }),
   gob: () => kit(k => k.geo(new THREE.TetrahedronGeometry(0.075, 1).scale(1.7, 0.3, 0.8), { c: '#4a0a0c', s: 'skin' }).geo(new THREE.TetrahedronGeometry(0.05, 0).scale(1.2, 0.5, 1), { c: '#6d1614', s: 'skin', at: [0.07, 0.012, 0.03], r: [0.4, 0.9, 0] })),
   chunk: () => kit(k => k.geo(new THREE.IcosahedronGeometry(0.06, 0).scale(1.3, 0.75, 1), { c: '#5e0f10', s: 'skin' }).geo(new THREE.IcosahedronGeometry(0.035, 0), { c: '#7d1f1b', s: 'skin', at: [0.05, 0.02, 0.02] }).geo(new THREE.TetrahedronGeometry(0.045, 0), { c: '#3f0809', s: 'skin', at: [-0.055, 0.01, -0.02], r: [0.5, 0, 0.7] })),
-  wrap: () => kit(k => k.geo(lathe([[0.135, 0.15], [0.146, 0.16], [0.146, 0.205], [0.135, 0.215]], 8), { c: COL.chalk })),
+  wrap: () => kit(k => k.geo(lathe([[.131, .15], [.144, .158], [.144, .202], [.133, .209]], 16), { c: '#d6c7a7' })
+    .geo(lathe([[.141, .159], [.146, .163], [.146, .187], [.141, .19]], 16), { c: '#fff1cf', r: [.05, 0, .04] })),
 };
 type Shape = keyof typeof shapes;
 interface Look { tunic: string; sleeve: string; leg: string; head: Shape; headC?: string; extra: [Shape, string?][]; right?: Shape; shield?: Shape; shieldC?: string; bow?: boolean; banner?: boolean; cape?: string; k?: number; torso?: Shape; limbs?: readonly [Shape, Shape, Shape, Shape]; /** bare arms below a rolled sleeve */ bare?: boolean; skirt?: string; hair?: string; under?: Shape[] }
@@ -424,7 +434,26 @@ function setGrip(type: string, code: number, p: number, gait: number, amp: numbe
       grip(-.065 * wind, 1.04 - .09 * low + J[HY] + .32 * pour, .4 - .1 * low - .12 * wind + .18 * pour,
         -.12 * wind + 1.73 * pour, 0, .045 * st);
 
-    } else if (code === ANIM.work || code === ANIM.strike) {
+    } else if (code === ANIM.strike) {
+      // Brace over the back foot. Both the diagonal cut and the overhead
+      // blow reach chest height in front at the simulation's 55% hit tick.
+      const high = seed * 31 % 1 < .5;
+      const wind = seg(p, .025, .36) * (1 - seg(p, .39, .55));
+      const hit = seg(p, .39, .55) * (1 - seg(p, .55, .73));
+      const through = seg(p, .55, .73) * (1 - seg(p, .74, 1));
+      const drive = hit + .8 * through;
+      J[HY] = -.055 - .063 * wind - .077 * drive;
+      J[RH] = -.15 - .31 * wind + .37 * drive; J[RK] = .4 + .53 * wind - .15 * drive;
+      J[LH] = -.45 + .14 * wind - .35 * drive; J[LK] = .49 + .41 * drive;
+      J[TP] = .08 - .17 * wind + .28 * drive;
+      J[TY] = -.12 - (high ? .3 : .62) * wind + .29 * hit + .74 * through;
+      J[TR] = -.09 * wind + .14 * through;
+      J[HW] = -.74 * J[TY]; J[HP] = -.6 * J[TP];
+      grip(-.08 - (high ? .11 : .26) * wind + .08 * hit + .35 * through,
+        1.16 + (high ? .53 : .24) * wind - .04 * hit - .24 * through,
+        .34 - .1 * wind + .17 * hit, -.56 - (high ? 1.46 : .14) * wind + .5 * hit + .98 * through,
+        -.32 - (high ? .05 : 1.08) * wind + .32 * hit + 1.12 * through, high ? 0 : .68 * (wind + hit));
+    } else if (code === ANIM.work) {
       const up = seg(p, 0.04, 0.46) * (1 - seg(p, 0.5, 0.6)), hit = seg(p, 0.5, 0.6) * (1 - seg(p, 0.7, 0.98));
       J[TP] = 0.28 - 0.36 * up + 0.22 * hit; J[TY] = 0.12 - 0.3 * up; J[HY] = -0.07 + 0.05 * up - 0.06 * hit; J[RH] = 0.2; J[RK] = 0.22; J[LH] = -0.42; J[LK] = 0.5; J[HP] = 0.1 + 0.12 * up; J[HW] = 0;
       grip(-0.05 - 0.07 * up, 0.96 + 0.5 * up - 0.14 * hit, 0.42 - 0.025 * up + 0.06 * hit, 0.42 - 2.12 * up + 0.42 * hit, -0.1 * up);
@@ -502,7 +531,7 @@ function stridePose(type: string, phase: number, stance: number, weight: number,
 // Sample the torso and support leg of the active take. Keep the authored
 // weapon path and solve the hands against it, especially through contact.
 function actionPose(type: string, code: number, p: number) {
-  const work = type === 'villager' && (code === ANIM.work || code === ANIM.strike);
+  const work = type === 'villager' && code === ANIM.work;
   if (!work && !(code === ANIM.strike && ['knight','captain','footman','axeman'].includes(type))) return;
   const weight = seg(p,0,.18) * (1-seg(p,.75,1)) * (1-.83*seg(p,.42,.54)*(1-seg(p,.57,.7)));
   sampleTrack(work ? clips.chop : clips.slash, p, false);
@@ -603,7 +632,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
     J[RK] += .08 * Math.max(0, shift) * rest;
     J[LK] += .08 * Math.max(0, -shift) * rest;
   }
-  if (amp > 0 && (code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push)) {
+  if (amp > 0 && (code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push || code === ANIM.escort)) {
     // Tie the support foot to distance travelled. Shift the shoulders over it
     // before lifting the opposite heel. Spend longer on both feet under a load.
     const cycle = gait / (2 * PI) - 0.25, phase = cycle - Math.floor(cycle);
@@ -633,6 +662,31 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
       -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
   }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
+  if (code === ANIM.escort) {
+    // Steady the injured walker with one arm, keeping the other free for balance.
+    J[RX] = -1.28; J[RE] = -.46; J[RZ] = -.14; J[TP] = .23; J[HP] = -.14; J[TY] = .21;
+  } else if (code === ANIM.bandage || code === ANIM.patient) {
+    const hold = dressing(p), tug = cinch(p);
+    J[GR] = J[GL] = 0; // careHands supplies the two world-space targets.
+    if (code === ANIM.bandage) {
+      const wrap = Math.sin(4 * PI * seg(p, .18, .71));
+      J[HY] = -.39 * hold + .035 * tug;
+      J[RH] = -.16 * hold; J[RK] = 1.49 * hold; J[LH] = -1.19 * hold; J[LK] = 1.38 * hold;
+      J[TP] = (.32 - .08 * wrap) * hold - .19 * tug; J[TY] = .16 * wrap + .23 * tug;
+      J[HP] = .19 * hold; J[HW] = -.62 * J[TY];
+    } else {
+      J[HY] = -.19 * hold; J[RH] = -.59 * hold; J[RK] = 1.17 * hold;
+      J[LH] = -.9 * hold; J[LK] = 1.1 * hold;
+      J[TP] = .22 * hold - .09 * tug; J[HP] = .33 * hold - .38 * tug;
+      J[TY] = .17 * hold; J[HW] = -.28 * hold; J[TR] = -.08 * tug;
+    }
+  } else if (type === 'villager' && code === ANIM.repair) {
+    // Brace with the free arm and let the shoulder absorb each mallet strike.
+    const beat = p * 2 % 1, tap = seg(beat, .63, .83) * (1 - seg(beat, .83, 1));
+    J[TP] += .1 * tap; J[TY] -= .19 * tap; J[TR] = -.08 * tap;
+    J[LX] = -1.13 + .14 * tap; J[LE] = -.34 - .24 * tap; J[LZ] = .25;
+    J[HP] = .24 - .17 * tap; J[WR] += .19 * tap;
+  }
   if (type === 'zombie') {
     if (code === ANIM.move || code === ANIM.strike) hunger(code === ANIM.strike ? p : -1, seed, time * 60, amp, s), carry(type, code, seed, amp, gait, time);
     else if (code === ANIM.cower && p < .8) heaped(p / .75, seed, time);
@@ -1489,7 +1543,7 @@ const recorded = (type: string, seed: number, r: boolean) => type === 'zombie' ?
 const sinks = (type: string, low: number, phase: number, weight: number, bent: number) => { if (type === 'stealthGrappler') return low - .07 * seg(bent, .9, 1.35); /* on her belly she lies on the side of her boots */ if (type !== 'siegeGiant' && type !== 'powderGoblin') return low; const x = phase * 2 % 1; return low + (type === 'powderGoblin' ? .1 : .15) * weight * seg(x, .02, .2) * (1 - seg(x, .22, .62)); };
 /** The same for everybody who does not fence. The giant's hand is where its blow lands, and all that weight takes its time to come back. */
 /** Acts in which the boots stay where they stand and are lifted to go anywhere else. */
-const ROOTED = new Set<number>([ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => !mounded && ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof) || type === 'crossbow' && (code === ANIM.wall || code === ANIM.shield) || type === 'stealthGrappler' && (code === ANIM.crank || code === ANIM.wall && !!thrower.up);
+const ROOTED = new Set<number>([ANIM.bandage, ANIM.patient, ANIM.shoot, ANIM.repair, ANIM.sweep, ANIM.cower, ANIM.capture, ANIM.move]), rooted = (type: string, code: number) => !mounded && ROOTED.has(code) || type === 'pikeman' && (code === ANIM.wall || code === ANIM.roof) || type === 'crossbow' && (code === ANIM.wall || code === ANIM.shield) || type === 'stealthGrappler' && (code === ANIM.crank || code === ANIM.wall && !!thrower.up);
 /** How far apart somebody has his legs. */
 const legsOut = (type: string, code: number, p: number) => legsApart() || astraddle(type, code, p);
 /** A crossbowman goes down on his knee and gets up again by his own pace, starting slowly. Everybody else as below. */
@@ -2033,7 +2087,7 @@ export class PeopleArt {
       if (P[SX] > .01) T.lerp(O.set(-.02, .075, .2).applyMatrix4(GM).applyMatrix4(INV), Math.min(1, P[SX]));
     } else if (LOOK[type as keyof typeof LOOK]?.bow && P[GS] < .999) T.lerp(O.set(P[SYY], P[SZ], P[SR]), 1 - Math.max(0, P[GS]));
   }
-  /** Where the right and the left hand of whoever is drawn next are on something he pushes. */
+  /** World targets for the next pair of hands, for pushing and first aid. */
   leansOn?: readonly [THREE.Vector3, THREE.Vector3];
   private leaning(P: Float32Array, busy: unknown) { const on = busy ? undefined : this.leansOn; this.leansOn = undefined; if (on) P[GR] = P[GL] = 1; return on; }
   private onto(on: readonly [THREE.Vector3, THREE.Vector3], right: boolean) { T.copy(on[right ? 0 : 1]).applyMatrix4(INV); }
@@ -2084,7 +2138,7 @@ export class PeopleArt {
       }
     } else if (code === ANIM.repair) this.put('mallet', HR, null);
     else if (code === ANIM.carry) this.put(this.goods(seed), GM, null);
-    else if (digs) this.put('mattock', GM, null);
+    else if (digs && (code === ANIM.work || code === ANIM.strike)) this.put('mattock', GM, null);
   }
   /** The upper half of a body cut in two slides off the legs. R0 is where the feet are, PV the hips. */
   private halve(fate: Fate, tick: number, pelvis: number, K: number, sword: boolean, floor?: number) {
@@ -2322,11 +2376,11 @@ export class PeopleArt {
     if (brawl && brawl.w >= 1) { w.gait = w.high = 0; w.striding = false; w.feet[0].x = w.feet[1].x = NaN; }
     else if (down) w.gait = Math.min(w.gait, Math.max(0, 1 - prog / (fate?.flat ? .1 : .25)));
     else if (this.recorded && actor?.fine) {
-      const walks = code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push;
+      const walks = code === ANIM.move || code === ANIM.carry || code === ANIM.water || code === ANIM.push || code === ANIM.escort;
       const able = (walks || code === ANIM.strike || code === ANIM.shield && type !== 'siegeGiant') && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
       const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
       // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
-      const above = !able || !walks || code === ANIM.push || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
+      const above = !able || !walks || code === ANIM.push || code === ANIM.escort || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
       if (jumped) { w.gait = show; w.high = above; }
       else { w.gait += clamp(show - w.gait, -secs / (prone ? .12 : code === ANIM.strike && type === 'guard' ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
       if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, raise || code, seed, K, jumped); }
@@ -2413,7 +2467,7 @@ export class PeopleArt {
     }
     if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
     if (!down && !prone) w.stance.hips = pelvis - HIP - P[HY] + (gait?.rise(PV, R0) ?? 0); // as drawn: a stride carries them higher than its pose says
-    const free = prone || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
+    const free = prone || code === ANIM.patient || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
     slings(w, L, ride, over, flop, code, stowed || carries !== '', jumped || !tick ? 99 : ticks, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
@@ -2641,7 +2695,18 @@ export class PeopleArt {
       if (!sleeve) this.marks(arm, 1, M2, -0.04, -0.18, 0.06);
       const hand = r ? HR : HL;
       joint(hand, M2, 0, -FA, 0, (r ? P[WR] : P[WL]) + nod);
-      if (settling < 1 && r && led && !bar && type === 'villager' && code !== ANIM.carry) {
+      if (r && against && !sleeve && (code === ANIM.patient || code === ANIM.bandage)) {
+        const wrapped = seg(prog, .2, .69);
+        if (code === ANIM.patient && wrapped > .01) {
+          // Wind along the arm from the wrist, keeping the inner edge fixed.
+          joint(M3, M2, 0, -FA + .04 + .07 * wrapped, 0);
+          const radius = .77 + .11 * wrapped;
+          this.put('dressing', M3.scale(SV.set(radius, wrapped, radius)), null);
+        } else if (code === ANIM.bandage && wrapped < .99) {
+          this.put('dressing', joint(M3, M2, 0, -FA - .045, 0, 0, 0, 0, .68 * (1 - wrapped)), null);
+        }
+      }
+      if (settling < 1 && r && led && !bar && !against && type === 'villager' && code !== ANIM.carry) {
         // The tool comes along in the hand that reaches the work first.
         this.held(type, r, code, P, slide); T.applyMatrix4(PV);
         GM.setPosition(V1.setFromMatrixPosition(GM).add(O.setFromMatrixPosition(HR)).sub(T));

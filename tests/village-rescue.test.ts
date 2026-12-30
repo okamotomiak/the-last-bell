@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { Simulation } from '../src/sim/sim.ts';
-import { HZ } from '../src/sim/tune.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
 import { longScenario, newVillage, readLong } from '../src/sim/village.ts';
 import { RAPIER } from './lab.ts';
 
@@ -22,7 +22,7 @@ test('a villager reaches the wounded, escorts them to shelter, gives one dressin
   const helper = r.villagers[0];
   s.command({ type: 'priority', id: helper.id, job: 'rescue', value: 'prefer' });
   assert.ok(r.rescue.helping(helper));
-  let walked = 0, bandaged = 0;
+  let walked = 0, escorted = 0, bandaged = 0;
   for (let i = 0; i < 18 * HZ; i++) {
     const x = guard.x, z = guard.z;
     s.step();
@@ -30,14 +30,21 @@ test('a villager reaches the wounded, escorts them to shelter, gives one dressin
     if (guard.reason === 'Going for first aid') {
       assert.ok(Math.hypot(helper.x - guard.x, helper.z - guard.z) < 1.7);
       walked++;
+      if (helper.pose === ANIM.escort) escorted++;
     }
     if (helper.reason.startsWith('Bandaging')) {
       assert.ok(Math.hypot(helper.x - guard.x, helper.z - guard.z) < 1.1);
       assert.ok(Math.hypot(guard.x - post[0], guard.z - post[2]) > 3);
+      assert.equal(helper.pose, ANIM.bandage);
+      assert.equal(helper.poseT, bandaged / (2 * HZ));
+      if (bandaged > 0) {
+        assert.equal(guard.pose, ANIM.patient);
+        assert.ok(Math.abs(guard.poseT - helper.poseT) < .01);
+      }
       bandaged++;
     }
   }
-  assert.ok(walked > HZ && bandaged > HZ);
+  assert.ok(walked > HZ && escorted > HZ && bandaged > HZ);
   assert.deepEqual(aid(s).map(e => [e.id, e.other]), [[helper.id, guard.id]]);
   assert.ok(guard.hp >= 2 && guard.hp < 2.5);
   assert.ok(!r.rescue.busy(guard) && !r.rescue.busy(helper));
