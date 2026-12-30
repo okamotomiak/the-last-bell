@@ -18,15 +18,22 @@ const marks = {
   guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
 };
 /** What is known of the raiders' plans. */
-export function Scouts({ of }: { of: CommandIntel | null }) {
+export function Scouts({ of, compact }: { of: CommandIntel | null; compact?: boolean }) {
   if (!of) return null;
   const lines = commandSays(of), commander = commanderOf(of);
   if (!lines.length) return null;
-  return <p className="scout-note">
-    {commander ? <img className="unit-icon" src={commanderPortrait(commander.army, commander.style)} width={56} height={56} alt="" /> : <UnitIcon n="zombie" size={44} />}
-    <b>Word from the road</b><br/>{lines.join(' ')}
+  const size = compact ? 36 : commander ? 56 : 44;
+  const face = commander
+    ? <img className="unit-icon" src={commanderPortrait(commander.army, commander.style)} width={size} height={size} alt="" />
+    : <UnitIcon n="zombie" size={size} />;
+  const report = <p className="scout-note">
+    {!compact && <>{face}<b>Word from the road</b><br/></>}
+    {lines.join(' ')}
     {commander && canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}
   </p>;
+  return compact ? <details className="wave-scout">
+    <summary>{face}Word from the road</summary>{report}
+  </details> : report;
 }
 
 export function Company({initial}:{initial?:string}) {
@@ -98,6 +105,7 @@ export function Company({initial}:{initial?:string}) {
       <Scouts of={L??sv}/>
       {L?.empty && <p className="warning">Out of {PACKS[L.empty][3].toLowerCase()}. Need {PACKS[L.empty][1]} {PACKS[L.empty][2]}.</p>}
       <details><summary>Ammunition · bought automatically on release</summary>
+        {!L && sv && sv.history.length > 0 && <p>Last wave · {sv.ammoSpent ?? 0} {sv.ammoSpent === 1 ? 'credit' : 'credits'} spent</p>}
         {Object.entries(PACKS).map(([k,[qty,price,good,name]])=><p key={k}>{name} · {qty} for {price} {L?good:'credit'+(price>1?'s':'')} · {rounds?.[k as keyof typeof PACKS]??0} left</p>)}
         <p>Unused rounds carry over. Without supplies, shooters wait.</p></details>
     </dialog>
