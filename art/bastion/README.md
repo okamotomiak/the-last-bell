@@ -8,4 +8,4 @@ The tower is built by a script, not sculpted. Needs Python with `numpy`, `Pillow
 4. `python3 pack.py ../../public/siege` writes `bastion.glb`, in the form `src/game/view/siege.ts` reads: one mesh, with a number on every point for the part it moves with, and how much of the sky each point sees.
 
 The two chains of the ramp are not in that file: `src/game/view/engines.ts` draws them. The measures in `FORT` (`src/game/view/bastion.ts`) have to match what `pack.py` prints.
-`art/conditions.mjs bastion` draws the damage picture and `scripts/guide-pictures.mjs` the one of the field guide.
+`art/conditions.mjs bastion` draws the damage picture and `scripts/guide-woodcuts.mjs` the one of the field guide.

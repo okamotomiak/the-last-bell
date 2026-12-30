@@ -26,19 +26,19 @@ export const workshopWoodcut = (tool: string) => workshopArt[tool] ?? tool;
 // Painted build icons, one per piece and defender; anything missing falls back to the rendered thumbnail.
 export const ICONS = ['moat', 'rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'roof', 'hoarding', 'platform', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
 export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);
-/** Pictures taken from the pages of the field guide, for what has no drawing above. scripts/guide-pictures.mjs takes them. */
-export const SHOTS = ['iron', 'mortar', 'farm', 'lumber', 'quarry', 'house', 'pile', 'barracks', 'store', 'study', 'healer', 'crossbow', 'knight', 'villager', 'warhorse', 'bayHorse', 'griffin', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions', 'hinge', 'ring', 'tackle', 'spikes', 'vanguard', 'demolitionist'];
-/** The picture of a page in the field guide. */
-/** Pages about the Trap designer show the picture of the button there. */
-const BUTTONS: Record<string, string> = { ...Object.fromEntries([...Object.keys(fittings), 'signal', 'chain'].map((k) => [k, 'shop-' + k])), wire: 'tripwire', pulley: 'pulley' };
+/** Woodcuts of the field guide's own, for what has none in ui/build or ui/units. scripts/guide-woodcuts.mjs makes them. */
+export const CUTS = ['mortar', 'hinge', 'ring', 'smokePot', 'brazier', 'powderKeg', 'villager', 'warhorse', 'bayHorse', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions'];
+/** Pages whose woodcut in ui/build has another name, or stands for something that is not a piece one can place. */
+const WOODCUTS: Record<string, string> = { ...Object.fromEntries(['watchtower', 'platform', 'hoarding', 'arch', 'timberWall', 'woodCrenels', 'stoneCrenels', 'rope', 'trip', 'plate', 'lever', 'contact', 'signal', 'bow', 'slide', 'cart', 'pitch', 'water', 'alarm', 'wire', 'chain', 'pulley', 'spikes', 'bear', 'dog'].map((k) => [k, k])), tackle: 'lift', iron: 'joint' };
 export function subjectPicture(kind: string) {
-  if (kind === 'catapult') return '/ui/build/catapult.svg';
+  if (kind === 'catapult') return '/ui/guide/catapult.webp';
   return isKind(kind) ? buildPicture(kind) : unitPortrait(kind) ?? portrait(kind);
 }
 
+/** The picture of a page in the field guide: always a woodcut on cream, so that the pages look like one book. */
 export function guidePicture(id: string) {
   // A ladder and its carrier are separate guide entries.
-  if (id === 'ladder') return '/ui/guide/ladder.webp';
-  return subjectPicture(id === 'ladderman' ? 'ladder' : id) ?? vesselIcon(id)
-    ?? (SHOTS.includes(id) ? `/ui/guide/${id}.webp` : BUTTONS[id] ? `/ui/icons/${BUTTONS[id]}.webp` : painted(id));
+  if (CUTS.includes(id)) return `/ui/guide/${id}.webp`;
+  if (WOODCUTS[id]) return `/ui/build/${WOODCUTS[id]}.webp`;
+  return subjectPicture(id === 'ladderman' ? 'ladder' : id === 'griffin' ? 'griffinKnight' : id);
 }

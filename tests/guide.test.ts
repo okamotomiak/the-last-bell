@@ -37,7 +37,7 @@ test('pages are complete and plainly written', () => {
 });
 
 test('every page has a picture, one place in the list and a raider has a set', () => {
-  for (const e of ENTRIES) { const src = guidePicture(e.id); assert.ok(src && existsSync(`public${src}`), `${e.id} has no picture, see scripts/guide-pictures.mjs`); }
+  for (const e of ENTRIES) { const src = guidePicture(e.id); assert.ok(src && existsSync(`public${src}`), `${e.id} has no picture, see scripts/guide-woodcuts.mjs`); assert.match(src, /^\/ui\/(build|units|guide)\/\w+\.webp$/, `${e.id} is not a woodcut like the others`); }
   assert.deepEqual(PAGES.map(e => e.id).sort(), [...ids].sort()); const raiders = ENTRIES.filter(e => e.group === 'raiders').map(e => e.id);
   assert.deepEqual(SETS.flatMap(x => x[1]).sort(), [...raiders].sort(), 'put the new raider in a set in find.ts');
   for (const id of raiders) assert.ok((['classic', 'fantasy', 'zombies'] as const).some(t => tagged(id, t)), `${id} marches in no army`);
