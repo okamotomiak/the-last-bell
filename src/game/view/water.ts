@@ -5,6 +5,7 @@ import { SHORE_HEAD, type Shore } from './shore.ts';
 import { iceFront, offshore } from '../coast.ts';
 import * as T from 'three';
 import { Reflector } from 'three/addons/objects/Reflector.js';
+import { DRAWN } from './marks.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { MOAT, type Rect, type Scenario } from '../../sim/model.ts';
 import { uniforms } from './material.ts';
@@ -411,6 +412,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
     }
     // This reflection runs before renderer.render updates the main camera.
     camera.updateMatrixWorld();
+    projected.getReflectionCamera(camera).layers.disable(DRAWN);
     mesh.visible = false;
     try {
       projected.onBeforeRender(renderer,scene,camera,projected.geometry,projected.material as T.Material,null!);
@@ -424,6 +426,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
       // Never project a stale reflection from below the plane.
       const height = camera.position.y - mesh.position.y;
       mirror.value = tier ? T.MathUtils.smoothstep(height, .02, .45) : 0;
+      mesh.getReflectionCamera(camera).layers.disable(DRAWN);
       if (mirror.value > 0) reflect.call(mesh, renderer, scene, camera, geo, material, group);
     };
   }
