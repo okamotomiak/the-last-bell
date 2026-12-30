@@ -16,3 +16,19 @@ node tools/graphics-bench/bench.mjs http://localhost:4700 before.json men50,clos
 - **`cpuMs`** is the JavaScript of one frame. Compare it only between runs on the same quiet machine.
 - **`gpuMs`, `fps`, `low1`** include drawing. When `gpu` says SwiftShader the processor drew the pictures: these are software-rendered numbers and say nothing about frame rates on a graphics card. `low1` is the slowest picture of the run.
 - **`coldWorstMs`** is the worst picture of the first pass, where shaders and models arrive.
+
+## Loading
+
+`load.mjs` opens a build with an empty cache over a network held to one speed and says how long it takes until the title, an empty Sandbox, a battle of fifty (record it first with `battles.ts`) and the first campaign yard are there.
+
+```sh
+npx next build && node tools/graphics-bench/serve.mjs out 4700
+node tools/graphics-bench/load.mjs http://localhost:4700 load.json sandbox,campaign --mbit 40 --ms 30 --shots shots
+```
+
+- `first`: the first draw call on the canvas. On the title and what is opened from there that is the title's tower.
+- `done`: from here on the picture stays as it is, so everything in view has its real model and surface. This is the number to compare.
+- `ready`: when the game itself takes the cover off (the mark `yard-ready`, from `src/game/arrivals.ts`). Builds from before that have none.
+- `quiet` and the total: with `--all` it waits until everything that is only fetched ahead of time has come too.
+
+Bytes and requests are exact. Times are SwiftShader's: the first picture of a yard includes seconds of putting shaders together that a graphics card does in a fraction of that. The clock of the shaders stands still and only one picture every `--every` ms is drawn, so that a processor that also has to draw does not hide what loading costs. `ground`, `wood` and the like are fetched by the page and only taken apart in a worker, so they are counted.
