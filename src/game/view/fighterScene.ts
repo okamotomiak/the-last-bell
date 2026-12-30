@@ -1,5 +1,5 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
+// what: stand, walk, run, fall (knocked over and up again; fall-face: on his face), crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
@@ -28,6 +28,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
+  else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
   else if (what === 'work' || what === 'light' || what === 'rain') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'rain') g.notes.push({ id, tick: 0, state: 'shoot', reason: 'Rain of arrows' } as Show['notes'][number]); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
@@ -39,6 +40,14 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** Knocked over at 1 s, on his back or on his face, stood up again by the battle at 2.4 s in half a second, and off he goes at 3.4 s. */
+function faller(g: Show, type: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number, face: boolean) {
+  const { r, hh } = bodyShape(type), ease = (u: number) => { u = Math.min(1, Math.max(0, u)); return u * u * (3 - 2 * u); };
+  g.body('unit', type, side, [r, hh, r], [x0, r + hh, z0], 0, (t, a) => {
+    const u = t - 1, down = u < .8 ? Math.min(1, Math.max(0, u / .33) ** 2) : 1 - ease((u - 1.4) / .55), pitch = down * Math.PI / 2 * (face ? 1 : -1), q = qo(tipped(0, pitch));
+    a[1] = r + hh * Math.cos(pitch); a[2] += .35 * (face ? 1 : -1) * Math.min(1, Math.max(0, u / .33)) + Math.max(0, u - 2.4) * 1.15; a[3] = q.x; a[4] = q.y; a[5] = q.z; a[6] = q.w; a[8] = ANIM.move;
+  });
 }
 /** Gets down, crawls under a beam and gets up again as src/sim/crawling.ts has it: .48 s to tip over, .92 m a second along the ground, and .48 s to get up. */
 function crawler(g: Show, type: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number) {

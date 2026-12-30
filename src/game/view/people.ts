@@ -1409,8 +1409,8 @@ const RESULTS = ['windup', 'hit', 'block', 'parry', 'evade', 'chop', 'grapple'],
 function changesOver(w: Walk, type: string, code: number, p: number, d: Duel | undefined, ticks: number, held: boolean, /** a death for two goes on from just this pose: nothing new begins */ still: boolean) {
   const of = (e: { result: string } | undefined) => e ? 1 + RESULTS.indexOf(e.result) : 0, stake = d?.mob ? d.mob.front + 2 * d.mob.beside + 3 * d.mob.behind + (d.mob.left ? 5 : 0) /* which of the dead has hold of him in front and which at his side */ : d?.ready ?? 0, moves = Math.abs(stake - w.stake) > (d?.mob ? .1 : .3), meant = held ? -1 : ((code * 8 + of(d?.swing)) * 8 + of(d?.comes)) * 8 + of(d?.incoming) + (d ? .5 : 0);
   const { goal, owes, drift } = w, round = (i: number, by: number) => i < GP ? by : Math.atan2(Math.sin(by), Math.cos(by)), giant = type === 'siegeGiant', all = giant ? HULK : type === 'zombie' ? SWARM : OWES, grips = !giant && J[GR] > .3 && w.pose[GR] > .3 && goal[GR] > .3;
-  // A blow that is just landing goes where it lands.
-  const changes = !still && !(d && (type === 'knight' && d.foe === 'axeman' || type === 'axeman' && d.foe === 'knight') /* so are these two, who may come to it any moment */) && !d?.cleave && !d?.cloven && w.meant >= 0 && (meant !== w.meant || moves) && !(d?.swing && p > .4 && p < .62 && !(d.mob && moves));
+  // A blow that is just landing goes where it lands, and whoever shoots has his hands exactly where they belong.
+  const changes = !still && !(code !== ANIM.strike && (type === 'crossbow' || LOOK[type as keyof typeof LOOK]?.bow)) && !(d && (type === 'knight' && d.foe === 'axeman' || type === 'axeman' && d.foe === 'knight') /* so are these two, who may come to it any moment */) && !d?.cleave && !d?.cloven && w.meant >= 0 && (meant !== w.meant || moves) && !(d?.swing && p > .4 && p < .62 && !(d.mob && moves));
   if (held || w.fresh || !(ticks < 4)) { w.owed = 99; drift.fill(0); }
   else if (changes) {
     const left = 1 - ease(w.owed / CHANGES), from = (i: number) => giant ? w.pose[i] /* he does as he is told at once, and was behind until then */ : goal[i] + drift[i] * ticks /* he does not stop short on the way */ + owes[i] * left;
@@ -1960,7 +1960,7 @@ export class PeopleArt {
     return feet;
   }
   private mine = '';
-  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array): void; /** what it does to his recorded walk */ strides?(): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
+  /** What a troll has lost while it fought on. */ maimed: readonly Loss[] = []; /** How one without a leg goes down that dies. */ low?: { apply(J: Float32Array, /** as he was drawn last */ was?: ArrayLike<number>): void; /** whether it has the last word, over what he does in a fight too */ late?: boolean; /** what it does to his recorded walk */ strides?(): void; /** how far its limbs already ease into what they do next, as anybody's do */ loose?: number; /** what he carried, once it goes its own way, and how far that has gone */ drawn?(held: THREE.Matrix4): THREE.Matrix4; over?: number }; /** Whether he already lay on the ground when he was killed. */ lay = false;
   private torn(part: string) { return this.maimed.some(l => l.off === part); }
   /** Where the leg of a giant is, for the dwarfs. Apart from draw(), which has to stay small. */
   private shown(owner: string, type: string, n: number) {
@@ -2259,7 +2259,7 @@ export class PeopleArt {
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
     const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel ? Math.max(duel.ready, .001) : +!!this.lost; act.slung = w.fresh ? 1 : w.slung; running(w, speed / K); borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K, seed, code), stride, job ? 0 : amp, time, seed, hurt, flop);
-    if (!down && this.low) this.low.apply(J);
+    if (!down && this.low && !this.low.late) this.low.apply(J);
     if (!down && this.plunging && type === 'longbow' && code === ANIM.shoot) raiseBow(prog);
     const prone = code === ANIM.crawl, carries = this.burdened(down || !!raise || flop > .01, !!L.banner && (prone ? w.pose[GR] > .03 : code === ANIM.move && act.armed > 0 && w.staff === 1 && w.pose[GR] > .15 /* an enemy comes up: his hand opens bit by bit */));
     const ride = down ? undefined : this.astride; if (ride) sit(type, code, prog, ride, time, seed);
@@ -2279,6 +2279,7 @@ export class PeopleArt {
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     if (duel) fight(type, code, prog, duel, K, seed, tick, amp, w.leads);
     if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && !prone && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
+    if (this.low?.late) this.low.apply(J, w.pose);
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
     // A shield and a step that are no longer called for go back from where they are.
     if (!J[BO]) for (let i = BX; i < BO; i++) J[i] = w.pose[i];
@@ -2309,7 +2310,7 @@ export class PeopleArt {
     if (rail && !rail.vault && !prone && code!==ANIM.vault && (rail.duck || code === ANIM.move || code === ANIM.carry)) negotiateRail(rail,K,w.d,code === ANIM.move || code === ANIM.carry);
     else rail = undefined;
     if (brawl) { J[GR] *= 1 - brawl.w; J[GL] *= 1 - brawl.w; } // the club goes where the fist of the clip has it
-    changesOver(w, type, code, prog, duel, ticks, type === 'sapper' /* see heft() */ || type === 'pikeman' || type === 'crossbow' || !!L.bow /* these have their hands exactly where they belong */ || !!(down || fate || brawl || job || bar || lift || carries || ascent || crossing || rail || prone || flips || this.low || this.grasp || flop > .05), this.paired);
+    changesOver(w, type, code, prog, duel, ticks, type === 'sapper' /* see heft() */ || type === 'pikeman' /* has his hands exactly where they belong */ || !!(down || fate || brawl || job || bar || lift || carries || ascent || crossing || rail || prone || flips || this.low || this.grasp || flop > .05), this.paired);
     // A new prop needs a valid transform immediately. Easing its local
     // position from an unrelated tool would pull the hands through the body.
     const P = w.pose;
