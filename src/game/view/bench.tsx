@@ -102,7 +102,14 @@ function Meter({ done }: { done: (r: Record<string, number>) => void }) {
   return null;
 }
 
-export default function Bench() {
+/** ?bench&play shows a recording that tools/graphics-bench hands to the page, in its own yard, one picture at a time. */
+function Play() {
+  const [rec, setRec] = useState<ReturnType<typeof stage> | null>(null);
+  useEffect(() => { void (window as unknown as { lbBattle: Promise<ReturnType<typeof stage>> }).lbBattle.then(r => { player.cursor = +(Q.get('t') ?? 0); player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec: r, bp: r.blueprint, playing: false, quality: (Q.get('q') ?? 'high') as 'high', cinema: false, gore: true, sel: null }); Object.assign(window, { lb: { useGame, player, live } }); setRec(r); }); }, []);
+  return <main className="h-dvh w-full relative overflow-hidden bg-black">{rec && <Scene scenario={rec.scenario} />}</main>;
+}
+export default function Bench() { return Q.has('play') ? <Play /> : <Staged />; }
+function Staged() {
   const rec = useMemo(stage, []), [res, setRes] = useState<Record<string, number> | null>(null);
   useEffect(() => { player.cursor = START + Math.round(+(Q.get('t') ?? 0) * 60); player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, playing: !Q.has('t'), quality: Q.get('q') === 'low' ? 'low' : 'high', cinema: false }); }, [rec]);
   const done = (r: Record<string, number>) => { Object.assign(window, { lbBench: { army: ARMY, ...r } }); setRes(r); };
