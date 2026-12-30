@@ -29,10 +29,11 @@ export const arrivals = {
   get late() { return performance.now() - from > 2 * PATIENCE; },
   /** Before each picture of the yard, once everything in it has been put in its place and has asked for what it lacks. */
   drawn() {
-    if (ready || (still = open ? 0 : still + 1) < QUIET) return;
+    if (ready) return; if (open && performance.now() - from >= PATIENCE) for (const go of waiting.splice(0)) go(); // drawn as far as it is there: whoever waited may see it, and the rest comes in as it arrives
+    if ((still = open ? 0 : still + 1) < QUIET) return;
     ready = true; if (typeof performance !== 'undefined') performance.mark('yard-ready'); for (const go of waiting.splice(0)) go(); void work();
   },
-  /** Until the yard is complete, but never longer than `ms`: a slow line must not keep anybody out. */
+  /** Until the yard is drawn, complete or as far as it has come in good time, but never longer than `ms`. */
   until(ms: number) { return ready ? Promise.resolve() : Promise.race([new Promise<void>(r => { waiting.push(r); }), rest(ms)]); },
   /** Something to do once the yard is complete, one after the other and only while the page is idle. A new yard drops what has not begun. */
   later(job: () => unknown) { after.push(job); if (ready) void work(); },
