@@ -276,6 +276,7 @@ export const sameDials = (a: Record<string, number>, b: Record<string, number>) 
 export const dialWords = (v: Record<string, number>) => PRESETS.find(p => sameDials(p.values, v))?.name ?? (DIALS.filter(d => (v[d.key] ?? d.def) !== d.def).slice(0, 3).map(d => `${d.label} ${+(v[d.key]).toFixed(2)}${d.unit && d.unit !== '×' ? ` ${d.unit}` : d.unit}`).join(', ') || 'Usual rules');
 
 const SAW: Record<Sight, string> = { stone: 'the stone in your walls', wood: 'how much of your castle is timber', high: 'how high your walls stand', gate: 'your gate', traps: 'your traps', bows: 'how many of your people carry bows', crowd: 'your archers standing close together', blades: 'your fighters on the ground', engines: 'your engines', open: 'how little wall there is' };
+export const scoutHint = (key: Sight) => `Their scouts noticed ${SAW[key]}.`;
 const LIKES: Record<Style, string> = { engineer: 'would rather break a wall than climb it', rider: 'strikes fast and likes a way round', butcher: 'believes in numbers', pair: 'puts all their faith in two kinds of fighter', wary: 'never forgets where their people died', trickster: 'likes you to look the wrong way' };
 const LESSON = { arrows: 'arrows', blades: 'blades', traps: 'traps', walls: 'walls' } as const;
 export interface CommandIntel { army?: Army; seed: number; intel?: Intel; scouted?: Castle; rival?: Rival; merciless?: true }
@@ -292,7 +293,7 @@ const warlords: Record<Style, string> = {
 };
 
 /** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
-export function commandSays(s: CommandIntel): string[] {
+export function commandSays(s: CommandIntel, showSights = true): string[] {
   const commander = commanderOf(s), { intel, rival } = s, out: string[] = [];
   if (!commander) return intel ? [`The dead got furthest on the ${intel.side}. They have no captain, they only follow each other.`] : [];
   if (!intel && !s.scouted && !rival) return out;
@@ -301,7 +302,7 @@ export function commandSays(s: CommandIntel): string[] {
   const fresh = rival ? !rival.by : intel?.fresh, by = rival ? rival.by : fresh ? undefined : intel?.threat, saw = noticed(s.scouted);
   if (army === 'classic' && n > 1 && fresh) out.push(`${name} leads the raiders now. The last captain fell, and what they knew went with them.`);
   out.push(`${name} ${LIKES[style]}.`);
-  if (saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
+  if (showSights && saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
   if (by) out.push(`They remember what your ${LESSON[by]} did to them${rival?.side ? `, and that your ${rival.side} side held` : ''}.`);
   else if (s.scouted?.thin) out.push(`They saw less standing on your ${s.scouted.thin}.`);
   const no = shunned({ army, seed: s.seed, chief: n, intel })[0];
