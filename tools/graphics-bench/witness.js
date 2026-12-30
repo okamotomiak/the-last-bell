@@ -27,9 +27,16 @@
   const blocks = {}; wrap('bindBufferBase', a => { blocks[a[0] + ':' + a[1]] = a[2]; });
   const SAMPLES = new Set([0x8B5E, 0x8B5F, 0x8B60, 0x8B62, 0x8DC1, 0x8DC4, 0x8DC5, 0x8DCA, 0x8DD2, 0x8DCF, 0x8DD7]);
   const X = window.__witness = { on: false, list: [], named: false }; let vp = ''; wrap('viewport', a => { vp = a[2] + 'x' + a[3]; });
+  // The broken stones share one buffer, and which of them lies where in it says nothing about the picture. So each is signed by itself, its row and its corners, and those are added up. A row that is all nothing draws nothing.
+  const shards = (P, S, from, n) => {
+    const at = [], tex = mem.get(T[P.u.get('shards').i + ':3553']); let who; for (const [loc, name] of P.attr) { const a = S.at.get(loc); if (!a?.on || !a.b) continue; const one = a.stride || a.size * 4; if (name === 'aId') who = new Float32Array(mem.get(a.b).d.buffer, 0); else at.push([text(name), a.b, one]); }
+    let sum = 0, count = 0, corners = 0; const w = tex.w * 16; for (let i = from, j; i < from + n; i = j) { const k = who[i]; for (j = i + 1; j < from + n && who[j] === k;) j++; if (new Float32Array(tex.d.buffer, k * w, 15).every(v => !v)) continue; let h = sign(tex.d, k * w, (k + 1) * w); for (const [t, b, one] of at) h = Math.imul(h, 31) + Math.imul(t ^ part(b, i * one, j * one), 0x9E3779B1) | 0; sum = (sum + Math.imul(h, 0x01000193)) | 0; count++; corners += j - i; }
+    return { draw: `${vp} shards ${count} of ${corners}`, corners: sum };
+  };
   const draw = gl => (mode, n, from, inst, flat) => {
     if (!X.on) return; const P = of(prog); if (!P.attr) { P.attr = new Map(); for (let i = 0, c = gl.getProgramParameter(prog, gl.ACTIVE_ATTRIBUTES); i < c; i++) { const a = gl.getActiveAttrib(prog, i); P.attr.set(gl.getAttribLocation(prog, a.name), a.name); } P.live = new Map(); for (let i = 0, c = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS); i < c; i++) { const u = gl.getActiveUniform(prog, i); P.live.set(u.name, u.type); } }
-    const S = now(), say = { draw: `${vp} n${n} x${inst} @${from}` };
+    const S = now(); if (flat && [...P.attr.values()].includes('aId') && P.live.has('shards')) { const say = shards(P, S, from, n); for (const [name, v] of P.u) if (P.live.has(name) && !SAMPLES.has(P.live.get(name))) say[name] = v.h; X.list.push(say); return; }
+    const say = { draw: `${vp} n${n} x${inst} @${from}` };
     for (const [loc, name] of P.attr) for (let k = 0; k < (name === 'instanceMatrix' ? 4 : 1); k++) { const a = S.at.get(loc + k); if (!a?.on || !a.b) continue; const one = a.stride || a.size * ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2 }[a.type] ?? 4), m = mem.get(a.b); if (!m) continue; say[name] = a.div ? part(a.b, 0, Math.ceil(inst / a.div) * one) : flat ? part(a.b, from * one, (from + n) * one) /* no index: just these corners */ : part(a.b, 0, m.d.length); }
     if (S.index) say.index = part(S.index, 0, mem.get(S.index)?.d.length ?? 0);
     for (const [name, v] of P.u) { if (!P.live.has(name)) continue; const t = v.i !== undefined && P.live.get(name) === 0x8B5E && T[v.i + ':3553'], m = t && mem.get(t); if (m) { if (X.raw) X.raw.push([say.draw, m.w, inst, Array.from(new Float32Array(m.d.buffer, 0, Math.min(m.d.length, inst * m.w * 16) / 4))]); say[name] = part(t, 0, inst > 0 ? Math.min(m.d.length, inst * m.w * 16) : m.d.length); } else if (!SAMPLES.has(P.live.get(name))) say[name] = v.h; /* which slot a picture sits in says nothing */ }

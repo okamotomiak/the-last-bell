@@ -75,16 +75,22 @@ test('floors read once give every stain the height it had', () => {
   assert.ok(found > 10, `${found} found`);
 });
 
-test('shards put in one by one while a wall comes down are the same as all of them made anew', () => {
-  const live = new ShardArt(), m = new Matrix4(), tint = new Map<Shard, number[]>(); let list: Shard[] = [], turns = 0;
-  const draw = (art: ShardArt) => { art.begin(); for (const s of list) { [pen.r, pen.g, pen.b] = tint.get(s)!; art.put(s, m); } art.end(); };
-  const more = (i: number) => { const s = rough([.6 + rnd() * .4, .4, .4], i + 1), all = [s, ...shatter(s, [.1, 0, .1], 3, i + 1)]; for (const x of all) tint.set(x, [rnd(), rnd(), rnd()]); return all; };
-  for (let i = 0; i < 60; i++) {
-    const what = i % 6; if (what < 3) list = [...list, ...more(i)]; else if (what === 3) list = list.filter(() => rnd() > .1); else if (what === 4) tint.set(list[Math.floor(rnd() * list.length)], [rnd(), rnd(), rnd()]); else if (i % 12 === 5) list = [...more(i), ...list]; else live.fine = !live.fine;
-    draw(live); const anew = new ShardArt(); anew.fine = live.fine; draw(anew); const a = live.mesh.geometry, b = anew.mesh.geometry, n = b.drawRange.count; assert.equal(a.drawRange.count, n); assert.ok(n > 0);
-    for (const k of ['position', 'normal', 'aCol', 'aHalf', 'aS', 'aId']) { const { array, itemSize } = b.attributes[k]; same((a.attributes[k].array as Float32Array).subarray(0, n * itemSize), (array as Float32Array).subarray(0, n * itemSize), `${k}, change ${i}`); } anew.dispose(); turns++;
+test('shards put in and taken out while a wall comes down are drawn as if all of them were made anew', () => {
+  const live = new ShardArt(), m = new Matrix4(), tint = new Map<Shard, number[]>(), spot = new Map<Shard, number>(); let list: Shard[] = [], most = 0, sent = 0;
+  const draw = (art: ShardArt) => { art.begin(); for (const s of list) { [pen.r, pen.g, pen.b] = tint.get(s)!; art.put(s, m.makeTranslation(spot.get(s)!, 0, 0)); } art.end(); };
+  const more = (i: number) => { const s = rough([.6 + rnd() * .4, .4, .4], i + 1), all = [s, ...shatter(s, [.1, 0, .1], 3, i + 1)]; for (const x of all) { tint.set(x, [rnd(), rnd(), rnd()]); spot.set(x, spot.size + 1); } return all; };
+  // what the card would draw: for every shard still somewhere, by where it is, its corners in order
+  const drawn = (art: ShardArt) => {
+    const { attributes: a, drawRange } = art.mesh.geometry, rows = (art as unknown as { data: Float32Array }).data, all = new Map<number, number[]>(); assert.equal(drawRange.start, 0);
+    for (let i = 0; i < drawRange.count; i++) { const row = a.aId.getX(i) * 24; if (!rows[row]) { assert.deepEqual([...rows.subarray(row, row + 16)], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]); continue; } const at = rows[row + 12]; let l = all.get(at); if (!l) all.set(at, l = []); for (const k of ['position', 'normal', 'aCol', 'aHalf', 'aS']) for (let c = 0; c < a[k].itemSize; c++) l.push(a[k].getComponent(i, c)); }
+    return all;
+  };
+  for (let i = 0; i < 120; i++) {
+    const what = i % 6; if (what < 3 && list.length < 90) list = [...list, ...more(i)]; else if (what === 3) list = list.filter(() => rnd() > .3); else if (what === 4) tint.set(list[Math.floor(rnd() * list.length)], [rnd(), rnd(), rnd()]); else if (i % 12 === 5) list = [...more(i), ...list, list[0]]; else live.fine = i % 36 !== 11;
+    draw(live); const anew = new ShardArt(); anew.fine = live.fine; draw(anew); const a = drawn(live), b = drawn(anew); assert.equal(a.size, new Set(list).size); assert.equal(b.size, a.size);
+    for (const [at, corners] of b) same(a.get(at)!, corners, `shard at ${at}, change ${i}`); most = Math.max(most, live.mesh.geometry.drawRange.count / anew.mesh.geometry.drawRange.count); sent++; anew.dispose();
   }
-  list = []; draw(live); assert.equal(live.mesh.visible, false); assert.equal(turns, 60); live.dispose();
+  assert.ok(most > 1 && most < 4, `holes: ${most}`); list = []; draw(live); assert.equal(live.mesh.visible, false); list = more(500); draw(live); assert.equal(drawn(live).size, 4); assert.equal(sent, 120); live.dispose();
 });
 
 test('a paused picture is left alone only once nothing has changed for a while, and made again now and then', () => {
