@@ -4,7 +4,8 @@ import type { StainLayer } from './blood.ts';
 import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
-import { around } from './cull.ts';
+import { around, Reach } from './cull.ts';
+import { chooses, coarser } from './lod.ts';
 import { Sent } from './sent.ts';
 
 /** In place of heat: one of ours, drawn with a light along the edge so they stand out from stone. */
@@ -19,7 +20,7 @@ const BIG = new THREE.Sphere(new THREE.Vector3(), 1e5);
 export class Batch {
   stain?: StainLayer;
   /** Left out of a view it is not in. For shapes that stay where their stamps are: a figure's bones reach further. */
-  bounded = false;
+  bounded = false; private model = false;
   mesh: THREE.InstancedMesh; n = 0; private sphered = -1; private cap: number; private at: THREE.InstancedBufferAttribute[] = []; private sent: Sent[] = [];
   constructor(geo: THREE.BufferGeometry, o: { cap?: number; mat?: THREE.Material; cast?: boolean; receive?: boolean } = {}) {
     this.cap = o.cap ?? 32; this.mesh = new THREE.InstancedMesh(geo, o.mat ?? fx, this.cap);
@@ -42,7 +43,7 @@ export class Batch {
     geo.setAttribute('iB', this.at[3]);
     this.mesh.geometry.dispose();
     this.mesh.geometry = geo;
-    this.mesh.material = model.materials; if (this.bounded && this.n) this.bound(); else this.sphered = -1;
+    this.mesh.material = model.materials; this.model = true; if (this.bounded && this.n) this.bound(); else this.sphered = -1;
   }
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
@@ -61,7 +62,10 @@ export class Batch {
     let moved = false; for (const [i, a] of this.at.entries()) if (this.sent[i].send(a, this.n) && !i) moved = true;
     if (this.bounded && (moved || this.sphered !== this.n)) this.bound();
   }
-  private bound() { const m = this.mesh; if (m.boundingSphere === BIG || !m.boundingSphere) m.boundingSphere = new THREE.Sphere(); around(m, this.sphered = this.n, m.boundingSphere); m.frustumCulled = true; }
+  private bound() {
+    const m = this.mesh; if (!(m.boundingSphere instanceof Reach)) { const s = m.boundingSphere = new Reach(); m.frustumCulled = true; chooses(m, s); }
+    around(m, this.sphered = this.n, m.boundingSphere as Reach); if (this.model) coarser(m.geometry, [m.material].flat().some(o => !!(o as THREE.MeshStandardMaterial).map));
+  }
   /** For scenery that never moves. */
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
     const b = new Batch(geo, { cap: at.length, ...o }); b.bounded = true; pen.reset(); at.forEach((m, i) => { pen.seed = (i * 0.137) % 1; b.put(m); }); b.end(); return b;
