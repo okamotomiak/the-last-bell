@@ -38,7 +38,8 @@ function lists(geo: T.BufferGeometry, errors: number[], joints: number): List[] 
     // Joints beyond the twenty-sixth share a column with one far from them in the list.
     if (ids && by) for (let j = 0; j < 4; j++) at[i * k + 6 + ids.getComponent(i, j) % own] += by.getComponent(i, j);
   }
-  const weights = [.4, .4, .4, 1, 1, .1, ...Array<number>(own).fill(.3)], whole = Uint32Array.from(geo.index!.array), out: List[] = [];
+  // Without a heavy hand on the picture, corners are merged across its seams, and a cross on a shield falls apart. Things carried are painted more boldly than people.
+  const paint = own ? 5 : 8, weights = [.4, .4, .4, paint, paint, .1, ...Array<number>(own).fill(.3)], whole = Uint32Array.from(geo.index!.array), out: List[] = [];
   for (const error of errors) {
     let [tris, e] = MeshoptSimplifier.simplifyWithAttributes(whole, pos, 3, at, k, weights, null, 0, error, ['Permissive', 'Prune']);
     // A detailed model that is rough all over gives up a little more, or its second level would be as heavy as itself.
