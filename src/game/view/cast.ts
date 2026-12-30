@@ -35,8 +35,11 @@ export function villagerSeed(id: string) {
 }
 /** Whose way of standing, walking and fighting he has. */
 export const movesLike = <T extends string | undefined>(type: T) => (type === 'blackKnight' ? 'knight' : type) as T;
+/** The three bodies an orc can have, with an axe or a bow: the plain one, one with the build and bone trophies of Ungar and a lean cloaked one like Kael. Seed 0 is the plain one, as on the portraits. Made by art/orc-kin.mjs. */
+export const ORCS = ['orc', 'orcUngar', 'orcKael'] as const;
+const orcBody = (seed: number) => ORCS[Math.floor(seed * 613) % ORCS.length];
 // Outfits with a skirt have no trouser colour (third entry).
 export const actorName = (type: UnitKind | RaiderType, seed: number) =>
-  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'longbow' ? 'bowman' : type === 'orcbow' ? 'orc' : type === 'blackKnight' ? 'knight' : type; // the black knight is a knight in other colours, the orc archer is an orc with a bow
+  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'longbow' ? 'bowman' : type === 'orc' || type === 'orcbow' ? orcBody(seed) : type === 'blackKnight' ? 'knight' : type; // the black knight is a knight in other colours, the orc archer is an orc with a bow
 /** Whether the model of this body is of a woman: the archers, the grapplers, and the villagers in skirts. */
 export const woman = (b: Pick<BodyMeta, 'id' | 'type' | 'nameId'>) => b.type === 'archer' || b.type === 'stealthGrappler' || b.type === 'villager' && actorName('villager', b.nameId ? villagerSeed(b.nameId) : seedOf(b.id)) === 'goodwife';

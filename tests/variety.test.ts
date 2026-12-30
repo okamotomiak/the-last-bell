@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { ORCS, actorName, seedOf } from '../src/game/view/cast.ts';
 import { LOOKS, keepLook, lookOf, plainLooks } from '../src/game/view/variety.ts';
 
 test('a person keeps one look: same id, role and map always agree', () => {
@@ -26,4 +27,13 @@ test('named principals keep their look, and plain mode shows originals', () => {
   plainLooks(true);
   assert.equal(lookOf('guard-77', 'guard', 7), 0);
   plainLooks(false);
+});
+
+test('orcs with axes and with bows come in three bodies, about as many of each, and everybody keeps his', () => {
+  for (const type of ['orc', 'orcbow'] as const) {
+    const all = Array.from({ length: 600 }, (_, i) => actorName(type, seedOf(`${type}-${i + 1}`)));
+    for (const body of ORCS) assert.ok(all.filter(b => b === body).length > 150, `${type} ${body}`);
+    assert.equal(actorName(type, 0), 'orc'); // as on the portrait
+  }
+  assert.equal(actorName('orc', seedOf('orc-7')), actorName('orc', seedOf('orc-7')));
 });

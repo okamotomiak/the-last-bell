@@ -16,7 +16,7 @@ import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
 import { cinch, dressing } from './firstAid.ts';
 import { braced, act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
-import { actorName, movesLike, outfits, villagerIndex } from './cast.ts';
+import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, footholds, stepOf, strideOf, tread, type Foot, type Noise } from './gait.ts';
@@ -1735,7 +1735,7 @@ export class PeopleArt {
   private wheat = false;
   look = 0;
   private guardTrim = GUARDS.map(() => new Batch(new THREE.BufferGeometry(), { cap: 8 }));
-  private actors = Object.fromEntries([...Object.keys(LOOK).filter(k => k !== 'orcbow' && k !== 'longbow' && k !== 'blackKnight'), 'goodwife', 'warg'].map(name => [name, new ActorBatch()]));
+  private actors = Object.fromEntries([...Object.keys(LOOK).filter(k => k !== 'orcbow' && k !== 'longbow' && k !== 'blackKnight'), 'goodwife', 'warg', ...ORCS].map(name => [name, new ActorBatch()]));
   /** People walk, jog and limp with recorded motion. ?gait=classic keeps the older steps, to compare. */
   recorded = typeof location === 'undefined' || new URLSearchParams(location.search).get('gait') !== 'classic';
   private gait = new Gait();

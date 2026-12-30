@@ -54,7 +54,10 @@ export function read(path) {
           mat = j.materials[prim.material],
           im = j.images[j.textures[mat.pbrMetallicRoughness.baseColorTexture.index].source];
         new T.BufferAttribute(p, 3).applyMatrix4(m);
-        meshes.push({ name: o.name, p, uv, idx, tex: views[im.bufferView] });
+        meshes.push({
+          name: o.name, p, uv, idx, tex: views[im.bufferView],
+          bones: a._BONES !== undefined && access(a._BONES), blend: a._BLEND !== undefined && access(a._BLEND),
+        });
       }
     for (let c of o.children || []) walk(c, m);
   }

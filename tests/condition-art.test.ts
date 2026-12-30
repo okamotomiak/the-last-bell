@@ -18,7 +18,7 @@ const actors = [...units.filter((u) => !shared[u] && !dyed.includes(u)), 'goodwi
 test('each fitted actor and engine has a condition plate, including the two villager bodies', async () => {
   const files = async (folder: string, ext: string) =>
     (await readdir(new URL('../public/' + folder, import.meta.url))).filter((n) => n.endsWith(ext)).sort();
-  assert.deepEqual(await files('actors', '.glb'), actors.map((n) => n + '.glb').sort());
+  assert.deepEqual(await files('actors', '.glb'), [...actors, 'orcUngar', 'orcKael' /* two more bodies of an orc, who show his plate */].map((n) => n + '.glb').sort());
   assert.deepEqual(await files('condition', '.webp'), [...actors, ...dyed, ...engines].map((n) => n + '.webp').sort());
   for (const type of units) assert.equal(portraitFor(type, type + '-1'), shared[type] ?? type);
   assert.equal(portraitFor('villager', 'villager-6'), 'goodwife');

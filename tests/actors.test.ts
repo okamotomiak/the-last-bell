@@ -7,6 +7,7 @@ import { embody } from './warg.lab.ts';
 import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
+import { ORCS } from '../src/game/view/cast.ts';
 import type { Duel } from '../src/game/view/duels.ts';
 
 const art = new PeopleArt(), batches = art.all;
@@ -58,8 +59,9 @@ test('poses stay independent across palette growth, including a turned warg and 
       for (let i = 0; i < n; i++) {
         pen.reset();
         const code = name === 'warg' ? ANIM.leap : name === 'zombie' ? ANIM.climb : ANIM.move;
-        const seed = name === 'goodwife' ? 1.2 / 997 : 0;
-        art.draw(name === 'goodwife' ? 'villager' : name, root.makeRotationY(1.7).setPosition(3*i,0,0),
+        const orc = (ORCS as readonly string[]).indexOf(name);
+        const seed = name === 'goodwife' ? 1.2 / 997 : orc > 0 ? (orc + .5) / 613 : 0;
+        art.draw(name === 'goodwife' ? 'villager' : orc > 0 ? 'orc' : name, root.makeRotationY(1.7).setPosition(3*i,0,0),
           code, .4, 1.5, newWalk(), .25, .016, seed, 1, 0, 0, 1);
       }
       actor.end();

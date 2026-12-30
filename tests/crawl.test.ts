@@ -6,6 +6,7 @@ import { crawl, span, DOWN, END, START } from './crawl.lab.ts';
 import { stage } from './reinforce.lab.ts';
 import { STRIDE } from '../src/sim/tune.ts';
 import { ANIM } from '../src/sim/tune.ts';
+import { ORCS, actorName } from '../src/game/view/cast.ts';
 import { bodyShape } from '../src/sim/roster.ts';
 
 const LIMBS = ['elbows', 'hands', 'knees', 'ankles'] as const, KINDS = ['footman', 'crew', 'axeman', 'orc', 'captain', 'mason', 'guard', 'bowman', 'orcbow', 'archer', 'longbow', 'sapper', 'ladder'];
@@ -18,8 +19,10 @@ test('the recording says that he crawls, not that he vaults', () => {
   g.free(); let seen = 0; for (const t of crawled) if (codes.has(t)) { seen++; assert.equal(codes.get(t), ANIM.crawl, `tick ${t}`); } assert.ok(seen > 60, `${seen} frames of it`);
 });
 
-for (const kind of KINDS) test(`${kind}: on the ground, under the beam, and nothing jumps`, async t => {
-  const s = await crawl(kind); t.after(s.done); s.at(START - 50); const room = 2 * bodyShape(kind as never).r + .1; let was: ReturnType<typeof s.at> | undefined;
+/** The three bodies an orc can have. */
+const BODIES = ORCS.map(name => [name, [.1, .5, .9].find(s => actorName('orc', s) === name)!] as const);
+for (const [kind, body, seed] of KINDS.flatMap((k): [string, string, number?][] => k.startsWith('orc') ? BODIES.map(([name, s]) => [k, ` as ${name}`, s]) : [[k, '']])) test(`${kind}${body}: on the ground, under the beam, and nothing jumps`, async t => {
+  const s = await crawl(kind, undefined, undefined, seed); t.after(s.done); s.at(START - 50); const room = 2 * bodyShape(kind as never).r + .1; let was: ReturnType<typeof s.at> | undefined;
   for (let k = START - 30; k < END + 60; k++) {
     const l = s.at(k), flat = k >= START + DOWN + 4 && k <= END - DOWN;
     if (was) { for (const n of ['head', 'hips'] as const) assert.ok(l[n].distanceTo(was[n]) < .14, `${n} at ${k - START}`); for (const n of LIMBS) l[n].forEach((v, i) => assert.ok(v.distanceTo(was![n][i]) < .3 /* an elbow that swaps sides goes half a metre */, `${n}${i} moves ${v.distanceTo(was![n][i]).toFixed(2)} at ${k - START}`)); if (l.things.bannerPole && was.things.bannerPole) assert.ok(l.things.bannerPole.every((v, i) => v.distanceTo(was!.things.bannerPole[i]) < .45), `the standard at ${k - START}`); }
