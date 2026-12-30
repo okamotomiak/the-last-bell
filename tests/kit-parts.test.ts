@@ -42,6 +42,12 @@ test('every model in a pack is the one of the whole kit, byte for byte, and none
   const figures = open(read('kit/figures.glb')).json; assert.deepEqual(figures.scenes[0].nodes.map(i => figures.nodes[i].name).sort(), [...FIGURES].sort());
 });
 
+test('what the world puts up by itself is in the parts of the kit it waits for, whatever else has come by then', () => {
+  const have = new Set(['yard', 'land', 'castle'].flatMap(p => open(read(`kit/${p}.glb`)).json.nodes.map(n => n.name))), code = fs.readFileSync(new URL('../src/game/view/column.ts', import.meta.url), 'utf8');
+  const wants = new Set([...code.matchAll(/'((?:body|land|castle|live|engine|part|town|person)_\w+)'/g)].map(m => m[1])); assert.ok(wants.size > 12 && wants.has('engine_ramWheels'));
+  for (const name of wants) assert.ok(have.has(name), name);
+});
+
 test('whoever is on the way in a siege has a file that exists', () => {
   const types = ['axeman', 'orc', 'orcbow', 'knight', 'griffinKnight', 'reliefCavalry', 'warg', 'troll', 'golem', 'necromancer', 'zombie', 'batSwarm', 'horseArcher', 'mountedArcher', 'blackKnight', 'harpy', 'wyvern', 'dornak', 'zombear', 'sapper', 'powderGoblin'];
   const files = expectedFiles({ groups: types.map(type => ({ t: 0, count: 1, type })), engines: ['catapult', 'trebuchet', 'ballista', 'mangonel', 'volley', 'ram', 'tower', 'bastion', 'rocks'].map(type => ({ id: type, type, x: 0, z: 0, t: 0 })) } as unknown as Parameters<typeof expectedFiles>[0]);
