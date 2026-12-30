@@ -23,6 +23,12 @@ test('everything in the yard goes through once, a few new ways of drawing at a t
   assert.ok(s.children.every(o => o.layers.mask === 1)); assert.equal(f.target, null);
   assert.ok(p.step(s, new THREE.PerspectiveCamera(), () => { whole++; })); assert.equal(whole, 1);
 });
+test('behind something that moves, a turn ends after one new thing that took long', () => {
+  const f = fake(), p = new Prepare(f.gl), s = yard(6), c = new THREE.PerspectiveCamera(), render = f.gl.render; let turns = 0, last = 0;
+  f.gl.render = (a, b) => { const t = performance.now(); while (performance.now() - t < 8); render(a, b); };
+  while (!p.step(s, c, undefined, true)) { assert.ok(f.drawn.length - last <= 1); last = f.drawn.length; assert.ok(++turns < 50); }
+  assert.deepEqual(f.drawn.map(d => d.length), [1, 1, 1, 1, 1, 1]);
+});
 test('things drawn in a way the card knows already go through together', () => {
   const f = fake(), one = new THREE.MeshBasicMaterial(), p = new Prepare(f.gl); run(p, yard(40, () => one)); assert.ok(f.drawn.length <= 3, String(f.drawn.length));
 });
