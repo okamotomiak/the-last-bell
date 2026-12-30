@@ -571,7 +571,7 @@ export class Units {
   private cut(u: Person) { for (let i = u.pi; i < u.path.length; i++) if (this.broken(u, i)) return true; return !u.ok; }
   plan(u: Person) {
     if (u.type === 'zombear') return; // finds its own way, walls included
-    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = !u.b.animal && u.state === 'retreat' && !(u.type === 'dornak' && u.goal);
+    const S = this.sim, p = u.b.rb.translation(), n = S.nav, B = this.objective(u), e = S.s.entry, out = !u.b.animal && u.state === 'retreat' && !((u.type === 'dornak' || u.mem.over) && u.goal);
     if (u.side === 'home' && !u.goal) return;
     const g: { x: number; z: number; r: number; y?: number } = out ? { x: (e.x0 + e.x1) / 2 + ((u.seed % 5) - 2), z: e.z1 - 0.8, r: 0.8 } : (u.goal ?? { x: B[0], z: B[2], r: u.size === 3 ? 1.6 : 1.05 }), toBell = !out && !u.goal;
     const had = u.ok, first = u.plannedAt < 0, old = u.path, oldCost = u.pathCost, prev = u.plannedAt; let blockedBy: string | null = null;
@@ -670,7 +670,7 @@ export class Units {
       }
       u.leap = undefined;
       u.pose = ANIM.move; u.poseT = 0; u.air = 0; u.next = S.tick; u.plannedAt = -1;
-      this.note(u, 'seek', 'Landed');
+      this.note(u, u.state === 'retreat' ? 'retreat' : 'seek', 'Landed');
     }
     if (u.climb) return u.type === 'zombear' ? claw(this, u) : this.ascend(u);
     const n = S.nav, feet = p.y - u.hh - u.r, here = n.node(p.x, p.z, feet); let wx = 0, wz = 0, hop = false; const B = this.objective(u), db = Math.hypot(p.x - B[0], p.z - B[2]);

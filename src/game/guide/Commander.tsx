@@ -5,9 +5,10 @@ import { ARRIVES, LAST_WAVE, newcomers } from '../../sim/armies.ts';
 import { DUO_FROM, FEINT, TWICE, noticed, type Asset, type Castle, type Style } from '../../sim/commander.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { useGame } from '../store.ts';
-import { guidePicture, subjectPicture } from '../portraits.ts';
+import { commanderOf } from '../story.ts';
+import { commanderPortrait, guidePicture, subjectPicture } from '../portraits.ts';
 import { Icon } from '../ui/icons.tsx';
-import { CASTLES, COMMANDER, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, called, castleOf, earliest, fitOf, isEngine, leaderOf, list, plan, topicOf, type Plan } from './commander.ts';
+import { CASTLES, COMMANDER, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, called, castleOf, earliest, fitOf, isEngine, leaderOf, list, plan, topicOf, topicPortrait, type Plan } from './commander.ts';
 import { pageOf } from './faces.ts';
 import { fromYard } from './open.tsx';
 
@@ -15,12 +16,26 @@ type Go = (to: string, spot?: string) => void;
 type Set = (p: Partial<Plan>) => void;
 /** The castle and the enemy of the planner stay as they were left while the game is open. */
 let kept: Plan = START;
+
+// Open on the army in the yard. Keep manual changes while browsing between pages.
+export function useRaidPlan() {
+  const [p, setP] = useState(() => {
+    const g = useGame.getState(), siege = fromYard() && (g.ledger ?? g.sv);
+    const leader = siege && commanderOf(siege);
+    return leader ? { ...kept, army: leader.army, style: leader.style } : kept;
+  });
+  const set: Set = v => { kept = { ...p, ...v }; setP(kept); };
+  return { p, set };
+}
 const pageFor = (k: Asset) => pageOf(k, isEngine(k));
 const Pic = ({ k, size = 56 }: { k: Asset; size?: number }) => <img className="g-face" src={guidePicture(pageFor(k))!} alt="" width={size} height={size} loading="lazy" />;
 /** A raider that opens its page, at how to stop it. */
 const Foe = ({ k, go, children, size, className = '' }: { k: Asset; go: Go; children?: ReactNode; size?: number; className?: string }) => <button type="button" className={`c-foe ${className}`} title={`How to stop: ${NAMES[k]![1].toLowerCase()}`} onClick={() => go(pageFor(k), 'stop')}><Pic k={k} size={size} />{children ?? <span>{NAMES[k]![1]}</span>}</button>;
 function Pills<T extends string>({ label, value, of, set }: { label: string; value: T | ''; of: readonly (readonly [T | '', string])[]; set: (v: T | '') => void }) {
   return <div className="c-pick" role="group" aria-label={label}><b>{label}</b><div>{of.map(([v, name]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => set(v)}>{name}</button>)}</div></div>;
+}
+function ArmyChoice({ p, set }: { p: Plan; set: Set }) {
+  return <Pills label="Army" value={p.army} of={[['classic', 'Classic'], ['fantasy', 'Fantasy']]} set={v => v && set({ army: v })} />;
 }
 function Range({ label, value, min = 0, max, step = 1, unit = '', set }: { label: string; value: number; min?: number; max: number; step?: number; unit?: string; set: (v: number) => void }) {
   return <label className="c-range"><span>{label}</span><output>{+value.toFixed(1)}{unit}</output><input type="range" min={min} max={Math.max(max, Math.ceil(value))} step={step} value={value} onChange={e => set(+e.target.value)} /></label>;
@@ -53,11 +68,14 @@ const Way = ({ d, on }: { d: string; on?: boolean }) => <path d={d} fill="none" 
 const Says = ({ x, y, children, on }: { x: number; y: number; children: string; on?: boolean }) => <text x={x} y={y} textAnchor="middle" fontSize="18" fontWeight="700" fill={on ? '#7a2612' : INK}>{children}</text>;
 const Men = ({ of, x, y, s = 46, gap = 40 }: { of: string[]; x: number; y: number; s?: number; gap?: number }) => <>{of.map((k, i) => <g key={i}><rect x={x + i * gap} y={y} width={s} height={s} rx="5" fill="#fff" {...LINE} /><Img src={subjectPicture(k)!} x={x + i * gap} y={y} s={s} /></g>)}</>;
 const Ground = ({ children, label }: { children: ReactNode; label: string }) => <svg className="c-art" viewBox="0 0 400 300" role="img" aria-label={label}><path d="M0 0h400v300H0z" fill="#b9ad7c" /><path d="M20 0h360v112H20z" fill="#dccfae" />{children}</svg>;
-const RULES: Partial<Record<Style, ReactNode>> = {
-  pair: <Ground label="Trolls walk in front and take the arrows. Orc archers behind them shoot the fighters."><Bell x={200} y={8} />{wall([], 86)}<Way d="M130 216Q130 160 150 124" on /><Way d="M280 216Q280 160 250 124" /><Men of={['troll', 'troll']} x={78} y={214} s={56} gap={62} /><Men of={['orcbow', 'orcbow', 'orcbow']} x={220} y={222} /><Says x={137} y={291} on>Take the blows</Says><Says x={284} y={291}>Shoot past them</Says></Ground>,
-  wary: <Ground label="A gap on the left is full of caltrops and stands open. The raiders leave it and climb the wall on the right."><Bell x={200} y={8} />{wall([3, 4, 5], 86)}{[92, 126].map(x => <Img key={x} src={guidePicture('caltrops')!} x={x} y={80} s={38} />)}<Says x={128} y={148}>Open, but refused</Says><Way d="M200 226Q290 210 290 126" on /><Way d="M290 82Q288 50 236 36" on /><Men of={['footman', 'axeman', 'ladder', 'captain', 'footman']} x={78} y={232} s={48} gap={50} /></Ground>,
-  trickster: <Ground label={`A few raiders attack on the left at once. The larger force attacks on the right ${FEINT.wait} seconds later.`}><Bell x={200} y={8} />{wall([4, 11], 86)}<Way d="M96 204Q100 170 126 122" /><Way d="M296 196Q302 160 296 92Q288 50 238 36" on /><Men of={['footman', 'bowman']} x={50} y={208} /><Men of={['axeman', 'captain', 'ladder', 'footman']} x={206} y={204} s={48} gap={46} /><Says x={94} y={284}>First, loud</Says><Says x={298} y={284} on>{`Then, after ${FEINT.wait} s`}</Says></Ground>,
-};
+function tactics(army: Plan['army']): Partial<Record<Style, ReactNode>> {
+  const classic = army === 'classic';
+  return {
+    pair: <Ground label={classic ? 'Shield bearers take the arrows while axemen break the wall.' : 'Trolls walk in front and take the arrows. Orc archers behind them shoot the fighters.'}><Bell x={200} y={8} />{wall([], 86)}<Way d="M130 216Q130 160 150 124" on /><Way d="M280 216Q280 160 250 124" /><Men of={classic ? ['shield', 'shield'] : ['troll', 'troll']} x={78} y={214} s={56} gap={62} /><Men of={classic ? ['axeman', 'axeman', 'axeman'] : ['orcbow', 'orcbow', 'orcbow']} x={220} y={222} /><Says x={137} y={291} on>Take the blows</Says><Says x={284} y={291}>{classic ? 'Break the wall' : 'Shoot past them'}</Says></Ground>,
+    wary: <Ground label="A gap on the left is full of caltrops and stands open. The raiders leave it and attack the wall on the right."><Bell x={200} y={8} />{wall([3, 4, 5], 86)}{[92, 126].map(x => <Img key={x} src={guidePicture('caltrops')!} x={x} y={80} s={38} />)}<Says x={128} y={148}>Open, but refused</Says><Way d="M200 226Q290 210 290 126" on /><Way d="M290 82Q288 50 236 36" on /><Men of={classic ? ['footman', 'axeman', 'ladder', 'captain', 'footman'] : ['footman', 'orc', 'shield', 'orc', 'footman']} x={78} y={232} s={48} gap={50} /></Ground>,
+    trickster: <Ground label={`A few raiders attack on the left at once. The larger force attacks on the right ${FEINT.wait} seconds later.`}><Bell x={200} y={8} />{wall([4, 11], 86)}<Way d="M96 204Q100 170 126 122" /><Way d="M296 196Q302 160 296 92Q288 50 238 36" on /><Men of={['footman', classic ? 'bowman' : 'orcbow']} x={50} y={208} /><Men of={classic ? ['axeman', 'captain', 'ladder', 'footman'] : ['orc', 'troll', 'shield', 'footman']} x={206} y={204} s={48} gap={46} /><Says x={94} y={284}>First, loud</Says><Says x={298} y={284} on>{`Then, after ${FEINT.wait} s`}</Says></Ground>,
+  };
+}
 function Breach() {
   const ways = [[100, 'ladder', 'Ladder', '26 s'], [280, 'ram', 'Ram', '38 s'], [460, 'axeman', 'Axemen', '14 s']] as const, words = { textAnchor: 'middle', fontSize: 21, fontWeight: 700 } as const;
   return <svg className="c-art" viewBox="0 0 560 420" role="img" aria-label="Raiders compare three ways in. The axemen at the timber wall need the least time, so everybody gathers there."><path d="M0 0h560v420H0z" fill="#b9ad7c" /><path d="M16 0h528v130H16z" fill="#dccfae" /><Bell x={280} y={14} s={1.2} />
@@ -84,14 +102,14 @@ function Planner({ p, set, go }: { p: Plan; set: Set; go: Go }) {
       <section className="c-set"><h3>Change it</h3><div className="c-ranges"><Range label="Timber pieces" value={c.wood} max={40} set={wood => put({ wood })} /><Range label="Stones" value={c.stone} max={40} set={stone => put({ stone })} /><Range label="Wall height" value={c.high} max={5} step={.2} unit=" m" set={high => put({ high })} /><Range label="Traps" value={c.traps} max={12} set={traps => put({ traps })} /><Range label="Archers" value={c.bows} max={12} set={bows => put({ bows })} /><Range label="Fighters" value={c.blades} max={12} set={blades => put({ blades })} /><Range label="Your engines" value={c.engines} max={4} set={engines => put({ engines })} /></div>
         <Tick on={c.gates > 0} set={v => put({ gates: Number(v) })}>It has a gate</Tick><Tick on={tight} set={v => put({ crowd: v ? Math.max(3, c.bows) : Math.min(1, c.bows), ...(v && c.bows < 3 && { bows: 3 }) })}>Archers stand close together</Tick></section>
       <section className="c-set"><h3>The enemy</h3><Range label="Wave" value={wave} min={earliest(p)} max={TO} set={v => set({ wave: v })} />
-        <Pills label="Army" value={p.army} of={[['classic', 'Classic'], ['fantasy', 'Fantasy']]} set={v => v && set({ army: v })} />
+        <ArmyChoice p={p} set={set} />
         <Pills label="Commander" value={p.style} of={LEADERS.map(l => [l.style, l.name.replace('The ', '')] as const)} set={v => v && set({ style: v })} />
         <Pills label="What stopped the last raid" value={p.by ?? ''} of={BY} set={v => set({ by: v || undefined })} />
         {(p.army === 'classic' || p.style === 'trickster') && <Pills label="The side that held best" value={p.side ?? ''} of={SIDES} set={v => set({ side: v || undefined })} />}
         <Tick on={p.merciless} set={merciless => set({ merciless })}>No mercy</Tick>{p.style === 'wary' && <Tick on={p.deadly} set={deadly => set({ deadly })}>Two raids died in a gap on your left</Tick>}</section>
     </div>
     <div className="c-col">
-      <section className="c-raid" aria-label="The raid"><h3>Wave {wave}, led by {who.name.replace('The', 'the')}</h3><p className="c-word"><Icon n="captain" size={30} /><span><b>Word from the road</b>{r.says.join(' ')}</span></p>
+      <section className="c-raid" aria-label="The raid"><h3>Wave {wave}, led by {who.name.replace('The', 'the')}</h3><p className="c-word"><img className="g-face" src={commanderPortrait(p.army, p.style)} alt="" width={60} height={60} /><span><b>Word from the road</b>{r.says.join(' ')}</span></p>
         <ul className="c-men">{r.men.map(m => <li key={m.k}><Foe k={m.k} go={go} size={64}><strong>{m.n}</strong><span>{called(m.k, m.n)}</span><small data-more={m.n > m.usual || undefined} data-less={m.n < m.usual || undefined}>{m.usual ? (m.n === m.usual ? 'as usual' : `usually ${m.usual}`) : 'usually none'}</small></Foe></li>)}</ul>
         {r.missing.length > 0 && <p className="c-note">Left at home: {list(r.missing.map(m => NAMES[m.k]![1].toLowerCase()))}.</p>}
         {(r.flank.length > 0 || r.feint) && <p className="c-secret"><b>What the game does not tell you:</b> {r.feint ? `${list(r.feint.men.map(m => `${m.n} ${called(m.k, m.n).toLowerCase()}`))} attack on your ${r.feint.side} first. The rest come on your ${r.feint.side === 'left' ? 'right' : 'left'} ${FEINT.wait} seconds later.` : r.flank.map(f => `${NAMES[f.k]![1]} come round your ${f.side}.`).join(' ')}</p>}
@@ -117,17 +135,20 @@ function Fits({ set, go }: { set: Set; go: Go }) {
 function Waves({ p, set, go }: { p: Plan; set: Set; go: Go }) {
   const [long, setLong] = useState(false), ends = p.army === 'classic' ? ['Two siege towers, a ram and two trebuchets', ['tower', 'ram', 'trebuchet']] as const : ['A forest golem, a siege giant and a wyvern', ['golem', 'siegeGiant', 'wyvern']] as const;
   return <><p className="g-lead">A commander can only choose from raiders you have already met. Somebody new always comes on their first wave, and the game names them before it starts.</p>
-    <div className="c-two"><Pills label="Siege" value={long ? 'long' : 'survival'} of={[['survival', 'Survival'], ['long', 'The Long Siege']]} set={v => setLong(v === 'long')} /><Pills label="Army" value={p.army} of={[['classic', 'Classic'], ['fantasy', 'Fantasy']]} set={v => v && set({ army: v })} /></div>
+    <div className="c-two"><Pills label="Siege" value={long ? 'long' : 'survival'} of={[['survival', 'Survival'], ['long', 'The Long Siege']]} set={v => setLong(v === 'long')} /><ArmyChoice p={p} set={set} /></div>
     <ol className="c-waves">{Array.from({ length: 14 }, (_, i) => { const who = newcomers(p.army, i + 1, long); return <li key={i}><b>{i + 1}</b><div>{who.map(k => <Foe key={k} k={k} go={go} size={48} />)}{!who.length && <em>Nobody new</em>}</div></li>; })}
       <li className="c-end"><b>15</b><div>{long ? <em>Nobody new from here on. The raids keep growing and never end.</em> : <><span>{ends[1].map(k => <Pic key={k} k={k} size={48} />)}</span><em><strong>The finale.</strong> {ends[0]}, whoever leads. Hold it and you win.</em></>}</div></li></ol>
     <p className="c-note">{Object.values(ARRIVES[p.army]).filter(w => w[Number(long)] < 99).length} kinds in all. Zombie hordes bring the walking dead from the start, and zombie bears from wave 4.</p></>;
 }
 
-function Six({ set, go }: { set: Set; go: Go }) {
-  return <><p className="g-lead">No two in a row are alike. A human captain leads until they fall. In a Fantasy siege a new warlord takes over every fifth wave. Before a wave, the word from the road tells you what kind of commander you face.</p>
+function Six({ p, set, go }: { p: Plan; set: Set; go: Go }) {
+  const rules = tactics(p.army);
+  return <><ArmyChoice p={p} set={set} />
+    <p className="g-lead">{p.army === 'classic' ? 'A human captain leads until they fall.' : 'An orc, troll or goblin warlord leads for five waves.'} Match the portrait in Word from the road to the commander below.</p>
     {[[0, 'The first of a siege is always one of these', 'They have favourites, but no strict rules.'], [3, 'These may come later', 'About seven in ten of the later commanders follow a rule of their own.']].map(([from, name, line]) => <section key={name}><h3>{name}</h3><p>{line}</p><div className="c-six">{LEADERS.slice(+from, +from + 3).map(l => <article key={l.style}>
-      {RULES[l.style] ?? <div className="c-bust"><img src={subjectPicture(l.face)!} alt="" width={150} height={150} loading="lazy" /></div>}<h4>{l.name}</h4><p className="c-heard">“… {l.heard}.”</p><p>{l.what}</p>
-      <div className="c-likes"><b>Favourites</b>{l.likes.map(k => <Foe key={k} k={k} go={go} size={40}><span className="sr-only">{NAMES[k]![1]}</span></Foe>)}</div><p className="c-answer"><b>Your answer</b>{l.answer}</p>
+      <div className="c-bust"><img src={commanderPortrait(p.army, l.style)} alt="" width={150} height={150} loading="lazy" /></div><h4>{l.name}</h4><p className="c-heard">“… {l.heard}.”</p><p>{l.what}</p>
+      {rules[l.style]}
+      <div className="c-likes"><b>Favourites</b>{l.likes.filter(k => k in ARRIVES[p.army]).map(k => <Foe key={k} k={k} go={go} size={40}><span className="sr-only">{NAMES[k]![1]}</span></Foe>)}</div><p className="c-answer"><b>Your answer</b>{l.answer}</p>
       <button type="button" className="c-do" onClick={() => { set({ style: l.style }); go('commander-plan'); }}>Plan a raid with them</button></article>)}</div></section>)}</>;
 }
 
@@ -162,14 +183,13 @@ function Outwit() {
 }
 
 /** One of the pages, with the way to the others above it. */
-export function CommanderPage({ id, go }: { id: string; go: Go }) {
-  const t = topicOf(id)!, n = TOPICS.indexOf(t), next = TOPICS[n + 1], [p, setP] = useState(kept), page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null);
-  const set: Set = v => { kept = { ...kept, ...v }; setP(kept); };
+export function CommanderPage({ id, go, p, set }: { id: string; go: Go; p: Plan; set: Set }) {
+  const t = topicOf(id)!, n = TOPICS.indexOf(t), next = TOPICS[n + 1], page = useRef<HTMLElement>(null), title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { page.current?.scrollTo(0, 0); title.current?.focus({ preventScroll: true }); const bar = page.current?.querySelector('.c-tabs'), b = bar?.querySelector<HTMLElement>('[aria-current]'); if (bar && b) bar.scrollLeft = b.offsetLeft - (bar.clientWidth - b.offsetWidth) / 2; }, [id]);
   return <article ref={page} className="g-page g-wide c-page scroll" aria-labelledby="g-name" tabIndex={-1}>
-    <header><img className="g-face" src={t.face} alt="" width={64} height={64} /><div><p>{COMMANDER}</p><h2 id="g-name" ref={title} tabIndex={-1}>{t.name}</h2></div></header>
+    <header><img className="g-face" src={topicPortrait(t, p)} alt="" width={64} height={64} /><div><p>{COMMANDER}</p><h2 id="g-name" ref={title} tabIndex={-1}>{t.name}</h2></div></header>
     <nav className="c-tabs" aria-label={COMMANDER}>{TOPICS.map(x => <button type="button" key={x.id} aria-current={x === t ? 'page' : undefined} onClick={() => go(x.id)}>{x.name}</button>)}</nav>
-    {id === 'commander-plan' ? <Planner p={p} set={set} go={go} /> : id === 'commander-fits' ? <Fits set={set} go={go} /> : id === 'commander-waves' ? <Waves p={p} set={set} go={go} /> : id === 'commander-six' ? <Six set={set} go={go} /> : id === 'commander-learns' ? <Learns go={go} /> : id === 'commander-field' ? <Field /> : <Outwit />}
-    {next && <button type="button" className="c-next" onClick={() => go(next.id)}><img className="g-face" src={next.face} alt="" width={44} height={44} /><span><small>Next</small><b>{next.name}</b></span><Icon n="next" size={22} /></button>}
+    {id === 'commander-plan' ? <Planner p={p} set={set} go={go} /> : id === 'commander-fits' ? <Fits set={set} go={go} /> : id === 'commander-waves' ? <Waves p={p} set={set} go={go} /> : id === 'commander-six' ? <Six p={p} set={set} go={go} /> : id === 'commander-learns' ? <Learns go={go} /> : id === 'commander-field' ? <Field /> : <Outwit />}
+    {next && <button type="button" className="c-next" onClick={() => go(next.id)}><img className="g-face" src={topicPortrait(next, p)} alt="" width={44} height={44} /><span><small>Next</small><b>{next.name}</b></span><Icon n="next" size={22} /></button>}
   </article>;
 }

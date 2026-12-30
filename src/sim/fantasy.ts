@@ -111,7 +111,12 @@ export function pounce(us: Units, u: Person) {
     if (n.height[c] > ground + .36) wall = true;
   }
   if (!wall && !foe) return false;
-  const vy = Math.sqrt(2 * S.T.gravity * WARG_RISE), time = 2 * vy / S.T.gravity;
+  spring(us, u, x, z, distance, wall ? 'Leaping over the wall' : 'Pouncing', wall ? 'Warg leapt over a low wall' : 'Warg sprang at ' + label(foe!.id));
+  return true;
+}
+/** Off the ground, so far in the direction x, z. The caller has seen to it that the way is clear. */
+export function spring(us: Units, u: Person, x: number, z: number, distance: number, why: string, told: string) {
+  const S = us.sim, vy = Math.sqrt(2 * S.T.gravity * WARG_RISE), time = 2 * vy / S.T.gravity;
   u.yaw = Math.atan2(x, z);
   u.b.rb.setRotation(qo(yawQ(u.yaw)), true);
   u.b.rb.setLinvel({ x: x * distance / time, y: vy, z: z * distance / time }, true);
@@ -119,7 +124,6 @@ export function pounce(us: Units, u: Person) {
   u.mem.jumpReady = S.tick + 3 * HZ;
   u.mem.job = ''; u.path = []; u.goal = null; u.face = null;
   u.pose = ANIM.leap; u.poseT = 0;
-  us.note(u, 'seek', wall ? 'Leaping over the wall' : 'Pouncing');
-  S.emit('climb', u.id, wall ? 'Warg leapt over a low wall' : 'Warg sprang at ' + label(foe!.id), us.at(u));
-  return true;
+  us.note(u, u.state === 'retreat' ? 'retreat' : 'seek', why);
+  S.emit('climb', u.id, told, us.at(u));
 }

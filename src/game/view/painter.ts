@@ -1126,7 +1126,7 @@ export class Painter {
   }
   /** The water itself belongs to the ground, see World.dig. This is what the raiders have thrown into it. */
   private moat(at: THREE.Matrix4, filled: number, id: string) {
-    const B = this.b; if (pen.ghost || pen.sel) B.moatPlan.put(at); if (filled <= 0) return;
+    const B = this.b; if (pen.ghost) B.moatPlan.put(at); if (filled <= 0) return;
     if (this.s.rec && !this.idx?.slot.has('fascine-1') && this.s.rec.events.some(e => e.type === 'splash')) {
       if (filled >= 1) B.causeway.put(at);
       return; // the dead filled it, and they are drawn already

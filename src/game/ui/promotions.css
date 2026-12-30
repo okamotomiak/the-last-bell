@@ -1,7 +1,7 @@
 .company-open.btn{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .company{width:min(670px,95vw);max-height:92dvh;overflow:auto;margin:auto;padding:clamp(12px,2vw,24px);font:inherit;font-size:clamp(16px,1.3vw,20px);font-variant-numeric:tabular-nums}
 .company::backdrop{background:rgba(6,11,16,.66)}
-.company header,.muster,.record,.scout-note{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.company header,.muster,.record{display:flex;gap:10px;align-items:center;justify-content:space-between}
 .company header{border-bottom:1px solid #88673c;padding-bottom:10px}
 .scout-note b{color:#ffd085;margin:0}
 .company p,.muster,.scout-note{margin:.65em 0}
@@ -17,8 +17,9 @@
 .training small{margin-top:auto;font-size:.93em}
 .training button:enabled:focus-visible{outline:2px solid #ffc061}
 .company summary{cursor:pointer;color:var(--ink)}
-.scout-note{justify-content:start}
-.scout-note>span:not(.icon){flex:1}
+.scout-note{display:flow-root}
+.scout-note>.unit-icon{float:left;margin:0 10px 4px 0;box-shadow:0 1px 3px #180c0670}
+.company.vellum .scout-note b{color:var(--ink)}
 .company progress::-webkit-progress-bar{background:#0c171e}
 .company progress::-webkit-progress-value{background:#eeba62}
 .company progress::-moz-progress-bar{background:#eeba62}

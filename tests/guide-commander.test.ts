@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { CASTLES, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, castleOf, earliest, fitOf, plan, type Plan } from '../src/game/guide/commander.ts';
+import { CASTLES, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, castleOf, earliest, fitOf, plan, topicPortrait, type Plan } from '../src/game/guide/commander.ts';
 import { ENTRIES } from '../src/game/guide/entries.ts';
 import { search } from '../src/game/guide/find.ts';
 import { pageOf } from '../src/game/guide/faces.ts';
 import { isEngine } from '../src/game/guide/commander.ts';
 import { ARRIVES } from '../src/sim/armies.ts';
-import { STYLE } from '../src/sim/commander.ts';
-import { commandSays } from '../src/game/story.ts';
+import { STYLE, styleOf } from '../src/sim/commander.ts';
+import { commanderPortrait } from '../src/game/portraits.ts';
+import { commanderOf, commandSays } from '../src/game/story.ts';
 
 const ids = new Set(ENTRIES.map(e => e.id)), armies = ['classic', 'fantasy'] as const;
 
@@ -44,4 +45,33 @@ test('numbers on the commander pages still match the simulation', () => {
   const has = (f: string, s: string) => assert.ok(readFileSync(new URL(`../src/sim/${f}.ts`, import.meta.url), 'utf8').includes(s), `${f}.ts no longer has "${s}". Update src/game/guide/Commander.tsx`);
   has('commander', '=== k ? 1.7 : 1)'); has('commander', 'THRIFT = .85'); has('commander', 'raid.left * .45'); has('commander', 'sharp = o.merciless ? 3 : 2'); has('commander', 'run = o.merciless ? .2 : 0'); has('commander', 'purse = raid.left * .9'); has('commander', '< 2.5).length'); has('commander', '1.5 * Math.min(left, right)');
   has('scouting', '* .65'); has('scouting', 'FEW = 5'); has('scouting', 'FORGET = 3'); has('raiders', 'same.eta *= 0.75'); has('units', "this.scare(p, 7, 0.8, 'captain', u)"); has('units', "isPlated(u.type) && met === 'arrow'"); has('model', "k === 'captain' || k === 'knight'");
+});
+
+test('each commander has a distinct human and fantasy woodcut in the planner and field guide', () => {
+  const faces = new Set<string>();
+  for (const army of armies) for (const { style } of LEADERS) {
+    const path = commanderPortrait(army, style), p = { ...START, army, style };
+    assert.ok(path.includes(`/${army}-`));
+    const bytes = readFileSync(`public${path}`);
+    assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+    faces.add(bytes.toString('base64'));
+    assert.equal(topicPortrait(TOPICS.find(t => t.id === 'commander-plan')!, p), path);
+    assert.equal(topicPortrait(TOPICS.find(t => t.id === 'commander-six')!, p), path);
+  }
+  assert.equal(faces.size, 12);
+});
+
+test('scouts follow the actual leader across saves, succession and fantasy rotations', () => {
+  const seed = 4, intel = { waves: 4, returns: {}, best: 'footman', threat: 'walls', side: 'left', fresh: true } as const;
+  assert.deepEqual(commanderOf({ seed }), { army: 'classic', n: 1, style: styleOf(seed, 1) });
+  assert.deepEqual(commanderOf({ seed, rival: { n: 2 } }), { army: 'classic', n: 2, style: styleOf(seed, 2) });
+  assert.equal(commanderOf({ seed, army: 'zombies', intel }), null);
+  for (const waves of [1, 4, 5, 9, 10]) {
+    const state = { seed, army: 'fantasy' as const, intel: { ...intel, waves } };
+    const n = 1 + Math.floor(waves / 5);
+    assert.deepEqual(commanderOf(JSON.parse(JSON.stringify(state))), { army: 'fantasy', n, style: styleOf(seed, n) });
+    const report = commandSays(state).join(' ');
+    assert.match(report, /The (orc|troll|goblin) warlord/);
+    assert.doesNotMatch(report, /captain/i);
+  }
 });
