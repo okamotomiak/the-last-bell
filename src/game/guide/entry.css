@@ -108,10 +108,11 @@
 }
 .radar-plot strong { display: block; color: var(--ink); font: 700 1.12em/1.15 var(--title); }
 .radar-plot div:nth-of-type(1) { bottom: 83%; left: 50%; transform: translateX(-50%); }
-.radar-plot div:nth-of-type(2) { top: 41%; left: 85%; }
-.radar-plot div:nth-of-type(3) { top: 82%; left: 72%; transform: translateX(-50%); }
-.radar-plot div:nth-of-type(4) { top: 82%; left: 28%; transform: translateX(-50%); }
-.radar-plot div:nth-of-type(5) { top: 41%; left: 15%; }
+.radar-plot div:nth-of-type(2) { top: 34%; left: 85%; }
+.radar-plot div:nth-of-type(3) { top: 66%; left: 85%; }
+.radar-plot div:nth-of-type(4) { top: 83%; left: 50%; transform: translateX(-50%); }
+.radar-plot div:nth-of-type(5) { top: 66%; left: 15%; }
+.radar-plot div:nth-of-type(6) { top: 34%; left: 15%; }
 
 .radar-plot.comparing { margin-block: 28px 30px; }
 .combat-radar figcaption { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin: 14px 0 10px; }

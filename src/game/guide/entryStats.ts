@@ -2,6 +2,7 @@ import { BEAR } from '../../sim/bearCombat.ts';
 import type { Entry, Fact } from './entries.ts';
 import { statIcons } from './statIcons.ts';
 
+export type ScoreFacts = { score: string; perCredit?: string };
 export type Measure = { label: string; value: string; image: string };
 const story = (key: string) => '/ui/guide/story/' + key + '.webp';
 const headings: Record<string, string> = {
@@ -65,8 +66,13 @@ export function entryStats(entry: Entry) {
       facts.delete(key);
     }
   }
+  // The radar and its disclosure share these facts. Don't repeat them in the detail list.
+  const score = facts.get('Power score');
+  const power: ScoreFacts | undefined = score ? { score, perCredit: facts.get('Power score / cost') } : undefined;
+  facts.delete('Power score');
+  facts.delete('Power score / cost');
   for (const fact of facts) more.push(fact);
-  return { top, stats, more, modes };
+  return { top, stats, more, modes, power };
 }
 
 // Shared labels use the same pictures everywhere. Unusual properties keep

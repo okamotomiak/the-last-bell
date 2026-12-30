@@ -8,15 +8,37 @@ const options = [
   name, ids: (Object.keys(combatProfiles) as CombatId[]).filter(id => entryOf(id).group === group)
     .sort((a, b) => entryOf(a).name.localeCompare(entryOf(b).name, 'en')),
 }));
-const point = (index: number, fraction: number) => {
-  const angle = index * Math.PI * 2 / 5;
-  const radius = Math.min(1, fraction) * 76;
-  return { x: 180 + Math.sin(angle) * radius, y: 114 - Math.cos(angle) * radius };
+type Axes = ReturnType<typeof combatAxes>;
+const cx = 180, cy = 124;
+const point = (axes: Axes, index: number, fraction: number) => {
+  const angle = index * Math.PI * 2 / axes.length;
+  const radius = Math.min(1, fraction) * 78;
+  return { x: cx + Math.sin(angle) * radius, y: cy - Math.cos(angle) * radius };
 };
-const polygon = (axes: ReturnType<typeof combatAxes>, ring?: number) => axes.map(({ ratio }, i) => {
-  const { x, y } = point(i, ring ?? ratio);
+const ring = (axes: Axes, radius: number) => axes.map((_, i) => {
+  const { x, y } = point(axes, i, radius);
   return `${x},${y}`;
 }).join(' ');
+
+function Profile({ axes, compare = false }: { axes: Axes; compare?: boolean }) {
+  // Open the outline at an unavailable stat. A missing score or rate is
+  // neither a measured zero nor a point interpolated from adjacent stats.
+  const gap = axes.findIndex(a => a.ratio === null);
+  const dots = axes.flatMap((_, n) => {
+    const i = (gap + 1 + n) % axes.length;
+    const { ratio, label } = axes[i];
+    return ratio === null ? [] : [{ ...point(axes, i, ratio), label }];
+  });
+  const path = dots.map(({ x, y }, n) => `${n ? 'L' : 'M'}${x},${y}`).join(' ');
+  return <>
+    <path d={path + (gap < 0 ? 'Z' : `L${cx},${cy}Z`)} fill={compare ? '#177e83' : '#de681f'} fillOpacity={compare ? .16 : .55} />
+    <path d={path + (gap < 0 ? 'Z' : '')} fill="none" stroke={compare ? '#125b62' : '#93380f'}
+      strokeWidth="2.5" strokeDasharray={compare ? '5 3' : undefined} />
+    {dots.map(({ label, x, y }) => compare
+      ? <rect key={label} x={x-3} y={y-3} width="6" height="6" fill="#125b62" stroke="#fff4d2" />
+      : <circle key={label} cx={x} cy={y} r="3.5" fill="#ffe6a0" stroke="#792906" strokeWidth="2" />)}
+  </>;
+}
 
 export function CombatRadar({ unit }: { unit: CombatId }) {
   const [compare, setCompare] = useState<CombatId | ''>('');
@@ -25,29 +47,21 @@ export function CombatRadar({ unit }: { unit: CombatId }) {
   const name = entryOf(unit).name;
   return <figure className="combat-radar" aria-label="Base combat stats on fixed scales. Farther out means higher.">
     <div className={other ? 'radar-plot comparing' : 'radar-plot'}>
-      <svg viewBox="0 0 360 218" aria-hidden="true">
+      <svg viewBox={`0 0 ${2 * cx} ${2 * cy}`} aria-hidden="true">
         <g stroke="var(--rule)" fill="none">
-          {[1, .8, .6, .4, .2].map(r => <polygon key={r} points={polygon(axes, r)} fill="#cea052" fillOpacity=".07" />)}
+          {[1, .8, .6, .4, .2].map(r => <polygon key={r} points={ring(axes, r)} fill="#cea052" fillOpacity=".07" />)}
           {axes.map(({ label }, i) => {
-            const { x, y } = point(i, 1);
-            return <line key={label} x1="180" y1="114" x2={x} y2={y} />;
+            const { x, y } = point(axes, i, 1);
+            return <line key={label} x1={cx} y1={cy} x2={x} y2={y} />;
           })}
         </g>
-        <polygon points={polygon(axes)} stroke="#93380f" strokeWidth="2.5" fill="#de681f" fillOpacity=".55" />
-        {other && <polygon points={polygon(other)} stroke="#125b62" strokeWidth="2.5" strokeDasharray="5 3" fill="#177e83" fillOpacity=".16" />}
-        {axes.map(({ label, ratio }, i) => {
-          const { x, y } = point(i, ratio);
-          return <circle key={label} cx={x} cy={y} r="3.5" fill="#ffe6a0" stroke="#792906" strokeWidth="2" />;
-        })}
-        {other && other.map(({ label, ratio }, i) => {
-          const { x, y } = point(i, ratio);
-          return <rect key={label} x={x-3} y={y-3} width="6" height="6" fill="#125b62" stroke="#fff4d2" />;
-        })}
+        <Profile axes={axes} />
+        {other && <Profile axes={other} compare />}
       </svg>
       {axes.map(({ label, value }, i) => <div key={label}>
         {label}
-        <strong aria-label={`${name} ${value}`}>{value}</strong>
-        {other && <strong aria-label={`${entryOf(compare).name} ${other[i].value}`}>{other[i].value}</strong>}
+        <strong aria-label={`${name} ${label} ${value}`}>{value}</strong>
+        {other && <strong aria-label={`${entryOf(compare).name} ${label} ${other[i].value}`}>{other[i].value}</strong>}
       </div>)}
     </div>
     <figcaption>

@@ -31,6 +31,7 @@ import { TROOP_COST, bodyCost, engineCost } from '../../sim/armies.ts';
 import { unlockAfter } from '../../sim/unlocks.ts';
 import { gripOf, limpOf, type Scar } from '../../sim/wounds.ts';
 import { ENEMIES, RAIDERS } from '../story.ts';
+import { RIDER, powerOf, worthText } from './power.ts';
 import { bodyStats, combatStats } from './combatProfiles.ts';
 
 export type Fact = [label: string, value: string];
@@ -80,7 +81,16 @@ const isFlat = (k: Kind) => SPEC[k].mat === 'trap' && k !== 'logroll' || k === '
 
 // ---- one helper for each sort of object ----
 const all: Entry[] = [];
-const add = (group: Group, id: string, name: string, icon: string, facts: Fact[], t: Text) => { all.push({ id, name, icon, group, facts, ...t }); };
+const add = (group: Group, id: string, name: string, icon: string, facts: Fact[], t: Text) => {
+  const power = powerOf(id), rider = RIDER[id];
+  if (power) {
+    facts.push(['Power score', power.power.toLocaleString('en-US')]);
+    if (power.worth !== null) facts.push(['Power score / cost', worthText(power.worth)]);
+  } else if (rider) {
+    facts.push(['Power score', 'Counted with the ' + UNIT_SPEC[rider].name.toLowerCase()]);
+  }
+  all.push({ id, name, icon, group, facts, ...t });
+};
 /** What it takes to have this in the Long Siege. */
 const long = (k: Kind | UnitKind): Fact[] => { const i = lockOf(k, []); return k === 'bridge' || k === 'villager' ? [] : [...(unlockAfter(k)?[['In Survival','After wave '+unlockAfter(k)] as Fact]:[]), ['In the Long Siege', k === 'longbow' ? priceText(trainingPrice(k)) + ' per pair' : priceText(PRICE[k])], ...(i ? [['Unlocked by', i.name] as Fact] : [])]; };
 const piece = (group: Group, k: Kind, more: Fact[], t: Text) => add(group, k, SPEC[k].name, k, [['Cost', price(SPEC[k].cost)], ...(SPEC[k].mat === 'trap' || isStairs(k) ? [] : [['Weight', kg(weight(k))] as Fact]), ['Size', size(k)], ...more, ...long(k)], t);
@@ -934,7 +944,7 @@ raider('batSwarm', [['Army', 'Classic'], ['In a swarm', '5 bats'], ['Harm', 'Nex
   bad: ['Spread your archers over two or three places', 'Keep a guard beside them. Swords work well on bats'], also: ['archer', 'crossbow', 'harpy'],
   know: { text: 'Vampire bats can run. They bound along on their folded wings, which are much stronger than their legs.', source: 'Wikipedia, Common vampire bat', url: 'https://en.wikipedia.org/wiki/Common_vampire_bat' },
 });
-raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Range', '2.7 m'], ['Damage', '1 to 2 HP'], ['Blast', 'Reaches both sides']], {
+raider('powderGoblin', [['Army', 'Fantasy'], ['Fuse', 'One second'], ['Blast', 'Reaches both sides']], {
   what: 'A goblin with a keg of powder on its back and no plan for afterwards.',
   how: ['It runs at the thickest crowd it can find, stops to light the fuse, then dives at them as the keg blows up.', 'Shut out, it goes for the weakest spot in your wall. How the wall is built decides the rest. One keg opens a gate or a fence, and sends loose stones flying. Mortar holds more of the wall together, so it usually takes a second keg. A wall two stones thick holds longest.', 'A ready-made castle cracks too. It takes about three to five kegs in the same place to bring a tower down, where a demolitionist needs two or three barrels.', 'They keep clear of each other while a fuse burns, and the next one aims for the cracks.', 'Any hit while the fuse burns puts it out. If the goblin falls on the way, the keg stays quiet.'],
   steps: ['Small, fast and leaning forward.', 'It stops and a spark appears.', 'One second later everyone near it is on the ground.'],

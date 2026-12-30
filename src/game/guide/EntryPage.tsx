@@ -86,7 +86,7 @@ export function EntryPage({ entry, go, spot, demo, watch }: Props) {
   const [steps, good, bad] = GROUPS[group as Group].heads;
   const foe = group === 'raiders' || group === 'siege';
   const animal = id === 'bear' || id === 'dog';
-  const { top, stats, more, modes } = entryStats(entry);
+  const { top, stats, more, modes, power } = entryStats(entry);
   const touch = coarse(), own = useGame(g => g.own);
   const say = (t: string) => words(t, touch, own);
   useEffect(() => {
@@ -109,7 +109,7 @@ export function EntryPage({ entry, go, spot, demo, watch }: Props) {
     </header>
     <StatStrip primary values={top} />
     <Safety entry={entry} go={go} />
-    <CombatPanel entry={entry} stats={stats} go={go} />
+    <CombatPanel entry={entry} stats={stats} power={power} go={go} />
     {foe && <details id="g-stop">
       <summary><Icon n="shield" size={26} />{bad}</summary>
       <ul>{entry.bad.map(t => <li key={t}>{say(t)}</li>)}</ul>

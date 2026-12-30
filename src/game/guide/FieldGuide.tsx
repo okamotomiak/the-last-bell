@@ -13,12 +13,13 @@ import { B, Seg, usePick, useTick } from '../ui/bits.tsx';
 import { Icon } from '../ui/icons.tsx';
 import { DEMOS } from './demos.ts';
 import { ENTRIES, GROUPS, entryOf, words, type Entry, type Group } from './entries.ts';
-import { ANSWERS, FOES, PAGES, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
+import { ANSWERS, FOES, PAGES, POWER, SHELVES, TAGS, mark, search, setOf, tagged, type Tag } from './find.ts';
 import { closeup } from '../view/closeup.ts';
 import { MODELS, modelOf, modelView } from './models.ts';
 import { guidePicture } from '../portraits.ts';
 import { COMMANDER, TOPICS, topicOf, topicPortrait, type Plan, type Topic } from './commander.ts';
 import { CommanderPage, useRaidPlan } from './Commander.tsx';
+import { PowerPage } from './Power.tsx';
 import { EntryPage } from './EntryPage.tsx';
 import { storyCue, type StoryPanel } from './stories.ts';
 import { closeGuide, now, openGuide, view } from './open.tsx';
@@ -107,7 +108,7 @@ function IllustratedPage({ e, go: navigate, spot }: PageProps) {
 
 /** The picture of a page, or its icon while there is none. */
 function Face({ e, size, plan }: { e: Entry | Topic; size: number; plan?: Plan }) { if ('face' in e) return <img className="g-face" src={plan ? topicPortrait(e, plan) : e.face} alt="" width={size} height={size} loading="lazy" />; const src = guidePicture(e.id); return src ? <img className="g-face" src={src} alt="" width={size} height={size} loading="lazy" /> : <Icon n={e.icon} size={size} />; }
-const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : topicOf(id)?.name ?? (isPage(id) ? entryOf(id).name : 'Front page'));
+const CHART = 'chart', isPage = (id: string) => ENTRIES.some(e => e.id === id), nameOf = (id: string) => (id === CHART ? 'What beats what' : id === POWER.id ? POWER.name : topicOf(id)?.name ?? (isPage(id) ? entryOf(id).name : 'Front page'));
 type Go = (to: string, spot?: string) => void;
 type PageProps = { e: Entry; go: Go; spot: { current: string | undefined } };
 
@@ -123,7 +124,10 @@ function Front({ go, tag, setTag, plan }: { go: Go; plan: Plan; tag: Tag | null;
     <article className="g-page g-wide scroll" aria-labelledby="g-name" tabIndex={-1}>
       <h2 id="g-name" ref={head} tabIndex={-1} className="sr-only">Front page</h2>
       {f && <section className="g-now"><h3>{f.title}</h3><p>Open one to see how to stop it.</p><ul className="g-cards">{f.ids.map(id => card(entryOf(id), id === f.taker ? 'Took the bell' : 'How to stop it'))}</ul></section>}
-      <button type="button" className="g-tochart" onClick={() => go(CHART)}><Icon n="shield" size={30} /><span><b>What beats what</b>Every raider against everything you can build, on one page</span></button>
+      <div className="guide-charts">
+        <button type="button" className="g-tochart" onClick={() => go(CHART)}><Icon n="shield" size={30} /><span><b>What beats what</b>Find counters to every raider.</span></button>
+        <button type="button" className="g-tochart" onClick={() => go(POWER.id)}><Icon n="research" size={30} /><span><b>{POWER.name}</b>{POWER.line}</span></button>
+      </div>
       <section id="g-shelf-commander"><h3>{COMMANDER}</h3><p>Who leads the raiders, what they know of your castle, and whom they would send.</p><ul className="g-cards">{TOPICS.map(t => <li key={t.id}><button type="button" className="g-card" data-page={t.id} onClick={() => go(t.id)}><Face e={t} plan={plan} size={72} /><b>{t.name}</b></button></li>)}</ul></section>
       {SHELVES.map(s => <section key={s.group} id={`g-shelf-${s.group}`}><h3>{s.name} <small>{s.count}</small></h3>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}
         {s.sets.map((x, i) => { const list = x.pages.filter(e => s.group !== 'raiders' || tagged(e.id, tag)); return list.length > 0 && <div key={i}>{x.name && <h4>{x.name}</h4>}<ul className="g-cards">{list.map(e => card(e))}</ul></div>; })}</section>)}
@@ -163,6 +167,7 @@ export default function FieldGuide() {
     const pressed = (k: KeyboardEvent) => {
       const el = k.target as HTMLElement, g = useGame.getState(); if (k.metaKey || k.ctrlKey || k.altKey || g.dialog) return;
       if (el === box.current) { if (k.key === 'Escape') { k.stopPropagation(); if (typed) setTyped(''); else el.blur(); } return; }
+      if (k.key === 'Escape' && el.closest('.p-plot[data-picked]')) return;
       if (typing(el) || (k.key !== 'Escape' && el.matches('input, [role=slider]'))) return; const m = meaning(k, 'build', g.own, g.single);
       const did = k.key === 'ArrowRight' && turns ? () => go(by(1).id) : k.key === 'ArrowLeft' && turns ? () => go(by(-1).id) : k.key === 'Backspace' ? back : k.key === '/' && single ? () => { setList(true); setTimeout(() => box.current?.focus()); } : k.key === 'Escape' ? () => (list ? setList(false) : closeGuide()) : m === 'yard' ? reset : m === 'focus' ? () => {} : null;
       if (!did) return; k.stopPropagation(); if (k.key.startsWith('Arrow') || k.key === '/' || k.key === 'Backspace') k.preventDefault(); did();
@@ -175,19 +180,19 @@ export default function FieldGuide() {
     <div className="guide">
       <header className="g-top"><B n="close" label="Close the field guide" k="Esc" go={closeGuide} />{past.length > 0 && <B n="history" label={`Back to ${nameOf(past.at(-1)!)}`} text="Back" k="Backspace" go={back} className="g-back" />}
         <h1><button type="button" onClick={() => go('')} aria-label="Field guide, front page">Field guide</button></h1>
-        <nav className="g-trail" aria-label="Where you are">{e ? <><button type="button" onClick={() => shelf(e.group)}>{GROUPS[e.group as Group].name}</button>{set && <span>{set}</span>}<b aria-current="page">{e.name}</b></> : topic ? <><button type="button" onClick={() => shelf('commander')}>{COMMANDER}</button><b aria-current="page">{topic.name}</b></> : id === CHART && <b aria-current="page">What beats what</b>}</nav>
+        <nav className="g-trail" aria-label="Where you are">{e ? <><button type="button" onClick={() => shelf(e.group)}>{GROUPS[e.group as Group].name}</button>{set && <span>{set}</span>}<b aria-current="page">{e.name}</b></> : topic ? <><button type="button" onClick={() => shelf('commander')}>{COMMANDER}</button><b aria-current="page">{topic.name}</b></> : (id === CHART || id === POWER.id) && <b aria-current="page">{nameOf(id)}</b>}</nav>
         <div className="g-turn"><B n="menu" label="All pages" text="Find a page" on={list} go={() => setList(!list)} className="g-all" />{turns && <><B n="back" label={`Previous page: ${by(-1).name}`} text={by(-1).name} k="Left arrow" go={() => go(by(-1).id)} className="g-step" /><B n="next" label={`Next page: ${by(1).name}`} text={by(1).name} k="Right arrow" go={() => go(by(1).id)} className="g-step g-next" /></>}</div>
       </header>
       <nav ref={nav} className="g-list scroll" data-open={list} aria-label="Pages">
-        <form role="search" className="g-find" onSubmit={k => { k.preventDefault(); if (hits[0]) { go(hits[0].page.id); setTyped(''); } }}><input ref={box} type="search" value={typed} onChange={k => setTyped(k.target.value)} placeholder={`Search ${PAGES.length + TOPICS.length} pages`} aria-label="Search the field guide" autoComplete="off" enterKeyHint="go" /></form>
+        <form role="search" className="g-find" onSubmit={k => { k.preventDefault(); if (hits[0]) { go(hits[0].page.id); setTyped(''); } }}><input ref={box} type="search" value={typed} onChange={k => setTyped(k.target.value)} placeholder={`Search ${PAGES.length + TOPICS.length + 1} pages`} aria-label="Search the field guide" autoComplete="off" enterKeyHint="go" /></form>
         {typed.trim() ? <div className="g-hits"><p role="status">{hits.length ? `${hits.length} ${hits.length === 1 ? 'page' : 'pages'}` : 'Nothing found. Try another word.'}</p><ul>{hits.map(h => line(h.page, h.line))}</ul></div> : <>
-          <ul className="g-first"><li><button type="button" aria-current={!turns && id !== CHART ? 'page' : undefined} onClick={() => go('')}><Icon n="home" size={24} /><span>Front page</span></button></li><li><button type="button" aria-current={id === CHART ? 'page' : undefined} onClick={() => go(CHART)}><Icon n="shield" size={24} /><span>What beats what</span></button></li></ul>
+          <ul className="g-first"><li><button type="button" aria-current={!turns && id !== CHART && id !== POWER.id ? 'page' : undefined} onClick={() => go('')}><Icon n="home" size={24} /><span>Front page</span></button></li><li><button type="button" aria-current={id === CHART ? 'page' : undefined} onClick={() => go(CHART)}><Icon n="shield" size={24} /><span>What beats what</span></button></li><li><button type="button" aria-current={id === POWER.id ? 'page' : undefined} onClick={() => go(POWER.id)}><Icon n="research" size={24} /><span>{POWER.name}</span></button></li></ul>
           <section><h2><button type="button" aria-expanded={open.has('commander')} onClick={() => turn('commander')}><i aria-hidden /><span>{COMMANDER}</span><small>{TOPICS.length}</small></button></h2>{open.has('commander') && <ul>{TOPICS.map(t => line(t))}</ul>}</section>
           {SHELVES.map(s => { const on = open.has(s.group); return <section key={s.group}><h2><button type="button" aria-expanded={on} onClick={() => turn(s.group)}><i aria-hidden /><span>{s.name}</span><small>{s.count}</small></button></h2>
             {on && <>{s.group === 'raiders' && <Tags tag={tag} set={setTag} />}{s.sets.map((x, i) => { const pages = x.pages.filter(p => s.group !== 'raiders' || tagged(p.id, tag)); return pages.length > 0 && <div key={i}>{x.name && <h3>{x.name}</h3>}<ul>{pages.map(p => line(p))}</ul></div>; })}</>}</section>; })}</>}
       </nav>
       {list && <button type="button" className="g-shade" aria-label="Close the list" onClick={() => setList(false)} />}
-      {e ? <IllustratedPage e={e} go={go} spot={spot} /> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
+      {e ? <IllustratedPage e={e} go={go} spot={spot} /> : topic ? <CommanderPage {...raid} id={topic.id} go={go} /> : id === CHART ? <Chart go={go} tag={tag} setTag={setTag} /> : id === POWER.id ? <PowerPage go={go} /> : <Front plan={raid.p} go={go} tag={tag} setTag={setTag} />}
     </div>
   );
 }

@@ -1,66 +1,66 @@
-import { BEAR } from '../../sim/bearCombat.ts';
 import { ACT } from '../../sim/golem.ts';
 import { UNIT_SPEC, type FieldKind } from '../../sim/model.ts';
 import { LONGBOW_REACH, REACH, SIGHT } from '../../sim/ranges.ts';
-import { baseSpeed, bodyShape, FLIGHT_SPEED, FOLK, isRaiderKind, unitMass } from '../../sim/roster.ts';
+import { FOLK, isRaiderKind, unitMass } from '../../sim/roster.ts';
 import { POINT } from '../../sim/pikes.ts';
 import { CHARGE, SLAM, SPEAR } from '../../sim/saddle.ts';
 import { SMASH } from '../../sim/clubs.ts';
 import { TAKES } from '../../sim/irregulars.ts';
 import { CLAWS } from '../../sim/zombear.ts';
 import { RELOAD } from '../../sim/spanning.ts';
-import { HZ, TUNE } from '../../sim/tune.ts';
+import { HZ } from '../../sim/tune.ts';
+import { animals, travelSpeed } from './combatBase.ts';
+import { BLOWS, pageOfKind, powerOf } from './power.ts';
 
-export type CombatStats = { hp: number; speed: number; range: number; interval: number; damage: number };
+export type CombatStats = { hp: number; speed: number; range: number; interval: number | null; damage: number; minDamage?: number; power: number | null };
 
 // One linear scale per axis for all base units. Never fit the scale to the
 // current selection. Frequency increases outward, time between attacks falls.
-export const radarScale = { hp: 30, speed: 10, range: 40, attacksPerSecond: 2, damage: 5 } as const;
+export const radarScale = { hp: 30, speed: 10, range: 40, attacksPerSecond: 2, damage: 5, power: 1500 } as const;
 const number = (value: number) => +value.toFixed(2);
 export function combatAxes(stats: CombatStats) {
+  const rate = stats.interval === null ? null : 1 / stats.interval;
+  const harm = stats.minDamage === undefined ? stats.damage : `${stats.minDamage} to ${stats.damage}`;
   return [
     { label: 'Health', value: `${stats.hp} HP`, ratio: stats.hp / radarScale.hp },
     { label: 'Speed', value: `${stats.speed.toFixed(1)} m/s`, ratio: stats.speed / radarScale.speed },
     { label: 'Range', value: `${number(stats.range)} m`, ratio: stats.range / radarScale.range },
-    { label: 'Attack rate', value: `${number(1 / stats.interval)}/s`, ratio: 1 / stats.interval / radarScale.attacksPerSecond },
-    { label: 'Damage', value: `${stats.damage} HP`, ratio: stats.damage / radarScale.damage },
+    { label: 'Attack rate', value: rate === null ? 'Once' : `${number(rate)}/s`, ratio: rate === null ? null : rate / radarScale.attacksPerSecond },
+    { label: 'Damage', value: `${harm} HP`, ratio: stats.damage / radarScale.damage },
+    { label: 'Power', value: stats.power?.toLocaleString('en-US') ?? 'Paired', ratio: stats.power === null ? null : stats.power / radarScale.power },
   ];
 }
-
 
 // Use the same build for weight and speed. The roster can also spawn a
 // heavier or lighter individual. Riders travel at their mount's pace.
 const heavy = (type: FieldKind) => isRaiderKind(type) ? FOLK[type].big >= .5 : type === 'guard' || type === 'knight';
-export function travelSpeed(type: FieldKind): number {
-  const mount = type === 'mountedArcher' ? 'bayHorse' : type === 'reliefCavalry' ? 'warhorse' : type === 'griffinKnight' ? 'griffin' : type;
-  const pace = isRaiderKind(mount) ? FOLK[mount].pace : 1;
-  return FLIGHT_SPEED[mount] ?? baseSpeed(TUNE.raiderSpeed, pace, bodyShape(mount, heavy(mount)).size);
+
+const B = BLOWS;
+function fighter(kind: FieldKind, range = 1.35, interval: number | null = B.raider.every / HZ, damage = 1): CombatStats {
+  return { hp: UNIT_SPEC[kind].hp, speed: travelSpeed(kind), range, interval, damage, power: powerOf(pageOfKind(kind))?.power ?? null };
 }
 
-function fighter(kind: FieldKind, range = 1.35, interval = 72 / HZ, damage = 1): CombatStats {
-  return { hp: UNIT_SPEC[kind].hp, speed: travelSpeed(kind), range, interval, damage };
-}
-
-// One repeatable attack per profile. Damage is per successful hit, before
-// armour. A mount's attack belongs to the mount, not its rider.
+// Plot the ordinary attack before armour. Power reflects the whole unit,
+// including its mount, an entire swarm or other attacks. A one-off blast
+// has no recurring attack rate and a mount has no separate score.
 export const combatProfiles = {
-  archer: fighter('archer', REACH, 2.88),
-  longbow: fighter('longbow', LONGBOW_REACH, 3.4),
-  crossbow: fighter('crossbow', REACH, RELOAD, 3),
-  guard: fighter('guard', 1.35, 56 / HZ),
-  knight: fighter('knight', 1.35, 50 / HZ, 2),
-  mason: fighter('mason', 1.35, 84 / HZ),
-  villager: fighter('villager', 1.14, 84 / HZ),
-  pikeman: fighter('pikeman', POINT, 66 / HZ),
-  vanguard: fighter('vanguard', 1.35, 56 / HZ),
-  demolitionist: fighter('demolitionist', 1.35, 56 / HZ),
+  archer: fighter('archer', REACH, B.bow.archer),
+  longbow: fighter('longbow', LONGBOW_REACH, B.bow.longbow),
+  crossbow: fighter('crossbow', REACH, RELOAD, B.bolt),
+  guard: fighter('guard', 1.35, B.sword.every / HZ),
+  knight: fighter('knight', 1.35, B.longSword.every / HZ, B.longSword.harm),
+  mason: fighter('mason', 1.35, B.fists.every / HZ),
+  villager: fighter('villager', 1.14, B.fists.every / HZ),
+  pikeman: fighter('pikeman', POINT, B.pike.every / HZ),
+  vanguard: fighter('vanguard', 1.35, B.sword.every / HZ),
+  demolitionist: fighter('demolitionist', 1.35, B.sword.every / HZ),
   reliefCavalry: fighter('reliefCavalry', CHARGE.close, CHARGE.every / HZ, CHARGE.lance),
   griffinKnight: fighter('griffinKnight', SPEAR.reach, SPEAR.every / HZ, SPEAR.harm),
   griffin: fighter('griffin', SLAM.r, SLAM.rest / HZ, SLAM.harm),
-  giantEagle: fighter('giantEagle', .75, 130 / HZ, 2),
-  bear: { hp: BEAR.hp, speed: baseSpeed(TUNE.raiderSpeed, BEAR.pace, bodyShape('warg', true).size),
-    range: BEAR.reach, interval: BEAR.swipe / HZ, damage: BEAR.damage },
-  dog: { hp: 3, speed: baseSpeed(TUNE.raiderSpeed, 2.04, 0), range: 1.06, interval: 43 / HZ, damage: 1 },
+  giantEagle: fighter('giantEagle', .75, B.talons.every / HZ, B.talons.eagle),
+  bear: { ...animals.bear, power: powerOf('bear')!.power },
+  dog: { ...animals.dog, power: powerOf('dog')!.power },
+  powderGoblin: { ...fighter('powderGoblin', B.keg.blast, null, B.keg.harm), minDamage: 1 },
   footman: fighter('footman'),
   axeman: fighter('axeman'),
   shield: fighter('shield'),
@@ -71,21 +71,21 @@ export const combatProfiles = {
   sapper: fighter('sapper'),
   zombie: fighter('zombie'),
   necromancer: fighter('necromancer'),
-  orc: fighter('orc', 1.35, 62 / HZ),
-  blackKnight: fighter('blackKnight', 1.35, 56 / HZ, 2),
-  bowman: fighter('bowman', SIGHT, 190 / HZ),
-  orcbow: fighter('orcbow', SIGHT, 190 / HZ),
-  mountedArcher: fighter('mountedArcher', SIGHT, 224 / HZ),
+  orc: fighter('orc', 1.35, B.orc.every / HZ),
+  blackKnight: fighter('blackKnight', 1.35, B.blackKnight.every / HZ, B.blackKnight.harm),
+  bowman: fighter('bowman', SIGHT, B.bow.raider),
+  orcbow: fighter('orcbow', SIGHT, B.bow.raider),
+  mountedArcher: fighter('mountedArcher', SIGHT, B.bow.saddle),
   stealthGrappler: fighter('stealthGrappler', 6, (TAKES.knife + 70) / HZ),
-  troll: fighter('troll', 2.35, 103 / HZ, 2),
-  siegeGiant: fighter('siegeGiant', 2.1, SMASH / HZ, 2),
-  golem: fighter('golem', 3.5, ACT.strike / HZ, 3),
-  dornak: fighter('dornak', 3.3, 5, 2),
-  warg: fighter('warg', 1.35, 49 / HZ),
-  zombear: fighter('zombear', CLAWS.reach, CLAWS.every / HZ, 3),
-  harpy: fighter('harpy', .75, 130 / HZ),
-  wyvern: fighter('wyvern', 2.6, 80 / HZ, 2),
-  batSwarm: fighter('batSwarm', .8, 96 / HZ),
+  troll: fighter('troll', B.troll.reach, B.troll.every / HZ, B.troll.harm),
+  siegeGiant: fighter('siegeGiant', 2.1, SMASH / HZ, B.giant.harm),
+  golem: fighter('golem', B.golem.reach, ACT.strike / HZ, B.golem.harm),
+  dornak: fighter('dornak', B.dornak.reach, B.dornak.every / HZ, B.dornak.harm),
+  warg: fighter('warg', 1.35, B.bite.every / HZ),
+  zombear: fighter('zombear', CLAWS.reach, CLAWS.every / HZ, B.claws.harm),
+  harpy: fighter('harpy', .75, B.talons.every / HZ, B.talons.harpy),
+  wyvern: fighter('wyvern', B.wyvern.reach, B.wyvern.bite / HZ, B.wyvern.harm),
+  batSwarm: fighter('batSwarm', .8, B.bat.every / HZ, B.bat.harm),
 } satisfies Record<string, CombatStats>;
 
 export type CombatId = keyof typeof combatProfiles;
@@ -97,13 +97,13 @@ export function combatStats(id: CombatId) {
     Health: axes[0].value,
     Speed: axes[1].value,
     Range: axes[2].value,
-    'Attack interval': `${number(profile.interval)} s`,
+    'Attack interval': profile.interval === null ? 'Once' : `${number(profile.interval)} s`,
     Damage: axes[4].value,
   };
 }
 
 export function bodyStats(kind: FieldKind) {
-  const id = kind === 'ladder' ? 'ladderman' : kind;
+  const id = pageOfKind(kind);
   const stats = hasProfile(id) ? combatStats(id) : {
     Health: `${UNIT_SPEC[kind].hp} HP`, Speed: `${travelSpeed(kind).toFixed(1)} m/s`,
   };
@@ -113,6 +113,7 @@ export function bodyStats(kind: FieldKind) {
 // Explain which attack the figures describe when a unit has several.
 export const attackNotes: Partial<Record<CombatId, string>> = {
   bear: 'A running charge can pin a target for two bites.',
+  powderGoblin: 'One blast. It deals 2 HP of damage near the centre and 1 HP at the edge.',
   dog: 'One dog’s bite. A pack can bring down much larger prey.',
   longbow: 'Per archer, on level ground. The hire price covers both archers.',
   archer: 'On level ground. Height adds range, heavy rain cuts it.',

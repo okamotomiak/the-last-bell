@@ -62,11 +62,15 @@ test('every illustrated entry shows its facts once, with cost, weight and health
   for (const entry of PAGES) {
     const { id } = entry;
     const facts = entry.facts.filter(([key]) => entry.group !== 'people' || (key !== 'Wave cost' && key !== 'Kill XP'));
-    const { top, stats, modes, more } = entryStats(entry);
+    const { top, stats, modes, more, power } = entryStats(entry);
     const first = ['Cost', 'Before ties', 'Wave cost', 'With crew', 'Weight', 'Health'];
     assert.deepEqual(top.map(s => s.value), first.flatMap(label => facts.filter(([k]) => k === label).map(([, v]) => v)), id);
     for (const { image } of [...top, ...stats]) assert.ok(existsSync('public' + image), image);
     const rendered = [...top, ...stats.filter(s => s.label !== 'Damage against a braced target')].map(s => s.value);
+    if (power) {
+      rendered.push(power.score);
+      if (power.perCredit) rendered.push(power.perCredit);
+    }
     rendered.push(...[...more, ...modes].map(([, v]) => v));
     assert.deepEqual(rendered.sort(), facts.map(([, v]) => v).sort(), id);
     if (hasProfile(id)) {
@@ -74,7 +78,7 @@ test('every illustrated entry shows its facts once, with cost, weight and health
       assert.deepEqual([top.at(-1)?.value, ...stats.slice(0, 4).map(s => s.value)], Object.values(values), id);
       assert.deepEqual(stats.slice(0, 4).map(s => s.label), ['Speed', 'Range', 'Attack interval', 'Damage'], id);
     } else if (entry.group === 'raiders' || entry.group === 'people') {
-      assert.ok(['bayHorse', 'warhorse', 'powderGoblin'].includes(id), 'Missing combat profile for ' + id);
+      assert.ok(['bayHorse', 'warhorse'].includes(id), 'Missing combat profile for ' + id);
     }
     for (const [, v] of facts) assert.doesNotMatch(v, /footm[ae]n/i, id);
   }

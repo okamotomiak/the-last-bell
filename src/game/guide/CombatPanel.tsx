@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
 import { guidePicture } from '../portraits.ts';
 import { entryOf, type Entry } from './entries.ts';
-import { type Measure } from './entryStats.ts';
+import { type Measure, type ScoreFacts } from './entryStats.ts';
 import { attackNotes, hasProfile } from './combatProfiles.ts';
+import { PowerCard } from './Power.tsx';
 import { CombatRadar } from './CombatRadar.tsx';
 import { matchups } from './matchups.ts';
 
@@ -55,7 +56,7 @@ function Matchups({ id, go }: { id: string; go: (id: string) => void }) {
   </div>;
 }
 
-export function CombatPanel({ entry, stats, go }: { entry: Entry; stats: Measure[]; go: (id: string) => void }) {
+export function CombatPanel({ entry, stats, power, go }: { entry: Entry; stats: Measure[]; power?: ScoreFacts; go: (id: string) => void }) {
   const { id, name } = entry;
   const [radar, showRadar] = useState(true);
   const comparable = hasProfile(id);
@@ -76,5 +77,6 @@ export function CombatPanel({ entry, stats, go }: { entry: Entry; stats: Measure
       </div>}
     </section> : <StatStrip values={stats} />}
     <Matchups id={id} go={go} />
+    {power && <PowerCard id={id} {...power} showScore={!radar} go={go} />}
   </>;
 }
