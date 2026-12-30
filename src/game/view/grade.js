@@ -15,18 +15,19 @@ export const HEAT = 6,
 /* Job 0 keeps only fire, 1 shrinks, 2 grows back. */
 const blurF = /* glsl */ `
 varying vec2 st; uniform sampler2D src; uniform vec2 texel; uniform int job;
-vec3 tap(float x,float y){
+vec4 tap(float x,float y){
   vec4 s=texture2D(src,st+texel*vec2(x,y)); vec3 c=min(s.rgb,vec3(6.));
-  if(job>0) return c;
+  if(job>0) return vec4(c,s.a);
   // Only particles and what is lit from inside lift alpha over 1, so a white tunic by the fire stays a tunic. Colour then parts flame from dust.
   // Runes burn green, and nothing else that lifts alpha does.
   float hot=smoothstep(.015,.07,s.a-1.)*max(smoothstep(1.9,3.4,c.r/max(c.b,.02))*smoothstep(.3,.8,c.r),smoothstep(1.8,2.8,c.g/max(c.r,.02))*smoothstep(.3,.8,c.g)*.085);
-  return c*hot;
+  // Lamps and lit windows lift alpha a third as far as fire. How much of the light is theirs goes along in alpha, so that bloomed can hold it down.
+  return vec4(c,c.r*(1.-smoothstep(.035,.055,s.a-1.)))*hot;
 }
 void main(){
-  vec3 c=tap(-1.,-1.)+tap(1.,-1.)+tap(-1.,1.)+tap(1.,1.);
+  vec4 c=tap(-1.,-1.)+tap(1.,-1.)+tap(-1.,1.)+tap(1.,1.);
   c=c*.125+(tap(-2.,0.)+tap(2.,0.)+tap(0.,-2.)+tap(0.,2.))*.0625+tap(0.,0.)*.25;
-  gl_FragColor=vec4(c*(job==2?1.1:1.),1.);
+  gl_FragColor=c*(job==2?1.1:1.);
 }`;
 export const grading = airTaps + /* glsl */ `
 uniform sampler2D glow, depth, murk, bank; uniform vec3 sunTint, sunWay, eyeAt, mistTint, dustTint, smokeTint, tone; uniform mat4 toWorld; uniform vec4 slope, drift; uniform vec2 mist; uniform float murkAmount; uniform float aspect, clock, shadeAmount, glowAmount, focus, soft, bars; uniform vec2 range;
@@ -96,9 +97,13 @@ vec3 lensed(sampler2D image,vec2 uv){
 vec3 toned(vec3 c){ float l=max(1e-4,dot(c,vec3(.2126,.7152,.0722))); return max(vec3(0.),mix(vec3(l),c,tone.z))*tone.x*clamp(pow(l/.18,tone.y-1.),.7,1.4); }
 float barred(vec2 uv){ return bars>0. ? step(abs(uv.y-.5),aspect/bars*.5) : 1.; }
 // Small torches need the push, a burning wall must not wash out.
+const float LAMPS=.14;
 vec3 bloomed(vec3 c,vec2 uv){
   if(glowAmount<=0.) return c;
-  vec3 g=texture2D(glow,uv).rgb*glowAmount; g*=g.g>g.r?vec3(.5,.8,.62):vec3(1.,.74,.46);
+  vec4 all=texture2D(glow,uv)*glowAmount; vec3 g=all.rgb;
+  // However many windows are lit, together they add no more than a soft halo, and the stone round them stays stone.
+  float lamps=min(all.a,g.r); g*=1.-lamps*lamps/(lamps+LAMPS)/max(g.r,1e-4);
+  g*=g.g>g.r?vec3(.5,.8,.62):vec3(1.,.74,.46);
   return c+g/(1.+max(g.r,g.g)*1.3)*(1.-.75*smoothstep(.4,1.3,max(c.r,c.g*.8)));
 }
 `;
@@ -112,7 +117,7 @@ export function grade(render, clear) {
   };
   const pass = (fragmentShader, extra, more) => new T.ShaderMaterial({ vertexShader: vertex, fragmentShader, uniforms: extra, depthTest: false, depthWrite: false, ...more });
   const b = { src: U(null), texel: U(new T.Vector2()), job: U(0) };
-  const thin = airPass(render), down = pass(blurF, b), up = pass(blurF, b, { transparent: true, blending: T.AdditiveBlending });
+  const thin = airPass(render), down = pass(blurF, b), up = pass(blurF, b, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor });
   let steps = [];
   const buffer = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
   const blur = (from, to, material, job) => {
