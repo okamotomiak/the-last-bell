@@ -11,6 +11,7 @@ import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame } from '../store.ts';
 import { B } from './bits.tsx';
 import { Icon, UnitIcon } from './icons.tsx';
+import { ScoutBadges } from './WaveBadges.tsx';
 import './promotions.css';
 
 const marks = {
@@ -20,7 +21,7 @@ const marks = {
 /** What is known of the raiders' plans. */
 export function Scouts({ of, compact }: { of: CommandIntel | null; compact?: boolean }) {
   if (!of) return null;
-  const lines = commandSays(of), commander = commanderOf(of);
+  const lines = commandSays(of, !compact), commander = commanderOf(of);
   if (!lines.length) return null;
   const size = compact ? 36 : commander ? 56 : 44;
   const face = commander
@@ -29,7 +30,8 @@ export function Scouts({ of, compact }: { of: CommandIntel | null; compact?: boo
   const report = <p className="scout-note">
     {!compact && <>{face}<b>Word from the road</b><br/></>}
     {lines.join(' ')}
-    {commander && canRead() && <><br/><button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}
+    {compact && commander && <ScoutBadges castle={of.scouted}/>}
+    {commander && canRead() && <>{!compact && <br/>}<button type="button" className="about" onClick={() => openGuide('commander-six')}>How this commander thinks</button></>}
   </p>;
   return compact ? <details className="wave-scout">
     <summary>{face}Word from the road</summary>{report}
