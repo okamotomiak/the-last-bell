@@ -8,6 +8,7 @@ import { graphics, MODEL_BUDGET, type Step } from '../graphics.ts';
 import { affordable, closeup } from './closeup.ts';
 import { DRAWN } from './marks.ts';
 import { unpackLists, type Lists } from './lodPack.ts';
+import { Sent } from './sent.ts';
 
 /** Only shadows and what is mirrored in water see this layer: everybody who is needed there, with a light model. */
 export const CAST = 2;
@@ -105,7 +106,7 @@ export interface Rows {
 }
 export interface Ball { x: number; y: number; z: number; r: number; size: number }
 interface Level { e: number; tris: number; fine: boolean; index: T.BufferAttribute | T.InterleavedBufferAttribute; geometry: T.BufferGeometry }
-interface Heap { mesh: T.InstancedMesh; at: Map<string, T.InstancedBufferAttribute>; cap: number; n: number }
+interface Heap { mesh: T.InstancedMesh; at: Map<string, T.InstancedBufferAttribute>; sent: WeakMap<T.InstancedBufferAttribute, Sent>; cap: number; n: number }
 const ball: Ball = { x: 0, y: 0, z: 0, r: 0, size: 0 }, BALL = new T.Sphere(new T.Vector3(), 1e5);
 /** All of one batch, shared out over its levels. The batch keeps them in the order they were stamped, and nothing else has to know. */
 export class Crowd {
@@ -141,7 +142,7 @@ export class Crowd {
     if (!h) {
       const g = new T.BufferGeometry(); for (const k in level.geometry.attributes) { const a = level.geometry.attributes[k]; if (!(a as T.InstancedBufferAttribute).isInstancedBufferAttribute) g.setAttribute(k, a); }
       g.setIndex(level.index as T.BufferAttribute); g.addGroup(0, level.index.count, 0);
-      const m = new T.InstancedMesh(g, mesh.material, 0); m.frustumCulled = false; m.boundingSphere = BALL; m.raycast = () => {}; m.matrixAutoUpdate = false; m.receiveShadow = mesh.receiveShadow; m.castShadow = casts; m.layers.set(casts ? CAST : DRAWN); m.userData.lod = (casts ? 'cast ' : '') + (level.fine ? 'fine ' : '') + level.tris; mesh.add(m); h = list[l] = { mesh: m, at: new Map(), cap: 0, n: 0 };
+      const m = new T.InstancedMesh(g, mesh.material, 0); m.frustumCulled = false; m.boundingSphere = BALL; m.raycast = () => {}; m.matrixAutoUpdate = false; m.receiveShadow = mesh.receiveShadow; m.castShadow = casts; m.layers.set(casts ? CAST : DRAWN); m.userData.lod = (casts ? 'cast ' : '') + (level.fine ? 'fine ' : '') + level.tris; mesh.add(m); h = list[l] = { mesh: m, at: new Map(), sent: new WeakMap(), cap: 0, n: 0 };
     }
     h.mesh.customDepthMaterial = mesh.customDepthMaterial; h.mesh.material = level.fine ? this.dressed(mesh.material) : mesh.material;
     if (h.cap < n) { h.cap = Math.max(8, h.cap); while (h.cap < n) h.cap *= 2; h.at.clear(); }
@@ -179,7 +180,7 @@ export class Crowd {
     count.fill(0); for (let i = 0; i < n; i++) { if (a[i] >= 0) { a[i] = home(a[i]); b[i] = t[i] < 1 ? home(b[i]) : a[i]; count[a[i]]++; if (b[i] !== a[i]) count[b[i]]++; } if (c[i] >= 0) count[c[i] = home(c[i])]++; }
     this.mesh.layers.mask = 0; const heaps: (Heap | undefined)[] = []; for (let l = 0; l < 2 * L; l++) { const list = l < L ? this.near : this.far; if (count[l]) heaps[l] = this.heap(list, l % L, count[l], l >= L); else if (list[l % L]) { list[l % L].mesh.visible = false; list[l % L].mesh.count = 0; } }
     for (let i = 0; i < n; i++) { if (a[i] >= 0) { const two = b[i] !== a[i]; this.stamp(heaps[a[i]]!, i, levels[a[i]].fine, two ? 1 - t[i] : 0); if (two) this.stamp(heaps[b[i]]!, i, levels[b[i]].fine, t[i] - 1); } if (c[i] >= 0) this.stamp(heaps[c[i]]!, i, false, 0); }
-    for (const h of heaps) if (h) { h.mesh.count = h.n; h.mesh.visible = h.n > 0; for (const at of h.at.values()) { at.clearUpdateRanges(); at.addUpdateRange(0, h.n * at.itemSize); at.needsUpdate = true; } }
+    for (const h of heaps) if (h) { h.mesh.count = h.n; h.mesh.visible = h.n > 0; /* what stands still is not handed over again, and so its shadow can be kept */ for (const at of h.at.values()) { let s = h.sent.get(at); if (!s) h.sent.set(at, s = new Sent()); s.send(at, h.n); } }
     return true;
   }
   /** Copies the ith into a heap. fades: the pixels it leaves out, or with a minus the only ones it has. */
