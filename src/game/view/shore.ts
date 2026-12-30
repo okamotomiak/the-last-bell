@@ -214,7 +214,7 @@ export function fordStones(f: Field, look: Look, ford: Ford) {
 /** Shared by the ground, the banks and the water of one yard. */
 export class Shore {
   field?: Field;
-  readonly uniforms = { shoreMap: { value: null as T.DataTexture | null }, shoreAt: { value: new T.Vector4() }, shoreLevel: { value: MOAT.water }, shoreFords: { value: Array.from({ length: 4 }, () => new T.Vector4()) }, shoreMud: { value: new T.Color() }, shoreSilt: { value: new T.Color() } };
+  readonly uniforms = { shoreMap: { value: null as T.DataTexture | null }, shoreAt: { value: new T.Vector4() }, shoreLevel: { value: MOAT.water }, shoreFords: { value: Array.from({ length: 4 }, () => new T.Vector4()) }, shoreMud: { value: new T.Color() }, shoreSilt: { value: new T.Color() }, /** how strongly the sun draws moving lines on the bottom: see waterMesh */ shoreSun: { value: 0 } };
   private blank = new T.DataTexture(new Uint16Array([T.DataUtils.toHalfFloat(LAND), 0]), 1, 1, T.RGFormat, T.HalfFloatType);
   private readonly coast?: Coast;
   readonly ford?: Ford;
@@ -254,6 +254,20 @@ uniform highp sampler2D shoreMap; uniform vec4 shoreAt; uniform float shoreLevel
 vec2 shoreline(vec2 p) {
   vec2 uv = (p - shoreAt.xy) * shoreAt.zw;
   return max(abs(uv.x - .5), abs(uv.y - .5)) > .5 ? vec2(${LAND}., 0.) : texture2D(shoreMap, uv).xy;
+}
+// The net of light that the sun draws under moving water, on the bed and on whatever lies there: sharp in a hand's depth, wide and faint further down.
+// p: where the eye meets the water, V: towards the eye. The bed is looked up where the bent line of sight comes down on it.
+uniform float shoreSun;
+float sunNet(vec2 p, vec3 V, float fathom, float wet, float time) {
+  float k = shoreSun * (1. - wet) * smoothstep(.03, .16, fathom) * exp(-1.7 * fathom) * (1. - smoothstep(16., 36., length(cameraPosition.xz - p)));
+  if (k < .01) return 0.;
+  p -= V.xz / max(.35, V.y) * .7 * fathom; p = mod(p * mix(2.1, 1.1, min(1., fathom)), 6.2832) - 250.; vec2 i = p; float c = 1.;
+  for (int n = 0; n < 3; n++) {
+    float t = time * .62 * (1. - 3.5 / float(n + 1));
+    i = p + vec2(cos(t - i.x) + sin(t + i.y), sin(t - i.y) + cos(t + i.x));
+    c += 1. / length(vec2(p.x / (sin(i.x + t) / .005), p.y / (cos(i.y + t) / .005)));
+  }
+  c = 1.17 - pow(c / 3., 1.4); return k * min(1.2, pow(abs(c), 8.));
 }
 `;
 const SHORE_GROUND = /* glsl */ `
