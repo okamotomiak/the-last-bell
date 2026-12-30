@@ -73,7 +73,10 @@ test('every imported piece has a render batch and late loading preserves pose an
       else assert.equal(matched.length, 1, name);
       const g = matched[0].geometry;
       assert.equal(g.groups.length, 1, name);
-      assert.equal(g.groups[0].count, g.index!.count);
+      // all of the model, which stands first in the index: shorter lists for far away may follow it
+      const whole = model.geometry.index!;
+      assert.deepEqual([g.groups[0].start, g.groups[0].count], [0, whole.count], name);
+      assert.deepEqual(Array.from(g.index!.array.slice(0, whole.count)), Array.from(whole.array), name);
       for (const key of ['position', 'normal', 'uv', 'aS', 'aOff', 'aCol']) {
         const attr = g.attributes[key];
         assert.equal(attr.count, g.attributes.position.count, name);
