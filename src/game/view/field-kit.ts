@@ -110,6 +110,8 @@ export function prepareKit(scene: T.Object3D): Retinue {
   return kit;
 }
 
+/** A list for a shape that has none: every corner in its turn. */
+export const inOrder = (g: T.BufferGeometry) => Array.from({ length: g.attributes.position.count }, (_, i) => i);
 /** Lighter and detailed models of a thing for everybody by how near they are, see lod.ts. */
 export function level(batch: Batch, name: string) {
   batch.crowd?.dispose(); batch.crowd = undefined; if (typeof window === 'undefined') return; const crowd = batch.crowd = new Crowd(batch.mesh, solid(batch.mesh), DETAILED_KIT.has(name) ? { name: 'kit/' + name, free: f => { f.geometry.dispose(); f.map?.dispose(); }, fetch: async () => {

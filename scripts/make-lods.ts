@@ -6,12 +6,14 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import * as T from 'three';
 import { loader } from '../src/game/view/gltf.ts';
 import { ActorBatch } from '../src/game/view/actors.ts';
-import { prepareKit } from '../src/game/view/field-kit.ts';
+import { inOrder, prepareKit } from '../src/game/view/field-kit.ts';
 import { DETAILED, DETAILED_KIT } from '../src/game/view/closeup.ts';
 import type { Body } from '../src/game/view/beastRig.ts';
 import { breakable } from '../src/game/view/dornakDeck.ts';
 import { gapes } from '../src/game/view/jaws.ts';
+import { paviseShape } from '../src/game/view/pavise.ts';
 import { guardGear } from '../src/game/view/variety.ts';
+import { Kit } from '../src/game/view/shapes.ts';
 import { packLists, type List } from '../src/game/view/lodPack.ts';
 const { MeshoptEncoder } = await import('meshoptimizer' as string) as { MeshoptEncoder: { ready: Promise<void>; encodeGltfBuffer(b: Uint8Array, count: number, size: number, mode: string): Uint8Array; reorderMesh(i: Uint32Array, triangles: boolean, size: boolean): [Uint32Array, number] } };
 // The one three.js ships, which has no types.
@@ -71,9 +73,10 @@ for (const f of (await readdir(new URL(root + '/actors/'))).filter(f => f.endsWi
 }
 if (wanted('kit')) {
   const kit: Parameters<typeof save>[1] = {};
-  for (const url of ['/field-kit.glb', '/reinforce-kit.glb', '/lance.glb']) for (const [name, { geometry }] of prepareKit((await open(url)).scene)) if (geometry.index && geometry.index.count > 900 && /^(person|part|engine)_/.test(name)) { const m = model(geometry, KIT); if (m.lists.length) kit[name] = m; }
+  for (const url of ['/field-kit.glb', '/reinforce-kit.glb', '/lance.glb']) for (const [name, { geometry }] of prepareKit((await open(url)).scene)) if (geometry.index && geometry.index.count > 900 && /^(person|part|engine)_/.test(name)) { const m = model(geometry, KIT); if (m.lists.length) kit[name] = m; else console.log('nothing lighter:', name, geometry.index.count / 3); }
   // The beards and plumes of the guards are made in the game, and are far finer than anybody can see.
   for (let i = 0; i < 12; i++) { const g = guardGear(i); if (g) kit['trim_' + i] = model(g, TRIM); }
+  { const k = new Kit(); paviseShape(k); const g = k.done(); g.setIndex(inOrder(g)); kit.made_pavise = model(g, KIT); }
   await save('kit', kit);
   const fine: typeof kit = {}; for (const name of DETAILED_KIT) { const m = prepareKit((await open('/campaign/detail/kit/' + name + '.glb')).scene).get(name); if (m) fine[name] = model(m.geometry, [.001, .003]); }
   await save('detail/kit', fine);

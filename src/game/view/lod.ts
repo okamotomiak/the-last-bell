@@ -13,7 +13,7 @@ export const CAST = 2;
 /** How far a level may lie off the whole model, in pixels, for each step of `detail`. */
 const OFF: Record<Step, number> = { 0: 1.3, 1: 1, 2: .75, 3: .45 };
 /** The same for shadows and the mirror. */
-const SOFT = 2;
+const SOFT = 3;
 /** How far the model everybody starts with lies off the detailed one, as a share of its size. */
 const PLAIN = .0033;
 /** So many more triangles are cheaper than one more draw call. */
