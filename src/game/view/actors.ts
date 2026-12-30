@@ -7,6 +7,7 @@ import { GAIT_JOINTS, refine, RIDERS, TOES, TOE_Z, type Leg } from './gait.ts';
 import { affordable, closeup, DETAILED } from './closeup.ts';
 import { hangKilt } from './kilt.ts';
 import { depth, modelMaterial } from './material.ts';
+import { thin } from './surface.ts';
 import { LOOKS, ROLES, vary, type Role } from './variety.ts';
 import { WargRig } from './wargRig.ts';
 
@@ -298,7 +299,7 @@ export class ActorBatch extends Batch {
       const belt = y > .465 && y < .55 && x < .14 && name !== 'warg';
       flags.setY(i,helmet || armour ? (plate ? -1 : -.7) : boot || belt ? .85 : 0);
     }
-    g.setAttribute('aS', flags);
+    g.setAttribute('aS', flags); thin(g);
     g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
     g.addGroup(0, g.index!.count, 0);
     const binds = inverse.map(m => new T.Matrix4().fromArray(m)), hinges: T.Matrix4[] = [];
@@ -334,6 +335,7 @@ export class ActorBatch extends Batch {
   }
 
   private dress(name: string, map: T.Texture) {
+    this.surface.name = name;
     this.surface.map = map;
     if (name === 'warg') this.surface.side = T.DoubleSide;
     this.surface.roughness = .82;

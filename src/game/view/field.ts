@@ -258,7 +258,7 @@ export const FIELD_NORMAL = TANGENT + /* glsl */ `
 /** Models whose own picture covers a whole house or engine, so that it is soft up close: 768 pixels for all four walls and the roof. */
 export const GRAINED = new Set(['house', 'healer', 'study', 'store', 'lumber', 'quarry', 'farm', 'village-town', 'camp', 'gate', 'gate-leaf', 'bridge', 'bridge-leaf', 'ram', 'tower', 'trebuchet', 'catapult', 'mangonel', 'ballista', 'barrel', 'crate']);
 export const GRAIN_HEAD = /* glsl */ `
-uniform int uGrain; uniform highp sampler2DArray fieldColor, fieldDetail; uniform bool fieldReady; vec2 grainUV = vec2(0.), bump = vec2(0.);
+uniform int uGrain; uniform highp sampler2DArray fieldColor; vec2 grainUV = vec2(0.), bump = vec2(0.);
 `;
 /** The field sheet over the picture of a model. The colour there says what it is: pale is plaster or canvas, grey is stone, brown is wood, and all of a field is soil. */
 export const GRAIN_COLOR = /* glsl */ `

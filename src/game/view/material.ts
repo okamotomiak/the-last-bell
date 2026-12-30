@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { BEND } from './shooting.ts';
 import { cut, CUT_COLOR, CUT_HEAD, CUT_LEAN, CUT_NORMAL, CUT_VERT_HEAD } from './cutStone.ts';
 import { wood, WOOD_COLOR, WOOD_HEAD, WOOD_LEAN, WOOD_NORMAL, WOOD_VERT_HEAD } from './timberSkin.ts';
+import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORMAL, SURFACE_SKIN, SURFACE_EDGE } from './surface.ts';
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
@@ -309,30 +310,7 @@ if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
   c *= 1.0 - 0.28 * uWet; fRough = mix(fRough, fRough * 0.55, uWet);
   diffuseColor.rgb = c;
 }`;
-// The y channel of *plain* painted meshes is a finish mask. Negative
-// values permit metal, positive values mark leather or sawn wood. Native
-// PBR assets keep their supplied maps. No replacement albedo or extra fetch.
-const FINISH = /* glsl */ `
-if (vS.x < .5) {
-  vec3 pigment = diffuseColor.rgb;
-  float high = max(pigment.r,max(pigment.g,pigment.b));
-  float low = min(pigment.r,min(pigment.g,pigment.b));
-  float neutral = 1.-smoothstep(.22,.49,(high-low)/max(.02,high));
-  float steel = max(0.,-vS.y)*neutral*smoothstep(.021,.12,high);
-  float leather = clamp(vS.y,0.,1.)*(1.-step(1.5,vS.y))*smoothstep(.009,.07,pigment.r-pigment.b);
-  float wood = step(1.5,vS.y);
-  metalnessFactor = mix(metalnessFactor,.78,steel);
-  roughnessFactor = mix(roughnessFactor,.42+.11*low,steel);
-  roughnessFactor = mix(roughnessFactor,.59+.08*low,leather);
-  if (wood>.5) {
-    float grain = texture(uN,vLocal*vec3(.64,.045,.64)).r;
-    diffuseColor.rgb *= .94 + .12*grain;
-    roughnessFactor = .71+.12*grain;
-  }
-} else if (abs(vS.x-1.) < .5) roughnessFactor = min(roughnessFactor,.81);
-if (uIce > .5 && abs(vS.x-2.) < .5) roughnessFactor = fRough;
-roughnessFactor *= 1.0-uWet*.39;
-`;
+// The y channel of *plain* painted meshes is a finish mask. Negative values permit metal, positive values mark leather or sawn wood, see surface.ts.
 // Textured meshes use the same shader effects as procedural pieces. Keep the
 // PBR maps and apply damage, wetness and placement feedback over the albedo.
 export function modelMaterial(m: THREE.MeshStandardMaterial) {
@@ -423,15 +401,17 @@ export function woodMaterial(name: string) {
 }
 function patch(m: THREE.MeshStandardMaterial, textured = false) {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, field, textured ? null : cut);
+    Object.assign(s.uniforms, uniforms, field, textured ? surfaces : cut, textured ? { uSort: { value: sortOf(m.name) } } : { uSkin: surfaces.uSkin });
     s.vertexShader = s.vertexShader.replace('#include <common>', VERT_HEAD).replace('#include <begin_vertex>', VERT);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' : FIELD_HEAD) + FRAG_HEAD)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? '' : FIELD_NORMAL))
+      .replace('#include <common>', (textured ? 'const bool soilReady = false; const float uSoil = 0.;\n' + SURFACE_HEAD : 'uniform float uSkin;\n' + FIELD_HEAD) + FRAG_HEAD)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + (textured ? SURFACE_NORMAL : FIELD_NORMAL))
       .replace('#include <color_fragment>', FRAG)
       .replace('#include <roughnessmap_fragment>', textured ? '#include <roughnessmap_fragment>' : 'float roughnessFactor = fRough;')
-      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + FINISH : 'float metalnessFactor = fMetal;')
+      .replace('#include <metalnessmap_fragment>', textured ? '#include <metalnessmap_fragment>\n' + SURFACE_FINISH : 'float metalnessFactor = fMetal;')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += fGlow;');
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>' + (textured ? SURFACE_SKIN : ''));
+    if (textured) s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + SURFACE_EDGE);
   };
   return m;
 }
