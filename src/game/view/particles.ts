@@ -1,4 +1,5 @@
 // Fire, smoke, dust, chips, sparks, splashes and arrows. Everything is a pure function of the recording time, so scrubbing works both ways.
+import type { Glow } from './airGlow.ts';
 import { stirs } from './rises.ts';
 import { SETTLES, under } from './shooting.ts';
 import { WICK } from './footPoses.ts';
@@ -217,6 +218,8 @@ export class Particles {
   rippleCount = 0;
   /** Where it is seen from: thick smoke is drawn from the back to the front. */
   readonly eye = new THREE.Vector3(); /** the way to the sun */ readonly sun = new THREE.Vector3(-11, 16, 8).normalize();
+  /** Tells the glow what shines among all this. */
+  shine(glow: Glow) { glow.sparks(this.a[0].array, this.a[1].array, this.a[2].array, this.a[3].array, this.n); }
   begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
   end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 

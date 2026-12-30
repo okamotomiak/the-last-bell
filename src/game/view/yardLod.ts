@@ -50,7 +50,7 @@ export function pixel(camera: THREE.Camera, high: number, s: Reach) { const e = 
 /** Whether this is the camera under a sheet of water: its near plane is tilted into the surface. Ripples hide more than a pixel. */
 export const mirrored = (camera: THREE.Camera) => { const e = camera.projectionMatrix.elements; return e[2] !== 0 || e[6] !== 0; };
 const RIPPLES = 3;
-const size = new THREE.Vector2(), high = (gl: THREE.WebGLRenderer) => gl.getRenderTarget()?.height ?? gl.getDrawingBufferSize(size).y;
+const size = new THREE.Vector2(), high = (gl: THREE.WebGLRenderer) => gl.getRenderTarget()?.viewport.w /* the mirror of the water fills only a part of its picture */ ?? gl.getDrawingBufferSize(size).y;
 /** Lets a mesh choose its list for every camera that looks at it. */
 export function chooses(mesh: THREE.Mesh, s: Reach) {
   const take = (g: THREE.BufferGeometry, group: THREE.Group | null, by: (l: Level[]) => Level) => {

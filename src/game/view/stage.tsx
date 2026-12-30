@@ -49,6 +49,7 @@ import { uniforms } from './material.ts';
 import { practising } from './headsman.ts';
 import { Rest } from './rest.ts';
 import { Painter, makeTies, pieceThing, stillThings, unitThing, type PaintState, type Thing } from './painter.ts';
+import { Murk } from './murk.ts';
 import { Particles, planted } from './particles.ts';
 import { knocks } from './pikework.ts';
 import { rideOf } from './riding.ts';
@@ -88,7 +89,7 @@ export interface Still { bp: Blueprint; /** ditches including the ones under bri
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), preset = useGame(presetOf), fine = useGame(q => q.fine), quality = preset === 'ultra' ? 'high' : preset, high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
-  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), murk = useMemo(() => new Murk(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
     painter.workshop(()=>current);
@@ -111,7 +112,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     }).catch(error => console.warn('Using standard equipment', error));
     return () => { current = false; };
   }, [painter, world]);
-  useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); }, [painter, fx, marks]);
+  useEffect(() => () => { painter.dispose(); fx.dispose(); marks.dispose(); murk.dispose(); }, [painter, fx, marks, murk]);
   useEffect(() => () => ranges.dispose(), [ranges]);
   useEffect(() => { live.stage = get; return () => { live.stage = null; }; }, [get]);
   const air = useRef<ReturnType<typeof atmosphere> | null>(null);
@@ -125,9 +126,10 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   useFrame((_, raw) => {
     gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
     if (!air.current) return gl.render(scene, camera);
+    const w = uniforms.uWind.value; murk.fill(rec && !building ? rec : null, player.cursor, [w.x * 9, w.z * 9], s.snow || s.land === 'ice' ? .5 : 1 - Math.min(1, uniforms.uWet.value * 1.4), painter.flames, painter.nFlames);
     if (!live.studio) air.current.observe(raw);
     air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
-      air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
+      air: { murk, shine: fx, runes: painter.glows, nRunes: painter.nGlows, flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);

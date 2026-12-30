@@ -741,8 +741,9 @@ export class World {
   }
   /** t is the view clock in seconds. Reduced motion keeps the sky from flashing. */
   /** The same forecast drives wind, wet surfaces, lighting and the simulation. */
+  turn?: { rain: number; dusk: number };
   season(seed: number, seconds: number) {
-    const { rain, wind, dusk } = forecast(seed, seconds), D = SKY.day, K = rain ? SKY.storm : SKY.dusk, mix = rain + dusk;
+    const { rain, wind, dusk } = this.turn = forecast(seed, seconds), D = SKY.day, K = rain ? SKY.storm : SKY.dusk, mix = rain + dusk;
     const sky = (this.dome.material as THREE.ShaderMaterial).uniforms;
     for (const key of ['top','mid','low','disc'] as const) sky[key].value.set(D[key]).lerp(this.palette.set(K[key]),mix);
     sky.cloud.value = rain; sky.stars.value = dusk * 0.25;

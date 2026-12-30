@@ -151,7 +151,7 @@ export class Crowd {
   /** The same surface with the detailed picture on it. */
   private dressed(mat: T.Material | T.Material[]): T.Material | T.Material[] {
     if (Array.isArray(mat)) return mat.map(m => this.dressed(m) as T.Material); let m = this.skins.get(mat); if (m) return m;
-    m = mat.clone(); m.defines = { ...mat.defines }; (m as T.MeshStandardMaterial).map = this.worn!.map; m.onBeforeCompile = (s, r) => mat.onBeforeCompile(s, r); m.customProgramCacheKey = () => mat.customProgramCacheKey(); this.skins.set(mat, m); this.made.push(m); return m;
+    m = mat.clone(); m.defines = { ...mat.defines }; (m as T.MeshStandardMaterial).map = this.worn!.map; m.onBeforeCompile = (s, r) => mat.onBeforeCompile(s, r); m.customProgramCacheKey = () => mat.customProgramCacheKey(); m.onBeforeRender = mat.onBeforeRender; this.skins.set(mat, m); this.made.push(m); return m;
   }
   /** Shares out the n in the batch. False if there is no camera to go by, and then the batch draws them itself. */
   share(n: number): boolean {

@@ -1,4 +1,5 @@
 // The smoke pot and the brazier: turned on a wheel, forged and filled, with painted clay, iron and coals. See public/surfaces/CREDITS.md.
+import { burning } from './airGlow.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, modelMaterial } from './material.ts';
@@ -57,8 +58,9 @@ export function loadVessels() {
     // The picture is its own relief: what is dark lies deep.
     const mat = (name: string, map: THREE.Texture, color: THREE.Color, roughness: number, metalness: number, bumpScale: number, plain = false) => modelMaterial(new THREE.MeshStandardMaterial({ name, map: plain ? null : map, bumpMap: map, bumpScale, color, roughness, metalness }));
     const ember = mat('Coals', coals, new THREE.Color(1, 1, 1), .95, 0, 2), patched = ember.onBeforeCompile;
+    ember.onBeforeRender = (_gl, _s, _c, _g, o) => burning(o as THREE.InstancedMesh, .3);
     ember.customProgramCacheKey = () => 'lb-coals';
-    ember.onBeforeCompile = (s, gl) => { patched.call(ember, s, gl); s.fragmentShader = s.fragmentShader.replace('totalEmissiveRadiance += fGlow;', 'vec3 hot = texture2D(map, vMapUv).rgb; totalEmissiveRadiance += fGlow + hot * smoothstep(.12, .6, hot.r - hot.b) * 2.4 * (1. - vA.y) * (.85 + .15 * sin(uTime * 2.3 + vMapUv.x * 9.));'); };
+    ember.onBeforeCompile = (s, gl) => { patched.call(ember, s, gl); s.fragmentShader = s.fragmentShader.replace('totalEmissiveRadiance += fGlow;', 'vec3 hot = texture2D(map, vMapUv).rgb; fLit = 1.; totalEmissiveRadiance += fGlow + hot * smoothstep(.12, .6, hot.r - hot.b) * 2.4 * (1. - vA.y) * (.85 + .15 * sin(uTime * 2.3 + vMapUv.x * 9.));'); };
     const materials = [mat('Clay', clay, new THREE.Color(.72, .7, .74), .82, 0, 1.2), mat('Hammered iron', iron, new THREE.Color(2.6, 2.45, 2.3), .58, .5, 2.5), mat('Cork', clay, new THREE.Color('#a9865a'), .95, 0, 3, true), ember];
     return { smokePot: assemble(potParts(), materials), brazier: assemble(brazierParts(), materials) };
   })().catch(error => { pack = undefined; throw error; });

@@ -21,6 +21,17 @@ export const SCENES = {
   // the yard before the battle, with four stones and an archer in hand
   build:    { play: 'castle', from: 0, step: 1, build: true, cam: [14, 16, 20, 0, 2, -8] },
   long:     { play: 'long', from: 900, step: 2, cam: [16, 18, 26, 0, 0, 0] },
+  // water, weather and fire, see the end of MAKE in battles.ts
+  river:    { play: 'river', from: 720, step: 2, cam: [9, 6, 20, 0, 0, 8] },
+  mill:     { play: 'mill', from: 480, step: 2, cam: [9, 7, 13, 0, 0, 0] },
+  sea:      { play: 'sea', from: 600, step: 2, cam: [22, 9, 20, 4, 0, -2] },
+  dawn:     { play: 'dawn', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  dusk:     { play: 'dusk', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  rain:     { play: 'rain', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  snow:     { play: 'snow', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  night:    { play: 'night', from: 330, step: 2, cam: [6, 5, 17, 0, .8, 0] },
+  golem:    { play: 'golem', from: 640, step: 2, cam: [-3, 3.4, 4, -7.6, 2, 13] },
+  blaze:    { play: 'blaze', from: 700, step: 2, cam: [8, 8, 15, 0, 1, 0] },
 };
 /** Run in the page for a scene marked build: back to the workshop, holding a few pieces over the yard. */
 export const BUILD = () => { const { useGame, live } = window.lb; useGame.setState({ phase: 'build', rec: null, playing: false }); live.ghosts = [-1.5, -.5, .5, 1.5].map((x, i) => ({ piece: { id: `held-${i}`, kind: 'stone', x: x * 1.2, y: .4, z: -1, yaw: 0 }, error: i === 3 ? 'in the way' : null })); };
