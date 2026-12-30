@@ -1,12 +1,13 @@
 // Both sides of a contact use the same pair of recorded positions. Cues are
 // optional so older recordings still play their original combat animations.
 import * as THREE from 'three';
-import { ANIM, type Exchange } from '../../sim/tune.ts';
+import { ANIM, type BodyMeta, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { DWARF } from './dwarfBlows.ts';
 import { movesLike } from './cast.ts';
 import { locked } from '../../sim/shields.ts';
-import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
+import { alive, frameAt, peopleOf, pose, POSE, since, whereabouts, type Index, type Recording } from '../recording.ts';
+import { hypot2 } from '../hypot.ts';
 
 export interface Duel { /** below 1 while a pikeman still comes out of the wall of points, see leaves() */ enters?: number;
   swing?: Exchange;
@@ -44,7 +45,7 @@ const smooth = THREE.MathUtils.smoothstep, clamp = THREE.MathUtils.clamp;
 const LEAD = 75;
 /** Those who came to fight at arm's length. The rest only fight back when they are hit. */
 const FIGHTERS = new Set(['footman', 'captain', 'shield', 'guard', 'knight', 'axeman', 'orc', 'troll', 'zombie', ...DWARF]);
-const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24);
+const BOARDS = new Set(['footman', 'shield', 'guard']), ONGUARD = new Set<number>([ANIM.move, ANIM.strike, ANIM.shield, ANIM.sweep]), WALL = new Float32Array(18), FOES = new Float32Array(24), HERE = new Float64Array(2); let AT = new Float64Array(256);
 /** Under fire a shield is braced while he stands and raised while he goes, and at a shuffle he changes between the two four times a second. So both turn to the same
  *  enemy, or he would spin to the archer and back each time. Only one whose shield is locked with others keeps his place in the block. */
 export const shielded = (type: string | undefined, code: number, prog: number) => code === ANIM.wall && (type === 'guard' || type === 'shield' && !locked(code, prog));
@@ -145,7 +146,7 @@ export class Duels {
     if (ready && (p < 0 || p > .57 || age > 5 && p < .02)) return;
     // A club or a kick follows through where the other stood before being sent flying.
     if ((giant || e.kick) && !pass && !ready) { const at = frameAt(r, e.tick); if (!pose(r, e.from, e.tick, at, a) || !pose(r, to, e.tick, at, b)) return; }
-    const dx = b[0] - a[0], dz = b[2] - a[2], far = Math.hypot(dx, dz), gap = felt ? Math.min(far, 1.85) : far;
+    const dx = b[0] - a[0], dz = b[2] - a[2], far = hypot2(dx, dz), gap = felt ? Math.min(far, 1.85) : far;
     const bear = src.type === 'zombear'; // it reaches as far as it is long
     if (gap < .15 || gap > (giant ? 3 : bear ? 2.4 : 1.85) || !felt && Math.min(Math.abs(b[1] - a[1]), DWARF.has(foeOf(src)) || DWARF.has(foeOf(dst)) ? Math.abs(soles(dst, b) - soles(src, a)) : 9) > 1.1) return;
     const yaw = Math.atan2(dx, dz);
@@ -185,18 +186,29 @@ export class Duels {
     target.weight = Math.max(target.weight, giant ? strength * .5 : strength);
   }
 
+  /** Puts one of the people down as number n of those looked at. False if there is nothing to look at. */
+  private sees(r: Recording, ix: Index, m: BodyMeta, tick: number, fi: number, n: number) {
+    if (!pose(r, m.slot, tick, fi, a)) return false;
+    const code = Math.floor(a[8] + 1e-3);
+    if (code === ANIM.hide || code === ANIM.climb) return false;
+    const p = this.people[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0, yaw: 0, t: 0, hp: 1, sole: 0 };
+    p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code; p.t = a[8] - code; p.hp = a[9]; p.sole = soles(m, a); p.yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
+    // They do not turn their back the moment the other one falls.
+    p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
+    if (p.type === 'zombie') this.dead++;
+    return true;
+  }
+  /** How many of those looked at are of the dead. */
+  private dead = 0;
   /** Who has an enemy near enough to be on guard, and which way that is. All of it comes from the recording at this moment. */
   private stand(r: Recording, ix: Index, tick: number, fi: number, only: number) {
-    const all = this.people; let n = 0;
-    for (const m of r.bodies) {
-      if (!m || m.kind !== 'unit' || !m.side || !alive(m, tick) || !pose(r, m.slot, tick, fi, a)) continue;
-      const code = Math.floor(a[8] + 1e-3);
-      if (code === ANIM.hide || code === ANIM.climb) continue;
-      const p = all[n] ??= { slot: 0, home: false, type: '', x: 0, y: 0, z: 0, code: 0, live: 0, yaw: 0, t: 0, hp: 1, sole: 0 }; n++;
-      p.slot = m.slot; p.home = m.side === 'home'; p.type = foeOf(m); p.x = a[0]; p.y = a[1]; p.z = a[2]; p.code = code; p.t = a[8] - code; p.hp = a[9]; p.sole = soles(m, a); p.yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
-      // They do not turn their back the moment the other one falls.
-      p.live = code === ANIM.down ? 1 - smooth(tick - (ix.down.get(m.id) ?? tick), 14, 50) : 1;
+    const all = this.people, folk = peopleOf(r); let n = 0; this.dead = 0;
+    if (only < 0) { for (const i of folk) { const m = r.bodies[i]; if (m.side && alive(m, tick) && this.sees(r, ix, m, tick, fi, n)) n++; } }
+    // For one alone, nobody counts who is further off than anything here reaches: 4.2 m, or 1.75 to a man and as far again to the others who have hold of him.
+    else if (whereabouts(r, only, tick, fi, HERE)) {
+      const [x, z] = HERE; for (const i of folk) { const m = r.bodies[i]; if (m.side && alive(m, tick) && whereabouts(r, m.slot, tick, fi, HERE) && Math.abs(HERE[0] - x) < 4.3 && Math.abs(HERE[1] - z) < 4.3 && this.sees(r, ix, m, tick, fi, n)) n++; }
     }
+    if (AT.length < n * 2) AT = new Float64Array(n * 4); for (let i = 0; i < n; i++) { AT[i * 2] = all[i].x; AT[i * 2 + 1] = all[i].z; }
     for (let i = 0; i < n; i++) {
       const p = all[i];
       if (only >= 0 && p.slot !== only || !FIGHTERS.has(p.type)) continue;
@@ -209,8 +221,9 @@ export class Duels {
       const aim = mine?.result === 'windup' ? this.next.get(p.slot)?.to ?? mine.to : mine?.to;
       let ready = 0, s = 0, c = 0, sum = 0, far = 0, high = 0, low = 0, best = 0, foe = '', ax = 0, az = 0, walls = 0, foes = 0;
       for (let j = 0; j < n; j++) {
+        const dx = AT[j * 2] - AT[i * 2], dz = AT[j * 2 + 1] - AT[i * 2 + 1]; if (dx * dx + dz * dz > 17.7) continue; // nearly everybody is too far away
         const q = all[j]; if (q === p || !q.live) continue;
-        const dx = q.x - p.x, dz = q.z - p.z, gap = Math.hypot(dx, dz);
+        const gap = hypot2(dx, dz);
         if (gap > 4.2 || gap < .01 || Math.min(Math.abs(q.y - p.y), DWARF.has(p.type) ? Math.abs(q.sole - p.sole) : 9) > 1.1) continue;
         if (q.home === p.home) {
           // Shoulder to shoulder, not one in the other.
@@ -234,7 +247,7 @@ export class Duels {
       if (ready <= 0 || !sum) continue;
       const d = this.member(p.slot), yaw = Math.atan2(s, c);
       // Someone on the way past keeps going the way they go.
-      const back = Math.max(0, tick - 14), moved = pose(r, p.slot, back, frameAt(r, back), past) ? Math.hypot(p.x - past[0], p.z - past[2]) / Math.max(1, tick - back) * 60 : 0;
+      const back = Math.max(0, tick - 14), moved = pose(r, p.slot, back, frameAt(r, back), past) ? hypot2(p.x - past[0], p.z - past[2]) / Math.max(1, tick - back) * 60 : 0;
       const ahead = moved > .3 ? ((p.x - past[0]) * Math.sin(yaw) + (p.z - past[2]) * Math.cos(yaw)) / (moved * (tick - back) / 60) : 1;
       const calm = Math.max(1 - smooth(moved, .8, 1.7), smooth(ahead, .2, .8));
       for (let j = 0; j < walls * 3; j++) d.walls![j] = WALL[j];
@@ -246,31 +259,37 @@ export class Duels {
       // Anyone else within reach is not shown the back: the feet stay between the two, only the trunk goes round, and the shield minds that one.
       let ox = 0, oz = 0;
       for (let j = 0; j < foes; j++) { const m = FOES[j * 4 + 3] * (1 - FOES[j * 4 + 2] / best); ox += FOES[j * 4] * m; oz += FOES[j * 4 + 1] * m; }
-      const by = Math.min(1, Math.hypot(ox, oz)) * ready;
+      const by = Math.min(1, hypot2(ox, oz)) * ready;
       if (by > .01 && p.code !== ANIM.sweep && p.type !== 'zombie') {
         const side = Math.atan2(ox, oz) - d.facing, to = Math.atan2(Math.sin(side), Math.cos(side)), sees = by * (1 - smooth(Math.abs(to), 2, 2.8));
         const half = THREE.MathUtils.clamp(to * .4, -.5, .5) * sees;
         d.facing += half; d.twist = -half; d.flank = THREE.MathUtils.clamp(to - half, -.4, .9) * sees;
       }
-      const l = Math.hypot(ax, az), most = Math.min(1, .13 / (l || 1)) * ready;
+      const l = hypot2(ax, az), most = Math.min(1, .13 / (l || 1)) * ready;
       d.aside = (ax * Math.cos(d.facing) - az * Math.sin(d.facing)) * most;
       d.away = Math.max(0, -(ax * Math.sin(d.facing) + az * Math.cos(d.facing))) * most;
     }
     for (const d of this.active.values()) if (!d.ready) d.ready = d.weight;
-    this.swarm(n);
+    if (this.dead) this.swarm(r, ix, tick, fi, n, only);
   }
 
   /** Several of the dead on one man: each does what there is to do where it stands. The one in front goes for his neck, those beside him haul at his arms, one behind hangs
       on his shoulders, and whoever finds no room reaches over the others. Told by where they stand in the recording alone, so a jump shows the same. */
-  private swarm(n: number) {
+  private swarm(r: Recording, ix: Index, tick: number, fi: number, n: number, only: number) {
     const all = this.people;
+    // Whether somebody is there and on his feet. When one alone is looked at, the others are not in the list.
+    const up = (slot: number) => {
+      if (only < 0) { for (let k = 0; k < n; k++) if (all[k].slot === slot && all[k].live === 1) return true; return false; }
+      const m = r.bodies[slot]; if (m?.kind !== 'unit' || !m.side || !alive(m, tick) || !pose(r, slot, tick, fi, a)) return false;
+      const code = Math.floor(a[8] + 1e-3); return code !== ANIM.hide && code !== ANIM.climb && (code !== ANIM.down || tick - (ix.down.get(m.id) ?? tick) <= 14);
+    };
     for (let v = 0; v < n; v++) {
       const man = all[v]; if (!man.home || man.code === ANIM.down) continue;
       let m = 0, sum = 0;
       for (let i = 0; i < n && m < 12; i++) {
         const z = all[i]; if (z.type !== 'zombie' || z.code === ANIM.down || Math.abs(z.y - man.y) > .8) continue;
-        const dx = z.x - man.x, dz = z.z - man.z, gap = Math.hypot(dx, dz); if (gap > 1.75 || gap < .15) continue;
-        const e = this.latest.get(z.slot), to = e && (this.next.get(z.slot)?.to ?? e.to); if (to !== undefined && to !== man.slot && all.some((q, k) => k < n && q.slot === to && q.live === 1)) continue; // busy with somebody else
+        const dx = z.x - man.x, dz = z.z - man.z, gap = hypot2(dx, dz); if (gap > 1.75 || gap < .15) continue;
+        const e = this.latest.get(z.slot), to = e && (this.next.get(z.slot)?.to ?? e.to); if (to !== undefined && to !== man.slot && up(to)) continue; // busy with somebody else
         const h = PACK[m] ??= { of: z, gap: 0, at: 0, w: 0 }; h.of = z; h.gap = gap; h.at = Math.atan2(dx, dz) - man.yaw; h.at = Math.atan2(Math.sin(h.at), Math.cos(h.at)); h.w = 1 - smooth(gap, 1.35, 1.75); sum += h.w; m++;
       }
       const by = smooth(sum, 1.3, 2); if (by <= 0) continue;

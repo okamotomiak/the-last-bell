@@ -198,6 +198,19 @@ export function pose(r: Recording, slot: number, tick: number, fi: number, out: 
   out[10] = Math.floor(A[o + 9] / LOST);
   return true;
 }
+/** Only where `pose` would put them, x and z, for whoever first asks who is near. */
+export function whereabouts(r: Recording, slot: number, tick: number, fi: number, out: { [i: number]: number }): boolean {
+  const a = r.frames[fi], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; if (!a || !b || slot >= a.n && slot >= b.n) return false;
+  const A = slot < a.n ? a.xf : b.xf, B = slot < b.n ? b.xf : a.xf, u = b.tick > a.tick ? Math.min(1, Math.max(0, (tick - a.tick) / (b.tick - a.tick))) : 0;
+  out[0] = (A[o] + (B[o] - A[o]) * u) / QP; out[1] = (A[o + 2] + (B[o + 2] - A[o + 2]) * u) / QP; return true;
+}
+const folk = new WeakMap<BodyMeta[], { n: number; of: number[] }>();
+/** Where in `bodies` all the people of a recording are, in order. They stay there, so only what is new is looked at. */
+export function peopleOf(r: Recording): readonly number[] {
+  let k = folk.get(r.bodies); if (!k || k.n > r.bodies.length) folk.set(r.bodies, k = { n: 0, of: [] });
+  for (; k.n < r.bodies.length; k.n++) { const b = r.bodies[k.n]; if (!b) break; if (b.kind === 'unit') k.of.push(k.n); }
+  return k.of;
+}
 /** Older recordings and unloaded members have no bend channel. Keep the
  * last sample up to fracture, then let the two new poses take over. */
 export function timberAt(r:Recording,slot:number,tick:number,fi:number):Bow|undefined {

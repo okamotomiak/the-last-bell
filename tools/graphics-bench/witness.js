@@ -38,5 +38,5 @@
   W.drawElements = function (m, n, t, o) { draw(this)(m, n, o, 0); }; W.drawArrays = function (m, o, n) { draw(this)(m, n, o, 0); }; W.drawElementsInstanced = function (m, n, t, o, i) { draw(this)(m, n, o, i); }; W.drawArraysInstanced = function (m, o, n, i) { draw(this)(m, n, o, i); }; W.generateMipmap = W.blitFramebuffer = () => {};
   const text = s => { let h = 7; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193); return h | 0; };
   /** One number a draw: what it is, and the signatures of what it is made of. */
-  X.take = full => { const l = X.list; X.list = []; return full ? l : l.map(s => { let h = 0; for (const k in s) h = (h + Math.imul(text(k) ^ (typeof s[k] === 'string' ? text(s[k]) : s[k]), 0x9E3779B1)) | 0; return h; }); };
+  X.take = keep => { const l = X.list; X.list = []; if (keep) (X.kept ??= {})[keep] = l; return l.map(s => { let h = 0; for (const k in s) h = (h + Math.imul(text(k) ^ (typeof s[k] === 'string' ? text(s[k]) : s[k]), 0x9E3779B1)) | 0; return h; }); };
 })();
