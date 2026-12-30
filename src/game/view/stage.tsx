@@ -51,6 +51,8 @@ import { LEAD, slowAt } from './response.ts';
 import { HZ, tickOf } from './types.ts';
 import { WIDE } from './operator.ts';
 import { atmosphere } from './atmosphere.js';
+import { loadBlood } from './blood.ts';
+import { warm } from './warm.ts';
 import { World } from './world.ts';
 
 /** how fast a siege with nothing going on runs */
@@ -124,6 +126,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);
+  useEffect(() => { let gone = false, drop = () => {}; void live.kit?.then(() => painter.people.gore ? loadBlood() : undefined).then(() => { if (!gone) drop = warm(gl, scene as THREE.Scene, camera); }); return () => { gone = true; drop(); }; }, [world, painter, gl, scene, camera]);
   useEffect(() => { if (labels.current) { labels.current.textContent = ''; tags.current = new Labels(labels.current); } }, [labels]);
   // Retain the complete build while the worker prepares its first frame.
   const waiting = building || !rec?.frames.length;
