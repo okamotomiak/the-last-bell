@@ -382,6 +382,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
   // allocated on the first river close-up, never for a distant map view.
   let projected: Reflector | undefined;
   let tier = 2;
+  let boundSky: Record<string,T.IUniform> | null = null;
   function reflectSky(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, skyUniforms: Record<string,T.IUniform>, level: number) {
     if (disposed || !mesh.visible || mesh.material !== mat) return;
     tier = level;
@@ -392,9 +393,10 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
       }
       mat.defines.SKY_REFLECTION = 1;
       mat.fragmentShader = clouds + mat.fragmentShader;
-      Object.assign(mat.uniforms, skyUniforms);
       mat.needsUpdate = true;
     }
+    // The sky of the map before draws new water once. Bound to that one for good, its clouds would stand still and its picture would never be let go.
+    if (boundSky !== skyUniforms) { boundSky = skyUniforms; Object.assign(mat.uniforms, skyUniforms); }
     if (!atlas) return;
     const h = camera.position.y;
     mirror.value = tier ? T.MathUtils.smoothstep(h,.02,.45)*(1-T.MathUtils.smoothstep(h,5,13)) : 0;
