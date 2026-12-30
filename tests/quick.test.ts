@@ -6,6 +6,9 @@ import { frameAt, indexOf, newRecording, peopleOf, pose, POSE, rootId, whereabou
 import { floorsAt, heightOn, stainHeight } from '../src/game/view/contact.ts';
 import { Duels } from '../src/game/view/duels.ts';
 import { joint } from '../src/game/view/engines.ts';
+import { pen } from '../src/game/view/batch.ts';
+import { ShardArt } from '../src/game/view/shardArt.ts';
+import { rough, shatter, type Shard } from '../src/sim/shards.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { D } from './designs.ts';
@@ -67,4 +70,16 @@ test('floors read once give every stain the height it had', () => {
   for (const tick of [20, 100, 300]) { const fi = frameAt(s, tick), floors = floorsAt(s, tick, fi), at = new Float32Array(POSE);
     for (const b of bodies) { if (!b || !pose(s, b.slot, tick, fi, at)) continue; for (const [dx, dz, up] of [[0, 0, 0], [.3, -.2, .05], [.9, 0, 0], [0, 0, .5]]) { const base = at[1] + b.dims[1] / 2 + up, y = heightOn(s, floors, at[0] + dx, base, at[2] + dz, .2); assert.ok(Object.is(y, before(s, tick, fi, at[0] + dx, base, at[2] + dz, .2))); assert.equal(y, stainHeight(s, tick, fi, at[0] + dx, base, at[2] + dz, .2)); found += +(y !== null && y !== 0); } } }
   assert.ok(found > 10, `${found} found`);
+});
+
+test('shards put in one by one while a wall comes down are the same as all of them made anew', () => {
+  const live = new ShardArt(), m = new Matrix4(), tint = new Map<Shard, number[]>(); let list: Shard[] = [], turns = 0;
+  const draw = (art: ShardArt) => { art.begin(); for (const s of list) { [pen.r, pen.g, pen.b] = tint.get(s)!; art.put(s, m); } art.end(); };
+  const more = (i: number) => { const s = rough([.6 + rnd() * .4, .4, .4], i + 1), all = [s, ...shatter(s, [.1, 0, .1], 3, i + 1)]; for (const x of all) tint.set(x, [rnd(), rnd(), rnd()]); return all; };
+  for (let i = 0; i < 60; i++) {
+    const what = i % 6; if (what < 3) list = [...list, ...more(i)]; else if (what === 3) list = list.filter(() => rnd() > .1); else if (what === 4) tint.set(list[Math.floor(rnd() * list.length)], [rnd(), rnd(), rnd()]); else if (i % 12 === 5) list = [...more(i), ...list]; else live.fine = !live.fine;
+    draw(live); const anew = new ShardArt(); anew.fine = live.fine; draw(anew); const a = live.mesh.geometry, b = anew.mesh.geometry, n = b.drawRange.count; assert.equal(a.drawRange.count, n); assert.ok(n > 0);
+    for (const k of ['position', 'normal', 'aCol', 'aHalf', 'aS', 'aId']) { const { array, itemSize } = b.attributes[k]; same((a.attributes[k].array as Float32Array).subarray(0, n * itemSize), (array as Float32Array).subarray(0, n * itemSize), `${k}, change ${i}`); } anew.dispose(); turns++;
+  }
+  list = []; draw(live); assert.equal(live.mesh.visible, false); assert.equal(turns, 60); live.dispose();
 });
