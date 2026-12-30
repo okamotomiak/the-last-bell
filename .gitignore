@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# mac app
+/mac/node_modules/
+/mac/dist/
+/mac/saves.gen.mjs

@@ -1,0 +1,17 @@
+{
+  "name": "the-last-bell-mac",
+  "productName": "The Last Bell",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "saves": "node saves.mjs",
+    "start": "npm run saves && electron .",
+    "package": "npm run saves && node package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.8.3"
+  }
+}
