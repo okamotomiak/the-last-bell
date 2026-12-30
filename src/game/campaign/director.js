@@ -243,9 +243,9 @@ export function director(models, map, hall, detail = {}) {
       crossing = horse.pose(frame, calm, add, troupe, air);
     } else if (room === 'square') {
       const step = elapsed - 4.8;
-      add('Guard', -3.7 + step * 1.35, 0.06, PI * 0.5, -0.23, { walk: sin(step * 5.7) });
-      add('Hedda', 1.87 - step * 1.12, 0.77, -PI * 0.5, 0.05, { walk: sin(step * 5.5 + 0.4) });
-      add('Tam', 3.64 - step * 1.16, 0.74, -PI * 0.5, 0.39, { walk: sin(step * 5.7) });
+      add('Guard', -3.7 + step * 1.35, 0.06, PI * 0.5, -0.23, { walk: sin(step * 5.7), travel: 1 + elapsed * 1.35 });
+      add('Hedda', 1.87 - step * 1.12, 0.77, -PI * 0.5, 0.05, { walk: sin(step * 5.5 + 0.4), travel: 1.3 + elapsed * 1.12 });
+      add('Tam', 3.64 - step * 1.16, 0.74, -PI * 0.5, 0.39, { walk: sin(step * 5.7), travel: 1 + elapsed * 1.16 });
     } else if (room === 'feast') {
       add('Aldwyn', 0, -1.13, -0.05, id === '1b1-2' ? -0.66 : 0.4 * cos(PI * u), { down: id === '1b1-2' ? 0.08 : 0 });
       add('Teodor', -1.39, -1.01, 0.78, 0.44, { down: id === '1b1-0' ? -0.06 : 0.05 });
@@ -260,7 +260,9 @@ export function director(models, map, hall, detail = {}) {
     } else if (chamber) {
       const throne = room === 'throne';
       const leave = exit ? ease(t, 0.44, 1.62) : 0;
-      const distance = exit ? Math.max(0, t - 1.19) : 0;
+      // He gathers speed over the first step instead of starting at full pace.
+      const going = Math.max(0, t - 1.05);
+      const distance = exit ? going - 0.25 * (1 - Math.exp(-going / 0.25)) : 0;
       if (!throne) add('Aldwyn', -0.77, -1.09, 0.91, 0.42, { down: id === '1b4-1' ? 0.065 : 0 });
       else if (cue.page === 1 || cue.line < 2) add('Mardek', -1.31, -1.25, 0.84, 0.5, { lean: id === '3e2-1' ? 0.12 * u : 0 });
       // Insert shot. Varen is at the table, his palm around the ewer.
@@ -275,6 +277,8 @@ export function director(models, map, hall, detail = {}) {
           lean: pour ? 0.08 * (1 - draw) : 0,
           tremble: exit && !calm ? Math.sin(t * 24) * 0.036 : 0,
           walk: distance ? sin(distance * 6.5) : 0,
+          travel: 0.883 * distance,
+          turn: leave,
           down: exit || pour ? 0.31 : throne && cue.line === 3 ? 0.32 : id === '1b4-0' ? 0.28 * u : 0.035,
           gesture: speaker === 'Varen' && !pour ? accent * 0.63 : 0,
         },

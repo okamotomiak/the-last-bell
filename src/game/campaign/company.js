@@ -4,6 +4,7 @@ import { dressFigure } from './costume.js';
 import { mantle } from './mantle.js';
 import { speechPose } from './speech.js';
 import { fitFace } from './face.js';
+import { idle, perform } from './acting.js';
 
 // Hero scale, with a measured lip line for the small jaw blend. None of
 // these modifications are applied to the battle rigs or map miniatures.
@@ -191,6 +192,7 @@ function costume(source, name, lip, measured) {
     mesh,
     bones,
     rest,
+    home: bones.map((bone) => bone.position.clone()),
     dispose() {
       mesh.skeleton.dispose();
       geometry.dispose();
@@ -221,28 +223,34 @@ export function company(models, detail = {}, wardrobe = {}) {
       actor.role = name;
       cast.set(name, actor);
     }
-    const { root, mesh, bones: b, rest, expression } = cast.get(name);
+    const { root, mesh, bones: b, rest, expression, home } = cast.get(name);
     root.performanceRig ??= { b, mesh, expression, name };
     root.userData.eyeHeight = (detail[name] || models[name])?.userData.eyes ?? (detail[name] && supporting[name]?.eyes);
     root.visible = true;
     root.position.set(x, 0, z);
     root.rotation.y = yaw;
     root.scale.setScalar(height);
-    const { talk = false, look = 0, down = 0, mouth = 0, walk = 0, gesture = 0, lean = 0 } = action;
+    const { talk = false, look = 0, down = 0, mouth = 0, lean = 0 } = action;
+    // A directed line brings its own gestures, nod and stride.
+    const act = perform(name, { ...action, height }, t),
+      a = act ?? idle;
+    const gesture = act ? 0 : (action.gesture ?? 0),
+      walk = a.gait ? 0 : (action.walk ?? 0);
     const actor = cast.get(name);
     actor.stride = action.stride ?? Math.abs(walk);
     const phase = name.charCodeAt(1) * 1.28;
-    const breath = sin(t * 2.28 + phase);
-    const nod = talk ? 0.047 * sin(t * 4.2) + 0.026 * sin(t * 6.7) : 0.013 * sin(t * 2.37 + phase);
+    const breath = sin(t * 2.28 * (0.7 + 0.3 * a.breath) + phase) * (0.5 + 0.5 * a.breath);
+    const nod = act ? a.nod : talk ? 0.047 * sin(t * 4.2) + 0.026 * sin(t * 6.7) : 0.013 * sin(t * 2.37 + phase);
+    for (const i of [0, 2, 6]) b[i].position.copy(home[i]);
     b[0].rotation.set(
-      0.014 * breath + 0.036 * gesture + lean,
-      0.017 * sin(t + phase) + gesture * 0.085 + (name === 'Aldwyn' && expression ? 0.3 * look : 0),
-      0.012 * sin(t * 1.36 + phase),
+      0.014 * breath + 0.036 * gesture + lean + a.lean,
+      0.017 * sin(t + phase) + gesture * 0.085 + (name === 'Aldwyn' && expression ? 0.3 * look : 0) + a.twist,
+      0.012 * sin(t * 1.36 + phase) + a.bend,
     );
     b[1].rotation.set(
-      down + nod - 0.012 * breath,
-      look * (name === 'Aldwyn' && expression ? 0.7 : 1) + 0.031 * cos(1.32 * t + phase),
-      -0.025 * cos(t + phase) + gesture * 0.045,
+      down + nod - 0.012 * breath + a.pitch,
+      look * (name === 'Aldwyn' && expression ? 0.7 : 1) + 0.031 * cos(1.32 * t + phase) + a.yaw - a.twist,
+      -0.025 * cos(t + phase) + gesture * 0.045 + a.roll - a.bend,
     );
     const pose = talk && !action.calm && action.cue ? speechPose(action.cue, action.elapsed) : null;
     mesh.morphTargetInfluences[0] = talk && !action.calm ? (pose?.[0] ?? mouth) : 0;
@@ -251,31 +259,44 @@ export function company(models, detail = {}, wardrobe = {}) {
       const cycle = (t + phase) % 3.89;
       const blink = action.calm ? 0 : 1 - T.MathUtils.smoothstep(Math.abs(cycle - 1.8), 0.013, 0.11);
       const glance = action.calm ? 0 : 0.043 * Math.tanh(5 * sin(t * 1.4 + phase));
-      expression.set(look * 0.4 + glance, blink, mesh.morphTargetInfluences[0]);
+      expression.set(look * 0.4 + (act ? a.gazeX : glance), act ? a.lid : blink, mesh.morphTargetInfluences[0]);
       expression.articulation.set(pose?.[1] ?? 0, pose?.[2] ?? 0, pose?.[3] ?? 0.34, pose?.[4] ?? 0);
-      expression.brow.value = gesture * 0.75 + nod * 2.5 - 0.38 * down;
+      expression.brow.value = act ? a.brow : gesture * 0.75 + nod * 2.5 - 0.38 * down;
+      expression.mood.set(a.inner, a.squint, a.smile, a.gazeY);
     }
     for (const side of [-1, 1]) {
       const arm = side < 0 ? 2 : 6,
         leg = arm + 2;
       const sweep = gesture * (side < 0 ? 1 : 0.24);
       const step = walk * side;
+      // A tense walker keeps the arms close. The elbow gives on the way forward.
+      const pace = a.gait ? side * sin(a.gait.phase - 0.35) * a.swing * (0.34 - 0.2 * a.fist) : 0;
+      const shiver = a.tremor * (sin(t * 23 + side) * 0.6 + sin(t * 31.7 + phase) * 0.4) * (0.6 + 0.4 * sin(t * 2.9 + side));
+      // Rounded shoulders come up and forward, and rise a little on each breath.
+      b[arm].position.y += 0.011 * a.shrug + 0.0025 * breath * a.breath;
+      b[arm].position.z += 0.012 * a.hunch;
+      b[arm].position.x -= side * 0.004 * a.hunch;
       b[arm].rotation.set(
-        0.08 - sweep * 0.55 + step * 0.29,
-        side * 0.034,
-        -rest[arm] + side * (0.139 + 0.16 * sweep + 0.018 * breath),
+        0.08 - sweep * 0.55 + step * 0.29 + pace - 0.1 * a.hunch,
+        side * (0.034 + 0.25 * a.hunch),
+        -rest[arm] + side * (0.139 + 0.16 * sweep + 0.018 * breath + 0.05 * a.shrug),
       );
-      b[arm + 1].rotation.set(-0.13 - sweep * 0.87, side * 0.14, -side * (0.15 + sweep * 0.34));
+      b[arm + 1].rotation.set(
+        -0.13 - sweep * 0.87 - 0.3 * a.fist - Math.max(0, -pace) * 0.9 - 0.02 * shiver,
+        side * 0.14,
+        -side * (0.15 + sweep * 0.34),
+      );
       const hand = side < 0 ? 10 : 11;
-      b[hand].rotation.set(action.tremble ?? 0, 0, side * 0.04 * sweep);
-      b[hand + 2].rotation.set(0, 0, -side * (0.11 + 0.12 * sweep));
-      b[leg].rotation.x = -step * 0.46;
+      b[hand].rotation.set((action.tremble ?? 0) + 0.07 * shiver, 0, side * 0.04 * sweep);
+      b[hand + 2].rotation.set(0, 0, -side * (0.11 + 0.12 * sweep + 0.95 * a.fist + 0.08 * shiver));
+      b[leg].rotation.set(-step * 0.46, 0, 0);
       b[leg + 1].rotation.x = Math.max(0, -step) * 0.42;
-      const sit = action.sit ?? 0;
-      b[leg].rotation.x -= sit * 1.32;
-      b[leg].rotation.z = side * (action.saddle ?? 0);
-      b[leg+1].rotation.x += sit * 1.4 + (action.kneel ?? 0) * 1.52;
-      if (action.stride) {
+      if (a.gait) {
+        const stride = a.gait.legs[side < 0 ? 0 : 1];
+        b[leg].rotation.x = stride.thigh;
+        b[leg + 1].rotation.x = stride.knee;
+        mesh.position.y = a.gait.drop;
+      } else if (action.stride) {
         // Follow the distance travelled by the leader. Bend the knee
         // on the forward swing, keeping the support leg nearly straight.
         const swing = Math.max(0, side * cos(action.stepPhase));
@@ -284,6 +305,17 @@ export function company(models, detail = {}, wardrobe = {}) {
         b[leg + 1].rotation.x = flex;
         mesh.position.y = action.stride * (0.008 - 0.021 * walk * walk);
       } else mesh.position.y = 0;
+      // The hips move over the standing foot and both feet stay where they are.
+      const sit = action.sit ?? 0;
+      b[leg].rotation.x -= sit * 1.32;
+      b[leg].rotation.z = a.shift / 0.49 + side * (action.saddle ?? 0);
+      b[leg + 1].rotation.x += sit * 1.4 + (action.kneel ?? 0) * 1.52;
+    }
+    mesh.position.x = a.shift;
+    for (const move of a.arms) {
+      const point = new T.Vector3(...move.at).sub(b[0].position).applyQuaternion(b[0].quaternion.clone().invert());
+      bend(b, move.side, point, move.weight, move.palm);
+      b[(move.side > 0 ? 11 : 10) + 2].rotation.z -= move.side * move.curl;
     }
     return root;
   }
@@ -294,16 +326,15 @@ export function company(models, detail = {}, wardrobe = {}) {
     const hand = side > 0 ? 11 : 10;
     return b[hand].localToWorld(b[hand + 2].position.clone().multiplyScalar(0.55));
   }
-  function grasp(name, grip, weight, side = 1) {
+  // point is in the chest bone's space. palm turns the wrist: 1 up, -1 down.
+  function bend(b, side, point, weight, palm = 0) {
     const armIndex = side > 0 ? 6 : 2,
       hand = side > 0 ? 11 : 10;
-    if (weight <= 0) return;
-    const { bones: b } = cast.get(name);
     const start = b[armIndex].position.clone();
     const wrist = b[hand].position.clone().addScaledVector(b[hand + 2].position, 0.55);
     const a = b[armIndex + 1].position.length(),
       d = wrist.length();
-    const axis = b[0].worldToLocal(grip.clone()).sub(start);
+    const axis = point.sub(start);
     const length = T.MathUtils.clamp(axis.length(), Math.abs(a - d) + 0.0001, a + d - 0.0001);
     axis.normalize();
     const pole = new T.Vector3(side * 0.75, -1, -0.42);
@@ -318,6 +349,17 @@ export function company(models, detail = {}, wardrobe = {}) {
     const fore = new T.Quaternion().setFromUnitVectors(wrist.normalize(), aim);
     b[armIndex].quaternion.slerp(arm, weight);
     b[armIndex + 1].quaternion.slerp(fore, weight);
+    if (palm) {
+      const turn = new T.Quaternion().setFromAxisAngle(b[hand].position.clone().normalize(), -side * palm * 0.55);
+      b[armIndex + 1].quaternion.multiply(turn);
+      b[hand].quaternion.multiply(turn.setFromAxisAngle(b[hand + 2].position.clone().normalize(), -side * palm * 0.8));
+    }
+  }
+  function grasp(name, grip, weight, side = 1) {
+    if (weight <= 0) return;
+    const { bones: b } = cast.get(name);
+    const hand = side > 0 ? 11 : 10;
+    bend(b, side, b[0].worldToLocal(grip.clone()), weight);
     b[hand + 2].rotation.z -= side * 0.78 * weight;
     b[hand].rotation.y = side * 0.16 * weight;
   }
