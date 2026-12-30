@@ -5,9 +5,10 @@ import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
 import { SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
-import { bloodMaps } from '../src/game/view/blood.ts';
-import { ROLES } from '../src/game/view/variety.ts';
+import { bloodMaps, StainLayer } from '../src/game/view/blood.ts';
+import { ROLES, vary } from '../src/game/view/variety.ts';
 import { samples } from '../src/game/view/warm.ts';
+import { ActorBatch, animate } from '../src/game/view/actors.ts';
 
 const shaderOf = (m: T.Material) => { const { vertexShader, fragmentShader, uniforms } = T.ShaderLib.standard, s = { vertexShader, fragmentShader, uniforms: { ...uniforms } }; m.onBeforeCompile(s as never, null as never); return s; };
 
@@ -56,5 +57,21 @@ test('one program for all blades, boards and bows, made before the first of them
     for (const k of ['folk', 'monster', 'guard', 'warg']) assert.ok(keys.includes(`lb-actor-var-${k}-stain-body`), k);
     for (const k of ['lb-shield-stain-kit', 'lb-stonewatch-stain-kit', 'lb-stonewatch', 'lb-grain', 'lb-shot', 'lb-wood', 'lb-cut']) assert.ok(keys.includes(k), k);
     assert.equal(new Set(keys).size, keys.length);
+  } finally { bloodMaps.tLarge.value = null; }
+});
+
+test('a program made ahead is the very one the fighter would have made', () => {
+  const map = new T.Texture(), poses = { value: new T.DataTexture() }; bloodMaps.tLarge.value = map;
+  try {
+    const made = new Map(samples(map, poses).map(o => { const m = o.material as T.Material; return [m.customProgramCacheKey(), shaderOf(m)]; })); let met = 0;
+    for (const role of ROLES) {
+      const b = new ActorBatch() as unknown as { surface: T.MeshStandardMaterial; dress(name: string, map: T.Texture): void }; b.dress(role, map);
+      const worn = new T.InstancedMesh(new T.BufferGeometry(), b.surface as T.Material, 1); new StainLayer('actor', new T.Vector4()).put(worn, 0);
+      const mine = shaderOf(worn.material as T.Material), theirs = made.get((worn.material as T.Material).customProgramCacheKey()); if (!theirs) continue; met++;
+      assert.match(mine.vertexShader, /lbRow\(\) \{ return int\(instanceMatrix/, role); assert.equal(theirs.vertexShader, mine.vertexShader, role); assert.equal(theirs.fragmentShader, mine.fragmentShader, role);
+    }
+    assert.ok(met > 12, `${met}`);
+    // and one that finds its row another way has another name, whoever wears it
+    const keys = [true, false].map(row => { const m = new T.MeshStandardMaterial(); animate(m, poses, false, row); vary(m, 'footman', false); return m.customProgramCacheKey(); }); assert.notEqual(keys[0], keys[1]);
   } finally { bloodMaps.tLarge.value = null; }
 });

@@ -43,7 +43,7 @@ void main() {
   if (_blend.z > 0.) worldPose += pose(_bones.z) * _blend.z;
   if (_blend.w > 0.) worldPose += pose(_bones.w) * _blend.w;
 `;
-export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean, row = false) {
+export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean, /** whether the instance says which row is his (people), or they are drawn as they come (engines). Said every time, as a program made for the one draws the other in pieces */ row: boolean) {
   const previous = mat.onBeforeCompile;
   mat.customProgramCacheKey = () => (shadow ? 'lb-actor-depth' : 'lb-actor') + (row ? '' : '-siege');
   mat.onBeforeCompile = function (shader, renderer) {

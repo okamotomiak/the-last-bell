@@ -271,8 +271,8 @@ const FETCH = 'texelFetch(uPoses, ivec2(textureSize(uPoses, 0).x - 4, lbRow()), 
 
 /** Patches an actor's surface or shadow after animate(). */
 export function vary(mat: T.Material, role: Role, shadow: boolean) {
-  const previous = mat.onBeforeCompile, values = palette(role);
-  mat.customProgramCacheKey = () => shadow ? 'lb-actor-var-depth' : 'lb-actor-var-' + family(role);
+  const previous = mat.onBeforeCompile, key = mat.customProgramCacheKey(), values = palette(role);
+  mat.customProgramCacheKey = () => key + '-var' + (shadow ? '' : '-' + family(role));
   mat.onBeforeCompile = function (shader, renderer) {
     previous.call(this, shader, renderer);
     Object.assign(shader.uniforms, values);
