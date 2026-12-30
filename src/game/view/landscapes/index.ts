@@ -139,7 +139,7 @@ const load = (id: string) =>
       ['verges', sure(foliageMap())],
     ]),
     named(LANDS[id].models.map((n) => [n, model(n)])),
-    loadKit(),
+    loadKit('yard', 'land', 'castle', 'town'),
   ]);
 /** Starts the downloads before the yard opens, for instance while the story is told. */
 export const prepareLandscape = (id: string) => {

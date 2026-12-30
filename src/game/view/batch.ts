@@ -40,6 +40,10 @@ export class Batch {
     this.mesh.geometry = geo;
     this.mesh.material = model.materials;
   }
+  /** The model it was given for good. */
+  fit?: Model;
+  /** Fetches the real model. Called once, the first time anything is drawn in this batch. */
+  ask?: () => void;
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
   begin() { this.near?.tick(this.n > 0); this.n = 0; }
@@ -53,6 +57,7 @@ export class Batch {
   }
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
+    if (this.ask) { const { ask } = this; this.ask = undefined; ask(); }
     this.stain?.end(this.n);
     for (const a of this.at) { a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; }
   }

@@ -36,7 +36,9 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { castleColor, Crumbs, ROCK } from './crumbs.ts';
 import { ShardArt } from './shardArt.ts';
 import { outside, solid } from '../../sim/shards.ts';
-import { fitKit, loadGear, loadLances } from './field-kit.ts';
+import { fitKit, loadGear, loadKit, loadLances, type Part } from './field-kit.ts';
+import { Retry } from './gltf.ts';
+import { FIGURES, loadRetinue } from './retinue.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
@@ -509,34 +511,41 @@ export class Painter {
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
   constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
-    fitKit(kit, 'body', this.b);
+    fitKit(kit, 'body', this.b); const block = kit.get('body_crenel'); if (block) this.b.stone.install(block);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
     this.detailed ||= ['west','east','lintel'].every(k=>this.fitted.has(k));
     this.people.installKit(kit);
     this.engines.installKit(kit);
     this.buildings.installKit(kit);
   }
+  /** Everything is fetched when it is first drawn: `active` until the painter is let go, `redraw` where nobody draws all the time. */
   workshop(active:()=>boolean,redraw?:()=>void) {
+    const kits = new Map<Part, () => void>(), b = this.b;
+    // whoever could not get theirs asks again with the next picture, a while later
+    const ask = (batches: Batch[], what: string, get: () => Promise<unknown>) => { let on = false; const retry = new Retry(), go = () => { if (on || !active()) return; on = true; get().then(() => { if (active()) redraw?.(); }).catch(error => { console.warn('Still drawing the built-in ' + what, error); retry.later(() => { on = false; for (const x of batches) if (!x.fit) x.ask = go; }); }); }; for (const x of batches) x.ask = go; return go; };
+    const part = (p: Part, batches: Batch[]) => kits.set(p, ask(batches, p, () => loadKit(p).then(kit => { if (active()) this.installKit(kit); })));
+    part('yard', Object.values(b)); part('town', this.buildings.all); part('engines', this.engines.kitted);
+    const mine = Object.entries(this.people.gearing), worn = mine.filter(([k]) => FIGURES.has(k)).map(([, x]) => x);
+    part('people', mine.filter(([k]) => !FIGURES.has(k)).map(([, x]) => x)); ask(worn, 'figures', () => loadRetinue().then(models => { if (active()) this.people.install(models); }));
+
     this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
-    loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
+    ask([b.cartFrame, b.cartBase, b.cartBed, b.cartWheel, b.cartCaster], 'cart', () => loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
       this.b.cartBase.install(Flatbed);
       this.b.cartBed.install(Planks);
       this.b.cartWheel.install(CartWheel);
       this.b.cartCaster.install(Caster);
-      redraw?.();
-    }).catch(error => console.warn('Using built-in wheel cart', error));
-    loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
-    loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); redraw?.(); }).catch(error => console.warn('Using plain pots', error));
-    loadWorkshop((name,model)=>{
+    }));
+    ask([b.hides1, b.hides2, b.hides3, b.slates1, b.slates2, b.slates3], 'roofs', () => loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; }));
+    ask([b.smokePot, b.brazier], 'pots', () => loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); }));
+    for (const [name, batches] of [['Bow', [b.bowHead]], ['Wheel', [b.wheel]], ['Barrel', [b.cask, b.stave]]] as const) ask([...batches], name.toLowerCase(), () => loadWorkshop(name).then(model => {
       if (!active()) return;
-      const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;
-      batch.install(model);
-      if (name==='Barrel') this.b.stave.install(barrelStave(model));
-      redraw?.();
-    });
+      batches[0].install(model); if (name === 'Barrel') b.stave.install(barrelStave(model));
+    }));
+    this.want = p => kits.get(p)?.();
   }
+  /** The older gate and bell of public/stonewatch.glb, which the yard no longer fetches: the kit has finer ones. */
   install(models: Stonewatch) {
     const b = this.b;
     b.bell.install(models.Bell);
@@ -549,6 +558,8 @@ export class Painter {
     b.ringStone.install(models.Wedge);
     this.detailed = true;
   }
+  /** Fetches a part of the kit before anything of it is in sight. */
+  want: (p: Part) => void = () => {};
   get batches(): Batch[] { return [...Object.values(this.b), ...this.bits.all, ...this.engines.all, ...this.people.all, ...this.buildings.all]; }
   private cartTracks: Track[] = [];
   private stations = new Stations();

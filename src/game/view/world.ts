@@ -9,7 +9,7 @@ import { banksOf, sheets, waterSurface, type WaterQuality } from './water.ts';
 import { Shore, bankMesh, dressing, fordStones, type Look } from './shore.ts';
 import { Batch, pen } from './batch.ts';
 import { fx, fxCloth, uniforms } from './material.ts';
-import { field as soilField } from './field.ts';
+import { field as soilField, SOILS } from './field.ts';
 import { air, snowbound } from './particles.ts';
 import { Clods, earth, Patches } from './earth.ts';
 import { pitted } from './pitfall.ts';
@@ -269,6 +269,13 @@ export class World {
         .setPosition(x, y, z),
     );
   }
+  private get scanned() { return this.s.land !== 'ice' && !!(this.column || this.fullFoliage); }
+  /** Gets the plants and rock on their way together with the kit, though they are only put up after it. */
+  hurry() { if (typeof Image === 'undefined') return; void foliageMap(); if (this.scanned) void outcropMap(); }
+  /** The parts of the kit that stand about here. */
+  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.castle || this.column ? ['castle' as const] : [])]; }
+  /** How much of the ground's pictures this country shows. */
+  get soils() { const { s } = this, low = chapter(s.id) ? 1.1 : .5; return s.id === 'edrun-tower' ? SOILS.marble : s.terrain.some(t => t.h[1] < low) ? SOILS.steps : s.snow || s.land === 'ice' || s.land === 'sea' ? SOILS.far : SOILS.hills; }
   installKit(kit: import('./retinue.ts').Retinue) {
     if (this.sceneryReady) return;
     this.castle?.installKit(kit);
@@ -306,7 +313,7 @@ export class World {
       this.junk.push({ dispose: () => { active = false; this.border?.dispose(); } });
       const ledge = kit.get('land_crag')?.geometry;
       // The rock scan is over a megabyte, so phones only fetch it for the campaign.
-      const stone = (this.s.land !== 'ice' && (this.column || this.fullFoliage) ? outcropMap() : Promise.resolve(null)).then((atlas) => {
+      const stone = (this.scanned ? outcropMap() : Promise.resolve(null)).then((atlas) => {
         if (!active || !atlas) return ledge;
         return this.dressRocks(atlas) ?? ledge;
       });

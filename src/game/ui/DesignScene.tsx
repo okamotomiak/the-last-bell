@@ -8,9 +8,6 @@ import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
 import { anchorShift, alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
 import { Painter, pieceThing, stillThings, makeTies } from '../view/painter.ts';
-import { loadKit } from '../view/field-kit.ts';
-import { loadRetinue } from '../view/retinue.ts';
-import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
@@ -148,30 +145,6 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   let active = true,
     redraw = () => {};
   painter.workshop(()=>active,()=>redraw());
-  const wood = loadStonewatch()
-    .then((k) => {
-      if (active) {
-        painter.install(k);
-        redraw();
-      }
-    })
-    .catch(() => {});
-  const people = loadRetinue()
-    .then((k) => {
-      if (active) {
-        painter.people.install(k);
-        redraw();
-      }
-    })
-    .catch(() => {});
-  Promise.all([loadKit(), wood, people])
-    .then(([kit]) => {
-      if (active) {
-        painter.installKit(kit);
-        redraw();
-      }
-    })
-    .catch(() => {});
   const Y = new T.Vector3(0, 1, 0),
     delta = new T.Vector3(),
     mid = new T.Vector3(),

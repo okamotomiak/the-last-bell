@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { loader } from './gltf.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { S, cutMaterial, modelMaterial } from './material.ts';
-import { BLOCK, blockGeo, loadCut } from './cutStone.ts';
+import { BLOCK, blockGeo } from './cutStone.ts';
 
 const names = ['Ashlar', 'Wedge', 'Gate', 'WestPost', 'EastPost', 'Lintel', 'Bell', 'Clapper'] as const;
 export type Model = { geometry: THREE.BufferGeometry; materials: THREE.MeshStandardMaterial[] };
@@ -96,18 +96,10 @@ export function barrelStave(model:Model):Model {
 }
 const workshop = ['Wheel','Barrel','Bow'] as const;
 const cache = new Map<string, Promise<Model>>();
-export function loadWorkshop(install:(name:typeof workshop[number],model:Model)=>void) {
-  for (const name of workshop) {
-    let request = cache.get(name);
-    if (!request) {
-      request = loader.loadAsync('/workshop/'+name+'.glb').then(({scene})=>prepareParts(scene,[name])[name]);
-      cache.set(name,request);
-    }
-    request.then(model=>install(name,model)).catch(error=>{
-      cache.delete(name);
-      console.warn('Using built-in workshop mesh',name,error);
-    });
-  }
+export function loadWorkshop(name: typeof workshop[number]) {
+  let request = cache.get(name);
+  if (!request) cache.set(name, request = loader.loadAsync('/workshop/'+name+'.glb').then(({scene})=>prepareParts(scene,[name])[name]).catch(error=>{ cache.delete(name); throw error; }));
+  return request;
 }
 
 const trolleyParts = ['Trolley','Flatbed','Planks','CartWheel','Caster'] as const;
@@ -117,12 +109,4 @@ export function loadCart() {
   return cartPack ??= loader.loadAsync('/workshop/Trolley.glb')
     .then(({scene}) => prepareParts(scene, trolleyParts))
     .catch(error => { cartPack = undefined; throw error; });
-}
-
-let pack: Promise<Stonewatch> | undefined;
-export function loadStonewatch() {
-  return pack ??= Promise.all([loader.loadAsync('/stonewatch.glb'), loadCut()]).then(([gltf]) => prepareModels(gltf.scene)).catch(error => {
-    pack = undefined;
-    throw error;
-  });
 }

@@ -17,40 +17,36 @@ const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
   body_great: { color: new T.Color(1.12, 1.04, 0.86), block: true },
   body_wedge: { color: new T.Color(0.96, 0.92, 0.86) },
   // as the castles they fall from
-  body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE },
+  body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE }, Wedge: { ...LIMESTONE },
 };
 /** What the game shapes itself after all: a pit needs a real hole with stakes in it, and a lid one can see them through. */
 const OURS = new Set(['body_pitLid', 'body_pitHole']);
+let oak: T.MeshStandardMaterial | undefined;
+const builtWood = () => oak ??= woodMaterial('timber');
+/** The precise load-bearing profile. An irregular replacement mesh leaves holes between stones. */
+function wedge() {
+  const shape = wedgeGeo(), { position } = shape.attributes, uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2); shape.deleteAttribute('aOff');
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) + .5, position.getY(i) + .5);
+  shape.setAttribute('uv', uv); shape.setIndex(Array.from({ length: position.count }, (_, i) => i)); return shape;
+}
+/** Lets go of a model and picture that nobody will draw. */
+const strip = (o: T.Object3D) => { if (o instanceof T.Mesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } };
 export function prepareKit(scene: T.Object3D): Retinue {
-  const kit: Retinue = new Map(); let wooden = false;
+  const kit: Retinue = new Map();
   const patched = new Set<T.MeshStandardMaterial>();
   for (const mesh of scene.children) {
+    // the packs of scripts/pack-kit.mjs leave out what the game shapes itself and only name it
+    if (TIMBER[mesh.name]) { kit.set(mesh.name, { geometry: TIMBER[mesh.name](), materials: [builtWood()] }); strip(mesh); continue; }
+    const made = CUT[mesh.name], finish = mesh.userData.finish ?? (mesh instanceof T.Mesh ? mesh.material.name : '');
+    if (made && (made.block || mesh.name === 'body_wedge')) { kit.set(mesh.name, stoneModel(made.block ? blockGeo() : wedge(), cutMaterial(finish, made.color), made.tint ?? 0)); strip(mesh); continue; }
     if (!(mesh instanceof T.Mesh) || !(mesh.material instanceof T.MeshStandardMaterial))
       throw Error('Invalid equipment mesh');
     const geo: T.BufferGeometry = mesh.geometry,
       mat = mesh.material;
+    if (made && geo.index) { kit.set(mesh.name, stoneModel(geo, cutMaterial(finish, made.color), made.tint ?? 0)); mat.map?.dispose(); mat.dispose(); continue; }
     if (!geo.index || !mat.map || !geo.attributes.uv || kit.has(mesh.name))
       throw Error('Invalid equipment slot ' + mesh.name);
-    const stone = CUT[mesh.name];
-    if (stone) {
-      // Keep the dressed stone material, but use the precise load-bearing
-      // profile. An irregular replacement mesh leaves holes between stones.
-      let shape = stone.block ? blockGeo() : geo;
-      if (mesh.name === 'body_wedge') {
-        shape = wedgeGeo();
-        shape.deleteAttribute('aOff');
-        const { position } = shape.attributes;
-        const uv = new T.BufferAttribute(new Float32Array(position.count * 2), 2);
-        for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) + .5, position.getY(i) + .5);
-        shape.setAttribute('uv', uv);
-        shape.setIndex(Array.from({ length: position.count }, (_, i) => i));
-      }
-      kit.set(mesh.name, stoneModel(shape, cutMaterial(mat.name, stone.color), stone.tint ?? 0));
-      mat.map.dispose(); mat.dispose();
-      continue;
-    }
-    if (OURS.has(mesh.name)) { mat.map.dispose(); mat.dispose(); continue; }
-    if (TIMBER[mesh.name]) { wooden = true; mat.map.dispose(); mat.dispose(); continue; }
+    if (OURS.has(mesh.name)) { strip(mesh); continue; }
     if (!patched.has(mat)) {
       modelMaterial(mat);
       patched.add(mat);
@@ -105,15 +101,14 @@ export function prepareKit(scene: T.Object3D): Retinue {
     geo.addGroup(0, geo.index.count, 0);
     kit.set(mesh.name, { geometry: geo, materials: [mat] });
   }
-  if (wooden) { const skin = woodMaterial('timber'); for (const [name, shape] of Object.entries(TIMBER)) kit.set(name, { geometry: shape(), materials: [skin] }); }
   return kit;
 }
 
 export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Batch>, /** what else is done to a model of this kit */ looks?: (name: string, m: Model) => void) {
   for (const [key, batch] of Object.entries(batches)) {
     const name = prefix + '_' + key, model = kit.get(name);
-    if (!model) continue;
-    batch.install(model);
+    if (!model || batch.fit === model) continue;
+    batch.install(batch.fit = model); batch.ask = undefined;
     if (!DETAILED_KIT.has(name)) continue;
     let worn = model;
     batch.near = new Closeup<Model>('kit/' + name, {
@@ -128,12 +123,19 @@ export function fitKit(kit: Retinue, prefix: string, batches: Record<string, Bat
 export const loadGear = () => gear ??= loader.loadAsync('/reinforce-kit.glb').then(gltf => prepareKit(gltf.scene)); let gear: Promise<Retinue> | undefined;
 /** The lances of the relief knights and what they break into, and the spears of the griffin knights. Fetched when the first of them comes, see scripts/pack-lance.mjs. */
 export const loadLances = () => lances ??= loader.loadAsync('/lance.glb').then(gltf => prepareKit(gltf.scene)).catch(error => { lances = undefined; throw error; }); let lances: Promise<Retinue> | undefined;
-let pending: Promise<Retinue> | undefined;
-export function loadKit() {
-  return (pending ??= Promise.all([loader.loadAsync('/field-kit.glb'), loadCut(), loadWood()])
-    .then(([gltf]) => prepareKit(gltf.scene))
-    .catch((error) => {
-      pending = undefined;
-      throw error;
-    }));
+/** The parts of the kit, by when they are first needed, see scripts/pack-kit.mjs. */
+export const PARTS = ['yard', 'land', 'castle', 'people', 'engines', 'town'] as const;
+export type Part = (typeof PARTS)[number];
+export const partFile = (p: Part | 'figures') => `/kit/${p}.glb`;
+const kit: Retinue = new Map(), coming = new Map<Part, Promise<void>>();
+function loadPart(p: Part) {
+  let on = coming.get(p);
+  if (!on) coming.set(p, on = Promise.all([loader.loadAsync(partFile(p)), p === 'yard' && loadWood(), p !== 'land' && p !== 'people' && loadCut()]).then(([{ scene }]) => {
+    // some models stand in two files: whichever comes first stays
+    for (const mesh of [...scene.children]) if (kit.has(mesh.name)) { strip(mesh); scene.remove(mesh); }
+    for (const [name, model] of prepareKit(scene)) kit.set(name, model);
+  }).catch(error => { coming.delete(p); throw error; }));
+  return on;
 }
+/** One kit for everybody. It grows as parts of it are asked for. */
+export const loadKit = (...parts: readonly Part[]) => Promise.all((parts.length ? parts : PARTS).map(loadPart)).then(() => kit);

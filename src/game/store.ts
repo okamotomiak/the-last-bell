@@ -24,6 +24,7 @@ import { linked, unpack } from './share.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
 import type { Clip } from './view/director.ts';
+import { arrivals } from './arrivals.ts';
 import { dialWords, isFoe, firstBreak, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
@@ -442,8 +443,8 @@ export const useGame = create<State>((set, get) => {
         if (!long) { set({ screen: show ? 'long' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); return; } bp = wholeYard(long.blueprint); Object.assign(used, long.village.used);
       } else if (raw) try { const d = readDesign(raw, own, get().journey); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
-      // building the yard holds the page for a moment, so a cover is on screen before it starts and until it has been drawn
-      const cover = show && get().loaded && !n; if (cover) { set({ entering: m === 'survival' ? 'Survival' : m === 'long' ? 'The Long Siege' : m === 'simulator' ? 'Simulator' : SCENARIOS[home]?.name ?? '' }); await painted(); if (mine !== opening) return; void (async () => { await painted(); await painted(); await painted(); if (mine === opening) set({ entering: null }); })(); }
+      // building the yard holds the page for a moment, so a cover is on screen before it starts and until everything in it has arrived and been drawn
+      const cover = show && get().loaded; if (cover) { set({ entering: m === 'survival' ? 'Survival' : m === 'long' ? 'The Long Siege' : m === 'simulator' ? 'Simulator' : SCENARIOS[home]?.name ?? '' }); await painted(); if (mine !== opening) return; void (async () => { await painted(); await painted(); await painted(); await arrivals.until(6000); if (mine === opening) set({ entering: null }); })(); }
       row = ''; set({ up: null, sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, deadfall:undefined, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, did: [], last: null, tag: null, panel: !small(), screen: show ? 'play' : 'title', ...(show ? { played: true } : {}) });
       if(show&&n){
         const {journey,checkpoint}=get()
