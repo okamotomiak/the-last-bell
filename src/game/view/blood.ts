@@ -18,7 +18,7 @@ export function loadBlood() {
   if (typeof document === 'undefined') return;
   return (pending ??= (async () => {
     const loader = new T.TextureLoader();
-    const names = ['opacity.jpg', 'basecolor.jpg', 'normal.jpg', 'mask.png', 'color.png', 'rough.png'];
+    const names = ['opacity.jpg', 'basecolor.jpg', 'normal.jpg', 'mask.webp', 'color.webp', 'rough.webp'];
     const results = await Promise.allSettled(names.map((name) => loader.loadAsync('/fx/blood/' + name)));
     if (results.some((result) => result.status === 'rejected')) {
       for (const result of results) if (result.status === 'fulfilled') result.value.dispose();

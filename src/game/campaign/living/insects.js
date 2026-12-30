@@ -10,7 +10,7 @@ async function meshset(n, amount) {
     info(n + 'Model'),
     fetch(url(n + '.bin')).then((r) => r.arrayBuffer()),
     Promise.all(
-      Array.from({ length: amount }, (_, i) => (n === 'bee' && i === 1 ? null : tex.loadAsync(url(n + i + '.png')))),
+      Array.from({ length: amount }, (_, i) => (n === 'bee' && i === 1 ? null : tex.loadAsync(url(n + i + '.webp')))),
     ),
   ]);
   // Bee triangles share vertices. The final words are local indices per mesh.

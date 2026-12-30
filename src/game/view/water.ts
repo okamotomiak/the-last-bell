@@ -435,7 +435,7 @@ export function waterMesh(geometry: T.BufferGeometry, kind: 'sea' | 'river' | 'm
 
   // Start with analytic ripples. A failed download leaves them in place.
   let disposed = false;
-  const url = river ? '/fx/lake-river.png' : '/fx/ocean-waves.png';
+  const url = river ? '/fx/lake-river.webp' : '/fx/ocean-waves.webp';
   const texture = typeof Image === 'undefined' ? null : new T.TextureLoader().load(url, map => {
     if (disposed) return;
     map.wrapS = map.wrapT = T.RepeatWrapping;

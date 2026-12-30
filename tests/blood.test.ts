@@ -141,9 +141,9 @@ test('aftermath props respect the preference without staining shared cloth', () 
     'opacity.jpg',
     'basecolor.jpg',
     'normal.jpg',
-    'mask.png',
-    'color.png',
-    'rough.png',
+    'mask.webp',
+    'color.webp',
+    'rough.webp',
     'Credits.txt',
   ])
     assert.ok(existsSync('public/fx/blood/' + map));
