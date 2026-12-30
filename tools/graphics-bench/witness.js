@@ -32,7 +32,7 @@
     const S = now(), say = { draw: `${vp} n${n} x${inst} @${from}` };
     for (const [loc, name] of P.attr) for (let k = 0; k < (name === 'instanceMatrix' ? 4 : 1); k++) { const a = S.at.get(loc + k); if (!a?.on || !a.b) continue; const one = a.stride || a.size * ({ 5120: 1, 5121: 1, 5122: 2, 5123: 2 }[a.type] ?? 4), m = mem.get(a.b); if (!m) continue; say[name] = a.div ? part(a.b, 0, Math.ceil(inst / a.div) * one) : part(a.b, 0, m.d.length); }
     if (S.index) say.index = part(S.index, 0, mem.get(S.index)?.d.length ?? 0);
-    for (const [name, v] of P.u) { if (!P.live.has(name)) continue; const t = v.i !== undefined && P.live.get(name) === 0x8B5E && T[v.i + ':3553'], m = t && mem.get(t); if (m) say[name] = part(t, 0, inst > 0 ? Math.min(m.d.length, inst * m.w * 16) : m.d.length); else if (!SAMPLES.has(P.live.get(name))) say[name] = v.h; /* which slot a picture sits in says nothing */ }
+    for (const [name, v] of P.u) { if (!P.live.has(name)) continue; const t = v.i !== undefined && P.live.get(name) === 0x8B5E && T[v.i + ':3553'], m = t && mem.get(t); if (m) { if (X.raw) X.raw.push([say.draw, m.w, inst, Array.from(new Float32Array(m.d.buffer, 0, Math.min(m.d.length, inst * m.w * 16) / 4))]); say[name] = part(t, 0, inst > 0 ? Math.min(m.d.length, inst * m.w * 16) : m.d.length); } else if (!SAMPLES.has(P.live.get(name))) say[name] = v.h; /* which slot a picture sits in says nothing */ }
     X.list.push(say);
   };
   W.drawElements = function (m, n, t, o) { draw(this)(m, n, o, 0); }; W.drawArrays = function (m, o, n) { draw(this)(m, n, o, 0); }; W.drawElementsInstanced = function (m, n, t, o, i) { draw(this)(m, n, o, i); }; W.drawArraysInstanced = function (m, o, n, i) { draw(this)(m, n, o, i); }; W.generateMipmap = W.blitFramebuffer = () => {};

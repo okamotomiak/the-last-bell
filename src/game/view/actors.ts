@@ -385,11 +385,17 @@ export class ActorBatch extends Batch {
   }
   bone(index: number, pose: T.Matrix4, bind = index) {
     this.set(index, pose, bind);
-    if (this.fine && RIDERS[index]) for (const slot of RIDERS[index]) this.set(slot, pose, bind);
+    if (this.fine && RIDERS[index]) { const data = this.poses.value.image.data as Float32Array, row = this.row, from = row + index * 16; for (const slot of RIDERS[index]) data.copyWithin(row + slot * 16, from, from + 16); } // the same turn and place for each of them
   }
   set(slot: number, pose: T.Matrix4, bind: number) {
-    scratch.multiplyMatrices(pose, this.binds[bind])
-      .toArray(this.poses.value.image.data as Float32Array, this.row + slot * 16);
+    // pose times bind, straight into the palette
+    const a = pose.elements, b = this.binds[bind].elements, out = this.poses.value.image.data as Float32Array, o = this.row + slot * 16;
+    const a0 = a[0], a1 = a[1], a2 = a[2], a3 = a[3], a4 = a[4], a5 = a[5], a6 = a[6], a7 = a[7], a8 = a[8], a9 = a[9], a10 = a[10], a11 = a[11], a12 = a[12], a13 = a[13], a14 = a[14], a15 = a[15];
+    for (let i = 0; i < 16; i += 4) {
+      const x = b[i], y = b[i + 1], z = b[i + 2], w = b[i + 3];
+      out[o + i] = a0 * x + a4 * y + a8 * z + a12 * w; out[o + i + 1] = a1 * x + a5 * y + a9 * z + a13 * w;
+      out[o + i + 2] = a2 * x + a6 * y + a10 * z + a14 * w; out[o + i + 3] = a3 * x + a7 * y + a11 * z + a15 * w;
+    }
   }
   /** Puts the left arm of the nth of those drawn somewhere else, or the right one: upper arm, forearm, hand and fingers. `alone`: that is all there is of that one. */
   arm(n: number, [upper, fore, hand, fingers]: T.Matrix4[], alone: boolean, right = false) { const all = this.n; this.n = n + 1; if (alone) this.shut(upper); this.bone(right ? 2 : 6, upper); this.elbow(right, fore, 0, upper); this.bone(right ? 10 : 11, hand); this.bone(right ? 12 : 13, fingers); this.n = all; }

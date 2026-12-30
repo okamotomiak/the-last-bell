@@ -1,3 +1,4 @@
+import { hypot2, hypot3 } from './hypot.ts';
 import {bowAt,type Bow} from '../sim/timber.ts';
 import { offshore, waterline } from './coast.ts';
 import { HZ, LOST, QP, QQ, QS, STRIDE, timeOf, type AgentNote, type AimNote, type BodyMeta, type Command, type EvType, type Exchange, type Frame, type Result, type Shot, type SimEvent } from '../sim/tune.ts';
@@ -337,7 +338,7 @@ export class Index {
   soot(id: string, tick: number) { let s = 0; for (const x of this.sooty.get(id) ?? []) s = Math.max(s, this.scorch(x, tick)); return s; }
   /** Churned earth, ash and dents an ordinary siege leaves behind, kept in order of time. The Long Siege records its own. */
   private dirty(tick: number, [x, y, z]: V3, observed: 'dent' | 'ash' | 'mud' | 'rut', /** metres from the middle to the rim of the crater, if there is one */ power?: number) {
-    if (this.r.scenario.village || y > 1.5 || y < 0 && this.water?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && Math.hypot(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
+    if (this.r.scenario.village || y > 1.5 || y < 0 && this.water?.some(m => inRect(m, x, z)) || this.marks.some(m => m.observed === observed && hypot2(m.pos[0] - x, m.pos[2] - z) < (observed === 'rut' ? 0.3 : 0.8))) return;
     let i = this.marks.length; while (i && this.marks[i - 1].tick > tick) i--;
     this.marks.splice(i, 0, { tick, type: 'scar', id: 'ground', observed, contacts: [], pos: [x, 0, z], power });
   }
@@ -458,7 +459,7 @@ export class Index {
       if (e.type === 'release' && !e.device && e.other) { const key = [rootId(e.id), rootId(e.other)].sort().join('|'); this.released.set(key, e.tick); this.breaks.set(key, e.pos); }
       else if (e.type === 'ignite') {
         this.dirty(e.tick, e.pos, 'ash');
-        for (const p of r.blueprint.pieces) if (isStone(p.kind) && Math.hypot(p.x - e.pos[0], p.z - e.pos[2]) < 1.7 && p.y > e.pos[1] - 1 && p.y < e.pos[1] + 2.5) this.sooty.set(p.id, (this.sooty.get(p.id) ?? new Set()).add(rootId(e.id)));
+        for (const p of r.blueprint.pieces) if (isStone(p.kind) && hypot2(p.x - e.pos[0], p.z - e.pos[2]) < 1.7 && p.y > e.pos[1] - 1 && p.y < e.pos[1] + 2.5) this.sooty.set(p.id, (this.sooty.get(p.id) ?? new Set()).add(rootId(e.id)));
         this.fires.set(rootId(e.id), [...(this.fires.get(rootId(e.id)) ?? []), [e.tick, Infinity]]); }
       else if (e.type === 'doused' || e.type === 'burnt') {
         const f = this.fires.get(rootId(e.id))?.at(-1);
@@ -567,7 +568,7 @@ export class Index {
     // the walk is drawn from the ground covered, so a foot lands every half stride of it
     for (const g of this.golems) {
       const s = g.b.slot, o = s * STRIDE; if (s >= a.n || g.b.died <= b.tick) continue;
-      const dx = (b.xf[o] - a.xf[o]) / QP, dz = (b.xf[o + 2] - a.xf[o + 2]) / QP, d = Math.hypot(dx, dz), half = Math.floor(g.walked / PACE), was = g.walked; if (d >= .6) continue;
+      const dx = (b.xf[o] - a.xf[o]) / QP, dz = (b.xf[o + 2] - a.xf[o + 2]) / QP, d = hypot2(dx, dz), half = Math.floor(g.walked / PACE), was = g.walked; if (d >= .6) continue;
       // hauling itself along, it is the fists that come down, one at a time
       const code = b.xf[o + 8] / QS * 2, prior = a.xf[o + 8] / QS * 2; // people are kept at half scale
       if (Math.floor(code + 1e-3) === CRAWL) {
@@ -606,10 +607,10 @@ export class Index {
       const vy = (b.xf[o + 1] - a.xf[o + 1]) / QP / d1,
         vx = (b.xf[o] - a.xf[o]) / QP / d1,
         vz = (b.xf[o + 2] - a.xf[o + 2]) / QP / d1,
-        sp = Math.hypot(vx, vy, vz);
+        sp = hypot3(vx, vy, vz);
       if (m.round && m.dims[0] === m.dims[1] && sp > 0.9 && Math.abs(vy) < 0.7 && b.xf[o + 1] / QP < m.dims[0] / 2 + 0.12) {
         const p: V3 = [b.xf[o] / QP, 0.05, b.xf[o + 2] / QP], old = this.rolled.get(s);
-        if (!old || Math.hypot(p[0] - old[0], p[2] - old[2]) > 0.32) {
+        if (!old || hypot2(p[0] - old[0], p[2] - old[2]) > 0.32) {
           this.rolled.set(s, p);
           this.rolls.push({ tick: b.tick, p, v: [vx, vy, vz], power: Math.min(1, sp / 6) * m.dims[0], slot: s, stone: true });
           this.dirty(b.tick, p, 'rut');
@@ -618,7 +619,7 @@ export class Index {
       // a log that comes rolling raises the dust along its whole length
       if (m.kind === 'log' && m.dims[1] > 2 && sp > .9 && Math.abs(vy) < .7 && b.xf[o + 1] / QP < m.dims[0] / 2 + .3) {
         const x = b.xf[o] / QP, z = b.xf[o + 2] / QP, old = this.rolled.get(s), [i, j, k, w] = [3, 4, 5, 6].map(n => b.xf[o + n] / QQ), ax = 2 * (i * j - w * k), az = 2 * (j * k + w * i);
-        if (ax * ax + az * az > .9 && (!old || Math.hypot(x - old[0], z - old[2]) > .5)) { this.rolled.set(s, [x, 0, z]); for (const n of [-.4, -.13, .13, .4]) this.rolls.push({ tick: b.tick, p: [x + ax * n * m.dims[1], .05, z + az * n * m.dims[1]], v: [vx, vy, vz], power: .08, slot: s, stone: false }); }
+        if (ax * ax + az * az > .9 && (!old || hypot2(x - old[0], z - old[2]) > .5)) { this.rolled.set(s, [x, 0, z]); for (const n of [-.4, -.13, .13, .4]) this.rolls.push({ tick: b.tick, p: [x + ax * n * m.dims[1], .05, z + az * n * m.dims[1]], v: [vx, vy, vz], power: .08, slot: s, stone: false }); }
       }
       if (sp < 2.2) continue;
       // First fast crossing of the surface, even when water slows the
@@ -636,7 +637,7 @@ export class Index {
         }
       }
       if (m.parent?.startsWith('siegeGiant') && b.tick < m.born + IN_FIST) continue; // swung about in his hand it hits nothing
-      const jump = Math.hypot((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
+      const jump = hypot3((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
       if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
@@ -660,7 +661,7 @@ export class Index {
   tilt(id: string, tick: number): number {
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
-    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, Math.hypot(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
+    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, hypot2(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
     const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / 45);
   }
   private lit = new Map<string, [number, [number, number, number]]>();
@@ -830,7 +831,7 @@ export function momentum(r: Recording, slot: number, fi: number, out: Float32Arr
   const v0 = HZ / (QP * (b.tick-a.tick)), v1 = HZ / (QP * (c.tick-b.tick));
   const vx = (c.xf[o]-b.xf[o])*v1, vz = (c.xf[o+2]-b.xf[o+2])*v1;
   const x = vx-(b.xf[o]-a.xf[o])*v0, z = vz-(b.xf[o+2]-a.xf[o+2])*v0;
-  if (Math.hypot(vx,vz) > 9 || Math.hypot(x,z) > 10) return;
+  if (hypot2(vx,vz) > 9 || hypot2(x,z) > 10) return;
   const y = c.xf[o+4]/QQ, sin = 2*y*c.xf[o+6]/QQ, cos = 1-2*y*y;
   out[0] = Math.max(-0.18,Math.min(0.24,(vx*sin+vz*cos)*0.042 + (x*sin+z*cos)*0.076));
   out[1] = Math.max(-0.2,Math.min(0.2,(z*sin-x*cos)*0.11));
@@ -848,5 +849,5 @@ export function blowWay<V extends { x: number; y: number; z: number }>(r: Record
   to.x = to.y = to.z = 0;
   const slot = e.other === undefined || /^(Burn|Fell|Crushed|Broke)/.test(e.inferred ?? '') ? undefined : idx.slot.get(e.other);
   if (slot === undefined || !pose(r, slot, e.tick, frameAt(r, e.tick), struckFrom)) return to;
-  const x = e.pos[0] - struckFrom[0], z = e.pos[2] - struckFrom[2], d = Math.hypot(x, z); if (d > .1) { to.x = x / d; to.z = z / d; } return to;
+  const x = e.pos[0] - struckFrom[0], z = e.pos[2] - struckFrom[2], d = hypot2(x, z); if (d > .1) { to.x = x / d; to.z = z / d; } return to;
 }

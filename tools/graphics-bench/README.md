@@ -28,3 +28,6 @@ node tools/graphics-bench/same.mjs http://localhost:4700 http://localhost:4800 m
 
 - Names in a profile are only readable in a build with `experimental: { turbopackMinify: false }` in `next.config.ts`.
 - **`same.mjs` proves that two builds draw the same.** `witness.js` keeps a copy of what every buffer and bone texture on the card holds, and signs each draw call with all it is drawn from. Every picture has to agree bit for bit: played, after jumps forward and back, and with the camera turned away and back again. A change that was made in memory but never uploaded shows as well.
+- Now and then a build differs from itself, on `main` too: one person's leg bones lie about 0.2 mm elsewhere for the whole run, depending on which model loaded first. `same.mjs` therefore tries a scene up to four times and prints every difference it sees. A change that really moves something differs every time.
+- **`paces.mjs`** times the script of two builds turn and turn about: `node tools/graphics-bench/paces.mjs http://localhost:4700 http://localhost:4800 men100 --worst`. In the first pictures of a page (`first`) the game also practises what comes later, and `bench.mjs` measures in just that time. `steady` is what a frame costs from then on.
+- `more.ts` records two battles more for these scripts, `undead` and `dwarfs`, with those who are in none of the thirteen scenes.
