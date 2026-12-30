@@ -27,8 +27,9 @@ export const SOILS = { hills: 7, /** snow, sand and ice */ far: 10, /** steps of
 const ORDER = [0, 1, 2, 3, 8, 9, 7, 10, 11, 12, 5, 4, 6];
 let layers = 0;
 const soil = new Sheets(async () => {
-  const get = (end: string, colour?: boolean) => sheet(['ground', 'paving', 'crags'].map(n => `/surfaces/${n}${end}.webp`), 13, 1024, colour, ORDER.slice(0, layers));
-  const [color, relief] = await Promise.all([get('', true), get('-relief')]);
+  const pick = ORDER.slice(0, layers), [color, relief] = await Promise.all([
+    sheet(['/surfaces/ground.webp', '/surfaces/paving.webp', '/surfaces/crags.webp'], 13, 1024, true, pick),
+    sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp', '/surfaces/crags-relief.webp'], 13, 1024, false, pick)]);
   const old = swap([field.soilColor, color], [field.soilRelief, relief]); field.soilReady.value = true; return old;
 });
 /** Never fails: without its maps the ground is drawn from the field sheet. */

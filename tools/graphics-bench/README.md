@@ -32,3 +32,15 @@ node tools/graphics-bench/load.mjs http://localhost:4700 load.json sandbox,campa
 - `quiet` and the total: with `--all` it waits until everything that is only fetched ahead of time has come too.
 
 Bytes and requests are exact. Times are SwiftShader's: the first picture of a yard includes seconds of putting shaders together that a graphics card does in a fraction of that. The clock of the shaders stands still and only one picture every `--every` ms is drawn, so that a processor that also has to draw does not hide what loading costs. `ground`, `wood` and the like are fetched by the page and only taken apart in a worker, so they are counted.
+
+## Does it give back what it took?
+
+`walk.mjs` goes through ten maps and the title in one page, over and over, and counts what the living canvases hold after each: textures and their megabytes, buffers, programs, contexts, and the heap after a collection. Whatever still grows from one round to the next is a leak. `--shots folder --size 960x900` keeps a picture of every map, without the menus.
+
+```
+node tools/graphics-bench/walk.mjs http://localhost:4700 --rounds 3
+```
+
+## Models
+
+`models.mjs` without files lists every model that is not compressed, holds vertices twice or draws its triangles in a poor order. With two files it compares them: raw, gzip and brotli sizes, and the largest difference in any decoded value.
