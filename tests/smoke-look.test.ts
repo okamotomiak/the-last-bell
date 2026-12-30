@@ -27,7 +27,7 @@ test('the pot and the brazier fill the box they collide with', () => {
   for (const [kind, parts] of [['smokePot', potParts()], ['brazier', brazierParts()]] as const) {
     const { geometry, materials } = assemble(parts, Array(4).fill({})); geometry.computeBoundingBox(); const size = geometry.boundingBox!.getSize(new Vector3()), [w, h] = fittings[kind].size;
     assert.ok(Math.abs(size.x - w) < .05, `${kind} ${size.x} wide`); assert.ok(Math.abs(size.y - h) < .05, `${kind} ${size.y} high`); assert.equal(geometry.groups.length, materials.length);
-    assert.ok(existsSync(`public/ui/icons/shop-${kind}.webp`));
+    assert.ok(existsSync(`public/ui/guide/${kind}.webp`));
   }
-  for (const f of ['workshop/clay', 'workshop/iron', 'workshop/coals', 'fx/smoke', 'ui/icons/shop-powderKeg']) assert.ok(existsSync(`public/${f}.webp`), f);
+  for (const f of ['workshop/clay', 'workshop/iron', 'workshop/coals', 'fx/smoke', 'ui/guide/powderKeg']) assert.ok(existsSync(`public/${f}.webp`), f);
 });

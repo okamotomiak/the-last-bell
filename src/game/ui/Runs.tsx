@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { MEASURES, bestOf, changes, compare, entries, part, sameSiege, stoppedBy, valueOf, outOf, type Entry, type Line, type Measure, type Row } from '../attempts.ts';
 import { stopper } from '../debrief.ts';
-import { fittingPicture } from '../portraits.ts';
+import { woodcut } from '../portraits.ts';
 import type { Recording } from '../recording.ts';
 import { keep, modeOf } from '../store.ts';
 import { clock } from '../story.ts';
@@ -27,7 +27,7 @@ function Changed({ a, b, own }: { a: Entry; b: Entry; own: boolean }) {
   const c = useMemo(() => changes(a, b), [a, b]), rules = a.rec && b.rec && a.rec.rules !== b.rec.rules ? b.rec.rules ?? 'Usual rules' : null, [all, setAll] = useState(false); if (!c && !rules) return null;
   const parts = c?.parts ?? [], shown = all ? parts : parts.slice(0, 6), rest = [c?.moved && `${many(c.moved, 'thing')} moved`, own && c?.altered && `${many(c.altered, 'piece')} altered`].filter(Boolean).join(', ');
   return <div className="changed"><h4>{own ? 'What you changed' : 'What was different'}</h4>
-    {shown.length > 0 && <ul>{shown.map(x => { const p = part(x.key, Math.abs(x.by)); return <li key={x.key} data-less={x.by < 0}>{p.gear ? <img src={fittingPicture(p.face)} alt="" width={24} height={24} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /> : p.face === 'fasten' ? <Icon n="fasten" size={22} /> : <UnitIcon n={p.face} size={24} />}<span><b className="num">{x.by > 0 ? '+' : '−'}{Math.abs(x.by)}</b> {p.name.toLowerCase()}</span></li>; })}
+    {shown.length > 0 && <ul>{shown.map(x => { const p = part(x.key, Math.abs(x.by)); return <li key={x.key} data-less={x.by < 0}>{p.gear ? <img src={woodcut(p.face)} alt="" width={24} height={24} onError={e => { e.currentTarget.style.visibility = 'hidden'; }} /> : p.face === 'fasten' ? <Icon n="fasten" size={22} /> : <UnitIcon n={p.face} size={24} />}<span><b className="num">{x.by > 0 ? '+' : '−'}{Math.abs(x.by)}</b> {p.name.toLowerCase()}</span></li>; })}
       {parts.length > shown.length && <li><button type="button" className="btn" onClick={() => setAll(true)}>{parts.length - shown.length} more</button></li>}</ul>}
     {(rest || (c && !parts.length)) && <p className="dim">{rest ? `${rest}.` : c!.moved === null ? 'The same pieces and people.' : 'Nothing. It was the same castle.'}</p>}
     {rules && <p className="dim">Rules: {rules}.</p>}

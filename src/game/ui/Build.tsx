@@ -26,7 +26,7 @@ import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
-import { fittingPicture, painted, subjectPicture } from '../portraits.ts';
+import { subjectPicture, woodcut } from '../portraits.ts';
 import { toYard } from '../keys.ts';
 import { treatment } from '../trials.ts';
 import { GROUPS, attackCost, defenseCost } from '../siege.ts';
@@ -186,7 +186,7 @@ export function Tip() {
 const Count = ({ label, n, min, max, go }: { label: string; n: number; min: number; max: number; go: (n: number) => void }) => <div className="count" role="group" aria-label={label}><span>{label}</span><button type="button" className="btn" aria-label={`${label}: fewer`} disabled={n <= min} onClick={() => go(n - 1)}>−</button><output>{n}</output><button type="button" className="btn" aria-label={`${label}: more`} disabled={n >= max} onClick={() => go(n + 1)}>+</button></div>;
 /** Beside the thumb: what can be done with the piece in hand. */
 export const FastenMore = () => <div className="adjust fasten-more"><span>Click where two pieces meet to tie them.</span>
-  <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/icons/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
+  <button type="button" className="btn ico" onClick={() => openRopes()}><img src="/ui/build/rope.webp" alt="" width={22} height={22} draggable={false} /><span>Draw ropes, pulleys and tripwires</span></button></div>;
 export function Adjust() {
   const tight = usePhone(), options = useHud(h => h.options);
   const { tool, pending, fastenWith, set, lift, snap, pref, ledger, stand, wall, phase, playing } = usePick('tool', 'pending', 'fastenWith', 'set', 'lift', 'snap', 'pref', 'ledger', 'stand', 'wall', 'phase', 'playing'), s = useScenario(), drawing = useDrawing(), size = (w: Partial<typeof wall>) => set({ wall: { ...wall, ...w } }), floor = floorOf(wall, ledger), shape = (w: Partial<Storey>) => size({ storey: { ...(wall.storey ?? STOREY), ...w } }), span = spanFor(tool, wall); if (tool === 'fasten') return drawing || lockedCastle(s) || (phase === 'run' && playing) ? null : <FastenMore />;
@@ -277,7 +277,7 @@ export function Inspector() {
   const connections = fitting && (triggers(fitting.kind)
     ? (fitting.cords ?? []).map(c => c.line ? 'Release line' : pieceLabel(c.to, bp.pieces.find(q => q.id === c.to)))
     : bp.pieces.filter(q => q.gear?.cords?.some(c => c.to === sel && !c.line)).map(q => pieceLabel(q.id, q)));
-  const pic = fitting ? fittingPicture(fitting.kind) : p?.kind === 'beam' && p.cut ? '/ui/icons/shop-' + (p.sawn ? 'sawn' : 'log') + '.webp' : p ? (p.tree ? painted('tree') : p.sling ? painted(p.sling.deadfall ?? swingIcon(p.kind)) : null) ?? subjectPicture(p.kind) : subjectPicture(kind);
+  const pic = fitting ? woodcut(fitting.kind) : p?.kind === 'beam' && p.cut ? woodcut(p.sawn ? 'beam' : 'log') : p ? p.tree ? woodcut('tree') : p.sling ? woodcut(p.sling.deadfall ?? swingIcon(p.kind)) : subjectPicture(p.kind) : subjectPicture(kind);
   const linked = p && attached(p.id,bp), all = p ? chosen({ sel, squad, bp }) : [], many = all.length > 1, stuck = linked && !many;
   const ties = wood && !p?.sling ? joints.filter(f => !f.cable && f.kind !== 'mortar') : [], dry = p && isStone(p.kind) ? !joints.some(f=>!f.cable) : false, touches = p && isStone(p.kind) ? contacts(bp.pieces, s.terrain).filter(c => (c.a === p.id || c.b === p.id) && isStone(bp.pieces.find(q => q.id === (c.a === p.id ? c.b : c.a))?.kind)).length : 0;
   const tieAll = (k: 'rope' | 'iron') => { const ids = new Set(ties.map(f => f.id)); edit(b => ({ ...b, fastenings: b.fastenings.map(f => (ids.has(f.id) ? { ...f, kind: k, ...(k !== 'rope' && f.rig && {rig: undefined}) } : f)) })); };

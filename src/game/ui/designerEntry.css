@@ -13,5 +13,5 @@
   content: '';
   width: 3em;
   height: 3em;
-  background: url('/ui/icons/designer.webp') center / contain no-repeat;
+  background: url('/ui/build/designer.webp') center / contain no-repeat;
 }

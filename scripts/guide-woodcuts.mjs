@@ -1,4 +1,4 @@
-// Makes the woodcuts for guide pages that had only a photograph of the game: cut from the sheets in public/woodcuts, or drawn here in the same ink.
+// Makes the woodcuts for guide pages and panels that had only a photograph or a painted icon: cut from the sheets in public/woodcuts, or drawn here in the same ink.
 // node scripts/guide-woodcuts.mjs [ids…] writes public/ui/guide/*.webp and needs playwright, which is not a dependency of the game (CUTS in src/game/portraits.ts names them).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -24,7 +24,11 @@ const horse = (coat, mane, strap, extra) => `<path fill="${coat}" d="M24 176Q30 
 const bricks = (x, y, rows, cols, w, h) => Array.from({ length: rows }, (_, r) => Array.from({ length: cols + (r % 2) }, (_, c) => { const a = Math.max(x, x + (c - (r % 2) / 2) * w), b = Math.min(x + cols * w, x + (c + 1 - (r % 2) / 2) * w); return `<path fill="${(r + c) % 3 ? STONE : '#c9bbab'}" stroke-width="3.6" d="M${a} ${y + r * h}H${b}V${y + r * h + h}H${a}Z"/>${b - a > w * .7 ? hatch(`M${a + 7} ${y + r * h + h - 5}l7-7M${a + 14} ${y + r * h + h - 5}l6-6`, 2) : ''}`; }).join('')).join('');
 const shield = (x, y, s, fill) => `<g transform="translate(${x} ${y}) scale(${s})"><path fill="${fill}" d="M-28-30Q0-42 28-30 32 12 0 40-32 12-28-30Z"/><path fill="${PALE}" stroke-width="3" d="M-5-34H5V-10H25V0H5V31L0 36-5 31V0H-25V-10H-5Z"/></g>`, spear = (x, y) => `<path fill="${OCHRE}" stroke-width="4" d="M${x - 3.5} ${y}h7V${y + 100}h-7Z"/><path fill="${PALE}" stroke-width="4.5" d="M${x} ${y - 28}l10 18-10 14-10-14Z"/>`;
 const wheel = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${BROWN}"/><path d="M${x - r} ${y}h${2 * r}M${x} ${y - r}v${2 * r}" stroke-width="3.6"/><circle cx="${x}" cy="${y}" r="${r * .3}" fill="${OCHRE}" stroke-width="3.6"/>`;
+const tree = `<path fill="${BROWN}" d="M74 92Q78 134 48 164L78 156 88 168 100 156 130 164Q100 134 104 92Z"/>${hatch('M84 112q0 24-10 38M94 112q2 24 10 38M88 126v28', 3)}<path fill="${TEAL}" d="M88 8Q108-4 120 14 142 12 144 32 166 38 158 58 172 76 154 90 146 110 124 102 108 116 90 104 70 118 54 102 30 110 22 90 4 78 16 58 8 38 30 32 34 10 56 14 70-4 88 8Z"/>${hatch('M34 50q10-14 22-8M66 34q10-12 24-4M104 38q12-10 22 0M44 80q12-10 24-2M86 68q12-10 24-2M120 72q10-8 20 0M66 58q6-6 12-4M100 92q8-6 16-2M30 70q4-6 10-6', 4)}`;
 const DRAWN = {
+  tree, 'tree-mark': tree,
+  'swing-stone': `${rope('M88 2V44')}${rope('M88 40 34 84')}${rope('M88 40 142 84')}<path fill="${STONE}" d="M18 88 46 72 142 70 160 90 156 148 132 164 34 162 16 142Z"/>${hatch('M18 88 48 96 156 92M48 96 46 160', 4)}${hatch('M66 112l18-12M74 118l14-9M112 142l22-14M118 150l16-10M26 116l12 6M28 126l10 5M62 146l12-8')}${rope('M66 74 62 162')}${rope('M112 72 116 162')}`,
+  'swing-deck': `${rope('M34 2V96')}${rope('M142 2V96')}<path fill="${OCHRE}" d="M30 92H146L166 128H10Z"/><path fill="${BROWN}" d="M10 128H166V146H10Z"/>${hatch('M59 92 49 128M88 92V128M117 92 127 128', 4)}${hatch('M40 104l-6 14M72 100l-3 16M102 102l2 16M134 102l7 16M22 136h22M60 138h26M104 136h20M138 138h14')}${rivet(24, 121)}${rivet(152, 121)}`,
   warhorse: horse(STONE, IRON, TEAL),
   bayHorse: horse(BROWN, '#2c211a', OCHRE, `<path d="M100 60Q118 76 128 100" fill="none" stroke="${PALE}" stroke-width="5"/>`),
   smokePot: `<path fill="#d9d2c6" d="M92 46Q78 36 90 26 88 8 108 12 120 0 132 12 150 8 150 26 162 36 148 46 140 58 124 50 108 60 92 46Z"/>${hatch('M100 40q10 4 16-6M132 46q10-2 12-12M112 18q8-6 14 0')}
@@ -43,6 +47,8 @@ const DRAWN = {
     <path fill="#c9c5bd" d="M50 88 74 30 122 74Z"/>${hatch('M62 78l14-32M72 78l12-26M84 78l8-16')}<path d="M100 50 118 30" stroke-width="13"/><path stroke="${IRON}" d="M100 50 118 30" stroke-width="5"/><path fill="${OCHRE}" d="M112 26 140 2Q152-2 156 8 160 16 152 22L126 42Z" transform="translate(-2 6)"/>${hatch('M124 32l16-14M130 36l16-14')}`,
   formations: `${spear(40, 42)}${spear(136, 42)}${spear(88, 34)}${shield(40, 96, .92, TEAL)}${shield(136, 96, .92, TEAL)}${shield(88, 124, 1.12, TEAL)}${hatch('M64 104l8 14M68 100l7 12M104 146l6-8M98 152l8-10M24 104l5 8M150 104l-5 8')}`,
 };
+/** Stands on the plan of the yard, with nothing behind it. */
+const CLEAR = 'tree-mark';
 /** The raiders' own cart: the one from the build bar in their red, by the colour of its wood alone. */
 const RED_CART = 'raidVolley';
 
@@ -50,14 +56,14 @@ const uri = f => `data:image/webp;base64,${readFileSync(f).toString('base64')}`;
 const only = process.argv.slice(2), todo = [...Object.keys(CUT), ...Object.keys(DRAWN), RED_CART].filter(id => !only.length || only.includes(id));
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), page = await browser.newPage();
 for (const id of todo) {
-  const c = CUT[id], svg = DRAWN[id] && `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE * 4}" height="${SIZE * 4}" viewBox="0 0 176 176"><rect width="176" height="176" fill="${PAPER}"/><g stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${id.endsWith('orse') ? '' : 'transform="translate(10 10) scale(.886)"'}>${DRAWN[id]}</g></svg>`;
+  const c = CUT[id], svg = DRAWN[id] && `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE * 4}" height="${SIZE * 4}" viewBox="0 0 176 176">${id === CLEAR ? '' : `<rect width="176" height="176" fill="${PAPER}"/>`}<g stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" ${id.endsWith('orse') ? '' : 'transform="translate(10 10) scale(.886)"'}>${DRAWN[id]}</g></svg>`;
   const src = svg ? `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` : uri(c ? `public/woodcuts/${c[0]}.webp` : 'public/ui/build/volley.webp');
-  const out = await page.evaluate(async ([src, c, red, SIZE, PAPER]) => {
-    const img = new Image(); img.src = src; await img.decode(); const can = document.createElement('canvas'); can.width = can.height = SIZE; const g = can.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = PAPER; g.fillRect(0, 0, SIZE, SIZE);
+  const out = await page.evaluate(async ([src, c, red, SIZE, PAPER, clear]) => {
+    const img = new Image(); img.src = src; await img.decode(); const can = document.createElement('canvas'); can.width = can.height = SIZE; const g = can.getContext('2d'); g.imageSmoothingQuality = 'high'; g.fillStyle = PAPER; if (!clear) g.fillRect(0, 0, SIZE, SIZE);
     if (c) { const w = img.width / c[1], h = img.height / c[2], m = 16; g.drawImage(img, c[3] * w, c[4] * h, w, h, m, m, SIZE - 2 * m, SIZE - 2 * m); } else g.drawImage(img, 0, 0, SIZE, SIZE);
     if (red) { const d = g.getImageData(0, 0, SIZE, SIZE), p = d.data; for (let i = 0; i < p.length; i += 4) { const [r, gr, b] = [p[i], p[i + 1], p[i + 2]], sat = (r - b) / Math.max(r, 1), k = Math.min(1, Math.max(0, (sat - .32) / .2)); if (r > gr) { p[i] = r * (1 - .14 * k); p[i + 1] = gr * (1 - .56 * k); p[i + 2] = b + (r * .16 - b) * k * .5; } } g.putImageData(d, 0, 0); }
     return can.toDataURL('image/webp', .92);
-  }, [src, c, id === RED_CART, SIZE, PAPER]);
+  }, [src, c, id === RED_CART, SIZE, PAPER, id === CLEAR]);
   writeFileSync(`public/ui/guide/${id}.webp`, Buffer.from(out.split(',')[1], 'base64')); console.log(id);
 }
 await browser.close();

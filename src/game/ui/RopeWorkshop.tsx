@@ -50,7 +50,7 @@ export function RopeTile() {
       aria-pressed={active}
       onClick={() => (active ? close() : openRopes())}
     >
-      <img src="/ui/icons/rope.webp" alt="" width={30} height={30} draggable={false} />
+      <img src="/ui/build/rope.webp" alt="" width={30} height={30} draggable={false} />
       <span>Ropes</span>
     </button>
   );

@@ -64,8 +64,7 @@ async function render(page, key){
       for(let c=0;c<3;c++)px[i*3+c]=ink?18:v>225&&g>200?253:Math.min(255,px[i*3+c]/v*255*lit*(c===0?.92:1.12));
     }
     await sharp(px,{raw:{width:768,height:768,channels:3}}).resize(160,160).webp({quality:88}).toFile('public/ui/raiders/'+key+'.webp');
-  }else await sharp(Buffer.from(colour,'base64')).trim({threshold:6}).resize(146,146,{fit:'contain',background:'#0000'})
-      .extend({top:7,left:7,bottom:7,right:7,background:'#0000'}).webp({quality:93}).toFile('public/ui/icons/shop-'+key+'.webp');
+  }
   const rgba=await sharp(Buffer.from(parts,'base64')).ensureAlpha().raw().toBuffer();
   const size=320;
   const layers=[{input:await sharp(Buffer.from(colour,'base64')).resize(size).png().toBuffer(),left:0,top:0}];

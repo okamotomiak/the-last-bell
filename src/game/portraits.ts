@@ -14,31 +14,28 @@ export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type
 const toolbarUnits = new Set<string>([...FIGHTERS, 'reliefCavalry', 'giantEagle']);
 export const unitPortrait = (type: string) => toolbarUnits.has(type) ? `/ui/units/${type}.webp` : null;
 // The build dock and recent tools share one woodcut per placeable kind.
-const vesselIcon = (kind: string) => ['powderKeg','brazier','smokePot'].includes(kind) ? '/ui/icons/shop-' + kind + '.webp' : null;
-export const fittingPicture = (kind: string) => '/ui/icons/shop-' + kind + '.webp';
-export const buildPicture = (kind: string) => vesselIcon(kind) ?? unitPortrait(kind) ?? `/ui/build/${kind}.webp`;
+/** Woodcuts from scripts/guide-woodcuts.mjs, for what has none in ui/build or ui/units. */
+export const CUTS = ['mortar', 'hinge', 'ring', 'smokePot', 'brazier', 'powderKeg', 'tree', 'swing-stone', 'swing-deck', 'villager', 'warhorse', 'bayHorse', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions'];
+/** The woodcut of a thing by its name: hardware, a load on ropes, a tree. */
+export const woodcut = (name: string) => `/ui/${CUTS.includes(name) ? 'guide' : 'build'}/${name}.webp`;
+export const buildPicture = (kind: string) => unitPortrait(kind) ?? (['powderKeg', 'brazier', 'smokePot'].includes(kind) ? woodcut(kind) : `/ui/build/${kind}.webp`);
 // Designer names predate the split between a round log and a sawn beam.
 // Keep the saved tool keys intact and translate at the artwork boundary.
 const workshopArt: Record<string, string> = {
   beam: 'log', sawn: 'beam', merlon: 'panel', link: 'fasten', ring: 'fasten', entry: 'footman',
 };
 export const workshopWoodcut = (tool: string) => workshopArt[tool] ?? tool;
-// Painted build icons, one per piece and defender; anything missing falls back to the rendered thumbnail.
-export const ICONS = ['moat', 'rope', 'plans', 'swing', 'grate', 'chute', 'pulley', 'tree', 'swing-stone', 'swing-deck', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'roof', 'hoarding', 'platform', 'wedge', 'watchtower', 'brace', 'plank', 'steps', 'stairs', 'gate', 'bridge', 'merlon', 'woodCrenels', 'stoneCrenels', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand', 'archer', 'guard', 'mason', 'pikeman', 'griffinKnight'];
-export const painted = (t: string) => (ICONS.includes(t) ? `/ui/icons/${t}.webp` : null);
-/** Woodcuts of the field guide's own, for what has none in ui/build or ui/units. scripts/guide-woodcuts.mjs makes them. */
-export const CUTS = ['mortar', 'hinge', 'ring', 'smokePot', 'brazier', 'powderKeg', 'villager', 'warhorse', 'bayHorse', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions'];
 /** Pages whose woodcut in ui/build has another name, or stands for something that is not a piece one can place. */
 const WOODCUTS: Record<string, string> = { ...Object.fromEntries(['watchtower', 'platform', 'hoarding', 'arch', 'timberWall', 'woodCrenels', 'stoneCrenels', 'rope', 'trip', 'plate', 'lever', 'contact', 'signal', 'bow', 'slide', 'cart', 'pitch', 'water', 'alarm', 'wire', 'chain', 'pulley', 'spikes', 'bear', 'dog'].map((k) => [k, k])), tackle: 'lift', iron: 'joint' };
 export function subjectPicture(kind: string) {
-  if (kind === 'catapult') return '/ui/guide/catapult.webp';
+  if (kind === 'catapult') return woodcut(kind);
   return isKind(kind) ? buildPicture(kind) : unitPortrait(kind) ?? portrait(kind);
 }
 
 /** The picture of a page in the field guide: always a woodcut on cream, so that the pages look like one book. */
 export function guidePicture(id: string) {
   // A ladder and its carrier are separate guide entries.
-  if (CUTS.includes(id)) return `/ui/guide/${id}.webp`;
+  if (CUTS.includes(id)) return woodcut(id);
   if (WOODCUTS[id]) return `/ui/build/${WOODCUTS[id]}.webp`;
   return subjectPicture(id === 'ladderman' ? 'ladder' : id === 'griffin' ? 'griffinKnight' : id);
 }

@@ -31,7 +31,7 @@ const Plan = memo(function Plan({ land, pieces }: { land: Scenario; pieces: Piec
     <rect {...box(yard)} fill={land.snow ? '#c7e3ef' : '#70885c'} opacity=".58" />
     <path d={`M${x} ${z}c3 11 -3 17 0 ${yard.z1 - z}`} fill="none" stroke="#ffe8b6" strokeWidth="3" opacity=".36" />
     {land.terrain.map(({ c, h, as }, i) => as === 'tree'
-      ? <image key={i} x={c[0] - 1} y={c[2] - 1} width="2" height="2" href="/ui/icons/tree.webp" />
+      ? <image key={i} x={c[0] - 1} y={c[2] - 1} width="2" height="2" href="/ui/guide/tree-mark.webp" />
       : <rect key={i} x={c[0] - h[0]} y={c[2] - h[2]} width={2 * h[0]} height={2 * h[2]}
           rx={as ? 0 : .5} fill={as === 'step' ? '#978e78' : '#756f59'} stroke="#524935" strokeWidth=".09" />)}
     {land.moats?.map((m, i) => <rect key={i} {...box(m)} fill="#488192" />)}

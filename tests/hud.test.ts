@@ -16,10 +16,15 @@ test('every raider has a woodcut portrait', async () => {
   for (const t of PORTRAITS) assert.ok(existsSync(new URL(`../public/ui/raiders/${t}.webp`, import.meta.url)), t);
 });
 
-test('every painted icon, medal and frame is in public/ui', async () => {
-  const { ICONS } = await import('../src/game/portraits.ts'), { existsSync } = await import('node:fs');
-  const names = [...ICONS, 'designer', 'trap-deck', 'trap-panel', 'tripwire', 'plans', 'rope', 'pulley', 'tree'];
-  const files = [...names.map(t => `icons/${t}.webp`), ...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
+test('every trap part, animal, hanging load and tree has a woodcut for the panels', async () => {
+  const { woodcut, CUTS } = await import('../src/game/portraits.ts'), { fittings } = await import('../src/sim/fittings.ts'), { existsSync } = await import('node:fs');
+  for (const n of [...Object.keys(fittings), ...CUTS, 'grate', 'chute', 'swing', 'log', 'beam']) assert.ok(existsSync(`public${woodcut(n)}`), n);
+  for (const f of ['guide/tree-mark', 'build/rope', 'build/designer']) assert.ok(existsSync(`public/ui/${f}.webp`), f);
+});
+
+test('every medal and frame is in public/ui', async () => {
+  const { existsSync } = await import('node:fs');
+  const files = [...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
 
