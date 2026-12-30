@@ -4,6 +4,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { clamp, hash } from '../../sim/math.ts';
 import { hulk } from '../../sim/roster.ts';
+import { isKnight } from '../../sim/model.ts';
 import { HZ, type BodyMeta } from '../../sim/tune.ts';
 import { POSE, frameAt, indexOf, pose, type Recording } from '../recording.ts';
 import { sole } from './contact.ts';
@@ -33,7 +34,7 @@ export function riddenOf(r: Recording, b: BodyMeta): Ridden | undefined {
   if (r.frames[r.frames.length - 1].tick < down + 6 || !pose(r, b.slot, down + 6, frameAt(r, down + 6), P)) return; const x = P[0], z = P[2];
   if (!pose(r, b.slot, down, frameAt(r, down), P)) return; const dx = x - P[0], dz = z - P[2], fate = fateAt(r, b.id, down);
   if (Math.hypot(dx, dz) * HZ / 6 < FAST || 1 - 2 * (P[3] ** 2 + P[5] ** 2) < .8 || fate?.half || !horsed && fate?.flat || !horsed && ledge(r, b, down, P[0], P[2], dx, dz)) { all.set(b.id, null); return; }
-  const way = Math.atan2(dx, dz), face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), key = b.slot * 131 + down, seed = hash(key, 91), fore = Math.cos(way - face) > .35, heavy = b.type === 'shield' || b.type === 'knight' || b.type === 'captain' || b.type === 'reliefCavalry', k = { n: 0, down, way, face, fore, rolls: !fore && hash(key, 92) < .5, heavy, tip: heavy ? 1.04 : 1.06 + .16 * hash(key, 94), cant: (hash(key, 95) - .5) * (fore ? .4 : 1.1), seed, floor: sole(P, b.dims), lets: { tick: down + 2 + Math.round(4 * hash(key, 93)), yaw: way - face + (seed < .5 ? -.45 : .45), at: [P[0], sole(P, b.dims), P[2], face] as [number, number, number, number], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, flat: 0, broken: {}, cues: [] }, x: 0, z: 0 };
+  const way = Math.atan2(dx, dz), face = Math.atan2(2 * (P[3] * P[5] + P[6] * P[4]), 1 - 2 * (P[3] * P[3] + P[4] * P[4])), key = b.slot * 131 + down, seed = hash(key, 91), fore = Math.cos(way - face) > .35, heavy = b.type === 'shield' || isKnight(b.type) || b.type === 'captain' || b.type === 'reliefCavalry', k = { n: 0, down, way, face, fore, rolls: !fore && hash(key, 92) < .5, heavy, tip: heavy ? 1.04 : 1.06 + .16 * hash(key, 94), cant: (hash(key, 95) - .5) * (fore ? .4 : 1.1), seed, floor: sole(P, b.dims), lets: { tick: down + 2 + Math.round(4 * hash(key, 93)), yaw: way - face + (seed < .5 ? -.45 : .45), at: [P[0], sole(P, b.dims), P[2], face] as [number, number, number, number], moats: r.scenario.moats?.length ? r.scenario.moats : undefined, flat: 0, broken: {}, cues: [] }, x: 0, z: 0 };
   // the horse goes on where the battle has him: he is thrown out past its shoulder, on the side he is on already
   const s = Math.sin(way), c = Math.cos(way), y = P[1], X = P[0], Z = P[2], horse = horsed ? mountOf(r, by) : -1; if (horse >= 0 && pose(r, horse, down + 6, frameAt(r, down + 6), P)) { const side = (x - P[0]) * c - (z - P[2]) * s, to = Math.sign(side) || 1; for (const out of [to, -to]) { const by = Math.max(0, CLEAR - out * side); if (by > 1.5 || [1.2, 2.6, 4].some(on => masonry(r, X + s * on + c * out * by, y, Z + c * on - s * out * by, down, true))) continue; k.x = c * out * by; k.z = -s * out * by; break; } }
   all.set(b.id, k); return k;

@@ -12,6 +12,7 @@ const people = new Set<string>([...Object.keys(UNIT_SPEC), 'footman', 'axeman', 
 const isPerson = (type: string): type is UnitKind | RaiderType => people.has(type);
 export function portraitFor(type: BodyMeta['type'], id: string) {
   if (!type || !isPerson(type)) return 'guard';
+  if (type === 'blackKnight') return type; // the knight's body, but in his own colours
   return actorName(type, type === 'villager' ? villagerSeed(rootId(id)) : 0);
 }
 

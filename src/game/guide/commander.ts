@@ -22,7 +22,7 @@ export const topicOf = (id: string) => TOPICS.find(t => t.id === id) ?? null;
 
 /** One of them, and several. */
 export const NAMES: Partial<Record<Asset, readonly [string, string]>> = {
-  footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], captain: ['Captain', 'Captains'], torch: ['Torchbearer', 'Torchbearers'],
+  footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], captain: ['Captain', 'Captains'], blackKnight: ['Black knight', 'Black knights'], torch: ['Torchbearer', 'Torchbearers'],
   sapper: ['Sapper', 'Sappers'], stealthGrappler: ['Grappler', 'Grapplers'], mountedArcher: ['Mounted archer', 'Mounted archers'], batSwarm: ['Bat swarm', 'Bat swarms'], dornak: ['Dornak', 'Dornaks'],
   orc: ['Orc', 'Orcs'], warg: ['Warg', 'Wargs'], troll: ['Troll', 'Trolls'], golem: ['Forest golem', 'Forest golems'], powderGoblin: ['Powder goblin', 'Powder goblins'], harpy: ['Harpy', 'Harpies'], necromancer: ['Necromancer', 'Necromancers'], siegeGiant: ['Siege giant', 'Siege giants'], wyvern: ['Wyvern', 'Wyverns'],
   catapult: ['Catapult', 'Catapults'], ballista: ['Ballista', 'Ballistas'], volley: ['Volley cart', 'Volley carts'], ram: ['Ram', 'Rams'], trebuchet: ['Trebuchet', 'Trebuchets'], tower: ['Siege tower', 'Siege towers'], bastion: ['Stone siege tower', 'Stone siege towers'],

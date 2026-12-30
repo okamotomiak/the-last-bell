@@ -33,8 +33,10 @@ export function villagerSeed(id: string) {
   const seed = seedOf(id);
   return id.startsWith('villager-') || outfits[villagerIndex(seed)][2] ? seed : 0;
 }
+/** Whose way of standing, walking and fighting he has. */
+export const movesLike = <T extends string | undefined>(type: T) => (type === 'blackKnight' ? 'knight' : type) as T;
 // Outfits with a skirt have no trouser colour (third entry).
 export const actorName = (type: UnitKind | RaiderType, seed: number) =>
-  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'longbow' ? 'bowman' : type === 'orcbow' ? 'orc' : type; // the orc archer is an orc with a bow
+  type === 'villager' && !outfits[villagerIndex(seed)][2] ? 'goodwife' : type === 'longbow' ? 'bowman' : type === 'orcbow' ? 'orc' : type === 'blackKnight' ? 'knight' : type; // the black knight is a knight in other colours, the orc archer is an orc with a bow
 /** Whether the model of this body is of a woman: the archers, the grapplers, and the villagers in skirts. */
 export const woman = (b: Pick<BodyMeta, 'id' | 'type' | 'nameId'>) => b.type === 'archer' || b.type === 'stealthGrappler' || b.type === 'villager' && actorName('villager', b.nameId ? villagerSeed(b.nameId) : seedOf(b.id)) === 'goodwife';

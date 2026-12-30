@@ -128,7 +128,7 @@ type Killer = Pick<BodyMeta, 'kind' | 'type' | 'animal'> & Partial<Pick<BodyMeta
 /** Rocks, logs, traps, engines and falling masonry, but not the small chips that fly off a stone, nor what a siege giant throws by the handful. */
 const heavy = (how: string, by: Killer, why: string) => how === 'blow' && !!by && by.kind !== 'unit' && !(by.kind === 'boulder' && (by.dims?.[0] ?? 1) < .17) && !why.startsWith('Cut by');
 const SHIELDED = new Set(['footman', 'shield', 'guard']);
-export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard', 'demolitionist']);
+export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', 'knight', 'blackKnight', 'guard', 'pikeman', 'griffinKnight', 'reliefCavalry', 'sapper', 'vanguard', 'demolitionist']);
 /** Blades and clubs come round from the right of whoever swings them. What they take off goes on with them: this much further round than the blow itself went.
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
@@ -150,8 +150,8 @@ function stout(f: Fate, w: Pick<Wound, 'tick' | 'part' | 'how'>, by: Killer, why
   if (!f.off && !f.flat && w.part === 'head' && w.how !== 'arrow' && w.how !== 'burn') f.neck = t;
 }
 /** The only blades long and heavy enough to go through all of a dwarf. */
-const HEWS = new Set(['knight', 'orc']);
-const CLEAVES = new Set(['knight', 'orc', 'axeman', 'captain', 'reliefCavalry']);
+const HEWS = new Set(['knight', 'blackKnight', 'orc']);
+const CLEAVES = new Set(['knight', 'blackKnight', 'orc', 'axeman', 'captain', 'reliefCavalry']);
 
 /** The same blow always ends the same way. `key` is any number that belongs to it. */
 export function fateOf(w: Pick<Wound, 'tick' | 'part' | 'how' | 'yaw'>, by: Killer, why: string, victim: string | undefined, key: number, /** what hit them hangs on ropes: see hangs */ hung = false, /** a deck that misses their head: see beside */ misses = false, /** a giant's foot or the giant itself is on them: see treads */ trodden = false): Fate {

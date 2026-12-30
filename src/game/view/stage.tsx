@@ -11,7 +11,7 @@ import { humanName } from '../names.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, dugOf, inRect, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, isKnight, dugOf, inRect, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
@@ -193,7 +193,7 @@ function sought(cam: THREE.Camera, s: Scenario) {
   return spots;
 }
 const targetAt = (r: Recording, tick: number) => { let id: string | null = null; for (const c of r.commands) if (c.tick <= tick && c.cmd.type === 'target') id = c.cmd.id; return id; };
-const ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman']);
+const ARMOURED = new Set(['guard', 'knight', 'blackKnight', 'captain', 'shield', 'footman']);
 /** A loose log that rolls along the ground rumbles. Looked at ten times a second. */
 function rolls(r: Recording, a: number, b: number, cam: THREE.Camera) {
   const t = Math.floor(b / 6) * 6; if (t <= a || t < 6) return; const f = frameAt(r, t), g = frameAt(r, t - 6);
@@ -253,7 +253,7 @@ function hear(r: Recording, a: number, b: number, cam: THREE.Camera) {
     // breath goes out with the blow
     if (e.result === 'windup' && e.tick + 20 > a && e.tick + 20 <= b && (type === 'orc' || type === 'troll' || ARMOURED.has(type!) || type === 'axeman' || throat(type))) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 26); V.project(cam); play(throat(type) ? `${throat(type)!}-effort` : type === 'orc' || type === 'troll' ? 'grunt' : 'effort', (type === 'troll' ? .8 : .34 * quiet()) * near, V.x * .7, type === 'troll' ? .62 : 1); }
     // the blade is heard coming, and the club, loudest just before it lands
-    if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + 24; if (at > a && at <= b && (by === 'knight' || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', .5 * near, V.x * .7, 1.05); } }
+    if (e.result === 'windup' && useGame.getState().gore) { const by = r.bodies[e.from]?.type, at = e.tick + 24; if (at > a && at <= b && (isKnight(by) || by === 'orc' || by === 'axeman' || by === 'captain')) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('whoosh', .5 * near, V.x * .7, 1.05); } }
     if (e.result === 'windup' && type === 'troll') { const at = clubAt(r, i); if (at > a && at <= b) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 42); V.project(cam); play('club', near, V.x * .7, .95); } }
     if (e.tick > a && e.result === 'hit' && throat(type)) { V.set(...e.pos); const near = Math.max(0, 1 - cam.position.distanceTo(V) / 38); V.project(cam); play('axebite', .6 * near, V.x * .7, 1.15); }
     if (e.tick <= a || e.result === 'windup' || (e.result === 'hit' && !e.bash)) continue;

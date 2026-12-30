@@ -40,7 +40,7 @@ import { fitKit, loadGear, loadLances } from './field-kit.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
-import { sizeOf, shapeOfPart, RACK, ARCH, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
+import { isKnight, sizeOf, shapeOfPart, RACK, ARCH, SPEC, trapDepletion, isBuilding, aabbHalf, contacts, obb, pairKey, pieceQ, rimBoxes, tilted, treads, type Blueprint, type Box, type BuildingKind, type OBB, type Piece, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { HZ, ENGINE, STRIDE, QP, QS, type BodyMeta, type EngineType, type SimEvent } from './types.ts';
 import { loadVessels } from './vessels.ts';
 import { barrelStave, loadCart, loadWorkshop, type Stonewatch } from './stonewatch.ts';
@@ -450,7 +450,7 @@ export class Painter {
       keepStance(w.stance, at, tall, V, Q);
       const gets = this.getsUp(r, b, t, code); this.people.low = undefined; if (gets) { this.getting(b, at, t); this.people.slack = this.rises.slack; } else if (heavy) { this.people.low = this.plate; this.people.slack = this.plate.slack; }
       /* whoever hangs in claws has no ground under the boots here either */ this.people.aloft = code === ANIM.cower && at[8] - code > .8; if (this.people.aloft) this.people.slack = 1;
-      if (b.type === 'knight') this.overBody(false, t); if (code !== ANIM.down) cues(r, this.idx!, b, t);
+      if (isKnight(b.type)) this.overBody(false, t); if (code !== ANIM.down) cues(r, this.idx!, b, t);
       if (b.type === 'stealthGrappler') takesKnife(r, this.idx, b.id, b.slot, t, at);
       const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); const haul = b.side !== 'home' ? haulOf(r, this.idx!, b, at, t, tall / 1.74, seed) : undefined; takesHaul(haul); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
       this.people.paired = acting(r, b.slot, t); this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : heavy && this.plate.by > .3 || code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
@@ -1343,10 +1343,10 @@ export class Painter {
   }
   /** A knight who takes the head off an axeman or the arm off a footman or a shield bearer, and whoever loses it: both drawn from headsman.ts, out of the way they stand here and back into it. */
   private beheads(b: BodyMeta, how: Parameters<PeopleArt['draw']>, before?: number) {
-    const { people, s } = this, end = endOf(b.type); if (!b.type || b.type !== 'knight' && !end || !people.gore || !s.rec || !this.idx || b.slot < 0 || !people.model(b.type, how[8])?.fine) return false;
+    const { people, s } = this, end = endOf(b.type); if (!b.type || !isKnight(b.type) && !end || !people.gore || !s.rec || !this.idx || b.slot < 0 || !people.model(b.type, how[8])?.fine) return false;
     let plain: Drawn | undefined, drew = false; const heard = people.noises.length, now = [...how] as typeof how; now[1] = how[1].clone(); const { low, mauled, last, lost, leansOn } = people, bare = (at: number) => { if (!drew) { drew = true; Object.assign(people, { low, mauled, last, lost, leansOn }); plain = this.unseen(b, now, at); } return plain; };
     const is = beheading(s.rec, this.idx, b.slot, s.tick, bare, before); if (!is) { if (!drew) return false; people.noises.length = heard; Object.assign(people, { low, mauled, last, lost, leansOn }); how[1] = now[1]; return false; }
-    if (b.type === 'knight') bare(is.at); /* so that his steps go on unseen */ if (is.w > .5) people.noises.length = heard;
+    if (isKnight(b.type)) bare(is.at); /* so that his steps go on unseen */ if (is.w > .5) people.noises.length = heard;
     const model = people.model(b.type, how[8])!, n = model.n, feet = is.feet.clone(), arm = is.weapon, /** what is off is the arm with his weapon, and the one with the shield stays */ right = end?.off === 'armR'; for (const m of [feet, arm, is.shield, ...is.arm ?? [], ...right && is.limb || []]) if (m) m.elements[13] -= people.sink;
     people.brawl = { feet, row: is.row, w: 1, lies: true, turn: 0 }; people.low = { apply() {}, drawn: () => arm }; people.mauled = people.lost = undefined; people.last = is.fate ? last : undefined; now[1] = feet.clone().scale(S.setScalar(1 / S.setFromMatrixScale(feet).x));
     now[2] = ANIM.move; now[3] = now[4] = now[10] = 0; now[5] = newWalk(); now[15] = now[16] = now[17] = now[18] = now[19] = now[20] = now[21] = now[23] = now[27] = now[29] = undefined; now[28] = is.fate; const tool = people.gearing[end?.tool ?? 'longsword'], nth = tool.n, board = end?.shield && people.gearing[end.shield], held = board && board.n; people.draw(...now);
@@ -1502,7 +1502,7 @@ export class Painter {
     if (s.rec && b.type !== 'warg' && !low) { if (down) leaveStance(w, ANIM.down, elapsed * HZ, V, Q); else keepStance(w.stance, a, tall, V, Q); }
     if (this.people.ridden) floor = under(s.rec!, b, this.people.ridden, s.tick, floor); if (this.people.ridden) thrownOn(s.rec!, b, this.people.ridden, s.tick, V, Q, tall / 2, floor);
     this.people.mauled = down && !low && s.rec && b.kind === 'unit' && b.side === 'home' ? struckBack(s.rec, this.idx?.wounds.get(b.id)?.findLast(w => w.last), b.slot, s.tick, V, Q, tall / 2, floor) : undefined;
-    if (b.type === 'knight') this.overBody(down, s.tick);
+    if (isKnight(b.type)) this.overBody(down, s.tick);
     const held = !down && flop && this.idx ? pinned(this.idx, b.slot, s.tick) : undefined; this.people.nose = held && this.wildlife.noses.get(held.bear); this.people.lost = this.idx && s.rec && b.kind === 'unit' && (down || this.idx.hurts.has(b.id)) ? dropped(s.rec, this.idx, b.slot, s.tick, this.idx.down.get(b.id) ?? Infinity) : undefined; if (!this.people.lost && s.rec && b.kind === 'unit' && b.slot >= 0) this.people.lost = flingsAway(s.rec, b, s.tick);
     const climb = code === ANIM.climb && b.type === 'bowman' ? this.dornaks.cling(M.compose(V, Q, S.setScalar(tall / 1.74)), a[8] - code, s.tick - w.seen) : riding > .5 && this.dornaks.holds(code) ? this.dornaks.brace(M.compose(V, Q, S.setScalar(tall / 1.74))) : undefined; if (climb) { code = ANIM.move; speed = 0; bar = undefined; }
     this.people.grasp = code === ANIM.carry && !flop && !span ? hold : undefined; this.people.slung = climb?.slung ?? (b.type === 'bowman' && s.rec && !down ? this.dornaks.fetch(s.rec, b.slot, s.tick, code) : 0); this.people.fetching = climb || b.type !== 'bowman' || down ? 0 : this.dornaks.fetching;

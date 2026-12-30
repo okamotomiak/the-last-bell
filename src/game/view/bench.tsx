@@ -21,7 +21,7 @@ const N = ROLE ? 12 : Math.max(1, +(Q.get('bench') || 100)), ARMY = ROLE ?? Q.ge
 const WIFE = 'goodwife' as 'villager';
 type T = Parameters<Show['man']>[0];
 const HOME: T[] = ['guard', 'archer', 'mason', 'knight', 'crossbow', 'villager', WIFE];
-const RAID: T[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'orc', 'troll', 'warg', 'zombie'];
+const RAID: T[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'blackKnight', 'crew', 'torch', 'orc', 'troll', 'warg', 'zombie'];
 const FANTASY: T[] = ['orc', 'orc', 'troll', 'warg', 'zombie', 'zombie'];
 const START = 90;
 plainLooks(Q.has('plain'));

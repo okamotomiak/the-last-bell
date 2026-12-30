@@ -52,6 +52,7 @@ export const RAIDERS: Record<Fighter, Who> = {
   shield: { name: 'Shield bearer', many: 'shield bearers', line: 'Six or more lock shields into a roofed block that arrows hardly get into. Break it with stones, bolts and pits.' },
   ladder: { name: 'Ladder carrier', many: 'ladder carriers', line: 'Climbs your walls. A guard can shove the ladder off.' },
   bowman: { name: 'Bowman', many: 'bowmen', line: 'Shoots your people from behind cover.' },
+  blackKnight: { name: 'Black knight', many: 'black knights', line: 'Fights with a long sword in both hands. His plate turns arrows and knives.' },
   captain: { name: 'Captain', many: 'captains', line: 'Keeps the others brave and picks where to break in.' },
   crew: { name: 'Crew', many: 'crew', line: 'Works the engines, and joins the fight if their engine is lost.' },
   torch: { name: 'Torchbearer', many: 'torchbearers', line: 'Ignores the bell. Runs for farms, houses and wooden walls and sets them alight.' },

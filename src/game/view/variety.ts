@@ -182,7 +182,11 @@ function paintFor(role: Role) {
   if (${R('goodwife archer crew mason ladder bowman villager')}) paint = mix(paint, a * linen * 2.15, smoothstep(.28, .54, l) * (1. - weight) * (1. - hands));
   if (${R('crew mason')}) paint = mix(paint, mix(hairTone, coat, .34) * l * 3.5, (1. - smoothstep(.17, .39, l)) * (1. - smoothstep(.11, .151, x)) * smoothstep(.28, .45, y) * (1. - smoothstep(.71, .796, y)) * .72);
   vec3 base = coat;
-  if (lbLongbow) {
+  if (lbLongbow && ${is('knight')}) { // the black knight: burnt steel, a dark red coat with nothing on it, a little brass
+    float own = idx / 11.; steel = mix(vec3(.15, .16, .18), vec3(.27, .26, .25), own); trim = vec3(.42, .27, .1);
+    base = mix(vec3(.34, .022, .026), vec3(.16, .02, .03), step(.5, fract(own * 5.5)));
+    wool = max(wool, smoothstep(.3, .36, y) * (1. - smoothstep(.1, .13, x)) * (1. - smoothstep(.8, .83, y)) * step(.2, l) * (1. - metal)); l = mix(l, min(l, .055), smoothstep(.2, .3, l) * wool);
+  } else if (lbLongbow) {
     base = mix(vec3(.038, .062, .14), vec3(.09, .14, .23), idx / 12.);
     trim = vec3(.77, .49, .16);
   }

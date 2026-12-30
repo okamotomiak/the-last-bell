@@ -4,10 +4,10 @@ import type { SoundName } from './sound.ts';
 import type { Noise } from './view/gait.ts';
 
 type Say = (n: SoundName, vol: number, pan?: number, rate?: number) => void;
-const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'captain', 'shield', 'footman', 'pikeman', 'reliefCavalry', 'vanguard', 'demolitionist']);
+const V = new THREE.Vector3(), ARMOURED = new Set(['guard', 'knight', 'blackKnight', 'captain', 'shield', 'footman', 'pikeman', 'reliefCavalry', 'vanguard', 'demolitionist']);
 /** What a foot of each kind sounds like: which sound, how loud, how deep. Anyone else walks in boots. */
 const FEET: Record<string, readonly [SoundName, number, number]> = {
-  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], pikeman: ['tread', .66, .82], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], shield: ['tread', .56, .92],
+  orc: ['stomp', .8, .9], orcbow: ['stomp', .65, .96], pikeman: ['tread', .66, .82], zombie: ['tread', .4, .86], ladder: ['tread', .6, .9], /* a ladder on the shoulder */ bar: ['tread', .6, .9], knight: ['tread', .6, .88], blackKnight: ['tread', .6, .84], shield: ['tread', .56, .92],
   bear: ['plod', .8, 1], zombear: ['plod', .8, .88], dog: ['paw', .6, 1], warhorse: ['hoof', .62, .8], bayHorse: ['hoof', .36, 1.12], griffin: ['paw', .8, .7], wyvern: ['plod', .8, .8], powderGoblin: ['paw', .8, 1.5], stealthGrappler: ['paw', .3, 1.1], reliefCavalry: ['tread', .6, .88], vanguard: ['dwarfstep', .7, 1.06], demolitionist: ['dwarfstep', .7, .94],
 };
 /** Wings beating down: how loud, how deep. The big ones are heard from further off. */
@@ -51,7 +51,7 @@ export function murmur(noises: readonly Noise[], cam: THREE.Camera, tick: number
     else if (what === 'haul') { const v = .85 * far(18, 1.3) * seen; if (v > .02) say('haul', v, pan, type === 'troll' ? .92 : 1); }
     else if (what === 'edge' || what === 'land') { // over the wall: cloth and leather dragged across the edge, both boots on the ground inside
       const v = (what === 'land' ? .75 : .5) * far(28, 1.3) * seen; if (v < .02 || !carries(walls, v, tick)) continue;
-      const deep = type === 'orc' || type === 'captain' || type === 'shield' ? .82 : .95;
+      const deep = type === 'orc' || type === 'captain' || type === 'blackKnight' || type === 'shield' ? .82 : .95;
       if (what === 'edge') { say('drag', 1.3 * v, pan, deep); say(type === 'zombie' ? 'groan' : type === 'orc' ? 'grunt' : 'effort', .5 * v, pan, deep); }
       else { say('land', v, pan, deep); if (type === 'orc') say('stomp', .7 * v, pan, deep); if (ARMOURED.has(type)) say('mail', .4 * v, pan, .9); }
     }

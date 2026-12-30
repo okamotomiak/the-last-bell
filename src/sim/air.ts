@@ -1,7 +1,7 @@
 // Everything that flies, and whoever it carries. In the air a body has no weight and touches nobody: it steers over whatever stands below, and
 // only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
 // Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
-import { isBow, label, type V3 } from './model.ts';
+import { isBow, isKnight, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { land, lift, under, unseen } from './irregulars.ts';
@@ -91,7 +91,7 @@ function bat(us: Units, u: Person) {
 export const dazed = (us: Units, u: Person) => us.sim.tick < Number(u.mem.dazed ?? -1);
 
 // ---- harpy and eagle ----
-const light = (o: Person) => !flyer(o) && !o.mem.ride && !o.mem.step && !o.engine && o.mass <= 112 && o.type !== 'warg' && o.type !== 'villager' && o.type !== 'knight' && o.type !== 'griffinKnight';
+const light = (o: Person) => !flyer(o) && !o.mem.ride && !o.mem.step && !o.engine && o.mass <= 112 && o.type !== 'warg' && o.type !== 'villager' && !isKnight(o.type) && o.type !== 'griffinKnight';
 /** Out of reach of any friend. */
 export const lonely = (us: Units, o: Person) => !us.list.some(k => k !== o && k.side === o.side && !k.b.gone && k.state !== 'down' && k.type !== 'villager' && !k.mem.ride && far(k, o) < LONELY && Math.abs(k.y - o.y) < 1.6);
 /** Close enough above them for the claws to reach. */

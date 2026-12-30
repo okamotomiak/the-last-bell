@@ -38,7 +38,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     if (big) { const dog = other === 'dog', shape = bodyShape(foe), [w, h] = dog ? [.25, .25] : [shape.r, shape.hh]; g.body('unit', dog ? 'warg' : foe, theirs, [w, h, w], [x0, w + h, z0 + gap], 180, does, dog ? { animal: 'dog' } : {}); } else g.man(foe, theirs, x0, z0 + gap, 180, does);
     if (two && !big) g.man(foe, theirs, x0 + .95, z0 + .65, -125);
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
-    for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
+    for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain|blackKnight/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
 }
 /** Knocked over at 1 s, on his back or on his face, stood up again by the battle at 2.4 s in half a second, and off he goes at 3.4 s. */

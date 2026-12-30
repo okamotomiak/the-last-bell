@@ -1,7 +1,7 @@
 // The forest golem: slow, enormously heavy, and only siege stones, bolts and falling loads really hurt it.
 // It commits to one act at a time. The act and its progress travel in the ordinary pose channel, so replays need nothing new.
 import { guardApproach } from './duty.ts';
-import { label, type V3 } from './model.ts';
+import { isKnight, label, type V3 } from './model.ts';
 import { LIMBS, PARTS, armsLeft, isLimb, legsLeft, lost, type Harm, type Limb, type Part } from './wounds.ts';
 import type { Body } from './sim.ts';
 import type { Person, Units } from './units.ts';
@@ -194,9 +194,9 @@ export function smash(us: Units, u: Person, b: Body, force: number, at: V3, push
   }
 }
 export function knock(us: Units, u: Person, o: Person, x: number, z: number, speed: number, lift: number, harm: number, how: string, thrown = 'Thrown by the golem') {
-  const S = us.sim, heavy = o.type === 'knight' ? .65 : 1;
+  const S = us.sim, heavy = isKnight(o.type) ? .65 : 1;
   o.b.rb.applyImpulse({ x: x * speed * heavy * o.mass, y: lift * heavy * o.mass, z: z * speed * heavy * o.mass }, true);
-  if (harm > 0) us.hurt(o, Math.max(1, harm - +(o.type === 'knight')), u.id, how);
+  if (harm > 0) us.hurt(o, Math.max(1, harm - +(isKnight(o.type))), u.id, how);
   if (o.hp > 0) { us.topple(o, thrown, u.id); o.mem.flung = 1; }
   S.exchange({ tick: S.tick, from: u.b.slot, to: o.b.slot, bash: true, result: 'hit', pos: [o.x, o.y + .2, o.z] });
 }

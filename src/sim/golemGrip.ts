@@ -1,6 +1,6 @@
 // What a crawling golem does with whoever its hand closes on: it has him from the touch until it throws him. He goes along the very line
 // the hand is drawn on, see golemLine.ts. Who carries whom is kept the way it is in air.ts.
-import type { V3 } from './model.ts';
+import { isKnight, type V3 } from './model.ts';
 import { HZ } from './tune.ts';
 import { add, axisQ, qa, qinv, qmul, qo, rot, sub, v, yawQ } from './math.ts';
 import { ACT, vast } from './golem.ts';
@@ -46,8 +46,8 @@ export function carry(us: Units, u: Person, o: Person) {
 }
 /** Across and away, the way the hand is going. */
 function fling(us: Units, u: Person, o: Person) {
-  const heavy = o.type === 'knight' ? .85 : 1, q = qa(o.b.rb.rotation()), w = rot(yawQ(u.act!.yaw), [-arm(u) * 5, 0, 2.7]);
+  const heavy = isKnight(o.type) ? .85 : 1, q = qa(o.b.rb.rotation()), w = rot(yawQ(u.act!.yaw), [-arm(u) * 5, 0, 2.7]);
   u.mem.prey = null; o.mem.caught = null; land(us, o); o.mem.high = us.feet(o); o.mem.drop = us.sim.tick;
-  us.hurt(o, 2 - +(o.type === 'knight'), u.id, 'Thrown by the golem', 'blow'); if (o.hp > 0) { us.topple(o, 'Thrown by the golem', u.id); o.mem.flung = 1; }
+  us.hurt(o, 2 - +(isKnight(o.type)), u.id, 'Thrown by the golem', 'blow'); if (o.hp > 0) { us.topple(o, 'Thrown by the golem', u.id); o.mem.flung = 1; }
   o.b.rb.setRotation(qo(q), true); o.b.rb.setLinvel(v([w[0] * heavy, 2.6 * heavy, w[2] * heavy]), true); o.b.rb.setAngvel(v(rot(yawQ(u.act!.yaw), [.9, 0, arm(u) * -2.2])), true);
 }

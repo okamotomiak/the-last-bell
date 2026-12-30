@@ -12,13 +12,14 @@ import { PARTS } from '../src/sim/wounds.ts';
 const units = Object.keys({ ...UNIT_SPEC, ...FOLK }) as (UnitKind | RaiderType)[];
 const engines = Object.keys(ENGINE) as EngineType[];
 const shared: Record<string, string> = { orcbow: 'orc', longbow: 'bowman' }; // these two wear somebody else's body, and show his plate
-const actors = [...units.filter((u) => !shared[u]), 'goodwife', 'bear', 'dog'];
+const dyed = ['blackKnight']; // a knight's body in other colours, with a plate of his own
+const actors = [...units.filter((u) => !shared[u] && !dyed.includes(u)), 'goodwife', 'bear', 'dog'];
 
 test('each fitted actor and engine has a condition plate, including the two villager bodies', async () => {
   const files = async (folder: string, ext: string) =>
     (await readdir(new URL('../public/' + folder, import.meta.url))).filter((n) => n.endsWith(ext)).sort();
   assert.deepEqual(await files('actors', '.glb'), actors.map((n) => n + '.glb').sort());
-  assert.deepEqual(await files('condition', '.webp'), [...actors, ...engines].map((n) => n + '.webp').sort());
+  assert.deepEqual(await files('condition', '.webp'), [...actors, ...dyed, ...engines].map((n) => n + '.webp').sort());
   for (const type of units) assert.equal(portraitFor(type, type + '-1'), shared[type] ?? type);
   assert.equal(portraitFor('villager', 'villager-6'), 'goodwife');
   assert.equal(portraitFor('villager', 'villager-6-arm'), 'goodwife');

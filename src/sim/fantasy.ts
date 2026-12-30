@@ -1,4 +1,4 @@
-import { SPEC, label, type V3 } from './model.ts';
+import { SPEC, isKnight, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { qo, yawQ } from './math.ts';
 import { fist } from './limbs.ts';
@@ -53,7 +53,7 @@ export function mow(us: Units, u: Person, yaw: number, far: number, bare: boolea
     const pos: V3 = [o.x, o.y + .22, o.z];
     if (!clear(us, u, o)) continue;
     struck += o.mass;
-    const knight = o.type === 'knight', guard = o.type === 'guard';
+    const knight = isKnight(o.type), guard = o.type === 'guard';
     const speed = knight ? 3.6 : guard ? 4.9 : 6.3;
     const lift = knight ? 3.35 : guard ? 4.18 : 4.85;
     // Impulse first so even a lethal strike carries the fallen body away.

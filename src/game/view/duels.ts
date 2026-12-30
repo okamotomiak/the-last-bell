@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ANIM, type Exchange } from '../../sim/tune.ts';
 import { clings, dogPose, type DogPose } from './dogPose.ts';
 import { DWARF } from './dwarfBlows.ts';
+import { movesLike } from './cast.ts';
 import { locked } from '../../sim/shields.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 
@@ -50,7 +51,7 @@ export const shielded = (type: string | undefined, code: number, prog: number) =
 /** Someone about to be looked at: slot, home or not, where, and how much an enemy still minds them. */
 interface Near { slot: number; home: boolean; type: string; x: number; y: number; z: number; code: number; live: number; yaw: number; t: number; hp: number; sole: number }
 /** A dog is told apart from the other animals: a man has to stoop to hit one. */
-const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(b.type);
+const foeOf = (b: { type?: string; animal?: string }) => b.animal === 'dog' ? 'dog' : String(movesLike(b.type));
 /** A dwarf reaches no higher than his belt on a giant, but he stands on the same ground: with him it is enough if the soles are level, or the middles. */
 const soles = (b: { dims: readonly number[] }, a: Float32Array) => a[1] - b.dims[0] - b.dims[1];
 const kindOf = (e: Exchange) => ((e.tick * 7 + e.from * 5) >>> 0);

@@ -14,7 +14,7 @@ const a = new Float32Array(POSE), b = new Float32Array(POSE), heading = (p: Floa
 export interface Felt { age: number; way: number; hard: number; part: string; stopped: boolean }
 /** Seconds until nothing is left of one. */
 const LASTS = .95;
-const HARD: Record<string, number> = { troll: 2.1, golem: 2.2, siegeGiant: 2.2, dornak: 2.2, zombear: 1.4, warg: 1.05, knight: 1.15, orc: 1.15, axeman: 1.05, captain: 1.05, reliefCavalry: 1.2, vanguard: 1.1, zombie: .45, dog: .5, stealthGrappler: .7 };
+const HARD: Record<string, number> = { troll: 2.1, golem: 2.2, siegeGiant: 2.2, dornak: 2.2, zombear: 1.4, warg: 1.05, knight: 1.15, blackKnight: 1.15, orc: 1.15, axeman: 1.05, captain: 1.05, reliefCavalry: 1.2, vanguard: 1.1, zombie: .45, dog: .5, stealthGrappler: .7 };
 /** Every blow of the last second, the oldest first. A wound tells the way it went by itself, one that he stopped by where the other one stood. */
 export function feels(r: Recording, slot: number, tick: number): Felt[] {
   const out: Felt[] = [], ix = indexOf(r), id = r.bodies[slot]?.id, wounds = ix.wounds.get(id) ?? [], from = tick - LASTS * HZ, type = (s: number | undefined) => s === undefined ? undefined : r.bodies[s];

@@ -8,7 +8,7 @@ import { PackFights } from './packFight.ts';
 import { BearDuels } from './bearDuel.ts';
 import { SkyDuels } from './skyDuel.ts';
 import { animal, weightOfGear, fittings } from './fittings.ts';
-import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isPlated, label, woundOrigin, type Fighter, type Group, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
+import { MOAT, raidBodies, UNIT_SPEC, type Piece, isBlade, isBow, isKnight, isPlated, label, woundOrigin, type Fighter, type Group, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 import { add, arr, axisQ, clamp, dist, hash, len, mul, qa, qmul, qo, sub, v, wrap, yawQ } from './math.ts';
 import { HEADROOM, CELL, RADII, SCALE, STEP, WAIT, type NavLink, type PathOptions } from './nav.ts';
 import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
@@ -964,7 +964,7 @@ export class Units {
     const contact = k === Math.round(every * .55);
     if (!contact && k !== 0) return;
 
-    const canKick = pose === ANIM.strike && !bear && (u.type === 'knight' || u.type === 'orc');
+    const canKick = pose === ANIM.strike && !bear && (isKnight(u.type) || u.type === 'orc');
     if (canKick && frontKick(this, u, foe, contact)) return;
     if (!foe) { if (contact) hit(); return; }
 
@@ -974,7 +974,7 @@ export class Units {
     const dx = u.x - foe.x, dz = u.z - foe.z;
     const facing = dx * Math.sin(foe.yaw) + dz * Math.cos(foe.yaw) > .15;
     const block = foe.type === 'guard' || foe.type === 'footman' || foe.type === 'shield';
-    const parry = foe.type === 'knight' || foe.type === 'orc' || foe.type === 'axeman' || foe.type === 'captain';
+    const parry = isKnight(foe.type) || foe.type === 'orc' || foe.type === 'axeman' || foe.type === 'captain';
     if (contact) hit();
     const result = !contact ? 'windup' : hp > foe.hp ? 'hit' : !facing ? 'evade' :
       block ? 'block' : parry ? 'parry' : 'evade';

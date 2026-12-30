@@ -6,7 +6,7 @@ import {clawless} from './limbs.ts';
 // two delayed bites, giving a nearby ally time to take the bear off its prey.
 export const BEAR = {rush:44, drag:23, plant:50, first:72, last:114, end:126, recoil:59};
 type Hold = {bear:Person; prey:Person; start:number};
-const rescuers=new Set(['footman','axeman','shield','captain','guard','knight','orc']);
+const rescuers=new Set(['footman','axeman','shield','captain','guard','knight','blackKnight','orc']);
 const standing=(p:Person)=>!p.b.gone && p.hp>0 && !p.mem.hidden &&
   !['climb','recovering','fallen','down'].includes(p.state) && !p.leap && !p.vault;
 const gap=(a:Person,b:Person)=>Math.hypot(b.x-a.x,b.z-a.z);

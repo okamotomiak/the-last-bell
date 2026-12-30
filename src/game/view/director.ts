@@ -16,10 +16,10 @@ export interface Spot { kind: Kind; p: V3; w: number; slots: number[]; size: num
 
 const { sin, cos, max, min, hypot, atan2, PI } = Math, buf = new Float32Array(POSE), wrap = (a: number) => atan2(sin(a), cos(a)), ease = (x: number) => x * x * (3 - 2 * x), mix = (a: number, b: number, t: number) => a + (b - a) * t;
 /** How much more there is to see in one of these than in a man. */
-const GRAND: Record<string, number> = { golem: 3, dornak: 3, siegeGiant: 3, wyvern: 2.6, troll: 2.4, zombear: 2.2, giantEagle: 2, griffin: 1.8, reliefCavalry: 1.8, warhorse: 1.5, captain: 1.7, knight: 1.5, griffinKnight: 1.8, vanguard: 2, demolitionist: 2, necromancer: 1.6, warg: 1.4, harpy: 1.4 };
+const GRAND: Record<string, number> = { golem: 3, dornak: 3, siegeGiant: 3, wyvern: 2.6, troll: 2.4, zombear: 2.2, giantEagle: 2, griffin: 1.8, reliefCavalry: 1.8, warhorse: 1.5, captain: 1.7, blackKnight: 1.7, knight: 1.5, griffinKnight: 1.8, vanguard: 2, demolitionist: 2, necromancer: 1.6, warg: 1.4, harpy: 1.4 };
 const grand = (b?: BodyMeta) => b?.animal === 'bear' ? 2 : GRAND[b?.type ?? ''] ?? 1;
 /** What a death, or a break, is worth. */
-export const LOSS: Record<string, number> = { golem: 9, dornak: 9, siegeGiant: 9, wyvern: 8, troll: 7, zombear: 7, captain: 7, giantEagle: 6, necromancer: 6, griffinKnight: 5, vanguard: 5, demolitionist: 5, reliefCavalry: 5, knight: 4 };
+export const LOSS: Record<string, number> = { golem: 9, dornak: 9, siegeGiant: 9, wyvern: 8, troll: 7, zombear: 7, captain: 7, giantEagle: 6, necromancer: 6, griffinKnight: 5, vanguard: 5, demolitionist: 5, reliefCavalry: 5, blackKnight: 5, knight: 4 };
 const EVENTS: Partial<Record<EvType, [Kind, number]>> = {
   'bell-fell': ['bell', 10], captured: ['bell', 9], 'bell-detached': ['bell', 8], 'capture-start': ['bell', 5], breach: ['break', 6], blast: ['break', 8], docked: ['engine', 5], wrecked: ['break', 6], part: ['break', 3], slam: ['beast', 3.5], bellow: ['beast', 2.5], grab: ['beast', 3],
   'ladder-up': ['march', 2.5], climb: ['march', 2], fired: ['engine', 2.5], split: ['break', 3], fracture: ['break', 3], release: ['break', 1], impact: ['break', 1.5], trap: ['break', 3], drop: ['archer', 2], splash: ['break', 1.5], ignite: ['break', 1.5], hurt: ['duel', .5], down: ['fall', 2], sally: ['march', 3], chop: ['engine', .4],

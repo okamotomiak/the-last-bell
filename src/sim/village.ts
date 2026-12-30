@@ -145,7 +145,7 @@ type Pick<K> = { k: K; from: number; w: number; max: (n: number) => number };
 const from = (k: RaiderType | EngineSpec['type']) => arrives('classic', k, true);
 const POOL: Pick<RaiderType>[] = [
   { k: 'footman', from: from('footman'), w: 5, max: () => MIXED_WAVE_LIMIT }, { k: 'axeman', from: from('axeman'), w: 2.5, max: n => 1 + n / 3 + Math.max(0, n - 20) * .65 }, { k: 'shield', from: from('shield'), w: 2, max: n => n / 2.5 + Math.max(0, n - 20) * .8 }, { k: 'torch', from: from('torch'), w: 1.6, max: n => 1 + n / 5 },
-  { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 },
+  { k: 'bowman', from: from('bowman'), w: 2, max: n => n / 2.5 }, { k: 'ladder', from: from('ladder'), w: 1.6, max: n => n / 3 }, { k: 'captain', from: from('captain'), w: 1, max: n => 1 + n / 14 + Math.max(0, n - 20) / 9 }, { k: 'blackKnight', from: from('blackKnight'), w: .8, max: n => n / 12 },
 ];
 const ENGINES: Pick<EngineSpec['type']>[] = [{ k: 'catapult', from: from('catapult'), w: 3, max: n => 1 + n / 10 }, { k: 'ram', from: from('ram'), w: 2, max: () => 1 }, { k: 'ballista', from: from('ballista'), w: 2, max: n => n / 9 }, { k: 'volley', from: from('volley'), w: 1.5, max: n => n / 12 }, { k: 'trebuchet', from: from('trebuchet'), w: 2, max: n => n / 12 }, { k: 'tower', from: from('tower'), w: 2, max: n => n / 12 }];
 /** Every fifth wave is a large one. */
@@ -304,7 +304,7 @@ export const landOf = (map?: LongMap): Scenario => {
 export const longScenario = (v: Village): Scenario => ({ ...landOf(v.map), seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
-const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, zombear: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, crew: 1, torch: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, batSwarm: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1, harpy: 1, wyvern: 1, reliefCavalry: 1, giantEagle: 1, warhorse: 1, bayHorse: 1, griffin: 1 };
+const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, zombear: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, blackKnight: 1, crew: 1, torch: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, batSwarm: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1, harpy: 1, wyvern: 1, reliefCavalry: 1, giantEagle: 1, warhorse: 1, bayHorse: 1, griffin: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');

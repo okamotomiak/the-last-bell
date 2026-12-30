@@ -868,6 +868,14 @@ raider('captain', [['Plate armour', 'Stops most arrows and all thrown knives'], 
   bad: ['Focus crossbowmen on him', 'Ballista bolts or a guard in close combat', 'A pit or a snare on his way'], also: ['morale', 'crossbow', 'snare'],
   know: { text: 'At Orléans in 1429, Joan of Arc was hit by an arrow in the fighting. She had the wound dressed and went back to her soldiers. The siege was over within days.', source: 'History.com', url: 'https://www.history.com/this-day-in-history/joan-of-arc-relieves-orleans' },
 });
+raider('blackKnight', [['Plate armour', 'Stops most arrows and all thrown knives']], {
+  what: 'A raider in full plate who fights with a long sword in both hands. He is the match of your own knights.',
+  how: ['He hits as hard as a knight and is just as hard to bring down. Guards alone rarely hold him for long.', 'Most arrows and all thrown knives glance off his plate. Crossbow bolts go through it, and so do blows and fire.', 'All that iron is heavy. He walks slower than the others and is out of breath sooner.'],
+  steps: ['He walks at the wall with the rest and looks for a way in.', 'He goes for whoever stands in the gap, sword low by his hip.', 'Knocked over, he needs a moment to get up again. That is the time to strike.'],
+  good: ['A gap held by one or two guards', 'Archers with nobody in front of them'],
+  bad: ['A knight of your own, or two guards at once', 'Crossbows and ballistas', 'Rocks and heavy stones, pits and snares'], also: ['knight', 'crossbow', 'captain'],
+  know: { text: 'Around 1410 the Italian master Fiore dei Liberi wrote a picture book of fighting for the lord of Ferrara. It starts with wrestling and daggers and goes on to the long sword, in armour and without.', source: 'Medievalists.net', url: 'https://www.medievalists.net/2025/03/medieval-sword-fighting-fiore-dei-liberi/' },
+});
 raider('crew', [], {
   what: 'The people who wind, load and push the engines.',
   how: ['An engine is only as good as its crew. With half of them gone it works at half speed, and with nobody it stands still.', 'They are lightly armed and have no cover while they work. If their engine is lost they pick up the fight like footmen.'],

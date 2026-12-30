@@ -1,7 +1,7 @@
 // Sappers under a wall: they dig a hole out in the open, go down it, drive a gallery to the foot of the wall, prop it up, and burn the props.
 // While they dig anyone can shoot them. Once they are down nobody can: the hole itself has to go, filled in by a mason or caved in by a heavy
 // stone. Whoever is inside then stays there. Or your own soldiers climb down after them and settle it in the gallery, see `delve` and `below`.
-import { inRect, isBow, isBlade, label, type V3 } from './model.ts';
+import { inRect, isBow, isBlade, isKnight, label, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { rot, v } from './math.ts';
 import { isPiece, isRigid, type Body } from './sim.ts';
@@ -255,7 +255,7 @@ export class Saps {
       const m = u.mem; if (t - Number(m.struck ?? (m.struck = t)) < every * us.haste(u)) return; m.struck = t; const on = S.rand(t, u.i + salt) < chance * us.combat(u).hit;
       this.tell(h, 'clash', u.id, '', h.at, { other: f.id }); if (!on) return; us.hurt(f, harm, u.id, `Struck by ${label(u.id)} in the gallery`, 'cut'); if (!able(f)) { f.b.rb.setLinvel(v([0, 0, 0]), true); f.b.rb.setAngvel(v([0, 0, 0]), true); }
     };
-    hit(first, near, DELVE.blow, DWARF.has(first.type) ? .8 : isBlade(first.type) ? .62 : first.type === 'pikeman' ? .35 : .5, first.type === 'knight' ? 2 : 1, 50); if (able(near) || near.state === 'retreat') hit(near, first, DELVE.pick, DWARF.has(first.type) ? DELVE.parry * .75 : DELVE.parry, 1, 0);
+    hit(first, near, DELVE.blow, DWARF.has(first.type) ? .8 : isBlade(first.type) ? .62 : first.type === 'pikeman' ? .35 : .5, isKnight(first.type) ? 2 : 1, 50); if (able(near) || near.state === 'retreat') hit(near, first, DELVE.pick, DWARF.has(first.type) ? DELVE.parry * .75 : DELVE.parry, 1, 0);
     if (this.inside(h).length) return; h.done = true; if (h.holds) h.holds.at(-1)![1] = t;
     this.tell(h, 'cleared', first.id, `${label(first.id)} killed the last sapper in the hole`, h.at, { other: near.id, inferred: h.lit < 0 ? `Nothing was dug away under ${label(h.what)}` : `The fire was stamped out before the props under ${label(h.what)} burned through` });
   }

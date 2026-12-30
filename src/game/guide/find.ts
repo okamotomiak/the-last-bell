@@ -6,7 +6,7 @@ import { ENTRIES, GROUPS, entryOf, type Entry, type Group } from './entries.ts';
 
 /** The raiders in smaller sets, in reading order. The test fails when one is left out. */
 export const SETS: [name: string, ids: string[]][] = [
-  ['Rank and file', ['footman', 'axeman', 'shield', 'ladderman', 'crew', 'torch', 'orc', 'zombie']],
+  ['Rank and file', ['footman', 'axeman', 'shield', 'blackKnight', 'ladderman', 'crew', 'torch', 'orc', 'zombie']],
   ['Shooters and leaders', ['bowman', 'orcbow', 'mountedArcher', 'captain', 'necromancer']],
   ['Diggers, climbers, blasters', ['sapper', 'stealthGrappler', 'powderGoblin']],
   ['Giants and beasts', ['troll', 'siegeGiant', 'golem', 'dornak', 'warg', 'zombear']],
@@ -16,7 +16,7 @@ export const setOf = (id: string) => SETS.find(s => s[1].includes(id))?.[0];
 
 /** What raiders can be filtered by. Somebody who marches in two armies has both. */
 export const TAGS = {
-  classic: { name: armyName.classic, ids: ['footman', 'axeman', 'shield', 'ladderman', 'crew', 'torch', 'bowman', 'mountedArcher', 'captain', 'sapper', 'stealthGrappler', 'dornak', 'batSwarm'] },
+  classic: { name: armyName.classic, ids: ['footman', 'axeman', 'shield', 'ladderman', 'crew', 'torch', 'bowman', 'mountedArcher', 'captain', 'blackKnight', 'sapper', 'stealthGrappler', 'dornak', 'batSwarm'] },
   fantasy: { name: armyName.fantasy, ids: ['footman', 'shield', 'bowman', 'orc', 'orcbow', 'necromancer', 'powderGoblin', 'troll', 'siegeGiant', 'golem', 'warg', 'harpy', 'wyvern'] },
   zombies: { name: 'Zombies', ids: ['zombie', 'zombear'] },
   walls: { name: 'Breaks walls', ids: ['axeman', 'orc', 'sapper', 'powderGoblin', 'troll', 'siegeGiant', 'golem', 'dornak'] },
@@ -70,7 +70,7 @@ type Row = [stops: string, wasted?: string];
 /** For each raider, what stops it and what is wasted on it. An empty square means neither. */
 const CHART: Record<string, Row> = {
   footman: ['archer guard caltrops pit logroll'], axeman: ['archer rocks stone'], shield: ['crossbow ballista mangonel caltrops pit snare logroll', 'archer'], ladderman: ['archer guard'], crew: ['archer guard'], torch: ['archer mason stone'], orc: ['archer caltrops'], zombie: ['guard'],
-  bowman: ['archer guard stone'], orcbow: ['archer'], mountedArcher: ['pit stone'], captain: ['crossbow guard ballista pit snare'], necromancer: ['archer'],
+  bowman: ['archer guard stone'], orcbow: ['archer'], mountedArcher: ['pit stone'], captain: ['crossbow guard ballista pit snare'], blackKnight: ['crossbow knight ballista pit snare rocks'], necromancer: ['archer'],
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
   troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],

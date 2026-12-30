@@ -50,6 +50,7 @@ type Traits = NonNullable<ReturnType<typeof traits>>;
  *  The plans tried there have no gates and no walls above 3 m, so what rams and towers gain from those is a guess. */
 const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
   footman: t => .5 + 1.6 * t.open + .6 * t.traps, axeman: t => .4 + 1.3 * t.wood + 1.7 * t.stone + .7 * t.open, shield: t => .3 + 1.2 * t.bows, ladder: t => .3 + 1.4 * t.wood * (1 - .4 * t.high) + .4 * t.open, bowman: t => .5 + 1.5 * t.blades + .4 * t.walls, torch: t => .2 + 1.6 * t.wood,
+  blackKnight: t => .4 + 1.2 * t.blades + .8 * t.open + .4 * t.bows, /* a guess, he was not in those raids */
   orc: t => .4 + .5 * t.wood + 1.7 * t.stone + .9 * t.open, warg: t => .4 + 1.4 * t.open + .8 * t.traps, troll: t => .6 + 1.2 * t.wood + .9 * t.blades + .4 * t.stone,
   batSwarm: t => .2 + 1.1 * t.crowd + .3 * t.bows, sapper: t => .2 + 1 * t.wood + 1.5 * t.stone + .3 * t.high, stealthGrappler: t => .3 + .5 * t.walls + 1.1 * t.high, mountedArcher: t => .3 + 1.4 * t.blades + .4 * t.wood,
   powderGoblin: t => .5 + 2 * t.wood + .8 * t.stone + .7 * t.gate, harpy: t => .6 + .9 * t.bows + .6 * t.open, necromancer: t => .3 + .8 * t.blades, siegeGiant: t => .2 + .9 * t.stone + .5 * t.blades, wyvern: t => .4 + 2.2 * t.engines + .4 * t.open,

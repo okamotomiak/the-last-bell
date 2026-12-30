@@ -13,7 +13,7 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
   golem: { hp: 24, pace: .52, big: 1, name: 'Forest golem' },
   dornak: { hp: 26, pace: .5, big: 1, name: 'Dornak' },
   footman: { hp: 3, pace: 1, big: 0.35, name: 'Footman' }, axeman: { hp: 3, pace: 0.96, big: 0.6, name: 'Axeman' }, shield: { hp: 5, pace: 0.82, big: 1, name: 'Shield' },
-  ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
+  ladder: { hp: 3, pace: 0.86, big: 0.4, name: 'Ladderman' }, bowman: { hp: 2, pace: 1, big: 0, name: 'Bowman' }, captain: { hp: 4, pace: 0.95, big: 1, name: 'Captain' }, blackKnight: { hp: 9, pace: 0.9, big: 1, name: 'Black knight' }, crew: { hp: 2, pace: 0.95, big: 0.3, name: 'Crew' }, torch: { hp: 3, pace: 1.08, big: 0.2, name: 'Torchbearer' },
   sapper: { hp: 3, pace: .92, big: .3, name: 'Sapper' }, stealthGrappler: { hp: 2, pace: 1.08, big: 0, name: 'Grappler' }, mountedArcher: { hp: 2, pace: 1, big: 0, name: 'Mounted archer' }, batSwarm: { hp: 1, pace: 1.6, big: 0, name: 'Bats' },
   powderGoblin: { hp: 2, pace: 1.6, big: 0, name: 'Powder goblin' }, siegeGiant: { hp: 16, pace: .58, big: 1, name: 'Siege giant' }, necromancer: { hp: 3, pace: .84, big: 0, name: 'Necromancer' }, harpy: { hp: 4, pace: 1, big: 0, name: 'Harpy' }, wyvern: { hp: 14, pace: .7, big: 1, name: 'Wyvern' },
   reliefCavalry: { hp: 7, pace: 1, big: 1, name: 'Relief knight' }, giantEagle: { hp: 6, pace: 1, big: 0, name: 'Giant eagle' }, warhorse: { hp: 7, pace: 2.6, big: 1, name: 'Warhorse' }, bayHorse: { hp: 5, pace: 2.3, big: 1, name: 'Bay horse' }, griffin: { hp: 8, pace: 1, big: 1, name: 'Griffin' },
@@ -23,7 +23,7 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
 // formation support and breach potential as well as health and armour.
 export const TROOP_COST = {
   crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
-  orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, troll: 20, golem: 40,
+  orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, blackKnight: 20, troll: 20, golem: 40,
   zombear: 15, dornak: 50,
   sapper: 7, stealthGrappler: 7, mountedArcher: 14, batSwarm: 5, powderGoblin: 6, siegeGiant: 24, necromancer: 18, harpy: 18, wyvern: 32,
   // paid for with their rider, or by the call that brings them
@@ -51,7 +51,7 @@ export const canSally = (kind?: string) => !!kind && (kind==='guard' || kind==='
   (isRaiderKind(kind) && kind!=='bowman' && kind!=='orcbow'));
 export const COMPANIES = [
   { name: 'Castle', kinds: ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'] },
-  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
+  { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'blackKnight', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
   { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
 ] as const satisfies readonly { name: string; kinds: readonly Fighter[] }[];
@@ -64,6 +64,7 @@ const duties: Record<RaiderType, string> = {
   ladder: 'Keeps enemy ladders off the wall and defends the landing.',
   bowman: 'Covers the approach with arrows. Place on high ground.',
   captain: 'Inspires nearby allies. Plate turns aside arrows and thrown knives, though bolts get through.',
+  blackKnight: 'A long sword in both hands, and plate that turns arrows and knives. A match for one of your knights.',
   torch: 'Sets enemy siege engines on fire at close range.',
   crew: 'Works a nearby engine or fights on foot when none needs help.',
   orc: 'An axe fighter who can take a hit and cut through engine crews.',

@@ -9,7 +9,7 @@ import { frameAt, pose, POSE, since, type Index, type Recording } from '../recor
 import { BeastRig, CH, LEGS, newPose, PAW, type AnimalModel, type Beast, type Body } from './beastRig.ts';
 import { DWARF } from './dwarfBlows.ts';
 import { Climbs, flail, lacks, LATE, limp, linger, paddle, picks, THUD, rot, savage, SLAM, stoops, twin, stand, thrown, type Room } from './zombearMotion.ts';
-import { inRect } from '../../sim/model.ts';
+import { inRect, isKnight } from '../../sim/model.ts';
 import { sole } from './contact.ts';
 import { BEAR_HEAVES, BEAR_LANDS } from './deaths.ts';
 import { Ground } from './zombearGround.ts';
@@ -162,7 +162,7 @@ export class AnimalMotion {
         const to = aim(exchanges, i), elapsed = tick - e.tick, target = r.bodies[to];
         if (!target) break;
         foe = to; if (e.bear) action = e;
-        if (undead) { skin = target.type === 'guard' || target.type === 'knight' ? .46 : .3; short = DWARF.has(target.type ?? ''); for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
+        if (undead) { skin = target.type === 'guard' || isKnight(target.type) ? .46 : .3; short = DWARF.has(target.type ?? ''); for (let j = i; j >= 0 && exchanges[j].tick > tick - 100; j--) if (exchanges[j].from === b.slot && lands(exchanges[j]) && (e.result === 'windup' || exchanges[j] !== e)) { fresh = false; break; } }
         if (e.result !== 'windup') {
           // Keep the follow-through after the AI acquires its next target.
           stamp = e.tick;

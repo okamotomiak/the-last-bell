@@ -75,7 +75,7 @@ export const LAST_WAVE = 15;
  *  Footmen come alone first. After that a wave brings at most one new kind of fighter, and one new engine or beast beside it. Both have met everybody by wave 14. Survival ends with the finale one wave later. */
 export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
   classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
-    dornak: [9, 9], trebuchet: [10, 13], stealthGrappler: [11, 11], volley: [11, 12], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
+    dornak: [9, 9], trebuchet: [10, 13], blackKnight: [10, 13], stealthGrappler: [11, 11], volley: [11, 12], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
   fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], bastion: [13, 15], wyvern: [14, 14] },
 };
 export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
@@ -83,7 +83,7 @@ export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, vi
 export const newcomers = (army: Army, n: number, village: boolean): (RaiderType | Machine)[] => army === 'zombies' ? (n === 1 ? ['zombie'] : bearsIn(n) && !bearsIn(n - 1) ? ['zombear'] : [])
   : (Object.keys(ARRIVES[army]) as (RaiderType | Machine)[]).filter(k => arrives(army, k, village) === n);
 
-const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', sapper: 'sappers',
+const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', blackKnight: 'a black knight', sapper: 'sappers',
   stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', bastion: 'a stone siege tower pushed by a giant', volley: 'volley carts', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
   harpy: 'harpies', necromancer: 'a necromancer', siegeGiant: 'siege giants', wyvern: 'a wyvern', zombear: 'zombie bears' };
 /** For the player: who joins the raiders in wave `n`, or nothing. */
@@ -95,7 +95,7 @@ export function joining(army: Army, n: number, village: boolean) {
 /** Who else comes, how often after their first wave, and at most how many. They are paid for like anybody else, so a raid with them has fewer footmen. */
 type Guest = [type: RaiderType, every: number, most: number];
 const GUESTS: Record<'classic' | 'fantasy', Guest[]> = {
-  classic: [['batSwarm', 4, 3], ['sapper', 2, 4], ['stealthGrappler', 3, 4], ['mountedArcher', 4, 4]],
+  classic: [['batSwarm', 4, 3], ['sapper', 2, 4], ['stealthGrappler', 3, 4], ['mountedArcher', 4, 4], ['blackKnight', 2, 3]],
   fantasy: [['powderGoblin', 2, 5], ['harpy', 3, 3], ['necromancer', 4, 2], ['siegeGiant', 3, 3], ['wyvern', 4, 2]],
 };
 /** Never more than a third of what a raid can spend, so that the ranks everybody knows still make up most of it. Only somebody new may cost more, or a poor raid would never bring them. */

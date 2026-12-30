@@ -3,13 +3,14 @@
 // the point of his long sword on the ground as well. Drawn on an upright root: all the lying is in the joints. Only what has happened already counts, so it is the same in a battle that is still going on.
 import * as THREE from 'three';
 import { wrap } from '../../sim/math.ts';
+import { isKnight } from '../../sim/model.ts';
 import { ANIM } from '../../sim/tune.ts';
 import { POSE, frameAt, pose, type Recording } from '../recording.ts';
 import { HIP, SOLE, handTo, legAt, mix, rowAt, seg } from './footPoses.ts';
 import { GE, GL, GO, GP, GR, GS, GW, GX, GY, GZ, HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
 /** Who gets up like this. */
-export const HEAVY = new Set(['knight', 'captain']);
+export const HEAVY = new Set(['knight', 'blackKnight', 'captain']);
 /** Ticks until he stands, and until he has nothing left of it. */
 const STANDS = 56, OVER = 74, BLADE = 1.17;
 /** So far from upright, as the height of a man's axis, he still lies, and so far he stands. */
@@ -58,7 +59,7 @@ export class PlateRise {
     LAY.set(NOW);
     const [x, y, z, w] = [LAY[3], LAY[4], LAY[5], LAY[6]], down = 2 * (y * z - w * x) < 0, head = Math.atan2(2 * (x * y - w * z), 2 * (y * z + w * x)), from = down ? head : head + Math.PI;
     const yaw = Math.atan2(2 * (a[3] * a[5] + a[6] * a[4]), 1 - 2 * (a[3] * a[3] + a[4] * a[4]));
-    this.t = t; this.face = down; this.sword = type === 'knight'; this.by = (1 - seg(t, STANDS - 4, OVER)) * (busy < 0 ? 1 : 1 - seg(busy, 0, HANDS_OVER)); this.slack = 1 - seg(t, 42, STANDS); this.loose = Math.max(seg(t, STANDS - 8, OVER), .8 * seg(busy, 0, 8));
+    this.t = t; this.face = down; this.sword = isKnight(type); this.by = (1 - seg(t, STANDS - 4, OVER)) * (busy < 0 ? 1 : 1 - seg(busy, 0, HANDS_OVER)); this.slack = 1 - seg(t, 42, STANDS); this.loose = Math.max(seg(t, STANDS - 8, OVER), .8 * seg(busy, 0, 8));
     this.rolled.set(x, y, z, w).multiply(QY.setFromAxisAngle(H.set(0, 1, 0), from).multiply(QP.setFromAxisAngle(H.set(1, 0, 0), down ? Math.PI / 2 : -Math.PI / 2)).invert()).slerp(QP.identity(), seg(t, 0, 16));
     this.turn = wrap(yaw - from) * seg(now, .3, .9); return from + this.turn * mix(1, comes(t), this.by);
   }

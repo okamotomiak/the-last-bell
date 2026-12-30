@@ -1,6 +1,7 @@
 // Move one visible stone from a tray into two hands, then hand it to the
 // recorded projectile. Resolve the tray first, independent of body draw order.
 import * as THREE from 'three';
+import { isKnight } from '../../sim/model.ts';
 import { ANIM, type BodyMeta } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { ROCKS } from './engines.ts';
@@ -84,7 +85,7 @@ export class RockTransfers {
     if (!drop) return;
     const slot = idx.slot.get(drop.id);
     if (slot === undefined || !pose(r, slot, b.born, frameAt(r, b.born), guardPose)) return;
-    const d = r.bodies[slot].dims, half = d[0] + d[1], scale = (r.bodies[slot].type === 'knight' ? BLADE_SCALE.knight : BLADE_SCALE.guard) * 2 * half / 1.74;
+    const d = r.bodies[slot].dims, half = d[0] + d[1], scale = (isKnight(r.bodies[slot].type) ? BLADE_SCALE.knight : BLADE_SCALE.guard) * 2 * half / 1.74;
     point.set(0, RELEASE_Y * scale - half, RELEASE_Z * scale).applyQuaternion(rotation.fromArray(guardPose, 3));
     point.x += guardPose[0] - drop.pos[0];
     point.y += guardPose[1] - drop.pos[1];

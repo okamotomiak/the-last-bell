@@ -2,7 +2,7 @@
 // Water only slows it: it swims, and takes the bank out of the water like a low wall.
 // Its climbs are its own: nobody else can use them, and the paths, piles and plans of the other raiders never hear of them.
 import { called, post } from './duty.ts';
-import { inRect, label, type V3 } from './model.ts';
+import { inRect, isKnight, label, type V3 } from './model.ts';
 import { CELL, LEVELS, STEP, type Nav, type NavLink } from './nav.ts';
 import { ANIM, HZ } from './tune.ts';
 import { add, clamp, dist, mul, qo, sub, v, wrap, yawQ } from './math.ts';
@@ -320,7 +320,7 @@ export function ducked(us: Units, u: Person) {
 
 /** The strength of a bear: whoever stands firm behind a shield keeps their feet, everyone else is thrown down. */
 function maul(us: Units, u: Person, o: Person) {
-  const heavy = o.type === 'knight' || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = (brace ? 2.1 : heavy ? 2.45 : 3.45) * (clawless(u) ? .6 : 1);
+  const heavy = isKnight(o.type) || o.type === 'guard', brace = heavy && o.limp >= .94 && o.hp > o.maxHp * .5 && o.state !== 'fallen', d = flat(u, o) || 1, k = (brace ? 2.1 : heavy ? 2.45 : 3.45) * (clawless(u) ? .6 : 1);
   o.b.rb.applyImpulse({ x: (o.x - u.x) / d * k * o.mass, y: 0, z: (o.z - u.z) / d * k * o.mass }, true);
   const weak = clawless(u); us.hurt(o, (brace ? 2 : 3) - +weak, u.id, `Mauled by ${us.name(u)}`, 'cut');
   if (o.hp > 0 && !brace && !weak && o.size < 2) us.topple(o, `Thrown down by ${us.name(u)}`, u.id);
