@@ -121,13 +121,14 @@ export async function mix(t: Tape, secs: number, great: number | null, level: nu
   return c.startRendering();
 }
 
-/** A spoken line from public/voice. Waits for it to load, but drops it if it would come too late to mean anything. */
-export function speak(file: string, vol: number, pan = 0): Promise<{ stop: () => void; secs: number } | null> {
+/** A spoken line from public/voice. Battle calls go stale after one second.
+ * A briefing stays relevant until the caller cancels it, even on a slow load. */
+export function speak(file: string, vol: number, pan = 0, signal?: AbortSignal): Promise<{ stop: () => void; secs: number } | null> {
   if (tape) return Promise.resolve(null);
   try {
     const c = audio(), t = c.currentTime;
     return load(`voice/${file}`).then(b => {
-      if (!b || c.currentTime - t > 1) return null;
+      if (!b || (signal ? signal.aborted || c.state !== 'running' : c.currentTime - t > 1)) return null;
       const s = c.createBufferSource(), g = c.createGain(), p = c.createStereoPanner(); s.buffer = b; g.gain.value = Math.min(1, vol); p.pan.value = Math.max(-1, Math.min(1, pan)); s.connect(g).connect(p).connect(out!); s.start();
       return { stop: () => { try { s.stop(); } catch { /* already over */ } }, secs: b.duration };
     });
