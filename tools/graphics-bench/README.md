@@ -49,6 +49,8 @@ node tools/graphics-bench/load.mjs http://localhost:4700 load.json sandbox,campa
 - `first`: the first draw call on the canvas. On the title and what is opened from there that is the title's tower.
 - `done`: from here on the picture stays as it is, so everything in view has its real model and surface. This is the number to compare.
 - `ready`: when the game itself takes the cover off (the mark `yard-ready`, from `src/game/arrivals.ts`). Builds from before that have none.
+- `stall`: the longest the page stood still. Use `--all` for it: without that most pictures are left out, and the small ones that `prepare.ts` draws under the cover would all pile up in the next one that is drawn.
+- `--dwell 9000` waits on the title that long before it opens the yard. Compare `done` less `opened` then.
 - `quiet` and the total: with `--all` it waits until everything that is only fetched ahead of time has come too.
 
 Bytes and requests are exact. Times are SwiftShader's: the first picture of a yard includes seconds of putting shaders together that a graphics card does in a fraction of that. The clock of the shaders stands still and only one picture every `--every` ms is drawn, so that a processor that also has to draw does not hide what loading costs. `ground`, `wood` and the like are fetched by the page and only taken apart in a worker, so they are counted.
