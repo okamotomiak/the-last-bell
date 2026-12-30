@@ -263,6 +263,8 @@ export class CastleView {
   install(models: Stonewatch) {
     this.rectangular.install(models.Ashlar);
     this.trim.install(models.Ashlar);
+    // Without the chamfer round each stone a tower loses its dark joints, all of it at once.
+    this.radial.whole = true;
     this.radial.install(models.Wedge);
     this.clad(this.coat);
   }

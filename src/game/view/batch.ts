@@ -45,6 +45,8 @@ export class Batch {
     this.mesh.geometry = geo;
     this.mesh.material = model.materials; this.model = true; if (this.bounded && this.n) this.bound(); else this.sphered = -1;
   }
+  /** Always drawn in full: its details are finer than what the simplifier measures. */
+  whole = false;
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
   begin() { this.near?.tick(this.n > 0); this.n = 0; }
@@ -64,7 +66,7 @@ export class Batch {
   }
   private bound() {
     const m = this.mesh; if (!(m.boundingSphere instanceof Reach)) { const s = m.boundingSphere = new Reach(); m.frustumCulled = true; chooses(m, s); }
-    around(m, this.sphered = this.n, m.boundingSphere as Reach); if (this.model) coarser(m.geometry, [m.material].flat().some(o => !!(o as THREE.MeshStandardMaterial).map));
+    around(m, this.sphered = this.n, m.boundingSphere as Reach); if (this.model && !this.whole) coarser(m.geometry, [m.material].flat().some(o => !!(o as THREE.MeshStandardMaterial).map));
   }
   /** For scenery that never moves. */
   static still(geo: THREE.BufferGeometry, o: ConstructorParameters<typeof Batch>[1] = {}, at: THREE.Matrix4[] = [new THREE.Matrix4()]) {
