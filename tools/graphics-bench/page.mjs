@@ -4,7 +4,7 @@ const { chromium } = createRequire(import.meta.url)('playwright'), here = n => n
 /** Two more that are only for same.mjs and paces.mjs, see more.ts. */
 export const SCENES = { ...THIRTEEN, undead: { play: 'undead', from: 330, step: 2, cam: [6, 9, 17, 0, .5, 3] }, dwarfs: { play: 'dwarfs', from: 330, step: 2, cam: [6, 9, 17, 0, .5, 3] } };
 export const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-export const browser = () => chromium.launch({ ...(fs.existsSync('/opt/pw-browsers/chromium') && { executablePath: '/opt/pw-browsers/chromium' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--js-flags=--expose-gc'] });
+export const browser = () => chromium.launch({ ...(fs.existsSync('/opt/pw-browsers/chromium') && { executablePath: '/opt/pw-browsers/chromium' }), args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', `--js-flags=--expose-gc ${process.env.JSF ?? ''}`] });
 /** A small picture by default: it costs the drawing nothing and the script the same. */
 export async function open(b, url, name, { q = 'high', size = [320, 180], draw = false, witness = false } = {}) {
   const S = SCENES[name], ctx = await b.newContext({ viewport: { width: size[0], height: size[1] }, deviceScaleFactor: 1 }), p = await ctx.newPage(); p.setDefaultTimeout(240000);
