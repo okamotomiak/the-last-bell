@@ -5,7 +5,8 @@ import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
-import { useGame, coarse, modeOf } from '../store.ts';
+import { useGame, coarse, modeOf, presetOf } from '../store.ts';
+import { PRESETS, SETTINGS, type Step } from '../graphics.ts';
 import { headcount, locationName } from '../siege.ts';
 import { B, Check, Dialog, Seg, Slide, usePick } from './bits.tsx';
 import { Icon } from './icons.tsx';
@@ -23,8 +24,21 @@ function Trials() {
   </details>;
 }
 
+const PRESET_NAMES = { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra' } as const;
+/** One preset for everything, and each setting by itself for who wants it. */
+function GraphicsRows() {
+  const { quality, fine, auto, drop, pref, set } = usePick('quality', 'fine', 'auto', 'drop', 'pref', 'set'), base = PRESETS[presetOf({ quality, drop })], own = Object.keys(fine).length;
+  return <>
+    <div className="row wrap"><span>Graphics{own ? ' · with your own changes' : ''}</span><Seg label="Graphics" value={quality} of={(['low', 'medium', 'high', 'ultra'] as const).map(p => [p, PRESET_NAMES[p]] as const)} go={v => { set({ drop: 0 }); pref({ quality: v, fine: {} }); }} /></div>
+    {drop > 0 && <p className="dim">Running at {PRESET_NAMES[presetOf({ quality, drop })]} now to keep the yard moving smoothly. Choose a setting to try again.</p>}
+    <Check on={auto} go={v => { set({ drop: 0 }); pref({ auto: v }); }}>Lower graphics when the game slows down<small>Distant soldiers first. Your choice comes back on the next visit</small></Check>
+    <details className="fold"><summary>Graphics, one by one</summary>
+      {SETTINGS.map(({ key, name, steps, help }) => <div className="row wrap" key={key}><span title={help}>{name}</span><Seg label={name} value={fine[key] ?? base[key]} of={steps.map((n, i) => [i, n] as const)} go={v => { const next = { ...fine, [key]: v as Step }; if (v === base[key]) delete next[key]; pref({ fine: next }); }} /></div>)}
+    </details>
+  </>;
+}
 function Settings({ close }: { close: () => void }) {
-  const { sound, music, voice, shake, quality, calm, big, gore, reducedFX, lessons, minimap, edge, pauseOnBell, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'quality', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'minimap', 'edge', 'pauseOnBell', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
+  const { sound, music, voice, shake, calm, big, gore, reducedFX, lessons, minimap, edge, pauseOnBell, pref, wipe, storageOk, set } = usePick('sound', 'music', 'voice', 'shake', 'calm', 'big', 'gore', 'reducedFX', 'lessons', 'minimap', 'edge', 'pauseOnBell', 'pref', 'wipe', 'storageOk', 'set'), [sure, setSure] = useState(false);
   return (
     <Dialog title="Settings" close={close}>
       <Check on={sound} go={v => pref({ sound: v })}>Sound</Check>
@@ -39,7 +53,7 @@ function Settings({ close }: { close: () => void }) {
       <Check on={lessons} go={v => pref({ lessons: v })}>Campaign lessons<small>Short steps for what is new at each stop</small></Check>
       {process.env.NODE_ENV === 'development' && <Trials />}
       <Check on={gore} go={v => { pref({ gore: v }); if (v) preload(); }}>Blood and gore<small>Bleeding, crushed bodies, broken bones and severed limbs, with the sounds to match</small></Check>
-      <div className="row"><span>Detail</span><Seg label="Detail" value={quality} of={[['low', 'Faster'], ['medium', 'Balanced'], ['high', 'Richer']]} go={v => pref({ quality: v })} /></div>
+      <GraphicsRows />
       <button type="button" className="item" onClick={() => { const g = useGame.getState(); g.relearn(); g.pref({ lessons: true }); set({ dialog: null }); g.say('Every campaign stop shows its steps and new enemies again.'); }}><Icon n="scroll" size={18} /><span>Show the campaign lessons again</span></button>
       <details className="fold"><summary>Credits</summary><p className="dim">Forest golem: “Ancient Forest Golem - Guardian of the Woods” by <a href="https://sketchfab.com/3d-models/ancient-forest-golem-guardian-of-the-woods-bad042da35f3454ea7e2f3666e389a9f" target="_blank" rel="noreferrer">LBruene on Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adapted for this game with a new skeleton, animation, glowing runes and moss. The adaptation is shared under the same licence. No endorsement is implied. <a href="/actors/golem-credits.txt" target="_blank" rel="noreferrer">Full credit</a></p><p className="dim">Dornak: supplied by the project owner.</p><p className="dim">Zombie bear: model supplied by the project owner. Skeleton and movement made for this game.</p></details>
       {!storageOk && <p className="warn">Your castles are not being saved. Use Export to keep one.</p>}

@@ -15,7 +15,7 @@ import type { Frame } from './playback.ts';
 import type { V3 } from '../../sim/model.ts';
 import { frontier, valleyMist } from './frontier.ts';
 import { placeRibbon, type Bounds } from './ribbon.ts';
-import { useGame } from '../store.ts';
+import { presetOf, useGame } from '../store.ts';
 
 const cameras: Record<string, [V3, V3, number?]> = {
   road: [[-24, 37, 48], [-18, 2.1, 6], 42],
@@ -124,7 +124,7 @@ export default function MapView({ destination, shot, reset, wins, advance, frame
     cameraCommand = useRef<((shot: string) => void) | null>(null),
     desired = useRef(shot);
   const [state, setState] = useState('Making the road through Edrun…');
-  const quality = useGame((g) => g.quality);
+  const preset = useGame(presetOf), quality = preset === 'ultra' ? 'high' : preset;
   const moving = useRef(false);
   const chapter = useRef(destination);
   const changeCast = useRef<((stop: number) => void) | null>(null);

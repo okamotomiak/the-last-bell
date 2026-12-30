@@ -24,7 +24,7 @@ import { flow, waterAt, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt,
 import { onward, ambience, play, heft, preload, sizeHeard, soundOf, strainSound, throat } from '../sound.ts';
 import { heard, shout, shoutOf, yell } from '../voice.ts';
 import { loadAt } from './demolitionRig.ts';
-import { camOf, advance, pauseAtBell, open4work, player, turnOver, useGame } from '../store.ts';
+import { camOf, advance, pauseAtBell, open4work, player, presetOf, turnOver, useGame } from '../store.ts';
 import { landHeight } from './world.ts';
 import { isDown } from '../story.ts';
 import { hallOf, laterOf, preyOf, squadOf } from '../squad.ts';
@@ -35,6 +35,8 @@ import { calm, live, usePicked } from './live.ts';
 import { boundsOf } from '../groups.ts';
 import { handles } from '../triggers.ts';
 import {billText} from '../ui/TrapResets.tsx';
+import { Governor } from '../governor.ts';
+import { graphics } from '../graphics.ts';
 import { useRaidPaths, drawRaidPaths } from './raidPaths.ts';
 import { DRAWN, Marks, personBox, TONE } from './marks.ts';
 import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
@@ -79,9 +81,9 @@ function landings(r: Recording, tick: number) {
 }
 export interface Still { bp: Blueprint; /** ditches including the ones under bridges */ dug: Rect[]; things: Thing[]; spots: ContactSpot[]; ties: PaintState['ties'] }
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
-  const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
+  const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), preset = useGame(presetOf), fine = useGame(q => q.fine), quality = preset === 'ultra' ? 'high' : preset, high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
-  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   useEffect(() => {
     let current = true;
     painter.workshop(()=>current);
@@ -112,7 +114,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     const pass = atmosphere(gl, quality, 'all', undefined, true);
     air.current = pass; live.air = pass.ready;
     return () => { air.current = null; pass.dispose(); };
-  }, [gl, world, quality, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
+  }, [gl, world, preset, fine, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
   // Render after all camera, particle and picking updates. The native draw
   // remains available while the sky textures load and on low-end hardware.
   useFrame((_, raw) => {
@@ -134,7 +136,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const picked = usePicked();
   const st = useMemo<PaintState>(() => ({ time: 0, dt: 0, tick: 0, rec: null, still: [], ghosts: [], blueprint: bp, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), []); // eslint-disable-line
   useEffect(() => { addEventListener('pointerdown', preload, { once: true }); addEventListener('keydown', preload, { once: true }); return () => { removeEventListener('pointerdown', preload); removeEventListener('keydown', preload); }; }, []);
-  const slow = useRef({ t: 0, n: 0, bad: 0, done: 0 }), setDpr = useThree(q => q.setDpr);
+  const pace = useMemo(() => new Governor(), []), setDpr = useThree(q => q.setDpr);
   const waitingParts=useMemo(()=>bp.pieces.filter(p=>p.inactive).map(p=>pieceThing(p,2)),[bp]);
   const ghostThings = useRef<{ of: unknown; list: Thing[] }>({ of: null, list: [] });
   useFrame((_, raw) => {
@@ -147,8 +149,9 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
       if (endless && g.phase === 'run') turnOver(player.cursor);
       onward(p.cursor, player.cursor, painter.people.noises, noises => { hear(r, p.cursor, player.cursor, camera); murmur(noises, camera, player.cursor, play, by => { live.shake = Math.max(live.shake, by); }); }); p.cursor = player.cursor; const now = performance.now(); if (now - p.hud > 90) { p.hud = now; window.dispatchEvent(new Event('lb-tick')); }
     }
-    // slow for six seconds running: drop a level once, then the pixel ratio
-    const f = slow.current; if (raw < 0.5 && f.done < 2 && !live.studio) { f.t += raw; if (++f.n && f.t > 2) { f.bad = f.t / f.n > 1 / 38 ? f.bad + 1 : 0; f.t = f.n = 0; if (f.bad > 2) { f.bad = 0; f.done++; if (g.quality !== 'low') { g.set({ quality: 'low' }); g.say('Detail lowered to keep the yard moving smoothly.'); } else { f.done = 2; setDpr(1); } } } }
+    // too slow: distant detail goes first, then a preset at a time, then sharpness. A film keeps everything.
+    const turn = g.auto && !live.studio ? pace.see(raw, presetOf(g) === 'low') : null; graphics.ease = g.auto && !live.studio ? pace.ease : 1;
+    if (turn === 'preset') { g.set({ drop: g.drop + 1 }); g.say('Graphics lowered to keep the yard moving smoothly. You can change this in Settings.'); } else if (turn === 'pixels') setDpr(1);
     live.t += dt * rate; const t = live.t, w = uniforms.uWind.value; uniforms.uTime.value = t % 1000;
     const village = r?.scenario.village ?? s.village;
     const rain = village ? world.season(village.seed, village.time + (r ? player.cursor / HZ : 0)) : s.weather?.rain ?? 0;
