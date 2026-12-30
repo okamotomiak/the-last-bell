@@ -8,7 +8,7 @@ import { HEIGHTS, OVER } from '../../sim/storeys.ts';
 import { REPAIR } from '../../sim/defenders.ts';
 import { REACH } from '../../sim/ranges.ts';
 import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
-import { RISE } from '../../sim/bastion-plan.ts';
+import { handsOf, isTower, LOWEST, TALLEST, towerBuild, TWO, type TowerType } from '../../sim/belfry.ts';
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
@@ -95,11 +95,15 @@ const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'l
     ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
     ...more,
   ], t);
+/** Something about each height of a siege tower, from the lowest up: "40, 53 or 66". */
+const each = (k: TowerType, of: (storeys: number) => number | string) => { const a = Array.from({ length: TALLEST[k] - LOWEST[k] + 1 }, (_, i) => of(LOWEST[k] + i)); return `${a.slice(0, -1).join(', ')} or ${a.at(-1)}`; };
+const towerCrew = (k: TowerType) => k === 'tower' ? each(k, n => handsOf(k, n)) : `A siege giant, two from ${TWO} storeys, and ${GARRISON} orc archers`;
+const walls = (k: TowerType) => `${towerBuild(k).rise[0]} to ${m(+towerBuild(k, TALLEST[k]).rise[1].toFixed(1))}`;
 const siege = (k: EngineSpec['type'], id: string, more: Fact[], t: Text) => add('siege', id, k === 'ballista' ? 'Raider ballista' : k === 'volley' ? 'Raider volley cart' : ENEMIES[k].name, k, [
   ['Weight', kg(ENGINE[k].mass)],
-  ['Crew', k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : k === 'bastion' ? `A siege giant, ${GARRISON} orc archers` : String(HANDS[k])],
-  ['With crew', k === 'ballista' || k === 'volley' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
-  ['Breaks after', `${Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more,
+  ['Crew', isTower(k) ? towerCrew(k) : k === 'ballista' || k === 'volley' ? '2 in Survival, 1 in The Long Siege' : String(HANDS[k])],
+  ['With crew', isTower(k) ? `${each(k, n => engineCost(k, false, n))} points` : k === 'ballista' || k === 'volley' ? `${engineCost(k,false)} points in Survival, ${engineCost(k,true)} in The Long Siege` : `${engineCost(k,false)} points`],
+  ['Breaks after', `${isTower(k) ? each(k, n => Math.ceil(towerBuild(k, n).tough)) : Math.ceil(TOUGH[k])} hits of a 60 kg stone`], ...more,
 ], t);
 const reach = (k: { min: number; max: number }) => `${k.min} to ${m(k.max)}`;
 
@@ -1057,17 +1061,17 @@ siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)} a second`], ['Swings every'
   bad: ['Stone. A ram only goes for wood', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat', 'A demolitionist’s barrel against its side'], also: ['gate', 'brace', 'ballista'],
   know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },
 });
-siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Wall height', '2 to 4.6 m']], {
+siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)} a second`], ['Storeys', each('tower', String)], ['Wall height', walls('tower')]], {
   what: 'A wooden tower on wheels, taller than your wall, with a ramp at the top.',
-  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'While it rolls, the raiders’ engines shoot at whoever stands where the ramp will come down. They stop when it arrives. That is the moment to send your guards there.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
-  steps: ['Four people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
+  how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'The first one has two storeys. Once their scouts have seen how high your wall is, they bring one that fits it, up to four storeys. A taller one costs them more and needs more people to push it: four, six or eight.', 'While it rolls, the raiders’ engines shoot at whoever stands where the ramp will come down. They stop when it arrives. That is the moment to send your guards there.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
+  steps: ['Four to eight people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
   bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach', 'A demolitionist’s barrel at its foot'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },
 });
-siege('bastion', 'bastion', [['Speed', `${m(MOVE.bastion.speed)} a second`], ['Wall height', `${RISE[0]} to ${m(RISE[1])}`], ['Fire arrows', 'About 1 in 100 takes hold']], {
+siege('bastion', 'bastion', [['Speed', `${m(MOVE.bastion.speed)} a second`], ['Storeys', each('bastion', String)], ['Wall height', walls('bastion')], ['Fire arrows', 'About 1 in 100 takes hold']], {
   what: 'The great siege tower of the Fantasy army. Its walls are stone, archers ride inside, and a siege giant pushes it.',
-  how: ['It is bigger than the wooden tower, takes more than twice the beating and reaches higher walls. Six orc archers stand under its roof and shoot over the parapet all the way.', 'Fire is nearly useless. Hardly any fire arrow takes hold on the stone, and if one does, the fire creeps along slowly.', 'Everything depends on the giant. When he falls the tower stands still, until another siege giant takes his place, or a troll, who is slower. The archers go on shooting from where it stopped.', 'The giant is too big for the way through. Once the ramp is down he lets go and fights in front of the wall, with his club or with stones.'],
+  how: ['It is bigger than the wooden tower, takes more than twice the beating and reaches higher walls. Six orc archers stand under its roof and shoot over the parapet all the way.', 'It has three storeys, and up to six once they know how high your wall is. From five storeys on it takes two siege giants. If one falls, the other goes on at half the pace.', 'Fire is nearly useless. Hardly any fire arrow takes hold on the stone, and if one does, the fire creeps along slowly.', 'Everything depends on whoever pushes it. When nobody is left to push, the tower stands still, until another siege giant takes his place, or a troll, who is slower. The archers go on shooting from where it stopped.', 'The giant is too big for the way through. Once the ramp is down he lets go and fights in front of the wall, with his club or with stones.'],
   steps: ['A siege giant leans into the back of it and pushes. It is slower than a wooden tower.', 'The archers shoot at whoever they can see on your wall.', 'The ramp comes down on the wall, and raiders climb up inside and walk across.', 'When the archers have nobody left to shoot at, they come over the ramp as well.'],
   good: ['A high wall that a wooden tower cannot reach', 'Archers on a wall without cover', 'A castle that counts on fire'],
   bad: ['Anything that brings the giant down: a ballista, a mangonel, dogs', 'Heavy stones at the front wheels. It then goes at half its speed', 'Stones at the roof. The ramp goes with it', 'A moat, or a ditch of rubble'], also: ['siegeGiant', 'tower', 'ballista'],

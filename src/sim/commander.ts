@@ -1,7 +1,8 @@
 // Whoever leads the raiders: what their scouts saw of the castle, what they remember, what they like, and so whom they bring.
 // They look when a raid ends, so whatever goes up after that is news to them. They never get more than the wave's allowance.
-import { SPEC, sizeOf, isBow, isTrap, trapDepletion, type EngineSpec, type Piece, type RaiderType, type Unit } from './model.ts';
-import { TROOP_COST, engineCost, type Army, type RaidBudget } from './armies.ts';
+import { SPEC, aabbHalf, obb, sizeOf, isBow, isTrap, trapDepletion, type EngineSpec, type Piece, type RaiderType, type Unit } from './model.ts';
+import { isTower, reaches } from './belfry.ts';
+import { TROOP_COST, type Army, type RaidBudget } from './armies.ts';
 import type { Grave, Intel } from './scouting.ts';
 import { hash } from './math.ts';
 
@@ -9,9 +10,22 @@ export type Machine = EngineSpec['type'];
 export type Asset = RaiderType | Machine;
 type Weights = Partial<Record<Asset, number>>;
 /** What scouts can count from the road. */
-export interface Castle { wood: number; stone: number; high: number; gates: number; traps: number; bows: number; blades: number; engines: number; crowd: number; /** the side with far less on it */ thin?: 'left' | 'right' }
+export interface Castle { wood: number; stone: number; high: number; gates: number; traps: number; bows: number; blades: number; engines: number; crowd: number; /** how high most of the wall is that they would come up to, for whoever builds a siege tower */ wall?: number; /** the side with far less on it */ thin?: 'left' | 'right' }
 const COUNTS = ['wood', 'stone', 'high', 'gates', 'traps', 'bows', 'blades', 'engines', 'crowd'] as const;
 export const isRig = (p: Piece | undefined) => !!p && !!(p.assembly || p.gear || p.sling || (isTrap(p.kind) && p.kind !== 'sand' && p.kind !== 'moat')); // sand hurts nobody
+
+/** They look along the front, half a metre at a time, and see how high the first thing stands that is more than a fence. The middle one of all those heights is the wall. A tower here or a low gap there does not change it. */
+function curtain(pieces: Piece[]): number | undefined {
+  const parts = pieces.flatMap(p => { if (p.inactive || isRig(p) || p.kind === 'gate' || p.kind === 'bridge' || p.kind === 'roof' || p.kind === 'stairs' || !['wood', 'stone'].includes(SPEC[p.kind].mat)) return []; const h = aabbHalf(obb(p)); return [{ x0: p.x - h[0], x1: p.x + h[0], z: p.z + h[2], back: p.z - h[2], top: p.y + h[1] }]; });
+  if (!parts.length) return; const tops: number[] = [], from = Math.min(...parts.map(p => p.x0)), to = Math.max(...parts.map(p => p.x1));
+  for (let x = from + .25; x < to; x += .5) {
+    const here = parts.filter(p => p.x0 <= x && p.x1 >= x).sort((a, b) => b.z - a.z), first = here.find(p => p.top >= FENCE); if (!first) continue;
+    tops.push(Math.max(...here.filter(p => p.z <= first.z + .1 && p.z > first.back - .6).map(p => p.top)));
+  }
+  return tops.length ? +tops.sort((a, b) => a - b)[tops.length >> 1].toFixed(2) : undefined;
+}
+/** Nobody brings a tower to get over less. */
+const FENCE = 1.8;
 
 export function scout(pieces: Piece[], units: Unit[]): Castle {
   const c: Castle = { wood: 0, stone: 0, high: 0, gates: 0, traps: 0, bows: 0, blades: 0, engines: 0, crowd: 0 }, rigs = new Set<string>(); let left = 0, right = 0;
@@ -30,13 +44,14 @@ export function scout(pieces: Piece[], units: Unit[]): Castle {
   c.bows = bows.length; c.blades = men.length - bows.length - men.filter(u => u.kind === 'mason').length;
   for (const u of men) weigh(u.x, 2);
   for (const u of bows) c.crowd = Math.max(c.crowd, bows.filter(o => Math.hypot(o.x - u.x, o.z - u.z) < 2.5).length);
+  const wall = curtain(pieces); if (wall) c.wall = wall;
   if (Math.max(left, right) >= 6 && Math.max(left, right) > 1.5 * Math.min(left, right)) c.thin = left < right ? 'left' : 'right';
   return c;
 }
 /** From a save. */
 export function readCastle(c: unknown): Castle | undefined {
   const o = c as Castle | undefined; if (!o || typeof o !== 'object' || !COUNTS.every(k => Number.isFinite(o[k]) && o[k] >= 0 && o[k] <= 1e4)) return;
-  return { ...Object.fromEntries(COUNTS.map(k => [k, o[k]])) as unknown as Castle, ...((o.thin === 'left' || o.thin === 'right') && { thin: o.thin }) };
+  return { ...Object.fromEntries(COUNTS.map(k => [k, o[k]])) as unknown as Castle, ...(Number.isFinite(o.wall) && o.wall! > 0 && o.wall! < 20 && { wall: o.wall }), ...((o.thin === 'left' || o.thin === 'right') && { thin: o.thin }) };
 }
 
 const upTo = (n: number, all: number) => Math.min(1, Math.max(0, n / all));
@@ -146,7 +161,7 @@ export interface Orders {
 /** Scores everything they could bring. */
 export function values(o: Orders): (k: Asset) => number {
   const t = traits(o.castle), duo = duoOf(o), likes: Weights = duo ? { [duo.a]: 1.8, [duo.b]: 1.8 } : STYLE[styleOf(o.seed, o.chief)].likes, mem = o.intel?.fresh ? undefined : o.intel?.returns, best = Math.max(.01, ...Object.values(mem ?? {})), threat = o.threat ?? (o.intel?.fresh ? undefined : o.intel?.threat);
-  return k => (t ? WORTH[k]?.(t) ?? 1 : 1) * (likes[k] ?? 1) * (mem?.[k] === undefined ? 1.05 : .6 + .9 * mem[k]! / best) * (threat && o.army !== 'zombies' && counter(threat, o.army) === k ? 1.7 : 1);
+  return k => (isTower(k) && !reaches(k, o.castle?.wall) ? .1 /* a ramp that ends short of the top is no use to anybody */ : 1) * (t ? WORTH[k]?.(t) ?? 1 : 1) * (likes[k] ?? 1) * (mem?.[k] === undefined ? 1.05 : .6 + .9 * mem[k]! / best) * (threat && o.army !== 'zombies' && counter(threat, o.army) === k ? 1.7 : 1);
 }
 /** A raid that fits the castle does more harm for its price, so a commander with mercy spends less of it.
  *  ponytail: one number for every level, set by fighting waves 5 and 8 on Normal. Split it by level if Easy or Hard feels off. */
@@ -166,7 +181,7 @@ export function muster(raid: RaidBudget, o: Orders) {
   const duo = committed(o); if (duo && o.army === 'classic') return double(raid, o, duo);
   if (!o.merciless) raid.left = Math.round(raid.left * THRIFT);
   if (duo) return double(raid, o, duo);
-  const worth = values(o), mine = o.merciless ? 1 : 2 / 3, sharp = o.merciless ? 3 : 2, same = o.merciless ? .6 : .35, debut = o.debut ?? [], usual = o.engines ?? [], price = (k: Machine) => engineCost(k, raid.village);
+  const worth = values(o), mine = o.merciless ? 1 : 2 / 3, sharp = o.merciless ? 3 : 2, same = o.merciless ? .6 : .35, debut = o.debut ?? [], usual = o.engines ?? [], price = (k: Machine) => raid.price(k);
   // engines, more of the same kind only when there is no mercy
   const machines = o.machines ?? [], have = (k: Machine) => raid.engines.filter(e => e === k).length;
   let purse = Math.min(raid.left * .6, (o.merciless ? raid.left * .45 : usual.reduce((s, k) => s + price(k), 0)) * STYLE[styleOf(o.seed, o.chief)].engines);

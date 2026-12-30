@@ -1,18 +1,27 @@
 'use client';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { bodiesWith, defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
+import { heightOf, isTower, LOWEST, TALLEST, towerBuild } from '../../sim/belfry.ts';
 import { COMPANIES } from '../../sim/roster.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
 import { findLocations, locationName, siteOf, type Location } from '../sandboxMaps.ts';
-import { CREW, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, maxGap, setWaves, type Siege } from '../siege.ts';
+import { bodies, enginePrice, tallness, ENEMY, LIMIT, SIEGE0, MAX_SECONDS, TROOPS, headcount, heads, maxGap, setWaves, type Siege } from '../siege.ts';
 import { keep, useGame, type Slot } from '../store.ts';
 import { ENEMIES, RAIDERS, dialWords, runSummary, sameDials } from '../story.ts';
 import { B, Check, Count, Seg, Slide, usePick } from './bits.tsx';
 import { Icon, UnitIcon } from './icons.tsx';
 
 const setDials = (dials: Record<string, number>) => { useGame.setState({ dials }); keep('dials', dials); };
+/** How many storeys a siege tower has, the walls its ramp reaches and what it costs with everybody who comes with it. */
+function TowerHeight({ e, room, go }: { e: Siege['engines'][number]; room: number; go: (storeys: number) => void }) {
+  if (!isTower(e.type)) return null;
+  const type = e.type, now = heightOf(type, e.storeys), [from, to] = towerBuild(type, now).rise;
+  const fits = Array.from({ length: TALLEST[type] - LOWEST[type] + 1 }, (_, i) => LOWEST[type] + i).filter(n => n <= now || bodies(type, n) - bodies(type, now) <= room);
+  return <div className="tower-height"><div className="row"><span>Storeys</span><Seg label={`Storeys of ${ENEMIES[type].name}`} value={now} of={fits.map(n => [n, String(n)] as const)} go={go} /></div>
+    <p className="dim">For walls of {from.toFixed(1)} to {to.toFixed(1)} m. <b className="num">{enginePrice(type, now)}</b> credits with everybody.</p></div>;
+}
 const Slots = () => { const { slot, lab, set } = usePick('slot', 'lab', 'set'); return <Seg<Slot> label="Next run is kept as" value={slot} of={(['a', 'b'] as const).map(k => [k, `Run ${k.toUpperCase()}${lab[k] ? ' ✓' : ''}`] as const)} go={k => set({ slot: k })} />; };
 export function Dials() {
   const dials = useGame(g => g.dials);
@@ -125,8 +134,8 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
       </div>
       {!defending && <><details className="fold" open><summary>Attack timing</summary>
         <div className="row"><span>Waves</span><Seg label="Waves" value={x.waves} of={[[1, '1'], [2, '2'], [3, '3']]} go={waves => put(setWaves(x, { waves }))} /></div>{x.waves > 1 && <Slide label="Time between waves" value={x.gap} min={4} max={maxGap(x.waves)} step={1} unit="s" help={arrivals(x)} go={gap => put(setWaves(x, { gap }))} />}</details>
-      <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} /></div>)}
-        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < (t === 'bastion' ? bodiesWith(t) : CREW[t])} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
+      <details className="fold" open><summary>Engines</summary>{x.engines.map((e, i) => <div key={i} className="engine"><Icon n={e.type} size={22} /><span>{ENEMIES[e.type].name}</span><Seg label={`Place of ${ENEMIES[e.type].name}`} value={e.at} of={FAR.all} go={at => put({ engines: x.engines.map((o, j) => (j === i ? { ...o, at } : o)) })} /><B n="close" label={`Remove ${ENEMIES[e.type].name}`} go={() => put({ engines: x.engines.filter((_, j) => j !== i) })} />{isTower(e.type) && <TowerHeight e={e} room={room} go={storeys => put({ engines: x.engines.map((o, j) => (j === i ? { type: o.type, at: o.at, ...tallness(o.type, storeys) } : o)) })} />}</div>)}
+        <div className="chips">{ENEMY.map(t => <button type="button" key={t} className="btn" title={ENEMIES[t].line} disabled={x.engines.length >= LIMIT.engines || room < bodies(t)} onClick={() => put({ engines: [...x.engines, { type: t, at: ([0, -1, 1] as const).find(at => !x.engines.some(e => e.at === at)) ?? 0 }] })}>+ {ENEMIES[t].name}</button>)}</div>{x.engines.length >= LIMIT.engines && <p className="dim">Five engines is as many as the yard can take.</p>}</details>
       <button type="button" className="btn" onClick={() => put(SIEGE0)}>Restore siege defaults</button></>}
       <details className="fold"><summary>{castle ? 'Castle' : 'Ground'}{sky ? ' and weather' : ''}</summary>
         {x.location ? <p className="dim">{castle ? 'The walls can fall in battle. Edit the gates, traps and garrison here.' : 'Build your own defenses on this battlefield.'} Choose Your yard to shape the ground.</p> : <>

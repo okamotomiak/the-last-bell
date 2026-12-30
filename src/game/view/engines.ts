@@ -5,7 +5,10 @@ export { WheelTrack } from './axles.ts';
 import { LONG, PIVOT, SHORT, swing, swingAt, type Swing } from './trebuchet.ts';
 import { SiegeBatch, type Playhead, type SiegeKind } from './siege.ts';
 import { fitKit } from './field-kit.ts';
-import { bastionKit, bastionPitch, bastionRampAt, bastionRoof, FORT, LADDERS, through } from './bastion.ts';
+import { bastionKit, bastionPitch, bastionRampAt, bastionRoof, FORT, ladder, through } from './bastion.ts';
+import { bridgePitch } from './siege.ts';
+import { towerLook, TOWER_MODELS, type TowerLook } from './towers.ts';
+import { isTower } from '../../sim/belfry.ts';
 import { BACK, LINTEL, SILL } from '../../sim/bastion-plan.ts';
 import type { RailPose } from '../../sim/railCrossing.ts';
 import type { Ascent } from './ladder-grips.ts';
@@ -153,7 +156,7 @@ export class CrewGrips {
       this.center.fromArray(sample);
       this.rotation.fromArray(sample, 3).invert();
       const q = this.point.fromArray(worker).sub(this.center).applyQuaternion(this.rotation);
-      const height = BAR_HEIGHT - cart.dims[1] / 2;
+      const look = cart.type === 'tower' ? towerLook('tower', cart.storeys) : undefined, height = BAR_HEIGHT - cart.dims[1] / 2;
       if (Math.abs(q.y - height) > .58) continue;
       if (cart.type === 'ram') {
         if (Math.abs(Math.abs(q.x) - 1.12) > .28) continue;
@@ -161,12 +164,12 @@ export class CrewGrips {
         if (z - q.z < .16 || z - q.z > .83) continue;
         q.set(Math.sign(q.x) * clamp(Math.abs(q.x), .95, 1.24), height, z);
       } else {
-        if (Math.abs(q.x) > .83 || q.z > -1.3 || q.z < -2.04) continue;
-        q.set(q.x, height, -1.13);
+        const [, z, wide] = look!.bar; if (Math.abs(q.x) > wide - .17 || q.z > z - .17 || q.z < z - .91) continue;
+        q.set(q.x, height, z);
       }
       if (sample[10] & 4) {
         q.y += cart.dims[1] / 2;
-        q.applyMatrix4(suspension(cart.type === 'tower', r, cart.slot, tick));
+        q.applyMatrix4(suspension(look, r, cart.slot, tick));
         q.y -= cart.dims[1] / 2;
       }
       this.rotation.invert();
@@ -180,8 +183,11 @@ const identity=new THREE.Matrix4();
 export class EngineArt {
   private packs = {
     catapult:new SiegeBatch('catapult'),trebuchet:new SiegeBatch('trebuchet'),
-    ram:new SiegeBatch('ram'),tower:new SiegeBatch('tower'),bastion:new SiegeBatch('bastion'),volley:new SiegeBatch('volley'),
+    ram:new SiegeBatch('ram'),volley:new SiegeBatch('volley'),
   };
+  /** One for each height a siege tower comes in. Its model is fetched when the first one is seen. */
+  private towers = new Map(TOWER_MODELS.map(([type, n]) => { const b = new SiegeBatch(type, n); return [b.look!.model, b]; }));
+  private packOf(type:string,storeys?:number):SiegeBatch|undefined { return isTower(type)?this.towers.get(towerLook(type,storeys).model):this.packs[type as keyof typeof this.packs]; }
   private links = new Batch(kit(k=>k.geo(new THREE.TorusGeometry(.034,.008,4,8),{s:'iron',c:COL.iron})),{cap:96});
   private fittings = new Batch(kit(k=>k.pole(1,1,1,8,{s:'wood',c:COL.dark})),{cap:64});
   private from=new THREE.Vector3(); private to=new THREE.Vector3(); private bend=new THREE.Vector3();
@@ -212,12 +218,12 @@ export class EngineArt {
     return (type==='catapult'||type==='trebuchet')&&this.packs[type].ready();
   }
   view?:THREE.Vector3;
-  /** The two that hold the ramp of the stone siege tower. */
-  private chains(base:THREE.Matrix4,ramp:THREE.Matrix4){
-    const {post,eye}=FORT, near=this.near(base);
+  /** The two that hold the ramp of a siege tower. */
+  private chains(base:THREE.Matrix4,ramp:THREE.Matrix4,{post,eye,type}:TowerLook){
+    const near=this.near(base), k=type==='bastion'?1.9:1.2;
     for(const s of [-1,1]){
       at(A,base,s*post[0],post[1],post[2]);at(B,ramp,s*eye[0],eye[1],eye[2]);
-      if(near)this.chain(A,B,1.9);else this.line(A,B,.03);
+      if(near)this.chain(A,B,k);else this.line(A,B,.016*k);
     }
   }
   private near(m:THREE.Matrix4) {
@@ -246,10 +252,10 @@ export class EngineArt {
   // are metres above the chassis, in the recorded direction of travel.
   private mechanism(pack:SiegeBatch,base:THREE.Matrix4,w:number,lost:number,travel:WheelTrack|undefined,
     stop:number,landing:number|undefined,loaded:boolean|undefined,head?:Playhead,dead=false){
-    const type=pack.type, tower=type==='tower',ram=type==='ram',cat=type==='catapult';
-    if(type==='bastion'){
+    const type=pack.type, ram=type==='ram',cat=type==='catapult';
+    if(pack.look){
       const rig=pack.draw(base,w,lost,travel,stop,landing,head,dead);
-      if(!dead&&!(lost&1))this.chains(base,rig.get('bridge')!);
+      if(!dead&&!(lost&1))this.chains(base,rig.get('bridge')!,pack.look);
       return;
     }
     if(type==='volley'){this.volley(pack,base,w,lost,travel,head,dead);return;}
@@ -263,8 +269,8 @@ export class EngineArt {
     const timber=(x:number,y:number,z:number,X:number,Y:number,Z:number,r=.052)=>{
       span(this.fittings,at(A,base,x,y,z),at(B,base,X,Y,Z),r);
     };
-    if(tower||ram||cat){
-      const spread=tower?1.08:ram?.708:.762, offset=tower?.792:ram?1.2:.85, h=tower?.4:ram?.36:.37;
+    if(ram||cat){
+      const spread=ram?.708:.762, offset=ram?1.2:.85, h=ram?.36:.37;
       for(const z of [-offset,offset])timber(-spread,h,z,spread,h,z,.079);
     }
     if(cat){
@@ -299,16 +305,6 @@ export class EngineArt {
         else at(B,rig.get('log')!,x*1.2,.08,z);
         if(this.near(base)) this.chain(A,B);
         else this.line(A,B,.021);
-      }
-    } else {
-      timber(-1,BAR_HEIGHT,-1.13,1,BAR_HEIGHT,-1.13,.04);
-      for(const x of [-.24,.24])timber(x,.27,-1.29,x,lost&1?3.52:4.64,-1.29,.042);
-      for(let i=0;i<11;i++) timber(-.24,.34+i*.32,-1.29,.24,.34+i*.32,-1.29,.028);
-      if(lost&1)return;
-      for(const side of [-1,1]){
-        timber(side*.94,3.58,-1.02,side*.94,6.18,-1.02,.034);
-        timber(side*.9,3.55,1.04,side*.9,5,1.04,.048);
-        this.curved(at(A,base,side*.9,5,1.04),at(B,rig.get('bridge')!,side*.9,1.8,0),.028+.08*(1-w));
       }
     }
   }
@@ -353,11 +349,11 @@ export class EngineArt {
     }
   }
   wreck(head:Playhead){
-    const {body:b}=head,pack=this.packs[b.type as SiegeKind];
+    const {body:b}=head,pack=this.packOf(b.type!,b.storeys);
     if(!pack?.ready())return;
     pen.reset();pen.wear=.65;pen.scorch=head.idx.scorch(b.id,head.tick);
     this.mechanism(pack,identity,0,7,undefined,b.type==='bastion'?0:.28,
-      b.type==='tower'||b.type==='bastion'?landingAt(head.idx,b.id,0,head.tick,b.type):undefined,false,head,true);
+      pack.look?landingAt(head.idx,b.id,0,head.tick,b):undefined,false,head,true);
   }
 
   bolt?: Batch;
@@ -379,18 +375,19 @@ export class EngineArt {
     const log = models.get('ramLog');
     if (log) this.p.ramLog.install(log);
   }
-  get all() { return [...Object.values(this.f), ...Object.values(this.p), ...Object.values(this.packs), this.fittings, this.links, this.cord]; }
+  get all() { return [...Object.values(this.f), ...Object.values(this.p), ...Object.values(this.packs), ...this.towers.values(), this.fittings, this.links, this.cord]; }
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }
   /** base sits on the ground with +z forward. Returns false for kinds that are not engines. */
-  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number, head?: Playhead): boolean {
+  draw(type: EngineType | Kind, home: boolean, base: THREE.Matrix4, w: number, time: number, windYaw: number, turn = 0, lost = 0, available?: number, travel?: WheelTrack, ramStop = .28, loaded?: boolean, landing?: number, head?: Playhead, storeys = head?.body.storeys): boolean {
     this.tarred = !!head?.body.hot; const { m, n, p, f } = this, team = home ? verd : ember; pen.tint(team); w = clamp(w, 0, 1); if (type === 'ballista') this.f.stand.put(base); if (turn) joint(base, base, 0, 0, 0, 0, turn);
     if (type === 'ballista' && head) { const up = head.idx.tilt(head.body.id, head.tick); if (up) joint(base, joint(base, base, 0, .83, 0, -up), 0, -.83, 0); }
-    const pack=this.packs[type as SiegeKind],fitted=pack?.ready();
+    const pack=this.packOf(type,storeys),fitted=!!pack?.ready(), look=pack?.look;
     if (lost & 4) {
-      if (fitted) base.multiply(suspension(type === 'bastion' ? type : type === 'tower', head?.r, head?.body.slot, head?.tick));
+      if (fitted) base.multiply(suspension(look, head?.r, head?.body.slot, head?.tick));
       else joint(base, base, 0.04, -0.2, 0, 0.06, 0, 0.025);
     }
+    if (look?.D && !fitted) base.scale(SC.set(1, look.build.dims[1] / (look.build.dims[1] - look.D), 1)); // until its model is there, the first size stands in for it
     if (!fitted && this.f[type]) this.f[type].put(base);
     if (type === 'volley') { // the wheels turn against each other as the cart is slewed round
       this.volley(fitted ? pack : undefined, base, w, lost, { distance: 0, yaw: turn }, head);
@@ -398,9 +395,9 @@ export class EngineArt {
       return true;
     }
     const flag = (x: number, y: number, z: number, k = 1) => { A.setFromMatrixPosition(joint(n, base, x, y, z)); n.makeRotationY(windYaw).scale(SC.set(k, k, k)).setPosition(A); pen.tint(team); p.flag.put(n); };
-    if (fitted) {
+    if (pack && fitted) {
       this.mechanism(pack,base,w,lost,travel,type==='bastion'?time:ramStop,landing,loaded,head);
-      if(type==='tower' && !(lost&1))for(const x of [-.94,.94])flag(x,6,-1.02,1.5);
+      if(look && type==='tower' && !(lost&1)){const [x,y,z]=look.mast;for(const s of [-x,x])flag(s,y-.24,z,1.5);}
       if(type==='ram' || type==='trebuchet'){
         const ram=type==='ram',x=ram?0:.7,z=ram?-1.46:0;
         this.line(at(A,base,x,ram?1.86:3.02,z),at(B,base,x,ram?2.74:4.24,z),.022);
@@ -408,7 +405,7 @@ export class EngineArt {
       }
       return true;
     }
-    if (type === 'bastion') { if (!(lost & 1)) { f.bastionTop.put(base); pen.tint(white); p.ramp.put(joint(m, base, 0, FORT.hinge[0], FORT.hinge[1], bastionPitch(w, landing) + PI / 2, 0, 0, 1.15)); this.chains(base, joint(m, base, 0, FORT.hinge[0], FORT.hinge[1], bastionPitch(w, landing))); } return true; }
+    if (type === 'bastion') { if (!(lost & 1)) { f.bastionTop.put(base); pen.tint(white); const [y, z] = FIRST.hinge, a = bastionPitch(w, landing === undefined ? undefined : landing - look!.D); p.ramp.put(joint(m, base, 0, y, z, a + PI / 2, 0, 0, 1.15)); this.chains(base, joint(m, base, 0, y, z, a), FIRST); } return true; }
     if ((type === 'ram' || type === 'tower' || type === 'catapult') && !(lost & 4)) {
       const tower = type === 'tower', ram = type === 'ram';
       const wheels = tower ? f.towerWheels : ram ? f.ramWheels : f.catapultWheels;
@@ -453,29 +450,25 @@ export class EngineArt {
       const z = ramStop - (ramStop + .67) * pull, y = 1.8 - Math.sqrt(.98 ** 2 - z * z);
       pen.tint(white); joint(m, base, 0, y, z); if (!(lost & 2)) p.ramLog.put(m); if (!(lost & 2)) for (const e of [-1.1, 1.2]) for (const x of [-0.16, 0.16]) this.line(at(A, base, x * 0.3, 1.88, e), at(B, m, x * 1.2, 0.08, e), 0.02); flag(0, 2.55, -1.6); this.line(at(A, base, 0, 1.95, -1.6), at(B, base, 0, 2.74, -1.6), 0.018);
     } else if (type === 'tower') {
-      if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, TOWER_HINGE[0], TOWER_HINGE[1], rampAngle(landing) * w * w * (3 - 2 * w), 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
+      if (lost & 1) return true; pen.tint(white); p.ramp.put(joint(m, base, 0, 3.62, 1.2, bridgePitch(w, landing === undefined ? undefined : landing - look!.D) + PI / 2, 0, 0)); for (const x of [-0.9, 0.9]) this.line(at(A, base, x, 5.0, 1.04), at(B, m, x, 1.8, 0), 0.017); flag(-0.94, 6.0, -1.02, 1.5); flag(0.94, 6.0, -1.02, 1.5);
     } else if (type === 'rocks') {
       pen.tint(white); p.tray.put(base); const left = available ?? Math.round(ROCKS.length * (1 - w)); for (let i = 0; i < left; i++) { const r = ROCKS[i]; pen.tint(i % 3 ? stone : grey); p.rock.put(joint(m, base, r[0], r[1], r[2], i, i * 2, 0, r[3])); }
     } else return false;
     return true;
   }
 }
-/** Height and forward offset of the ramp's hinge. The ramp is 2.05 m long. */
-export const TOWER_HINGE: [number, number] = [3.62, 1.2];
-
-const RAMP_LENGTH = 2.05;
-function rampAngle(landing?: number) {
-  return landing === undefined ? PI / 2 + .08 : Math.acos(clamp((landing - TOWER_HINGE[0]) / RAMP_LENGTH, -.9, .9));
-}
+const FIRST = towerLook('bastion');
+type Tower = { type?: string; storeys?: number };
+const looks = (t: Tower) => towerLook(t.type === 'bastion' ? 'bastion' : 'tower', t.storeys);
 /** How far the ramp reaches ahead of the tower's middle once it lies on a wall, how much of that is ramp, and how steep it is. */
-export function rampAt(landing: number, type?: string) {
-  if (type === 'bastion') return bastionRampAt(landing);
-  const long = RAMP_LENGTH * Math.sin(rampAngle(landing)); return { tip: TOWER_HINGE[1] + long, long, slope: (TOWER_HINGE[0] - landing) / long };
+export function rampAt(landing: number, tower: Tower) {
+  const k = looks(tower); if (k.type === 'bastion') return bastionRampAt(landing, k);
+  const long = k.ramp * Math.cos(bridgePitch(1, landing, k)); return { tip: k.hinge[1] + long, long, slope: (k.hinge[0] - landing) / long };
 }
 
 // A nav link crosses at one constant wall height. The timber deck stays
 // at a fixed height on the wagon, so its last planks slope to the landing.
-export function landingAt(idx: Index, id: string, floor: number, tick: number, type?: string) {
+export function landingAt(idx: Index, id: string, floor: number, tick: number, tower: Tower) {
   const events = idx.impacts.get(id);
   if (!events) return;
   for (let i = events.length - 1; i >= 0; i--) {
@@ -483,7 +476,7 @@ export function landingAt(idx: Index, id: string, floor: number, tick: number, t
     if (e.type !== 'docked' || e.tick > tick + 15) continue;
     // Live play normally queues 18 ticks. Blend the landing angle
     // only inside that window so replay and a growing stream agree.
-    const neutral = type === 'bastion' ? FORT.hinge[0] - FORT.ramp * Math.sin(FORT.flat) : TOWER_HINGE[0] + RAMP_LENGTH * Math.cos(PI / 2 + .08);
+    const { type, hinge, ramp } = looks(tower), neutral = hinge[0] - ramp * Math.sin(type === 'bastion' ? FORT.flat : .08);
     return THREE.MathUtils.lerp(neutral, e.pos[1] - floor, THREE.MathUtils.smoothstep(tick, e.tick - 15, e.tick));
   }
 }
@@ -504,28 +497,35 @@ export class TowerCrossing {
   private rotation = new THREE.Quaternion();
 
   /** Whether somebody is at the back of the tower in `a` or on the ladder inside. */
-  private behind(feet: THREE.Vector3) {
+  private behind(feet: THREE.Vector3, back: number) {
     const { a, local } = this; local.set(feet.x - a[0], 0, feet.z - a[2]).applyQuaternion(this.rotation.fromArray(a, 3).invert());
-    return Math.abs(local.x) < 1.05 && local.z > BACK - .5 && local.z < 0;
+    return Math.abs(local.x) < 1.05 && local.z > back - .5 && local.z < 0;
   }
+  /** Somebody who stops on the ramp to do something is still on its planks. Puts him there, and leaves everybody else alone. */
+  stands(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
+    if (!idx.carts.some(c => (c.type === 'tower' || c.type === 'bastion') && alive(c, tick))) return false;
+    const on = this.step(r, idx, this.stood.copy(feet), tick); this.rail = this.ascent.poles = this.low = undefined;
+    if (on && this.stood.y > feet.y) { feet.copy(this.stood); return true; } return false;
+  }
+  private stood = new THREE.Vector3();
   // Return true only when the climber has reached walking height.
   step(r: Recording, idx: Index, feet: THREE.Vector3, tick: number) {
     this.rail = this.ascent.poles = this.low = undefined;
     const { a, local, rotation } = this;
     for (const cart of idx.carts) {
       if ((cart.type !== 'tower' && cart.type !== 'bastion') || !alive(cart, tick) || !pose(r, cart.slot, tick, frameAt(r, tick), a)) continue;
-      const floor = a[1] - cart.dims[1] / 2, inside = cart.type === 'bastion' && this.behind(feet); // its archers climb down before the ramp is, too
+      const look = looks(cart), { hinge } = look, back = BACK - look.back, floor = a[1] - cart.dims[1] / 2, inside = cart.type === 'bastion' && this.behind(feet, back); // its archers climb down before the ramp is, too
       if (!inside && (a[8] % 2 < .99 || a[10] & 1)) continue;
-      const landing = landingAt(idx, cart.id, floor, tick, cart.type) ?? (inside ? FORT.hinge[0] : undefined);
+      const landing = landingAt(idx, cart.id, floor, tick, cart) ?? (inside ? hinge[0] : undefined);
       if (landing === undefined) continue;
       local.set(feet.x - a[0], feet.y - floor, feet.z - a[2]).applyQuaternion(rotation.fromArray(a, 3).invert());
       if (cart.type === 'bastion') {
-        if (Math.abs(local.x) > 1.05 || local.z < BACK - .5 || local.z > rampAt(landing, cart.type).tip) continue;
-        this.anchor.copy(local); const { walks, on, low } = through(local, landing);
+        if (Math.abs(local.x) > 1.05 || local.z < back - .5 || local.z > rampAt(landing, cart).tip) continue;
+        this.anchor.copy(local); const { walks, on, low } = through(local, landing, look);
         rotation.invert(); feet.add(this.anchor.subVectors(local, this.anchor).applyQuaternion(rotation));
         if (low) this.low = Object.assign(BENT, { weight: low, height: LINTEL - SILL });
         if (on) {
-          const l = LADDERS[on], up = this.ascent, long = up.length = l.step * LADDER_RUNGS, cos = Math.cos(l.tilt), along = (y: number) => (y - l.low) / cos;
+          const l = ladder(on, local.y, look), up = this.ascent, long = up.length = l.step * LADDER_RUNGS, cos = Math.cos(l.tilt), along = (y: number) => (y - l.low) / cos;
           up.poles = l.poles; up.distance = along(local.y); up.grip = clamp(along(local.y + 1.32), .05, long - .05);
           this.grip.makeRotationFromQuaternion(rotation).multiply(this.lean.makeRotationX(l.tilt));
           const at = (m: THREE.Matrix4, y: number) => m.copy(this.grip).setPosition(this.anchor.set(-local.x, y - local.y, l.z(y) - local.z).applyQuaternion(rotation).add(feet));
@@ -533,7 +533,7 @@ export class TowerCrossing {
         }
         return walks;
       }
-      if (Math.abs(local.x) > 1.05 || local.z < -1.25 || local.z > TOWER_HINGE[1] + RAMP_LENGTH) continue;
+      if (Math.abs(local.x) > 1.05 || local.z < -1.25 - .5 * (cart.dims[2] - 2.4) || local.z > hinge[1] + look.ramp) continue;
       // The navigation link cuts diagonally through the solid floor.
       // Follow its height on the rear ladder and ease onto the deck only
       // once the feet clear the lip. Keep the ramp landing at its nav point.
@@ -541,19 +541,20 @@ export class TowerCrossing {
         const grab = THREE.MathUtils.smoothstep(local.y, .015, .32);
         const crest = THREE.MathUtils.smoothstep(local.y, landing - .36, landing + .04);
         const leave = THREE.MathUtils.smoothstep(local.z, -.52, 1.04);
-        const z = THREE.MathUtils.lerp(local.z, -1.66 + .36*crest, grab*(1-leave));
+        const rails = (y: number) => look.ladder.foot + look.ladder.lean * Math.min(y, look.ladder.top), held = rails(local.y + 1.51);
+        const z = THREE.MathUtils.lerp(local.z, rails(local.y + .8) - .35 + .36*crest, grab*(1-leave));
         rotation.invert();
         feet.add(this.anchor.set(0,0,z - local.z).applyQuaternion(rotation));
         if (grab > .65 && local.y < landing - .28) {
-          this.anchor.set(-local.x, 0, -1.29-z).applyQuaternion(rotation).add(feet);
+          this.anchor.set(-local.x, 0, held-z).applyQuaternion(rotation).add(feet);
           this.rail = this.grip.makeRotationFromQuaternion(rotation).setPosition(this.anchor);
         }
       }
-      const stride = THREE.MathUtils.clamp((local.z - TOWER_HINGE[1]) / (RAMP_LENGTH * Math.sin(rampAngle(landing))), 0, 1);
+      const stride = THREE.MathUtils.clamp((local.z - hinge[1]) / rampAt(landing, cart).long, 0, 1);
       const rise = THREE.MathUtils.smoothstep(local.y, .3, landing + .04);
-      feet.y += (TOWER_HINGE[0] - landing) * rise * (1 - stride);
+      feet.y += (hinge[0] - landing) * rise * (1 - stride);
       if (this.rail) {
-        this.anchor.y = Math.min(floor + 4.47, feet.y + 1.51);
+        this.anchor.y = Math.min(floor + look.ladder.top + .07, feet.y + 1.51);
         this.rail.setPosition(this.anchor);
       }
       return local.y >= landing - .015;

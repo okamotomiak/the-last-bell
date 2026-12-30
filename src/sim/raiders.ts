@@ -8,7 +8,7 @@ import { arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
 import { CELL, LEVELS, type NavLink } from './nav.ts';
-import { ANIM, ENGINE, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
+import { ANIM, HZ, SETTLE, tickOf, type AgentState } from './tune.ts';
 import { isPiece, isRigid, type Body, type Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { Engine, Lane } from './engines.ts';
@@ -183,7 +183,7 @@ export class War {
     }
     for (const u of this.us.list) if (u.seat && !u.mem.nook && u.side === 'raid' && !this.us.testudos.has(u)) n.splash(hot, u.x, u.z, 0.45, 3); // walk round people at work
     // nobody lingers in front of their own rolling engines
-    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && rolls(e.type)) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = ENGINE[e.type].dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
+    for (const e of S.engines.list) if (e.alive && e.side === 'raid' && rolls(e.type)) { const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), d = e.b.dims; n.streak(hot, p[0], p[2], p[0] + f[0] * (d[2] / 2 + 2.5), p[2] + f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); if (e.course?.phase === 'back') n.streak(hot, p[0], p[2], p[0] - f[0] * (d[2] / 2 + 2.5), p[2] - f[2] * (d[2] / 2 + 2.5), d[0] / 2 + 0.5, 4); }
     const lut = [0, 0.25, 0.45, 0.6, 0.7]; for (let c = 0; c < n.n; c++) D[c] = hot[c] + (this.eyes.length ? lut[Math.min(4, this.seen(c))] : 0);
     if (this.us.list.some(u => u.type === 'stealthGrappler' && u.side === 'raid')) {
       n.slyDanger.set(D); const line = this.us.list.filter(u => u.side === 'home' && able(u) && u.type !== 'villager' && !isBow(u.type) && !u.b.animal);
@@ -228,7 +228,7 @@ export class War {
   /** Where an engine will open the wall: the ground its stones fall on, or the wall a ram or tower rolls towards. */
   private front(e: Engine): V3 | null {
     const S = this.sim, n = S.nav; const to = rolls(e.type) ? null : this.lanes.get(e.id)?.l.to; if (to) return to; if (!e.crew.length && !this.us.list.some(u => able(u) && (u.type === 'footman' || u.type === 'crew' || u.type === 'axeman') && u.state !== 'retreat')) return null;
-    const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]); for (let d = ENGINE[e.type].dims[2] / 2; d < 22; d += 0.25) { const c = n.cell(p[0] + f[0] * d, p[2] + f[2] * d); if (c < 0) break; if (this.wall[c] < 0.5) return [p[0] + f[0] * (d - 0.6), 0, p[2] + f[2] * (d - 0.6)]; } return p;
+    const p = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]); for (let d = e.b.dims[2] / 2; d < 22; d += 0.25) { const c = n.cell(p[0] + f[0] * d, p[2] + f[2] * d); if (c < 0) break; if (this.wall[c] < 0.5) return [p[0] + f[0] * (d - 0.6), 0, p[2] + f[2] * (d - 0.6)]; } return p;
   }
 
   // ---- waiting well ----

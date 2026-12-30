@@ -1,4 +1,6 @@
 import { suspension } from '../src/game/view/axles.ts';
+import { towerLook } from '../src/game/view/towers.ts';
+import { isTower } from '../src/sim/belfry.ts';
 import { TowerCrossing } from '../src/game/view/engines.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,8 +65,9 @@ test('footfall phase is invariant under low frame rate, seeks, returning to live
   }
 });
 const R = await loadPhysics();
-for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 44, tower: 80, bastion: 416 })) {
-  const kind = name as SiegeKind;
+const COUNTS: Record<string, [number, number?]> = { catapult: [60], trebuchet: [60], ram: [44], tower: [249, 2], 'tower-3': [357, 3], 'tower-4': [461, 4], bastion: [416, 3], 'bastion-4': [516, 4], 'bastion-5': [577, 5], 'bastion-6': [675, 6] };
+for (const [name, [count, storeys]] of Object.entries(COUNTS)) {
+  const kind = name.split('-')[0] as SiegeKind, look = isTower(kind) ? towerLook(kind, storeys) : undefined, dims = look?.build.dims ?? ENGINE[kind].dims;
   const mesh = await asset('siege/' + name),
     g = mesh.geometry;
   const groups = fitHulls(g, mesh.userData.groups);
@@ -76,17 +79,17 @@ for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 4
     assert.ok(groups.every((s) => s.hull.length >= 12 && s.hull.every(Number.isFinite)));
     const rig = new Map(groups.map((s) => [s.label, new Matrix4()]));
     const wheels = groups.filter((s) => s.label.startsWith('wheel'));
-    assert.equal(wheels.length, kind === 'trebuchet' ? 0 : 4);
+    assert.equal(wheels.length, kind === 'trebuchet' ? 0 : name === 'tower-4' ? 6 : 4);
     for (const w of [0, 0.25, 0.5, 0.82, 1]) {
       const root = new Matrix4().makeRotationY(2.1).setPosition(1, 2, 3);
-      articulate(kind, rig, root, w, { distance: w * 7, yaw: w * 0.74 }, 0.2, 2.6);
+      articulate(kind, rig, root, w, { distance: w * 7, yaw: w * 0.74 }, 0.2, 2.6 + (look?.D ?? 0), undefined, look);
       for (const s of wheels) {
         const hub = s.center.clone().applyMatrix4(rig.get(s.label)!);
         assert.ok(hub.distanceTo(s.center.clone().applyMatrix4(root)) < 0.003);
       }
       for (const m of rig.values()) assert.ok(Math.abs(m.determinant() - 1) < 1e-6);
       if (kind === 'tower' && w === 1)
-        assert.ok(Math.abs(new Vector3(0, 2.05, 0).applyMatrix4(rig.get('bridge')!).y - 4.6) < 1e-5);
+        assert.ok(Math.abs(new Vector3(0, 0, look!.ramp).applyMatrix4(rig.get('bridge')!).y - 4.6 - look!.D) < 1e-5);
       if (kind === 'trebuchet') {
         const joint = new Vector3(0, -1.02, 0).applyMatrix4(rig.get('tip')!);
         assert.ok(joint.distanceTo(new Vector3().setFromMatrixPosition(rig.get('stone0')!)) < 1e-5);
@@ -110,7 +113,7 @@ for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 4
         born: 0,
         died: 150,
         parent: null,
-        dims: ENGINE[kind].dims,
+        dims, storeys,
         cut: [false, false] as [boolean, boolean],
         frame: false,
       };
@@ -140,7 +143,7 @@ for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 4
         r.events.push({ tick, type, id: body.id, observed: '', pos: [0.5, 1, 0.1], contacts: [] });
       const original = JSON.stringify(r),
         idx = indexOf(r);
-      const pack = new SiegeBatch(kind);
+      const pack = new SiegeBatch(kind, storeys);
       pack['segments'] = groups;
       pack['R'] = R;
       const key = groups.find((g) => g.bit === bit)!.label;
@@ -177,7 +180,7 @@ for (const [name, count] of Object.entries({ catapult: 60, trebuchet: 60, ram: 4
         assert.equal(JSON.stringify(r), original);
         for (const s of groups) {
           const p = s.center.clone().applyMatrix4(pack['matrices'].get(s.label)!);
-          assert.ok(p.y > -0.1 && p.y < 3.5 && p.length() < 11, name + ' ' + s.label + ' ' + p.toArray());
+          assert.ok(p.y > -0.1 && p.y < 3.5 + (look?.D ?? 0) / 2 && p.length() < 11 + (look?.D ?? 0), name + ' ' + s.label + ' ' + p.toArray());
         }
       } finally {
         pack.dispose();
@@ -208,14 +211,14 @@ test('losing the front wheels lowers the bare axle without sinking the rear hubs
     const rear = new Vector3(0, y, -z), front = new Vector3(0, y, z);
     let prev = y;
     for (let t = 45; t < 83; t++) {
-      const m = suspension(tower, r, 0, t);
+      const m = suspension(tower ? towerLook('tower') : undefined, r, 0, t);
       assert.ok(rear.clone().applyMatrix4(m).distanceTo(rear) < 1e-6);
       const h = front.clone().applyMatrix4(m).y;
       assert.ok(h >= 0.08 && h <= prev + 1e-6 && prev - h < 0.03);
       prev = h;
     }
     assert.ok(prev < 0.15);
-    assert.ok(front.clone().applyMatrix4(suspension(tower, r, 0, 45)).equals(front));
+    assert.ok(front.clone().applyMatrix4(suspension(tower ? towerLook('tower') : undefined, r, 0, 45)).equals(front));
   }
 });
 
@@ -224,7 +227,7 @@ test('crew climb outside the rear deck, grip the rails, then step onto the platf
   const feet = new Vector3(0, 1.35, -0.74);
   assert.equal(crossing.step(r, idx, feet, 30), false);
   assert.ok(feet.z < -1.55);
-  assert.ok(crossing.rail && Math.abs(crossing.rail.elements[14] + 1.29) < 0.001);
+  assert.ok(crossing.rail && Math.abs(crossing.rail.elements[14] - towerLook('tower').ladder.foot - towerLook('tower').ladder.lean * 2.86) < 0.001, 'his hands are on the ladder of the model');
   assert.equal(crossing.step(r, idx, feet.set(0, 2.54, 1.1), 30), true);
   assert.equal(crossing.rail, undefined);
   assert.ok(Math.abs(feet.y - 3.66) < 0.001);

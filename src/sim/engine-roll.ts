@@ -2,11 +2,12 @@
 import { inRect, label, type V3 } from './model.ts';
 import { add, arr, clamp, dist, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { rise, WHEELS } from './hills.ts';
-import { HZ, SETTLE } from './tune.ts';
+import { ENGINE, HZ, SETTLE } from './tune.ts';
 import { CELL, type NavLink } from './nav.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
-import { APART, BACK, GALLERY, INNER, RISE, SILL } from './bastion-plan.ts';
+import { APART, backOf, INNER, SILL } from './bastion-plan.ts';
+import { towerBuild, isTower } from './belfry.ts';
 import { beside, type Gap } from './widening.ts';
 
 /** Where it is going. `to` is the spot on the wall face, `land` where people come down behind it. */
@@ -16,8 +17,6 @@ interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** How much of its width an engine needs firm ground under, where a moat was filled up. A ram gets over one section if it comes straight at it. */
 const TRACK = 0.72;
 export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 }, /** as wide and as slow as stone makes it */ bastion: { hw: 1.65, hi: 5, gap: 0.6, speed: 0.45, push: 1.1 } };
-/** The walls a ramp reaches. */
-const RISES = { tower: [2, 4.6], bastion: RISE } as const;
 export const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
 const still = (): Course => ({ phase: 'idle', who: '', to: [0, 0, 0], yaw: 0, top: 0, land: null, since: 0, told: '', left: 0, lost: 0 });
 
@@ -25,7 +24,9 @@ export class Roll {
   E: Engines;
   constructor(E: Engines) { this.E = E; }
   private get S() { return this.E.sim; }
-  private M(e: Engine) { return MOVE[e.type as keyof typeof MOVE]; }
+  /** A taller tower looks as far up, and is as much wider, as it was built. */
+  private M(e: Engine): typeof MOVE.tower { const m = MOVE[e.type as keyof typeof MOVE], t = this.tall(e); return t?.rises ? { ...m, hw: m.hw + (t.dims[0] - ENGINE[e.type].dims[0]) / 2, hi: m.hi + t.rises } : m; }
+  private tall(e: Engine) { return isTower(e.type) ? towerBuild(e.type, e.b.storeys) : undefined; }
   private yaw(e: Engine) { const f = rot(this.S.rotation(e.b), [0, 0, 1]); return Math.atan2(f[0], f[2]); }
   private nose(e: Engine, yaw: number): V3 { const p = this.S.pos(e.b), d = e.b.dims, x = p[0] + Math.sin(yaw) * d[2] / 2, z = p[2] + Math.cos(yaw) * d[2] / 2; return [x, this.S.s.hills ? rise(this.S.s, x, z) : p[1] - d[1] / 2, z]; }
   /** How far the land climbs in each metre, over the next L metres. */
@@ -98,7 +99,7 @@ export class Roll {
   // ---- choosing ----
   private plan(e: Engine, c: Course, again = false) {
     if (c.gap && !this.S.units.war.widening.backed()) { this.leave(e, c); return; }
-    const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', [low, high] = RISES[e.type as 'tower'] ?? [0, 0], out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
+    const S = this.S, p = S.pos(e.b), ram = e.type === 'ram', [low, high] = this.tall(e)?.rise ?? [0, 0], out: { b: Body; p: V3; s: number }[] = [], M = this.M(e);
     const all = this.E.throwing.standing();
     for (const b of all) {
       const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted || this.S.units.ladders.on(q)) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
@@ -151,8 +152,8 @@ export class Roll {
   private said(e: Engine, c: Course) { c.lost = 0; this.S.emit('reroute', e.id, `${label(e.id)} is making for ${label(c.who)}`, this.S.pos(e.b), { other: c.who }); }
   /** Height of the wall at a face, and the first place behind it where someone can come down. */
   private over(e: Engine, to: V3, yaw: number): { top: number; land: V3; open: boolean } | null {
-    const S = this.S, f = [Math.sin(yaw), Math.cos(yaw)], n = S.nav, B = S.s.bell, g = rise(S.s, to[0], to[2]), down = (x: number, z: number) => { const h = S.w.castRay(new S.R.Ray({ x, y: 7 + g, z }, { x: 0, y: -1, z: 0 }), 10, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'trap' || b.side === 'raid')); }); return h ? 7 + g - h.timeOfImpact : -9; };
-    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); const [low, high] = RISES[e.type as 'tower']; if (top - g < low || top - g > high) return null;
+    const S = this.S, f = [Math.sin(yaw), Math.cos(yaw)], n = S.nav, B = S.s.bell, g = rise(S.s, to[0], to[2]), [low, high] = this.tall(e)!.rise, eye = Math.max(7, high + 1.4), down = (x: number, z: number) => { const h = S.w.castRay(new S.R.Ray({ x, y: eye + g, z }, { x: 0, y: -1, z: 0 }), eye + 3, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !(b && (b.kind === 'unit' || b.kind === 'trap' || b.side === 'raid')); }); return h ? eye + g - h.timeOfImpact : -9; };
+    const top = Math.max(down(to[0] + f[0] * 0.12, to[2] + f[1] * 0.12), down(to[0] + f[0] * 0.25, to[2] + f[1] * 0.25), down(to[0] + f[0] * 0.4, to[2] + f[1] * 0.4)); if (top - g < low || top - g > high) return null;
     let spare: { top: number; land: V3; open: boolean } | null = null, level = 99;
     for (let a = 0.4; a < 4.5; a += 0.2) {
       const x = to[0] + f[0] * a, z = to[2] + f[1] * a, c = n.cell(x, z); if (c < 0) break; const y = down(x, z); if (y > top + 1) break;
@@ -203,7 +204,7 @@ export class Roll {
   }
   /** Rear ground cell, up inside, over the ramp and down behind the wall. */
   private linkUp(e: Engine, c: Course): boolean {
-    const S = this.S, n = S.nav, p = S.pos(e.b), q = S.rotation(e.b), [, h, d] = e.b.dims, f: V3 = [Math.sin(c.yaw), 0, Math.cos(c.yaw)], floor = p[1] - h / 2, top = c.top + 0.04, spot = (x: number, y: number, z: number): V3 => { const a = add(p, rot(q, [x, 0, z])); return [a[0], y, a[2]]; };
+    const S = this.S, n = S.nav, p = S.pos(e.b), q = S.rotation(e.b), [, h, d] = e.b.dims, f: V3 = [Math.sin(c.yaw), 0, Math.cos(c.yaw)], floor = p[1] - h / 2, tall = this.tall(e)!, BACK = backOf(tall.rises), GALLERY = tall.deck, top = c.top + 0.04, spot = (x: number, y: number, z: number): V3 => { const a = add(p, rot(q, [x, 0, z])); return [a[0], y, a[2]]; };
     let a = -1; for (const [x, z] of [[0, 0.5], [0.4, 0.5], [-0.4, 0.5], [0, 0.8], [0.7, 0.8], [-0.7, 0.8], [0, 1.2]]) { const s = spot(x, 0, -d / 2 - z), k = n.cell(s[0], s[2]); if (k >= 0 && !n.blocked[1][k]) { a = k; break; } }
     const L = c.land!, b = n.cell(L[0], L[2]); if (a < 0 || b < 0 || n.blocked[1][b]) return false;
     const via: V3[] = [[n.x(a), n.height[a], n.z(a)], ...(e.type === 'bastion' // up the ladder at the back, in where the grate was, up the next ladder and out through the gallery
