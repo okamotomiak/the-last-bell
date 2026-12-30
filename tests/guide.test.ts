@@ -2,13 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { first, run } from './lab.ts';
+import { EXAMPLES } from '../src/game/mechanismPlans.ts';
+import { stories, storyCue } from '../src/game/guide/stories.ts';
+import { detailImages, entryStats } from '../src/game/guide/entryStats.ts';
+import { hasProfile, combatStats } from '../src/game/guide/combatProfiles.ts';
+import { matchups } from '../src/game/guide/matchups.ts';
 import { DEMOS } from '../src/game/guide/demos.ts';
 import { ENTRIES, GROUPS, weight, words } from '../src/game/guide/entries.ts';
 import { ANSWERS, FOES, PAGES, SETS, TAGS, mark, search, tagged } from '../src/game/guide/find.ts';
 import { MODELS, modelOf, modelView } from '../src/game/guide/models.ts';
 import { guidePicture } from '../src/game/portraits.ts';
 import { FASTEN_COST, SPEC, UNIT_SPEC, isTrap, trapCapacity, riseShare, type Kind } from '../src/sim/model.ts';
-import { ENGINE, HZ, QP } from '../src/sim/tune.ts';
+import { ENGINE, HZ, QP, SETTLE, tickOf } from '../src/sim/tune.ts';
 import { CAPTAIN_RADIUS } from '../src/sim/morale.ts';
 import { FOLK } from '../src/sim/units.ts';
 import type { Wound } from '../src/sim/wounds.ts';
@@ -52,6 +57,56 @@ test('every page has a picture, one place in the list and a raider has a set', (
   for (const t of Object.values(TAGS)) for (const id of t.ids) assert.ok(raiders.includes(id), id);
   assert.equal(new Set(ENTRIES.map(e => e.name)).size, ENTRIES.length, 'two pages have the same name');
 });
+test('every illustrated entry shows its facts once, with cost, weight and health in order', () => {
+  for (const image of Object.values(detailImages)) assert.ok(existsSync('public' + image), image);
+  for (const entry of PAGES) {
+    const { id } = entry;
+    const facts = entry.facts.filter(([key]) => entry.group !== 'people' || (key !== 'Wave cost' && key !== 'Kill XP'));
+    const { top, stats, modes, more } = entryStats(entry);
+    const first = ['Cost', 'Before ties', 'Wave cost', 'With crew', 'Weight', 'Health'];
+    assert.deepEqual(top.map(s => s.value), first.flatMap(label => facts.filter(([k]) => k === label).map(([, v]) => v)), id);
+    for (const { image } of [...top, ...stats]) assert.ok(existsSync('public' + image), image);
+    const rendered = [...top, ...stats.filter(s => s.label !== 'Damage against a braced target')].map(s => s.value);
+    rendered.push(...[...more, ...modes].map(([, v]) => v));
+    assert.deepEqual(rendered.sort(), facts.map(([, v]) => v).sort(), id);
+    if (hasProfile(id)) {
+      const values = combatStats(id);
+      assert.deepEqual([top.at(-1)?.value, ...stats.slice(0, 4).map(s => s.value)], Object.values(values), id);
+      assert.deepEqual(stats.slice(0, 4).map(s => s.label), ['Speed', 'Range', 'Attack interval', 'Damage'], id);
+    } else if (entry.group === 'raiders' || entry.group === 'people') {
+      assert.ok(['bayHorse', 'warhorse', 'powderGoblin'].includes(id), 'Missing combat profile for ' + id);
+    }
+    for (const [, v] of facts) assert.doesNotMatch(v, /footm[ae]n/i, id);
+  }
+});
+
+test('matchup portraits are distinct, have explanations and agree with the counter chart', () => {
+  for (const e of PAGES) {
+    const groups = matchups(e.id), seen = new Set([e.id]);
+    if (['people', 'raiders', 'siege', 'engines'].includes(e.group)) assert.ok(groups.length, e.id);
+    for (const { side, units } of groups) {
+      assert.ok(units.length > 0 && units.length <= 3);
+      for (const { id, reason } of units) {
+        const pair = e.id + ' against ' + id;
+        assert.ok(!seen.has(id) && ids.has(id) && guidePicture(id) && reason.length > 15, pair);
+        seen.add(id);
+        if (mark(e.id, id)) assert.equal(mark(e.id, id), side === 'weak' ? 'stops' : 'wasted', pair);
+        if (mark(id, e.id)) assert.equal(mark(id, e.id), side === 'strong' ? 'stops' : 'wasted', pair);
+      }
+    }
+  }
+});
+
+test('designer examples, field traps and rocks have three illustrated replay moments', () => {
+  const traps = PAGES.filter(e => e.group === 'traps').map(e => e.id);
+  assert.deepEqual(Object.keys(stories).sort(), [...Object.keys(EXAMPLES), ...traps, 'rocks'].sort());
+  for (const [id, panels] of Object.entries(stories)) {
+    assert.ok(ids.has(id) && DEMOS[id], id);
+    assert.equal(new Set(panels.map(p => p.image)).size, 3, id);
+    for (const panel of panels) assert.ok(panel.label && panel.hint && existsSync('public' + panel.image), panel.image);
+  }
+});
+
 test('every unit and engine has a model to look at, and the camera keeps all of it in the picture', () => {
   for (const e of ENTRIES) if (['people', 'raiders', 'siege', 'engines'].includes(e.group)) assert.ok(MODELS.has(e.id), e.id);
   const yard = modelOf('guard').scenario; for (const id of MODELS) {
@@ -78,6 +133,12 @@ for (const [id, d] of Object.entries(DEMOS)) test(`demo: ${id}`, () => {
   const r = run(d.blueprint, d.scenario, d.options, sim => { if (d.catches) { for (const w of (sim as unknown as { out: { wounds: Wound[] } }).out.wounds) if (d.catches.test(w.id)) { if (w.part === 'shield') caught++; else hurt++; } } }, d.end);
   try {
     const t = first(r.events, d.key.type, d.key.id, d.key.words); assert.ok(t < Infinity, `${d.key.type} never happened`);
+    let last = SETTLE - 1;
+    for (const panel of stories[id] ?? []) {
+      const tick = storyCue(panel, r.events);
+      assert.ok(tick !== undefined && tick > last && tick < tickOf(d.end), id + ': ' + panel.label);
+      last = tick;
+    }
     if (d.catches) assert.ok(caught > hurt, `${caught} arrows caught, ${hurt} got through`);
     for (const p of d.blueprint.pieces) { if (d.stands?.test(p.id)) assert.ok(far(r.sim, p.id) < 0.25, `${p.id} should still stand`); if (d.falls?.test(p.id)) assert.ok(far(r.sim, p.id) > 0.25, `${p.id} should have fallen`); }
     assert.ok(r.ms < 20000, `took ${Math.round(r.ms)} ms`);

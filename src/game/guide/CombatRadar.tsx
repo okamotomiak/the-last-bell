@@ -1,9 +1,13 @@
 import { useState } from 'react';
-import { combatAxes, combatProfiles } from './combatProfiles.ts';
+import { combatAxes, combatProfiles, type CombatId } from './combatProfiles.ts';
 import { entryOf } from './entries.ts';
 
-type Unit = keyof typeof combatProfiles;
-const options = Object.keys(combatProfiles) as Unit[];
+const options = [
+  ['people', 'Your people'], ['mechanisms', 'Animals'], ['raiders', 'Raiders'],
+].map(([group, name]) => ({
+  name, ids: (Object.keys(combatProfiles) as CombatId[]).filter(id => entryOf(id).group === group)
+    .sort((a, b) => entryOf(a).name.localeCompare(entryOf(b).name, 'en')),
+}));
 const point = (index: number, fraction: number) => {
   const angle = index * Math.PI * 2 / 5;
   const radius = Math.min(1, fraction) * 76;
@@ -14,8 +18,8 @@ const polygon = (axes: ReturnType<typeof combatAxes>, ring?: number) => axes.map
   return `${x},${y}`;
 }).join(' ');
 
-export function CombatRadar({ unit }: { unit: Unit }) {
-  const [compare, setCompare] = useState<Unit | ''>('');
+export function CombatRadar({ unit }: { unit: CombatId }) {
+  const [compare, setCompare] = useState<CombatId | ''>('');
   const axes = combatAxes(combatProfiles[unit]);
   const other = compare && combatAxes(combatProfiles[compare]);
   const name = entryOf(unit).name;
@@ -48,9 +52,11 @@ export function CombatRadar({ unit }: { unit: Unit }) {
     </div>
     <figcaption>
       <b>{name}</b>
-      <select aria-label={`Compare ${name} with another unit`} value={compare} onChange={e => setCompare(e.target.value as Unit | '')}>
+      <select aria-label={`Compare ${name} with another unit`} value={compare} onChange={e => setCompare(e.target.value as CombatId | '')}>
         <option value="">{compare ? 'Clear comparison' : 'Compare with…'}</option>
-        {options.filter(id => id !== unit).map(id => <option key={id} value={id}>{entryOf(id).name}</option>)}
+        {options.map(({ name, ids }) => <optgroup key={name} label={name}>
+          {ids.filter(id => id !== unit).map(id => <option key={id} value={id}>{entryOf(id).name}</option>)}
+        </optgroup>)}
       </select>
     </figcaption>
   </figure>;

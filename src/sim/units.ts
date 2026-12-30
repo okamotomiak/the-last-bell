@@ -50,7 +50,7 @@ import { loaded, scorched } from './demolition.ts';
 import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
-import { baseSpeed, bodyShape, FOLK, hulk, isMount, isRaiderKind } from './roster.ts';
+import { baseSpeed, bodyShape, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
 import { checkTeams, grips } from './takedown.ts';
 import { onBack } from './rear.ts';
 export { FOLK };
@@ -155,7 +155,7 @@ export class Units {
     // Capsule height drives both the physics body and the rendered rig.
     const beast = wild?.gear?.kind;
     const hh = wild ? wild.cut![1] / 2 - r : height;
-    const mass = wild ? weightOfGear(wild) : type === 'golem' ? 2400 : type === 'siegeGiant' ? 520 : type === 'wyvern' ? 420 : type === 'griffin' ? 380 : type === 'warhorse' ? 230 : type === 'bayHorse' ? 200 : type === 'powderGoblin' ? 45 : type === 'batSwarm' ? 2 : type === 'dornak' ? 4000 : type === 'troll' ? 295 : type === 'zombear' ? 235 : type === 'warg' ? 65 : type === 'vanguard' || type === 'demolitionist' ? 125 : big ? 112 : 78;
+    const mass = wild ? weightOfGear(wild) : unitMass(type, big);
     const b = S.make(id, null, 'unit', [r, hh, r], [x, y + hh + r + 0.02, z], yawQ(yaw), false, { mass, size: Math.min(size, 1), type, side: wild ? undefined : side, nameId, ...(animal(beast) && {animal:beast}) });
     b.rb.lockRotations(true, true); b.rb.setLinearDamping(0); b.col.setCollisionGroups(SOLID);
     const u: Person = { i, b, id, side, type, hp, maxHp, size, r, hh, mass, seed: Math.floor(h(2) * 1e6), state: side === 'raid' ? 'seek' : 'guard', reason: '', since: S.tick, goal: null, path: [], pi: 0, ok: false, pathCost: 0, pathOpt: {}, plannedAt: -1, next: S.tick + 1, decide: 18 + Math.floor(h(3) * 30), pace: 1, face: null, yaw, pose: 0, poseT: 0,

@@ -33,7 +33,7 @@ test('all comparison units use the same unclipped radar scales and axis order', 
     assert.equal(entryOf(id).id, id);
     const axes = combatAxes(stats);
     assert.deepEqual(axes.map(a => a.label), ['Health', 'Speed', 'Range', 'Attack rate', 'Damage']);
-    assert.deepEqual(axes.map(a => a.ratio), [stats.hp / 30, stats.speed / 6, stats.range / 40, 1 / stats.interval / 2, stats.damage / 5]);
+    assert.deepEqual(axes.map(a => a.ratio), [stats.hp / 30, stats.speed / 10, stats.range / 40, 1 / stats.interval / 2, stats.damage / 5]);
     for (const { ratio } of axes) assert.ok(ratio > 0 && ratio <= 1, id);
   }
   assert.equal(combatAxes(combatProfiles.knight)[0].ratio, bearAxes[0].ratio);

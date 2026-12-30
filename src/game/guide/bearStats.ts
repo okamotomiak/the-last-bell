@@ -1,13 +1,7 @@
-import { combatAxes, combatProfiles } from './combatProfiles.ts';
+import { combatAxes, combatProfiles, combatStats } from './combatProfiles.ts';
 
 export const bearAxes = combatAxes(combatProfiles.bear);
-export const bearStats = {
-  Health: bearAxes[0].value,
-  Speed: bearAxes[1].value,
-  Range: bearAxes[2].value,
-  'Attack interval': `${combatProfiles.bear.interval} s`,
-  Damage: bearAxes[4].value,
-};
+export const bearStats = combatStats('bear');
 
 export const bearMatchups = [
   { title: 'Vulnerable to', side: 'weak', units: [
