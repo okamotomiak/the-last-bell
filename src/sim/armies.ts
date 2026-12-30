@@ -76,14 +76,14 @@ export const LAST_WAVE = 15;
 export const ARRIVES: Record<'classic' | 'fantasy', Partial<Record<RaiderType | Machine, readonly [survival: number, long: number]>>> = {
   classic: { footman: [1, 1], shield: [2, 4], catapult: [2, 7], axeman: [3, 2], torch: [Infinity, 3], ladder: [4, 6], bowman: [5, 5], ballista: [5, 11], ram: [6, 10], captain: [7, 8], sapper: [8, 10],
     dornak: [9, 9], trebuchet: [10, 13], blackKnight: [10, 13], stealthGrappler: [11, 11], volley: [11, 12], mountedArcher: [12, 12], batSwarm: [13, 7], tower: [14, 14] },
-  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], bowman: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], bastion: [13, 15], wyvern: [14, 14] },
+  fantasy: { footman: [1, 1], orc: [2, 2], warg: [3, 3], orcbow: [4, 4], shield: [5, 5], troll: [6, 6], powderGoblin: [7, 7], harpy: [8, 9], golem: [9, 8], necromancer: [10, 10], siegeGiant: [12, 12], bastion: [13, 15], wyvern: [14, 14] },
 };
 export const arrives = (army: 'classic' | 'fantasy', k: RaiderType | Machine, village: boolean) => ARRIVES[army][k]?.[Number(village)] ?? Infinity;
 /** Who comes for the first time in wave `n`. */
 export const newcomers = (army: Army, n: number, village: boolean): (RaiderType | Machine)[] => army === 'zombies' ? (n === 1 ? ['zombie'] : bearsIn(n) && !bearsIn(n - 1) ? ['zombear'] : [])
   : (Object.keys(ARRIVES[army]) as (RaiderType | Machine)[]).filter(k => arrives(army, k, village) === n);
 
-const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', ram: 'rams', captain: 'a captain', blackKnight: 'a black knight', sapper: 'sappers',
+const NEW: Partial<Record<RaiderType | Machine, string>> = { shield: 'shield bearers', catapult: 'catapults', axeman: 'axemen', torch: 'torchbearers', ladder: 'ladder carriers', ballista: 'ballistas', bowman: 'bowmen', orcbow: 'orc archers', ram: 'rams', captain: 'a captain', blackKnight: 'a black knight', sapper: 'sappers',
   stealthGrappler: 'grapplers', trebuchet: 'trebuchets', mountedArcher: 'mounted archers', tower: 'siege towers', bastion: 'a stone siege tower pushed by a giant', volley: 'volley carts', dornak: 'a Dornak', batSwarm: 'bats', orc: 'orcs', warg: 'wargs', troll: 'trolls', powderGoblin: 'powder goblins', golem: 'a forest golem',
   harpy: 'harpies', necromancer: 'a necromancer', siegeGiant: 'siege giants', wyvern: 'a wyvern', zombear: 'zombie bears' };
 /** For the player: who joins the raiders in wave `n`, or nothing. */
@@ -178,7 +178,7 @@ export function horde(army: Exclude<Army, 'classic'>, n: number, level: Level, v
 
   const here = (k: RaiderType) => n >= arrives('fantasy', k, village);
   const trolls = !here('troll') ? 0 : Math.min(10, 1 + Math.floor(n / 6)), led = !!(intel || castle), milestone = great(n);
-  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, ...(here('warg') && { warg: 6 }), ...(here('orc') && { orc: 5 + elite }), ...(here('bowman') && { bowman: 5 }), ...(here('shield') && { shield: 4 }) };
+  const elite = Math.min(5, Math.floor(n / 12)), ranks = { footman: 10 - elite, ...(here('warg') && { warg: 6 }), ...(here('orc') && { orc: 5 + elite }), ...(here('orcbow') && { orcbow: 5 }), ...(here('shield') && { shield: 4 }) };
   const { special, debut } = specialists('fantasy', n, village), finale = !village && n === LAST_WAVE;
   const orders = { finale, n, army, seed, chief: chief(army, intel), castle, intel, merciless, ranks, engines, machines: n >= arrives('fantasy', 'bastion', village) ? ['bastion'] as Machine[] : [], slots: 1, special: trolls > 1 ? [...special, ['troll', trolls] as [RaiderType, number]] : special,
     debut: [...debut, ...newcomers('fantasy', n, village).filter(k => Object.hasOwn(ranks, k) || k === 'bastion')] as (RaiderType | Machine)[] };
@@ -198,7 +198,7 @@ export function horde(army: Exclude<Army, 'classic'>, n: number, level: Level, v
   if (trolls) raid.recruit('troll');
   if (finale) for (const type of ['siegeGiant', 'wyvern'] as const) raid.recruit(type);
   // A supporting rank takes priority over a second troll in a small raid.
-  for (const type of ['bowman', 'shield'] as const) if (here(type)) raid.recruit(type);
+  for (const type of ['orcbow', 'shield'] as const) if (here(type)) raid.recruit(type);
   if (!led && !debut.length) raid.recruit('troll', trolls - 1); // else whoever is new gets the money first
   if (led) muster(raid, orders);
   else { guests(raid, 'fantasy', n, village); if (debut.length) raid.recruit('troll', trolls - 1); raid.fill(ranks); }

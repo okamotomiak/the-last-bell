@@ -47,11 +47,11 @@ export class PlateRise {
   private t = 0; private face = false; private turn = 0; private sword = false;
   /** Looks whether he is getting up at that tick, and from what. Gives the way he is drawn to face, or nothing. `yaw`*/
   at(r: Recording, slot: number, type: string, tick: number, a: ArrayLike<number>): number | undefined {
-    this.by = 0; const code = Math.floor(a[8] + 1e-3), now = stands(a); if (code === ANIM.down || now < LIES) return;
+    this.by = 0; const code = Math.floor(a[8] + 1e-3), now = stands(a); if (code === ANIM.down || code === ANIM.crawl || now < LIES) return;
     let t = 0, high = now, busy = code === ANIM.move ? -1 : 0;
     for (let u = tick - 1; ; u--) {
       if (++t > OVER || u < 0 || !pose(r, slot, u, frameAt(r, u), NOW)) return;
-      const c = Math.floor(NOW[8] + 1e-3), up = stands(NOW); if (c === ANIM.down) return;
+      const c = Math.floor(NOW[8] + 1e-3), up = stands(NOW); if (c === ANIM.down || c === ANIM.crawl) return; // whoever crawled under something has his own way up: crawling.ts
       if (busy >= 0 && c !== ANIM.move) busy = t; // since when he has something else to do
       if (up < LIES) break; high = Math.max(high, up);
     }

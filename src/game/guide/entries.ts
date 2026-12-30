@@ -15,7 +15,7 @@ import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
 import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, hireCount, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
-import { DRIVE, LASTS, NEAR, REST } from '../../sim/wind.ts';
+import { DRIVE, LASTS, NEAR, REST, SPRINT } from '../../sim/wind.ts';
 import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
@@ -276,7 +276,7 @@ piece('gates', 'stairs', [['Reaches', '2 to 2.8 m']], {
 // ---- the village ----
 house('farm', [], {
   what: 'Beds of grain and greens. The farm feeds everyone, and food is what brings new people in.',
-  how: ['Two villagers hoe the beds. With one of them you get half as much, and with nobody you get nothing.', 'Food pays for soldiers as well. When a house has a free place, a new villager also asks for a little food before they move in.'],
+  how: ['Up to two villagers hoe the beds. They give the farm extra attention when food runs low.', 'Food pays for soldiers as well. When a house has a free place, a new villager also asks for a little food before they move in.'],
   steps: ['Pick Farm under Village and set it on open ground.', 'Wait for it to go up. Villagers without work walk over by themselves.', 'Select the farm to send more people there, or fewer.'],
   good: ['Your first building. Nothing grows without people', 'Paying for archers, guards and knights', 'Crop rotation, an idea that adds a third'],
   bad: ['Torchbearers. A farm in front of your wall is the first thing they reach', 'Hiding. Nobody works while raiders are inside'], also: ['house', 'villager', 'torch'],
@@ -332,7 +332,7 @@ house('store', [['Adds room for', `${BASE.store} of each`]], {
 });
 house('study', [], {
   what: 'A workshop with a round roof where two villagers work out new ideas.',
-  how: ['Open Ideas and choose one. You pay at once, and the work goes on while the siege does.', 'Only one idea is worked out at a time. A second workshop makes it go faster, because all the people in them share the same idea.', 'If you stop early, you get back the part that was not used.'],
+  how: ['Open Ideas and choose one. You pay at once, and the work goes on while the siege does.', 'Only one idea is worked out at a time. A second workshop makes it go faster, because all the people in them share the same idea.', 'If you stop early, you get back the part that was not used. Villagers find other work while the workshop is idle.'],
   steps: ['Build a workshop after your first farm and a wall.', 'Open Ideas [({ideas})|] and pick something from one of the five branches.', 'Follow a branch to the end for its best piece, such as knights or the mangonel.'],
   good: ['Stone, traps, engines and better soldiers', 'Small steady gains such as Frame saws and Crop rotation'],
   bad: ['Nobody at work. The idea waits until someone comes', 'Torchbearers. Keep it close to the bell'], also: ['quarry', 'knight', 'mangonel'],
@@ -341,7 +341,7 @@ house('study', [], {
 house('healer', [['Reaches', '14 m']], {
   what: 'A quiet house with a herb garden. The healer gets your wounded back on their feet.',
   how: ['Wounds close by themselves when no raider is near, but slowly. Within reach of a healer they close about five times as fast.', 'As health comes back the wounds go too, so a limping guard walks straight again.'],
-  steps: ['Work out Healer in the Village branch of Ideas.', 'Build it near where your soldiers stand, and leave one villager to work there.', 'Use Fall back between waves to bring the wounded closer.'],
+  steps: ['Work out Healer in the Village branch of Ideas.', 'Build it near where your soldiers stand. A villager comes to work when someone nearby is hurt.', 'Use Fall back between waves to bring the wounded closer.'],
   good: ['Keeping the same guards for many waves', 'Knights, who are dear to replace'],
   bad: ['Being too far from the fight', 'Raiders inside the wall. The healer hides like everyone else'], also: ['wounds', 'guard', 'knight'],
   know: { text: 'At the ruins of Soutra hospital in Scotland, diggers found seeds of hemlock, henbane and opium poppy together. Some researchers think monks mixed them to put people to sleep before an operation.', source: 'The Scotsman', url: 'https://www.scotsman.com/whats-on/arts-and-entertainment/medical-mysteries-of-scotlands-medieval-hospital-unearthed-596193' },
@@ -749,8 +749,17 @@ unit('demolitionist', [['Cable reach', '9 m'], ['Fuse', '3 s'], ['Blast', '3.8 m
 });
 unit('villager', [], {
   what: 'The people you are doing this for. They farm, saw, cut stone, think and heal.',
-  how: ['A villager without work walks to the first building with a free place. Every soldier you hire was a villager a moment before.', 'When raiders get inside, villagers run and hide. Nothing comes in until it is quiet again.'],
-  steps: ['Build houses and farms and they come by themselves.', 'Select a building to choose how many work there.', 'Select a soldier and press Back to village work to turn them into a villager again.'],
+  how: [
+    'Villagers choose jobs as supplies and needs change. With practice they gain up to three ranks in a trade, each worth 4% more work. Their traits give each of them a small advantage.',
+    'When raiders get inside, villagers take cover. If the bell is threatened, one or two healthy volunteers try to defend it. Between attacks, neighbours can help the badly wounded to safety and give first aid.',
+    'Spare hands mend damaged structures between raids at the normal price, keeping wood and stone in reserve. A skilled refugee can join after a raid if you have a spare bed and 8 food beyond your reserve.',
+  ],
+  steps: [
+    'Open Village at the population count. Pick a villager to see their history and skills. Prefer gives first pick when work is available. Never rules a job out. Reset to Auto clears personal orders.',
+    'Use the plus and minus on any workplace to set its limit. Under Work area, drag or mark two corners to keep jobs inside a part of the yard.',
+    'Under Orders, choose Shelter to call everyone in or Rally to post volunteers at the bell. Choose Auto to stand them down. Set repairs to Manual or refugees to Ask if you want to decide each time.',
+    'Select a soldier and choose Back to village work to return them to their old trade.',
+  ],
   good: ['Everything that pays for your defence'], bad: ['Hiring too many soldiers. Then nobody is left in the fields', 'A wall with a hole in it, since work stops each time someone gets in'], also: ['house', 'farm', 'torch'],
   know: { text: 'After the Black Death workers were scarce and asked for better pay. In 1351 an English law fixed their wages and ordered stocks built in every town for those who refused. Wages rose anyway.', source: 'Statute of Labourers, Fordham University', url: 'https://sourcebooks.web.fordham.edu/seth/statute-labourers.asp' },
 });
@@ -790,7 +799,7 @@ raider('warg', [['Army', 'Fantasy'], ['Leap', 'Half a post']], {
 });
 raider('orcbow', [['Army', 'Fantasy']], {
   what: 'An orc with a bow. It hangs back and picks off your people who have no cover.',
-  how: ['Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
+  how: ['Orc archers join Fantasy in wave four.', 'Where your people must stand on what you built, it looks for anyone standing in the open: on a bare pile, a deck with nothing in front, or the ground.', 'Someone with solid cover in front shows only to shoot. Any timber or stone will do, and the bigger it is the fewer arrows find them.'],
   steps: ['It stops 7 to 17 metres away.', 'It shoots your archers first.', 'When the way to the bell is open it comes too.'],
   good: ['Archers on a bare pile of stones', 'A deck with no shields'],
   bad: ['Tall cover along the wall walk', 'Your own archers, who outshoot it from behind cover'], also: ['bowman', 'merlon', 'archer'],
@@ -852,7 +861,7 @@ raider('ladder', [['Wall height', `up to ${m(TOP)}, or ${m(GREAT)} at a great ca
   bad: ['A guard on the wall, who pushes the ladder off', 'Archers while he is carrying or climbing', 'A wall too high for the ladder'], also: ['ladder', 'guard', 'stone'],
   know: { text: 'One night in March 1314, about thirty men climbed the north face of Edinburgh’s castle rock and went over the wall on rope ladders. Their guide knew the way because he used to slip out to meet his sweetheart.', source: 'Edinburgh Castle', url: 'https://blog.edinburghcastle.scot/750-years-of-robert-the-bruce/' },
 });
-raider('bowman', [], {
+raider('bowman', [['Army', 'Classic']], {
   what: 'A raider who stays back and shoots at your people.',
   how: ['He stops well back, at a spot from which he can see one of your people. Once the way in opens, he looks for a reachable wall or platform with a clear shot. He prefers exposed targets and shoots at knights when nobody else is in sight.', 'He has little health and does not like a close fight. Left alone, he slowly empties your walls.'],
   steps: ['He finds a spot 7 to 17 metres away.', 'He shoots again and again, at your archers first.', 'When the way to the bell is open he comes too.'],
@@ -1111,10 +1120,10 @@ add('nerve', 'morale', 'Morale', 'hold', [['A captain steadies', 'within ' + CAP
 });
 add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with one raider close`], ['Guard', `${LASTS.guard} s`], ['Knight', `${LASTS.knight} s`], ['Relief knight', `${Math.round(DRIVE * 100)}% for each charge, on foot like a knight`], ['Full rest', `${REST} s away from raiders`]], {
   what: 'Raiders lose heart, but your own people never run. What wears them down is raiders close by. A thin line gives way under steady pressure, and a deep one lasts.',
-  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.'],
+  how: ['Stamina falls while raiders are within ' + NEAR.close + ' m, and faster with two or three at once. Below half they are winded: slower, and they miss a little more. Below a quarter they are spent. Then they strike far slower, miss often and leave themselves open, and a spent pikeman cannot stop a charge.', 'They get their breath back with no raider within ' + NEAR.rest + ' m. A wall or a shut gate between them counts as away. Shooting, repairs and walking cost nothing. In a formation the back ranks catch their breath behind the front, slowly.', `[Double right click|Tap twice] where they should go, and they run there, ${Math.round((SPRINT.pace - 1) * 100)}% faster. That empties their stamina in ${Math.round(1 / SPRINT.cost)} s, for archers too, and once they are spent they walk the rest. Giants never run.`],
   steps: ['Select somebody. The ring at their feet empties as they tire. It goes from green to yellow to red.', 'A group shows the same as a small bar on its button.', '[Click|Tap] one person to read their stamina.'],
   good: ['Stand pikes three or four deep where most raiders come', 'Pull a tired group back before the bar is red, once a fresh one stands in the gap', 'Slow the raid with traps and arrows so that fewer reach the line at once'],
-  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
+  bad: ['Knights hit hardest and tire soonest', 'One or two ranks in a gap hold a small raid, not a long one', 'Whoever runs to a fight arrives tired', 'Raiders do not tire this way. Break their morale instead', 'In the Long Siege everyone lasts twice as long, and in the challenges nobody tires'], also: ['pikeman', 'formations', 'morale'],
   know: { text: 'In 2011 researchers put people in copies of 15th century armour on a treadmill. Walking and running took more than twice as much energy as without it, partly because the legs carry their own share of the steel.', source: 'University of Leeds', url: 'https://www.leeds.ac.uk/news/article/2259/heavy-metal-hardens-battle' },
 });
 

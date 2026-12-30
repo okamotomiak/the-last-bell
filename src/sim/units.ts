@@ -20,7 +20,7 @@ import { War, prey, raiderBrain, raiderInit } from './raiders.ts';
 import { defenderBrain, defenderInit, defendersBefore } from './defenders.ts';
 import { ARROW, judged } from './shots.ts';
 import { CAPTAIN_RADIUS, COMBAT, combatMood, nerveLeft, type Fear } from './morale.ts';
-import { tire, tires, weary } from './wind.ts';
+import { tire, tires, weary, running, SPRINT } from './wind.ts';
 import { react, shaken, type Resolve } from './panic.ts';
 import { HALT } from './volley.ts';
 import { Horde, own, tipped } from './horde.ts';
@@ -59,7 +59,7 @@ export { FOLK };
 const THROWN = /throwing knife/;
 const CRAWLS = 5 * HZ, CRAWL = 2;
 /** People whose middle is far above everyone else's: compare feet, not centres. */
-const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
+export const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || vast(u);
 /** Collision groups: solid to everything, or to everything but other people. */
 const SOLID = 0x0001ffff, THIN = 0x0002fffe,
   /** settled zombie bodies: falling bodies land on them, walkers and the pile itself pass through */
@@ -549,13 +549,13 @@ export class Units {
   private show(u: Person) { if (!u.pose && loaded(u)) { u.pose = ANIM.carry; u.poseT = 0; } u.b.load = u.cap / this.sim.T.capture; u.b.hp = clamp(u.hp / u.maxHp, 0, 1); const pose = posed(u); u.b.aux = pose + (pose === u.pose ? clamp(u.poseT, 0, 0.99) : pose === ANIM.cower ? DUCKS : 0); const m = this.nerve(u); if (m !== u.mood) this.sim.mood({ tick: this.sim.tick, id: u.id, v: (u.mood = m), why: u.dread }); }
 
   // ---- routes ----
-  note(u: Person, state: AgentState, reason: string, route = false) {
+  note(u: Person, state: AgentState, reason: string, route = false, patient?: string) {
     // A reachable chase, a fight (including pack duels), or a way out spends
     // this animal. Keep that fact even if it later waits for another target.
     if (u.b.animal && (state === 'seek' || state === 'fight' || state === 'retreat')) u.mem.loosed = 1;
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
-    this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts,
+    this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts, ...(patient && { patient }),
       ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
@@ -705,7 +705,7 @@ export class Units {
     }
     if (hop && !u.seat && !u.hold && this.scramble(u, feet)) return;
     // tired legs slow down, and come back with rest
-    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
+    const tired = 0.62 + 0.38 * Math.min(1, u.stamina * 1.6); let sp = (u.size ? 0.88 : 1) * S.T.raiderSpeed * u.pace * (0.92 + (u.seed % 17) / 100) * tired * (u.side === 'raid' ? this.roadPace : 1) * (running(u) ? SPRINT.pace : 1) * u.slow * (u.mem.laden ? Number(u.mem.laden) : 1) * u.limp * (u.limp < .5 && (wx || wz) && crawls(u) ? haul(this, u) : 1) * gain * (u.side === 'raid' && u.mem.job === 'go' && this.exposed(p.x, p.z) ? 1.4 : 1), ax = 0, az = 0;
     const g = u.mem.job !== 'go' && S.tick - Number(u.mem.gt ?? -99) < 90 ? this.find(u.mem.guard as string) : undefined; if (g && able(g) && Math.hypot(g.x - p.x, g.z - p.z) < 4 && (g.x - p.x) * wx + (g.z - p.z) * wz < 0.5) sp *= 0.45; // a covered friend lets the shield get ahead, but not once a way in is open
     if (S.cartTracks.length && u.type !== 'warg' && u.type !== 'zombear' && !tall(u)) {
       const crossing = railPose(S.cartTracks, p.x, feet, p.z, wx, wz, (u.hh+u.r)*2);
@@ -1109,7 +1109,7 @@ export class Units {
     }
     this.contribution(u,amount,by);
     const chip = u.type === 'golem' && !off && amount < 1 && u.hp > amount; if (chip) { u.hp -= amount; return rattle(this, u, amount); } // a scratch on the stone
-    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; let says = '';
+    const S = this.sim, p = this.at(u), name = this.name(u); u.hp -= amount; S.realm?.injured(u); let says = '';
     if (u.b.animal === 'bear') this.bears.interrupted(this, u, by);
     const source = S.body(by), attacker = source?.animal;
     const action = attacker ? fittings[attacker].label + (attacker === 'dog' ? ' bit ' : ' mauled ') + name : undefined;

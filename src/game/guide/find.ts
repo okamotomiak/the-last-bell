@@ -17,7 +17,7 @@ export const setOf = (id: string) => SETS.find(s => s[1].includes(id))?.[0];
 /** What raiders can be filtered by. Somebody who marches in two armies has both. */
 export const TAGS = {
   classic: { name: armyName.classic, ids: ['footman', 'axeman', 'shield', 'ladderman', 'crew', 'torch', 'bowman', 'mountedArcher', 'captain', 'blackKnight', 'sapper', 'stealthGrappler', 'dornak', 'batSwarm'] },
-  fantasy: { name: armyName.fantasy, ids: ['footman', 'shield', 'bowman', 'orc', 'orcbow', 'necromancer', 'powderGoblin', 'troll', 'siegeGiant', 'golem', 'warg', 'harpy', 'wyvern'] },
+  fantasy: { name: armyName.fantasy, ids: ['footman', 'shield', 'orc', 'orcbow', 'necromancer', 'powderGoblin', 'troll', 'siegeGiant', 'golem', 'warg', 'harpy', 'wyvern'] },
   zombies: { name: 'Zombies', ids: ['zombie', 'zombear'] },
   walls: { name: 'Breaks walls', ids: ['axeman', 'orc', 'sapper', 'powderGoblin', 'troll', 'siegeGiant', 'golem', 'dornak'] },
   climbs: { name: 'Gets over walls', ids: ['ladderman', 'zombie', 'stealthGrappler', 'warg', 'zombear'] },

@@ -22,7 +22,7 @@ export const TUNE = {
 export type Tune = typeof TUNE;
 
 /** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
-export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17, pull: 18, /** walking with the shield raised at a shooter */ wall: 19, /** walking with the shield held flat overhead */ roof: 20, vault: 21, crawl: 22 } as const;
+export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17, pull: 18, /** walking with the shield raised at a shooter */ wall: 19, /** walking with the shield held flat overhead */ roof: 20, vault: 21, crawl: 22, bandage: 23, patient: 24, escort: 25 } as const;
 
 /** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
@@ -120,7 +120,7 @@ export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
 /** What one person is doing and why. route is flat x,y,z. */
-export interface AgentNote { site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
+export interface AgentNote { patient?: string; site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
 export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side; /** a trebuchet's arm from now on, see Cast in trebuchet.ts */ cast?: number[] }
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };
@@ -163,11 +163,12 @@ export type Command =
   | { type: 'rig'; id: string; rig?: import('./model.ts').Rig }
   | { type: 'releaseLogs'; id: string; cancel?: boolean }
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
-  | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; then?: true; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form; /** and they fight whoever they meet on the way */ fight?: true }
-  | /** own soldiers go for one raider or engine, wherever soldiers can be sent */ { type: 'attack'; ids: string[]; id: string; /** once they have done what they are at, see line.ts */ then?: true }
+  | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; then?: true; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form; /** and they fight whoever they meet on the way */ fight?: true; /** running, until they are there or out of breath */ run?: true }
+  | /** own soldiers go for one raider or engine, wherever soldiers can be sent */ { type: 'attack'; ids: string[]; id: string; /** once they have done what they are at, see line.ts */ then?: true; run?: true }
   | /** own soldiers stop where they are. With `hold` they never leave the spot, whoever comes near */ { type: 'stay'; ids: string[]; hold?: true }
   | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null; /** instead of `id`: on this spot, whoever is there or not */ at?: import('./model.ts').V3; then?: true }
   | { type: 'fire'; on: boolean } | { type: 'holdFire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
+  | import('./villagers.ts').VillageOrder
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
   | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

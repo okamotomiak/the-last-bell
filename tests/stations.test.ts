@@ -6,7 +6,7 @@ import { BuildingArt } from '../src/game/view/buildings.ts';
 import { WorkPose, Stations } from '../src/game/view/work.ts';
 import { newRecording, frameAt, indexOf } from '../src/game/recording.ts';
 import { pen } from '../src/game/view/batch.ts';
-import { ANIM } from '../src/sim/tune.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
 import { SPEC } from '../src/sim/model.ts';
 import { newVillage, longScenario, SITE } from '../src/sim/village.ts';
 import { RAPIER, Simulation } from './people.lab.ts';
@@ -58,26 +58,38 @@ test('staff follow their actual building at rotated doors, in legacy replays and
     Object.assign(bp.pieces[1], {kind, id, yaw: 90, y: SPEC[kind].size[1]/2});
     delete village.sites['lumber-1'];
     village.sites[id] = {done: 1, want: SITE[kind].hands};
+    // The workshop and healer release their staff as soon as their work ends.
+    if (kind === 'study') village.study = { id: 'masonry', left: 20 };
     const sc = longScenario(village), sim = new Simulation(RAPIER, bp, sc, {});
     try {
-      for (let i = 0; i < 300; i++) sim.step();
+      if (kind === 'healer') sim.units.find('guard-1')!.hp -= 1;
+      // A skilled hand may walk further. Seek to a recorded stroke after the
+      // whole crew reaches this door, before anybody leaves to deliver goods.
+      let worked = 0;
+      while (sim.tick < 10 * HZ && worked < HZ / 2) {
+        sim.step();
+        const onSite = sim.realm!.villagers.filter(u => u.mem.at === id && u.state === 'work');
+        worked = onSite.length === SITE[kind].hands ? worked + 1 : 0;
+      }
+      assert.equal(worked, HZ / 2, kind);
+      const stroke = sim.tick - HZ / 4;
       const r = newRecording(1, bp, sc), out = sim.drain();
       r.frames = out.frames;
       r.notes = out.notes;
       for (const b of out.bodies) r.bodies[b.slot] = b;
       const idx = indexOf(r), stations = new Stations();
       const at = (t: number) => stations.prepare(r, idx, t, frameAt(r,t));
-      at(255);
+      at(stroke);
       assert.equal(stations.workers.size, SITE[kind].hands, kind);
       for (const [slot, job] of stations.workers) {
         assert.equal(job.kind, kind);
-        assert.equal(idx.note(r.bodies[slot].id,255)?.site, id);
+        assert.equal(idx.note(r.bodies[slot].id, stroke)?.site, id);
       }
       const original = [...stations.workers.values()].map(j=>j.tool.clone());
       for (const note of r.notes) delete note.site;
       at(0);
       assert.equal(stations.workers.size, 0);
-      at(255);
+      at(stroke);
       assert.deepEqual([...stations.workers.values()].map(j=>j.tool), original);
     } finally { sim.free(); }
   }

@@ -1,5 +1,6 @@
 import { promote as choose, readCareer } from '../sim/veterans.ts';
 import { scoreKey, type Army } from '../sim/armies.ts';
+import { earned } from './feats.ts';
 import { chapter } from '../sim/campaign.ts';
 import { cardType, skipAll } from './campaign/lessons.ts';
 import { JOURNEY_KEY, campaignYard, firstJourney, readJourney, reached, victory, type Journey } from './campaign/journey.ts';
@@ -11,7 +12,7 @@ import { dialsToOptions } from '../sim/simulator.ts';
 import type { Call } from '../sim/saddle.ts';
 import type { SurvivalMap } from '../sim/survivalMaps.ts';
 import type { LongMap } from '../sim/longMaps.ts';
-import { applyResult, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import { applyResult, award, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced, rewound, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
@@ -672,7 +673,7 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   }
   if (m === 'simulator') p.lab = { ...s.lab, [s.slot]: { rec: r, dials: s.dials } };
   if (m === 'survival' && s.sv && res && survey) {
-    const first = !s.sv.won, sv = settle(applyResult(s.sv, { ...res, events: r.events, survey })), old = s.bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
+    const first = !s.sv.won, held = applyResult(s.sv, { ...res, events: r.events, survey }), sv = settle(award(held, earned(r, held.history).keys())), old = s.bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
     if (!sv.practice && (!old || sv.best > old.score || done > old.wave)) { p.bests = { ...s.bests, [scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null);
   }
   useGame.setState(p);

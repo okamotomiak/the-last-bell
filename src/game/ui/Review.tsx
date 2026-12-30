@@ -176,7 +176,7 @@ export function Picked({ children }: { children?: ReactNode }) {
 }
 /** What soldiers can be told, and quick ways to take more of them along. */
 function Squad({ kinds, many }: { kinds: string[]; many?: boolean }) {
-  return <><p className="dim">{coarse() ? 'Tap ground or a wall to move, or a raider to attack.' : 'Right click ground or a wall to move, or a raider to attack.'}{!coarse() && ' Drag a box to select more.'}{!coarse() && many && ' Right drag lays out their front.'}</p>
+  return <><p className="dim">{coarse() ? 'Tap ground or a wall to move, or a raider to attack. Tap twice and they run.' : 'Right click ground or a wall to move, or a raider to attack. Twice, and they run.'}{!coarse() && ' Drag a box to select more.'}{!coarse() && many && ' Right drag lays out their front.'}</p>
     {treatment(2) && <SquadControls kinds={kinds} />}</>;
 }
 /** "3 × Shield bearer, 1 × Axeman", or the names when there are only one or two. */

@@ -19,6 +19,7 @@ import { alive, creditsAt, capLeader, headTick, isFailure, type Recording } from
 import { clockAt, coarse, order, player, small, useGame } from '../store.ts';
 import { RAIDERS, clock, coming, isDown, isFoe, marksOf, nextWave, raidRanks, runsOf, threatAt } from '../story.ts';
 import { noteOn, trapRead, type Cause } from '../trapRead.ts';
+import { fresh } from '../feats.ts';
 import { usePhone, B, Kbd, Meter, useKey, usePick, useTick } from './bits.tsx';
 import { Adjust, Tip } from './Build.tsx';
 import { Cards, Squad } from './Touch.tsx';
@@ -44,9 +45,16 @@ function Counter({ title, children, className }: { title: string; children: Reac
     onClick={() => useGame.getState().say(title)}>{children}</button>;
 }
 
+/** Tells of an achievement the moment it is earned on screen. The siege is worked out ahead of that. */
+function useFeats(r: Recording | null) {
+  const sv = useGame(g => g.sv), told = useRef({ id: -1, ids: new Set<string>() }), n = r?.events.length ?? 0, list = useMemo(() => r && sv && r.scenario.id === 'survival' ? fresh(r, sv) : [], [r, sv, n]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (r && told.current.id !== r.id) told.current = { id: r.id, ids: new Set() };
+  const due = list.filter(f => f.tick <= player.cursor && !told.current.ids.has(f.feat.id)).map(f => f.feat), key = due.map(f => f.id).join();
+  useEffect(() => { if (!key) return; for (const f of due) told.current.ids.add(f.id); useGame.getState().say(`${due.length > 1 ? 'Achievements' : 'Achievement'}: ${due.map(f => f.name).join(', ')} · +${due.reduce((s, f) => s + f.points, 0)} score`); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+}
 /** Top bar during a siege: time, raiders, bell, and the one thing to watch. */
 export function Status() {
-  useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
+  useTick(); const r = useGame(g => g.rec), last = useRef({ text: '', at: 0 }); useFeats(r); if (!r) return null; const c = player.cursor, t = timeOf(c), L = capLeader(r, c), over = r.result && c >= r.result.tick ? r.result : null, th = threatAt(r, c), now = performance.now();
   const { active, waiting } = raidRanks(r, c);
   const horde = r.scenario.id === 'survival' && r.scenario.groups.some(g => g.type === 'zombie');
   if (th.spatial) last.current = { text: '', at: 0 };

@@ -61,6 +61,7 @@ import { fxSmooth, fxCloth } from './material.ts';
 import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
 import { tempo } from './shooting.ts';
+import { careHands } from './firstAid.ts';
 import { handsOn } from './bastion.ts';
 import { TowerCrossing, landingAt, CrewGrips, EngineArt, joint, WheelTrack } from './engines.ts';
 import { BuildingArt } from './buildings.ts';
@@ -453,7 +454,8 @@ export class Painter {
       if (isKnight(b.type)) this.overBody(false, t); if (code !== ANIM.down) cues(r, this.idx!, b, t);
       if (b.type === 'stealthGrappler') takesKnife(r, this.idx, b.id, b.slot, t, at);
       const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); const haul = b.side !== 'home' ? haulOf(r, this.idx!, b, at, t, tall / 1.74, seed) : undefined; takesHaul(haul); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
-      this.people.paired = acting(r, b.slot, t); this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : heavy && this.plate.by > .3 || code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
+      this.people.paired = acting(r, b.slot, t); this.people.leansOn = careHands(r, this.idx!, b, at, code, t);
+      this.people.draw((b.type ?? 'footman') as 'footman', M.compose(V, Q, S.set(1, 1, 1)), job ? ANIM.climb : heavy && this.plate.by > .3 || code === ANIM.carry && b.side !== 'home' ? ANIM.move : code, code === ANIM.shoot ? tempo(at[8] - code, seed) : at[8] - code, this.speed(r, b.slot, fi), w, t / HZ, by / HZ, seed, at[9],
         gets || heavy ? 0 : flop, this.s.wind, tall / 1.74, activeWounds(this.idx!, b.id, t, this.injuries), t, exact && flop < .1 && code === ANIM.move ? this.leans(r, b.slot, t) : undefined, undefined, haulBar(haul), lame ? undefined : duel, undefined, job ?? lame);
       forget();
     }
@@ -1521,7 +1523,9 @@ export class Painter {
     const tracked = hulk(b.type) && !down && !pen.ghost && !!this.idx?.barbs.length;
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed || tracked ? this.people.model(b.type!, seed) : undefined, nth = mine?.n ?? 0;
     const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? tossAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
-    this.people.leansOn = pushing && !down && s.rec && this.idx ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : undefined;
+    this.people.leansOn = !down && s.rec && this.idx
+      ? pushing ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : careHands(s.rec, this.idx, b, a, code, s.tick)
+      : undefined;
     const shooting = code === ANIM.shoot ? this.idx?.note(b.id, s.tick)?.reason : undefined;
     this.people.plunging = !!shooting?.startsWith('Rain of');
     const how: Parameters<PeopleArt['draw']> = [(b.type === 'golem' ? 'troll' : b.type ?? 'footman') as 'footman', at, code, down && !lies ? elapsed : code===ANIM.crank && bar ? (s.tick%80)/80 : code === recorded ? code === ANIM.shoot ? riding > .5 ? this.dornaks.tempo(a[8] - code) : tempo(a[8] - code, seed) : a[8] - code : (s.tick % 80) / 80, speed, w, s.time, dt, seed, a[9], flop, s.wind, tall / 1.74, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : this.scars.get(b.id), s.tick, lean, lift, bar, lame ? undefined : duel, !lies && (down || flop || w.lies) ? floor : undefined, job ?? climb ?? lame ?? over, span,

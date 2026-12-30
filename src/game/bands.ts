@@ -71,12 +71,12 @@ function note(ids: string[], drill?: Drill) {
   const list = bands(), mine = bandOf(ids, list); put(list.map(b => (b === mine ? { ...b, drill } : b.ids.every(i => ids.includes(i)) ? { ...b, drill: undefined } : b))); useBands.setState({ loose: mine || !drill ? null : { ids, drill } });
 }
 /** Sends the selected soldiers in their formation. Without one they go as they are, and nothing is sent here. */
-export function marchInForm(ids: string[], at: V3, change?: Partial<Drill>, fight?: true, then?: true): boolean {
+export function marchInForm(ids: string[], at: V3, change?: Partial<Drill>, fight?: true, then?: true, run?: true): boolean {
   const was = drillOf(ids); if (ids.length < 2 || (!was && !change?.shape)) { note(ids); return false; }
   const d: Drill = { shape: 'wall', yaw: 0, ...was, ...change, at }; if (!widens(d.shape)) delete d.wide;
-  if (!give(ids, d, undefined, fight, then)) return false; note(ids, d); return true;
+  if (!give(ids, d, undefined, fight, then, run)) return false; note(ids, d); return true;
 }
-const give = (ids: string[], d: Drill, back?: true, fight?: true, then?: true) => { const form: Form = { shape: d.shape, yaw: d.yaw, ...(d.wide ? { wide: d.wide } : {}), ...(back ? { again: true } : {}) }; return order({ type: 'move', ids, x: d.at[0], y: d.at[1], z: d.at[2], form, ...(fight && { fight }), ...(then && { then }) }); };
+const give = (ids: string[], d: Drill, back?: true, fight?: true, then?: true, run?: true) => { const form: Form = { shape: d.shape, yaw: d.yaw, ...(d.wide ? { wide: d.wide } : {}), ...(back ? { again: true } : {}) }; return order({ type: 'move', ids, x: d.at[0], y: d.at[1], z: d.at[2], form, ...(fight && { fight }), ...(then && { then }), ...(run && { run }) }); };
 /** Which way soldiers here should look at first: to the nearest raider, or else to where raiders come from. */
 export function outlook(at: V3): number {
   const g = G(), r = g.rec!, f = frameAt(r, player.cursor), e = r.scenario.entry; let to = [(e.x0 + e.x1) / 2, e.z0], best = 30;

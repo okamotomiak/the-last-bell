@@ -25,6 +25,12 @@ It plays with a mouse and keyboard, or by touch on tablets and phones held sidew
 | Sandbox | Everything unlocked, and you set the siege |
 | Simulator | Change gravity, materials and the crowd, then compare two runs |
 
+### Village life in The Long Siege
+
+Select the population count to open **Village**. The siege pauses while you read. Villagers choose work automatically. To guide one person, open **People** and set a job to **Prefer** or **Never**. **Reset to Auto** hands those choices back. **History** shows what they have learned and who they have helped.
+
+Under **Orders**, sound the alarm, manage repairs or decide who can move in. Under **Work area**, drag or tap two corners to mark where villagers take jobs. They can still cross the line to deliver goods or reach shelter.
+
 ### Campaign playtest
 
 For development, start with [[docs/campaign-systems|the campaign systems guide]] for code, asset rebuilds, saves and tests.

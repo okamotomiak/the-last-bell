@@ -1,3 +1,4 @@
+import { readLife, type VillageLife, type WorkRow } from './villagers.ts';
 import { spikeCost } from './spikes.ts';
 import { isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
@@ -198,7 +199,7 @@ export function waveOf(seed: number, n: number, level: Level, army: Army = 'clas
 export const gapAfter = (n: number, level: Level) => Math.max(46, 78 - n * 1.2) * (n % 5 === 0 ? 1.45 : 1) * { easy: 1.15, normal: 1, hard: 0.92 }[level];
 
 // ---- the saved state ----
-export interface Site { expanded?: boolean; done: number; want: number; waiting?: number; /** a barracks: who is ordered, seconds left for the first, and where they gather */ queue?: UnitKind[]; left?: number; flag?: V3 }
+export interface Site { expanded?: boolean; done: number; want: number; waiting?: number; /** a barracks: who is ordered, seconds left for the first, and where they gather */ queue?: UnitKind[]; left?: number; trainee?: string; flag?: V3 }
 export type Scar = { x: number; z: number; kind: 'ash' | 'dent' | 'path' };
 export const SCAR_LIMIT = 96;
 export const stageOf = (wear: number) => wear >= 0.8 ? 2 : wear >= 0.55 ? 1 : 0;
@@ -214,7 +215,7 @@ export function forecast(seed: number, seconds: number) {
 export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** a Dornak's riders still on its back */ crew?: number; /** shared bell progress in solo seconds */ cap?: number }
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 10;
-export interface Village {
+export interface Village extends VillageLife {
   rounds?: Quiver; empty?: Supply['empty']; intel?: Intel; scouting?: Observations; /** the castle as the scouts saw it when the last raid ended */ scouted?: Castle; /** the commander holds nothing back */ merciless?: true;
   army?: Army;
   /** the ground it is fought on, the pass when left out */ map?: LongMap;
@@ -251,6 +252,9 @@ export const HELP: Record<Call, { name: string; price: Price; needs: string; res
 };
 /** What the screen shows, sent twice a second. */
 export interface Ledger extends Village {
+  roster: WorkRow[];
+  /** Why an otherwise useful workplace is waiting for work. */
+  pausedSites: Record<string, string>;
   /** Recently placed, intact pieces still eligible for a full refund. */
   fullRefunds?: string[];
   reserves?: number;
@@ -317,8 +321,14 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
     return { ...u, wounds, held, career:u.kind === 'villager' ? undefined : readCareer(u.career,held) }; });
   const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
     const [bx, , bz] = land.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, land, b.rubble)) continue; pieces.push(p); break; } }
-  const armed = (o?: Site): Partial<Site> => { const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE), flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined; return { queue, flag, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined }; };
-  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'house' && v.sites[p.id]?.expanded === true ? { expanded: true } : {}), ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, 9) ? v.sites[p.id].want : SITE[p.kind as BuildingKind].hands }]));
+  const available = new Set(units.filter(u => u.kind === 'villager').map(u => u.id));
+  const armed = (o?: Site): Partial<Site> => {
+    const queue = (Array.isArray(o?.queue) ? o.queue : []).filter(k => Object.hasOwn(ARMS, k)).slice(0, LINE);
+    const flag = Array.isArray(o?.flag) && o.flag.length === 3 && o.flag.every(n => num(n, -60, 60)) ? o.flag : undefined;
+    const trainee = queue.length && o?.trainee && available.delete(o.trainee) ? o.trainee : undefined;
+    return { queue, flag, trainee, left: queue.length && num(o?.left, 0, 60) ? o.left : undefined };
+  };
+  const sites = Object.fromEntries(pieces.filter(p => isBuilding(p.kind)).map(p => [p.id, { ...(p.kind === 'house' && v.sites[p.id]?.expanded === true ? { expanded: true } : {}), ...(p.kind === 'barracks' ? armed(v.sites[p.id]) : {}), waiting: num(v.sites[p.id]?.waiting ?? -1, 0, 99) ? v.sites[p.id].waiting : 0, done: num(v.sites[p.id]?.done, 0, 1) ? v.sites[p.id].done : 1, want: num(v.sites[p.id]?.want, 0, SITE[p.kind as BuildingKind].hands) ? Math.round(v.sites[p.id].want) : SITE[p.kind as BuildingKind].hands }]));
   const blocked = Object.fromEntries(Object.entries(v.blocked ?? {}).filter(([id,j]) => seen.has(id) && j && num(j.open,0,1) && typeof j.clearing === 'boolean'));
   const repairs = Object.fromEntries(Object.entries(v.repairs ?? {}).filter(([id, amount]) => seen.has(id) && num(amount, 0.000001, 1)));
   const castle = v.castle && Array.isArray(v.castle.pieces) && Array.isArray(v.castle.ties) ? { pieces: v.castle.pieces.filter(p => p && Object.hasOwn(SPEC, p.kind) && typeof p.id === 'string' && [p.x, p.y, p.z, p.yaw].every(Number.isFinite)).slice(0, 1200), ties: v.castle.ties.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind) && typeof f.a === 'string' && typeof f.b === 'string').slice(0, 3000) } : undefined; // only a guide: every piece is checked again when it goes back
@@ -362,5 +372,5 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
   const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
-  return { village: { ...v, map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
+  return { village: { ...v, ...readLife(v, land.build, units, seen), map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

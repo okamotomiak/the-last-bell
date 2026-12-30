@@ -1,0 +1,76 @@
+.work-area {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: clamp(12px, 2vw, 24px);
+  align-items: center;
+  line-height: 1.24;
+  color: var(--ink);
+}
+.wa-plan {
+  width: min(100%, 350px);
+  justify-self: center;
+  padding: 10px 10px 6px;
+  border-image: var(--art-iron);
+}
+.wa-map {
+  display: block;
+  width: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: crosshair;
+  padding: 0;
+  border: 0;
+  background: #d5be8b url('/ui/parchment.webp') center / cover;
+  box-shadow: 0 0 0 1px #c0a16b, 0 0 0 3px #21190e;
+}
+.wa-map svg { display: block; width: 100%; height: auto; pointer-events: none; }
+.wa-map:not(:focus-visible) .wa-centre { display: none; }
+.wa-key, .wa-heading, .wa-actions, .wa-sites, .wa-key div, .wa-sites > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.wa-key, .wa-heading { justify-content: space-between; }
+.wa-key {
+  color: var(--color-chalk);
+  margin: 7px 4px 2px;
+  font-size: .92rem;
+}
+.wa-key div { gap: 4px; }
+.wa-key img { height: 22px; object-fit: contain; }
+.wa-info { display: grid; gap: 12px; }
+.wa-info p { margin: 0; }
+.wa-info h3 {
+  font: 600 1.46rem/1.1 var(--font-display), serif;
+  color: var(--ink);
+  margin: 0;
+}
+.wa-heading output { font-weight: 700; font-variant-numeric: tabular-nums; color: #215d4c; }
+.wa-sites { gap: 7px 13px; padding-block: 10px; border-block: 1px solid #8d652f80; }
+.wa-sites strong { width: 100%; }
+.wa-sites > span { font-size: .94em; flex-wrap: nowrap; font-variant-numeric: tabular-nums; }
+.work-area .wa-sites .bad .wa-name { color: inherit; }
+.wa-sites .build-icon { border-radius: 50%; box-shadow: 0 0 0 1px #996934; }
+.wa-actions .btn { min-height: 44px; padding-inline: 16px; }
+.wa-keys { display: none; }
+.work-area:has(.wa-map:focus-visible) .wa-keys { display: inline; }
+@media (max-width: 610px) {
+  .wa-plan { max-width: 260px; }
+  .wa-info { gap: 6px; }
+  .wa-sites { padding-block: 6px; gap: 4px 7px; }
+  .wa-sites > span { gap: 4px; }
+  .wa-name { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .wa-info p { font-size: .95em; }
+  .wa-actions .btn { padding-inline: 11px; }
+}
+@media (min-width: 610px) and (max-height: 540px) {
+  .work-area { grid-template-columns: minmax(195px, 40%) 1fr; align-items: start; }
+  .wa-plan { width: min(100%, max(190px, 100dvh - 166px)); position: sticky; top: 0; }
+  .wa-key { gap: 2px; font-size: .83em; }
+  .wa-key div:nth-child(2) { display: none; }
+  .wa-info { gap: 6px; align-self: center; }
+  .wa-sites { padding-block: 5px; gap: 3px 8px; }
+  .wa-info p { font-size: .95em; }
+}

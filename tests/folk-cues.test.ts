@@ -25,7 +25,13 @@ test('looters lift a sack before they run off with it, and a villager his load b
   const r = play(n.blueprint, longScenario(n.village), 400, s => { for (let i = 0; i < 4; i++) s.units.recruit('axeman', -6 + i * 1.3, 2); });
   const names = ['axeman-1', 'axeman-2', 'axeman-3', 'axeman-4'].filter(id => told(r, id).length).map(id => { const l = told(r, id), lift = l.find(x => x.cue === 'lap' || x.cue === 'shoulder')!; assert.ok(lift && lift.u > .95 && lift.to - lift.from > 55, JSON.stringify(l)); const next = l[l.indexOf(lift) + 1]; assert.ok(next && next.from - lift.to < 8 && next.cue === (lift.cue === 'lap' ? 'lapped' : 'shouldered'), JSON.stringify(l)); return lift.cue; });
   assert.equal(new Set(names).size, 2, 'one lifts it to the shoulder, the other carries it before him');
-  const m = newVillage('normal', 5); m.village.next = m.village.grow = 9999; const w = play(m.blueprint, longScenario(m.village), 1500), sacks = m.blueprint.units.flatMap(u => u.kind === 'villager' ? told(w, u.id) : []).filter(x => x.cue === 'sack'); assert.ok(sacks.length && sacks.every(x => x.u > .9), JSON.stringify(sacks));
+  // Production speed changes lift times. Record enough extra frames to see
+  // every lift begun in the first 1500 ticks through to its end.
+  const m = newVillage('normal', 5); m.village.next = m.village.grow = 9999;
+  const w = play(m.blueprint, longScenario(m.village), 1600);
+  const sacks = m.blueprint.units.flatMap(u => u.kind === 'villager' ? told(w, u.id) : [])
+    .filter(x => x.cue === 'sack' && x.from < 1500);
+  assert.ok(sacks.length && sacks.every(x => x.u > .9), JSON.stringify(sacks));
 });
 test('the crew of the ram go forward with it as it strikes, and a mason digs a loose post in without starting over', () => {
   const at = new Float32Array(POSE), bp = D('sandbox', stones(4, 0)); bp.units = [0, 1].map(i => ({ id: `guard-${i + 1}`, kind: 'guard', x: i, y: 0, z: -4, yaw: 0 }));
