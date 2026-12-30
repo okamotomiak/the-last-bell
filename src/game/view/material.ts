@@ -133,6 +133,7 @@ const ICE = /* glsl */ `
 const FRAG = /* glsl */ `
 if (vBuild < 0.) discard;
 if (vB.x > 0.01 && bayer(gl_FragCoord.xy) < vB.x) discard;
+if (vB.x < -0.01 && bayer(gl_FragCoord.xy) >= -vB.x) discard; // the other half of a mixed level, see lod.ts
 {
   vec3 c = vCol;
   #ifdef LB_MODEL

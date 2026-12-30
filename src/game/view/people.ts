@@ -20,7 +20,7 @@ import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
 import { ailing, Gait, hold, jogShare, newFoot, newLeg, newShares, nudge, sidestep, footholds, stepOf, strideOf, tread, type Foot, type Noise } from './gait.ts';
-import { fitKit } from './field-kit.ts';
+import { fitKit, level } from './field-kit.ts';
 // Figures: shared limbs, gear per type, and poses from ANIM codes. Right hand is at -x, forward is +z.
 import * as THREE from 'three';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
@@ -1777,7 +1777,7 @@ export class PeopleArt {
     const trim = this.guardTrim[i];
     if (!trim.mesh.geometry.index) {
       const g = guardGear(i)!;
-      trim.install({ geometry: g, materials: [fx] });
+      trim.install({ geometry: g, materials: [fx] }); level(trim, 'trim_' + i);
       g.dispose();
     }
     pen.r = pen.g = pen.b = 1;

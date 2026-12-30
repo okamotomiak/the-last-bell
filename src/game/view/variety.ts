@@ -264,7 +264,7 @@ function paintFor(role: Role) {
 
 /** The look sits in a spare texel of each instance's pose row. */
 // The compact and recorded gaits use different skeletons but share one shader.
-const FETCH = 'texelFetch(uPoses, ivec2(textureSize(uPoses, 0).x - 4, gl_InstanceID), 0).xy';
+const FETCH = 'texelFetch(uPoses, ivec2(textureSize(uPoses, 0).x - 4, lbRow()), 0).xy';
 
 /** Patches an actor's surface or shadow after animate(). */
 export function vary(mat: T.Material, role: Role, shadow: boolean) {
