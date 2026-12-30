@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Batch, pen } from '../src/game/view/batch.ts';
 import { Reach } from '../src/game/view/cull.ts';
-import { coarser, pickLevel, pixel, simplifier } from '../src/game/view/lod.ts';
+import { coarser, pickLevel, pixel, simplifier } from '../src/game/view/yardLod.ts';
 import { graphics } from '../src/game/graphics.ts';
 
 await simplifier();

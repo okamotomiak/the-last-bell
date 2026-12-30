@@ -8,7 +8,7 @@ npx next build && cp -r out /tmp/before                                # a build
 node tools/graphics-bench/serve.mjs /tmp/before 4700 &
 node tools/graphics-bench/bench.mjs http://localhost:4700 before.json --frames 8 --shots shots-before
 node tools/graphics-bench/bench.mjs http://localhost:4700 before.json men50,closeup --q medium
-node tools/graphics-bench/who.mjs http://localhost:4700 castle,frost --top 20   # which mesh draws what at one moment
+node tools/graphics-bench/who-yard.mjs http://localhost:4700 castle,frost --top 20   # which mesh draws what at one moment
 ```
 
 - Set `BENCH_CACHE` to keep the recordings somewhere else, and `GPU=1` to use a real graphics card.
@@ -17,4 +17,4 @@ node tools/graphics-bench/who.mjs http://localhost:4700 castle,frost --top 20   
 - **`cpuMs`** is the JavaScript of one frame. Compare it only between runs on the same quiet machine.
 - **`gpuMs`, `fps`, `low1`** include drawing. When `gpu` says SwiftShader the processor drew the pictures: these are software-rendered numbers and say nothing about frame rates on a graphics card. `low1` is the slowest picture of the run.
 - **`coldWorstMs`** is the worst picture of the first pass, where shaders and models arrive.
-- **`who.mjs`** counts without drawing, so it takes a few seconds a scene. It splits the calls and triangles of every mesh into the main view, the sun's shadow map and everything else, which is mostly the mirror of the water.
+- **`who-yard.mjs`** counts without drawing, so it takes a few seconds a scene. It splits the calls and triangles of every mesh into the main view, the sun's shadow map and everything else, which is mostly the mirror of the water.

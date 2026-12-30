@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { Batch, pen } from '../src/game/view/batch.ts';
 import { around, Cells, Reach, tiles } from '../src/game/view/cull.ts';
-import { coarser, simplifier } from '../src/game/view/lod.ts';
+import { coarser, simplifier } from '../src/game/view/yardLod.ts';
 import { hash } from '../src/sim/math.ts';
 
 const box = () => { const g = new THREE.BoxGeometry(1, 2, .5); g.translate(.7, 0, 0); g.setAttribute('aS', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 4), 4)); g.setAttribute('aOff', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(.1), 3)); return g; };

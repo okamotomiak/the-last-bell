@@ -1,4 +1,4 @@
-// node tools/graphics-bench/who.mjs http://localhost:4700 scene[,scene…] [--top 25] [--q high] [--out who.json]: who draws what at one moment, split into the main view, the sun's shadow map and everything else.
+// node tools/graphics-bench/who-yard.mjs http://localhost:4700 scene[,scene…] [--top 25] [--q high] [--out who.json]: who draws what at one moment, split into the main view, the sun's shadow map and everything else.
 import fs from 'node:fs'; import { createRequire } from 'node:module'; import { BUILD, SCENES } from './scenes.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright'), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; }, here = n => new URL(n, import.meta.url).pathname, CACHE = process.env.BENCH_CACHE ?? here('cache');
 const [url, names] = process.argv.slice(2), top = +arg('top', 25), out = arg('out'), all = {};

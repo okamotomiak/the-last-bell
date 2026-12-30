@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { Model } from './stonewatch.ts';
 import { depth, fx } from './material.ts';
 import { around, Reach } from './cull.ts';
-import { chooses, coarser } from './lod.ts';
+import { chooses, coarser } from './yardLod.ts';
 import { Sent } from './sent.ts';
 
 /** In place of heat: one of ours, drawn with a light along the edge so they stand out from stone. */

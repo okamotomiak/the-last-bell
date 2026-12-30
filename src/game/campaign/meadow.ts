@@ -4,7 +4,7 @@
 import * as T from 'three';
 import { windGLSL } from './wind.js';
 import { hash } from '../../sim/math.ts';
-import { mirrored } from '../view/lod.ts';
+import { mirrored } from '../view/yardLod.ts';
 
 const habits = {
   lawn: [

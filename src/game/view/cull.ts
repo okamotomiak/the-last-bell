@@ -3,7 +3,7 @@
 // so something behind the camera still throws its shadow into the picture.
 import * as THREE from 'three';
 import { Batch } from './batch.ts';
-import { chooses, coarser } from './lod.ts';
+import { chooses, coarser } from './yardLod.ts';
 import type { Model } from './stonewatch.ts';
 
 /** How far cloth flies, a part drops into place or a timber bends beyond its own shape. */
