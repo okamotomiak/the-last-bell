@@ -1,5 +1,5 @@
 // The title screen: a bell tower with one way to play on each floor. Signs are real buttons, laid over the boards drawn here.
-import { letGo } from './letGo.ts';
+import { letGo, onLoan } from './letGo.ts';
 import { loadField } from './field.ts';
 import { loadWood } from './timberSkin.ts';
 import { loadCut } from './cutStone.ts';
@@ -117,7 +117,7 @@ export interface TowerView { hover: (r: Room | null) => void; enter: (r: Room, d
 export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: boolean; calm: () => boolean; from: Room | null; toll: (loud: number) => void; say: (text: string) => void; /** centre and full size of a sign, how much the view narrows it, and its slope */ place: (r: Room, x: number, y: number, w: number, h: number, squash: number, slope: number) => void }): TowerView {
   // what the tower itself is made of; the ground's own pictures do not show here and wait for a yard
   for (const load of [loadWood, loadField, loadCut]) load().catch(error => console.warn('Plain surfaces on the tower', error));
-  const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  const gl = onLoan(new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' }));
   gl.setPixelRatio(Math.min(devicePixelRatio, o.high ? 1.75 : 1.25)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.shadowMap.enabled = o.high; gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220), n = courses(o.wins), done = n >= COURSES;
   scene.fog = new THREE.Fog('#94808a', 46, 135);
