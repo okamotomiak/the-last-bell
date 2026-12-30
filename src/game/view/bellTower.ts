@@ -1,4 +1,8 @@
 // The title screen: a bell tower with one way to play on each floor. Signs are real buttons, laid over the boards drawn here.
+import { letGo } from './letGo.ts';
+import { loadField } from './field.ts';
+import { loadWood } from './timberSkin.ts';
+import { loadCut } from './cutStone.ts';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { hash } from '../../sim/math.ts';
@@ -111,6 +115,8 @@ const made = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done
 export interface TowerView { hover: (r: Room | null) => void; enter: (r: Room, done: () => void) => void; /** steps back out when a room did not open */ stay: () => void; play: Omit<ReturnType<typeof toys>, 'tick' | 'dispose' | 'bell' | 'load' | 'view'>; dispose: () => void }
 /** Draws the tower on a canvas and tells `place` where each sign is, in pixels. */
 export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: boolean; calm: () => boolean; from: Room | null; toll: (loud: number) => void; say: (text: string) => void; /** centre and full size of a sign, how much the view narrows it, and its slope */ place: (r: Room, x: number, y: number, w: number, h: number, squash: number, slope: number) => void }): TowerView {
+  // what the tower itself is made of; the ground's own pictures do not show here and wait for a yard
+  for (const load of [loadWood, loadField, loadCut]) load().catch(error => console.warn('Plain surfaces on the tower', error));
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   gl.setPixelRatio(Math.min(devicePixelRatio, o.high ? 1.75 : 1.25)); gl.toneMapping = THREE.ACESFilmicToneMapping; gl.shadowMap.enabled = o.high; gl.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.5, 220), n = courses(o.wins), done = n >= COURSES;
@@ -167,6 +173,6 @@ export function raiseTower(canvas: HTMLCanvasElement, o: { wins: number; high: b
     // a clock, not the frames, opens the door: a slow machine still gets in on time
     enter: (r, finish) => { clearTimeout(timer); if (o.calm() || going) return finish(); at = hot = going = r; play.drop(); if (r === 'bell') play.bell.v -= 2.4; timer = setTimeout(finish, 950); },
     stay: () => { clearTimeout(timer); going = hot = null; }, play,
-    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); art.dispose(); play.dispose(); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); haze.dispose(); lit.dispose(); halo.map!.dispose(); halo.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); gl.dispose(); },
+    dispose: () => { clearTimeout(timer); cancelAnimationFrame(raf); art.dispose(); play.dispose(); for (const b of [...still, flags, ...hung, crate]) b.dispose(); pane.dispose(); haze.dispose(); lit.dispose(); halo.map!.dispose(); halo.dispose(); for (const m of glass.values()) m.dispose(); env.dispose(); sun.shadow.dispose(); letGo(gl); },
   };
 }

@@ -17,3 +17,6 @@ export function expectedFiles(s: Pick<Scenario, 'groups' | 'engines'>): string[]
   for (const e of s.engines ?? []) { if (isTower(e.type)) out.add(`/siege/${towerLook(e.type, (e as { storeys?: number }).storeys).model}.glb`); else if (SIEGE.has(e.type)) out.add(`/siege/${e.type}.glb`); }
   return [...out];
 }
+
+/** What the first yard asks for whichever it is, besides its ground and equipment, which the title unpacks. */
+export const YARD = ['/kit/engines.glb', '/kit/people.glb', '/siege/catapult.glb', '/fx/fire.webp', '/fx/smoke.webp'];

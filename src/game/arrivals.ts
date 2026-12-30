@@ -5,8 +5,8 @@ let open = 0, still = 0, from = 0, ready = true, waiting: (() => void)[] = [], a
 const rest = (ms: number) => new Promise<void>(r => { setTimeout(r, ms); });
 /** Until the page has nothing better to do, or for two seconds at most. */
 const idle = () => new Promise<void>(r => { if (typeof requestIdleCallback === 'undefined') setTimeout(r, 60); else requestIdleCallback(() => r(), { timeout: 2000 }); });
-/** Frames without anything on its way, and without anybody asking for more, after which the yard counts as complete: what came last has been drawn by then. */
-const QUIET = 2;
+/** Frames without anything on its way, and without anybody asking for more, with which the yard counts as complete. The cover goes after that frame has been drawn. */
+const QUIET = 1;
 /** How long the yard waits for everything before it is drawn as far as it is there, ms. */
 const PATIENCE = 6000;
 
@@ -25,7 +25,7 @@ export const arrivals = {
   begin() { ready = false; still = 0; after = []; from = performance.now(); },
   /** Whether a picture would only show half of what belongs there. Drawing it all the same would hold up what is still being unpacked. */
   get early() { return !ready && open > 0 && performance.now() - from < PATIENCE; },
-  /** After each picture of the yard. */
+  /** Before each picture of the yard, once everything in it has been put in its place and has asked for what it lacks. */
   drawn() {
     if (ready || (still = open ? 0 : still + 1) < QUIET) return;
     ready = true; if (typeof performance !== 'undefined') performance.mark('yard-ready'); for (const go of waiting.splice(0)) go(); void work();
@@ -40,9 +40,11 @@ async function work() {
   try { while (ready && after.length) { await idle(); if (!ready) break; try { await after.shift()?.(); } catch { /* whoever needs it asks again */ } } } finally { working = false; }
 }
 
+/** Whether somebody asked their browser to save data. */
+export const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 const had = new Set<string>();
 /** Brings files into the browser's cache without opening them, so that they are there at once when they are first drawn. Not for somebody who asked their browser to save data. */
 export async function ahead(...urls: string[]) {
-  if (typeof fetch === 'undefined' || typeof document === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
+  if (typeof fetch === 'undefined' || typeof document === 'undefined' || saving()) return;
   for (const url of urls) if (!had.has(url)) { had.add(url); try { const r = await fetch(url, { priority: 'low' } as RequestInit); await r.arrayBuffer(); } catch { had.delete(url); } }
 }

@@ -11,6 +11,10 @@ import { openGuide } from '../guide/open.tsx';
 import { play } from '../sound.ts';
 import { me, playAs, players, storage } from '../storage.ts';
 import { modeOf, useGame } from '../store.ts';
+import { ahead, saving } from '../arrivals.ts';
+import { loadKit } from '../view/field-kit.ts';
+import { loadSoil } from '../view/field.ts';
+import { YARD } from '../view/expected.ts';
 import { raiseTower, type Room, type TowerView } from '../view/bellTower.ts';
 import { calm } from '../view/live.ts';
 import { B, usePick } from './bits.tsx';
@@ -30,6 +34,9 @@ export function Tower() {
     } catch (e) { console.warn('Showing the menu without the tower', e); setStands(false); }
     return () => { view.current?.dispose(); view.current = null; };
   }, [wins]);
+  useEffect(() => { // while somebody looks at the menu, what every yard is made of is fetched and unpacked, one after the other
+    let here = true; const soon = setTimeout(async () => { if (saving()) return; for (const job of [() => loadKit('yard'), () => loadKit('land'), () => loadSoil(), () => ahead(...YARD)]) if (here) await job()?.catch(() => { /* the yard asks again */ }); }, 2500); return () => { here = false; clearTimeout(soon); };
+  }, []);
   useEffect(() => { // a room that would not open must not leave the menu faded out
     if (!leaving) return; const back = setTimeout(() => { setLeaving(false); view.current?.stay(); }, 4000); return () => clearTimeout(back);
   }, [leaving]);

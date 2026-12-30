@@ -12,6 +12,7 @@ import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
+import { letGo } from '../view/letGo.ts';
 import { Particles } from '../view/particles.ts';
 import { calm } from '../view/live.ts';
 import { useGame } from '../store.ts';
@@ -296,7 +297,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
       cord.dispose();
       cord.geometry.dispose();
       cord.material.dispose();
-      r.dispose();
+      letGo(r);
     },
   };
 }
