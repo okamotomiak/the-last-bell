@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The Last Bell</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' file:">
+<style>
+  html, body { height: 100%; margin: 0 } body { display: grid; place-content: center; justify-items: center; background: #1b1d21; color: #e9e0cc; font: 15px/1.5 -apple-system, sans-serif; text-align: center; -webkit-user-select: none; -webkit-app-region: drag }
+  img { width: 112px } h1 { font: 600 32px Georgia, serif; margin: 12px 0 14px } p { margin: 0 0 14px; max-width: 380px; min-height: 1.5em } progress { width: 300px; height: 8px; accent-color: #d8a648; margin-bottom: 18px }
+  form { display: grid; gap: 10px; width: 340px } input, button { -webkit-app-region: no-drag; font: inherit; border-radius: 7px; padding: 8px 14px; border: 1px solid #6b6048; background: #282b31; color: inherit } button { cursor: pointer } button.main { background: #d8a648; border-color: #d8a648; color: #1b1d21; font-weight: 600 } :focus-visible { outline: 2px solid #f0cf87; outline-offset: 2px } [hidden] { display: none !important } nav { display: flex; gap: 10px; justify-content: center }
+</style>
+<img src="icon.png" alt=""><h1>The Last Bell</h1><p id="text" role="status">Looking for a new version…</p><progress id="bar" hidden></progress>
+<form id="sign" hidden><button type="button" id="make">1. Make a key on GitHub</button><input id="key" type="password" aria-label="GitHub key" placeholder="2. Paste the key here" autocomplete="off"><button class="main">Get the game</button></form>
+<nav><button id="play" class="main" hidden>Play now, update later</button><button id="again" hidden>Try again</button></nav>
+<script>
+  const $ = id => document.getElementById(id);
+  bell.on(s => { $('text').textContent = s.text; $('bar').hidden = s.part === undefined; if (s.part !== undefined) $('bar').value = s.part; $('sign').hidden = !s.sign; $('play').hidden = !s.play; $('again').hidden = !s.again; });
+  $('play').onclick = () => bell.say('play'); $('again').onclick = () => bell.say('again'); $('make').onclick = () => bell.say('make');
+  $('sign').onsubmit = e => { e.preventDefault(); const v = $('key').value.trim(); $('key').value = ''; if (v) bell.say('key', v); };
+  bell.say('ready');
+</script></html>

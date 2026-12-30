@@ -80,7 +80,7 @@ async function moveIn(there: string[]) {
   localStorage.setItem(MOVED, '1');
 }
 /** A browser driven by a script keeps to itself, so that tests never touch the player's saves. */
-const files = process.env.NODE_ENV === 'development' && typeof location !== 'undefined' && !navigator.webdriver && !/Headless/.test(navigator.userAgent);
+const files = typeof location !== 'undefined' && (process.env.NODE_ENV === 'development' || location.protocol === 'bell:' /* the Mac app: mac/serve.mjs */) && !navigator.webdriver && !/Headless/.test(navigator.userAgent);
 let found: Promise<boolean> | null = null;
 const onDisk = () => found ??= (async () => {
   const r = await fetch('/saves'); if (r.status === 403 || r.status === 404) return false; // played from another device
