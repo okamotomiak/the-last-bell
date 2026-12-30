@@ -3,6 +3,7 @@
 // less than about a pixel off the whole, by how large they are on the screen, and whoever is out of sight is left out.
 // It depends on where the camera is and on nothing that came before it, so the same tick from the same place is the same picture.
 import * as T from 'three';
+import { arrivals } from '../arrivals.ts';
 import { graphics, MODEL_BUDGET, type Step } from '../graphics.ts';
 import { affordable, closeup } from './closeup.ts';
 import { DRAWN } from './marks.ts';
@@ -62,7 +63,7 @@ export const slack = () => OFF[graphics.now.detail] / Math.max(.3, graphics.ease
 const files = new Map<string, Promise<Map<string, Lists>>>();
 export function lists(file: string, name = ''): Promise<Lists | undefined> {
   let f = files.get(file);
-  if (!f) files.set(file, f = fetch('/lod/' + file + '.bin').then(async r => { if (!r.ok) throw Error(r.status + ''); return unpackLists(new Uint8Array(await r.arrayBuffer())); }).catch(e => { console.warn('No levels for ' + file, e); return new Map<string, Lists>(); }));
+  if (!f) files.set(file, f = arrivals.hold(fetch('/lod/' + file + '.bin').then(async r => { if (!r.ok) throw Error(r.status + ''); return unpackLists(new Uint8Array(await r.arrayBuffer())); }).catch(e => { console.warn('No levels for ' + file, e); return new Map<string, Lists>(); })));
   return f.then(m => m.get(name));
 }
 /** Whether those lists were made for this very model. */
