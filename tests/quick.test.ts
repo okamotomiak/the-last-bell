@@ -7,6 +7,7 @@ import { floorsAt, heightOn, stainHeight } from '../src/game/view/contact.ts';
 import { Duels } from '../src/game/view/duels.ts';
 import { joint } from '../src/game/view/engines.ts';
 import { pen } from '../src/game/view/batch.ts';
+import { Rest } from '../src/game/view/rest.ts';
 import { ShardArt } from '../src/game/view/shardArt.ts';
 import { rough, shatter, type Shard } from '../src/sim/shards.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
@@ -82,4 +83,12 @@ test('shards put in one by one while a wall comes down are the same as all of th
     for (const k of ['position', 'normal', 'aCol', 'aHalf', 'aS', 'aId']) { const { array, itemSize } = b.attributes[k]; same((a.attributes[k].array as Float32Array).subarray(0, n * itemSize), (array as Float32Array).subarray(0, n * itemSize), `${k}, change ${i}`); } anew.dispose(); turns++;
   }
   list = []; draw(live); assert.equal(live.mesh.visible, false); assert.equal(turns, 60); live.dispose();
+});
+
+test('a paused picture is left alone only once nothing has changed for a while, and made again now and then', () => {
+  const rest = new Rest(), rec = {}, go = (now: unknown[], busy = false) => rest.still(now, busy); let left = 0;
+  for (let i = 0; i < 45; i++) assert.equal(go([rec, 5, []]), false, `picture ${i}`);
+  for (let i = 0; i < 60; i++) left += +go([rec, 5, []]); assert.equal(left, 50); // the empty list is another one each time
+  assert.equal(go([rec, 6, []]), false); for (let i = 0; i < 44; i++) assert.equal(go([rec, 6, []]), false);
+  while (!go([rec, 6, []])); assert.equal(go([rec, 6, [1]]), false); while (!go([rec, 6, null])); assert.equal(go([rec, 6, null], true), false); assert.equal(go([rec, 6, null]), false); assert.equal(go([rec, 6]), false);
 });

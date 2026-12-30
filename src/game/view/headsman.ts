@@ -415,7 +415,9 @@ function* practises(r: Recording): Generator<void> {
   const knight: Man = { x: 0, y: 0, z: 0, yaw: 0, tall: 1.09 }, victim: Man = { x: 0, y: 0, z: 1.05, yaw: 180, tall: 1.06 }; for (let i = 0; i < 120; i++) { knightPose(i % 40 - 16, { knight, victim, neck: V(), aim: [0, 0], high: 0, near: 0, inn: 0, by: 0 }); const v = victimPose(-i % 16, { knight, victim }); joined(v, v, true, AXEMAN.held, true, .5, .5, .5, [.5, .5]); if (i % 3) yield; }
   for (const x of [0, .1, .2]) { const pair = pairUp(knight, { ...victim, x }); yield; if (!pair) return; waysOf(knightPose(20, pair), [-16, -13, -10, -7, -4, -1].map(t => [knightPose(t, pair), ...joins(t, false)])); yield; const body = falling(r, { at: r.frames[0].tick, pair }); for (let t = 0; t <= 120; t += 2) { body.to(t); yield; } }
 }
-let practice: Generator<void> | undefined, /** how often drawing somebody unseen has been practised */ drills = 0, /** which of the two it is */ turns = false;
+let practice: Generator<void> | undefined, /** how often drawing somebody unseen has been practised */ drills = 0, /** which of the two it is */ turns = false, /** pictures since either had anything left to do */ idle = 9;
+/** Whether there is still something to practise: a paused game goes on making pictures until it is done. */
+export const practising = () => idle < 4;
 const killsOf = (r: Recording) => { let k = kills.get(r); if (!k) kills.set(r, k = { all: new Map(), late: new Set(), seen: new Map() }); return k; };
 /** Whether somebody is one of the two at a tick, and still on his feet: whoever jumps there has to find him as he is when it is played. */
 export const acting = (r: Recording, slot: number, tick: number) => { for (const k of kills.get(r)?.all.values() ?? []) if (k && tick >= k.at + FROM && (slot === k.slots[0] && tick < k.at + LAST || slot === k.slots[1] && tick < k.at)) return true; return false; };
@@ -424,8 +426,8 @@ function glance(r: Recording, slot: number, T0: number, peek: Peek) { const { se
 /** Finds every such death that shows at a tick, and how the two stood: before anybody is drawn, since `peek` draws people itself. */
 export function readies(r: Recording, idx: Index, tick: number, peek: Peek) {
   // Turn and turn about, so that neither falls on the same picture as the other.
-  if (turns = !turns) { if (practice || r.bodies.some(b => b?.type === 'knight')) (practice ??= practises(r)).next(); }
-  else if (drills < 150) { const s = r.bodies.findIndex(b => b?.type === ['knight', 'axeman', 'footman', 'shield'][drills % 4] && b.born < tick && tick < (idx.down.get(b.id) ?? Infinity)); if (s >= 0 && peek(s, tick, tick, tick)) drills++; }
+  idle++; if (turns = !turns) { if ((practice || r.bodies.some(b => b?.type === 'knight')) && !(practice ??= practises(r)).next().done) idle = 0; }
+  else if (drills < 150) { const s = r.bodies.findIndex(b => b?.type === ['knight', 'axeman', 'footman', 'shield'][drills % 4] && b.born < tick && tick < (idx.down.get(b.id) ?? Infinity)); if (s >= 0 && peek(s, tick, tick, tick)) { drills++; idle = 0; } }
   const { all, late } = killsOf(r); for (const f of late) if (tick < f.tick + FROM) { late.delete(f); all.delete(f); }
   for (const w of r.wounds ?? []) {
     if (w.tick > tick - FROM + 2 || w.tick > r.frames[r.frames.length - 1].tick /* live, how they stood then is not here yet */) break; if (!w.last || w.how !== 'cut' || w.part !== endOf(r.bodies[idx.slot.get(w.id) ?? -1]?.type)?.off || idx.down.get(w.id) !== w.tick) continue;
