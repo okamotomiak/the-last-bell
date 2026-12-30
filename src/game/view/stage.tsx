@@ -41,6 +41,7 @@ import { RangeArt, fansBuilt, fansInHand, fansLive } from './ranges.ts';
 import { loadKit, partFile, PARTS } from './field-kit.ts';
 import { ahead, arrivals } from '../arrivals.ts';
 import { expectedFiles } from './expected.ts';
+import { Warm } from './warm.ts';
 import { Sheets } from './sheet.ts';
 import { loadCharred } from './timberSkin.ts';
 import { loadEarth } from './earth.ts';
@@ -89,9 +90,10 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), quality = useGame(q => q.quality), high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
   const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), ranges = useMemo(() => new RangeArt(s), [s]), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, quality]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const warm = useMemo(() => new Warm(gl), [gl]); useEffect(() => () => warm.dispose(), [warm]);
   useEffect(() => {
     let current = true;
-    arrivals.begin();
+    arrivals.begin(); warm.begin();
     // Whatever stands in the yard is asked for by whoever draws it first. This only gets the things that every yard has on their way before that.
     painter.workshop(() => current);
     void arrivals.hold(loadSoil(world.soils));
@@ -99,7 +101,7 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     painter.want('yard'); world.hurry();
     live.kit = arrivals.hold(loadKit(...world.parts).then(kit => { if (current) world.installKit(kit); }).catch(error => console.warn('Using standard equipment', error)));
     return () => { current = false; };
-  }, [painter, world]);
+  }, [painter, world, warm]);
   // Everybody who is still to come, and what the player may build next, once the yard itself is complete.
   useEffect(() => {
     const coming = expectedFiles(s);
@@ -116,15 +118,20 @@ export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTML
     air.current = pass; live.air = pass.ready;
     return () => { air.current = null; pass.dispose(); };
   }, [gl, world, quality, filming]); // a film gets the full sky back, even when the yard has given some of it up to run smoothly
-  // Render after all camera, particle and picking updates. The native draw
-  // remains available while the sky textures load and on low-end hardware.
-  useFrame((_, raw) => {
-    gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
-    const { early } = arrivals; arrivals.drawn(); Sheets.fit(); if (early && !live.studio) return;
+  const show = (raw: number) => {
     if (!air.current) return gl.render(scene, camera);
     if (!live.studio) air.current.observe(raw);
     air.current.draw(scene, camera, world, rec && !building ? player.cursor / HZ : live.t, { battle: true, calm: calm(), wind: uniforms.uWind.value,
       air: { flames: painter.flames, n: painter.nFlames, still: calm() || painter.reduced, hits: rec && !building ? landings(rec, player.cursor) : [], focus: live.soft.at, soft: live.soft.k, bars: useGame.getState().filming && !live.studio && useGame.getState().cam === 'movie' ? WIDE : 0 } });
+  };
+  // Render after all camera, particle and picking updates. The native draw
+  // remains available while the sky textures load and on low-end hardware.
+  useFrame((_, raw) => {
+    gl.toneMappingExposure = world.sky.exp * 1.04 * live.fade;
+    Sheets.fit();
+    if (!arrivals.ready && !live.studio && (arrivals.early || !arrivals.late)) { const all = warm.step(scene as THREE.Scene, camera, arrivals.early ? undefined : () => show(raw)); if (arrivals.early || !all) return; }
+    arrivals.drawn();
+    show(raw);
   }, 1);
   useEffect(() => { scene.fog = world.fog; scene.environment = world.bake(gl); scene.environmentIntensity = 0.34; fx.density = high ? 1 : 0.5; return () => { scene.environment = null; world.dispose(); }; }, [world, gl, scene, fx, high]);
   useEffect(() => { if (s.groups.some(g => g.type === 'golem')) painter.golems.warm(gl, scene as THREE.Scene, camera); }, [s, painter, gl, scene, camera, world]);

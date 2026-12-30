@@ -25,6 +25,8 @@ export const arrivals = {
   begin() { ready = false; still = 0; after = []; from = performance.now(); },
   /** Whether a picture would only show half of what belongs there. Drawing it all the same would hold up what is still being unpacked. */
   get early() { return !ready && open > 0 && performance.now() - from < PATIENCE; },
+  /** Whether the yard has taken so long that it is shown whatever is still missing. */
+  get late() { return performance.now() - from > 2 * PATIENCE; },
   /** Before each picture of the yard, once everything in it has been put in its place and has asked for what it lacks. */
   drawn() {
     if (ready || (still = open ? 0 : still + 1) < QUIET) return;
