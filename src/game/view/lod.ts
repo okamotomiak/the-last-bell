@@ -237,11 +237,11 @@ export class Kin {
   }
   /** Once it stands where it is drawn. One that has lost a part keeps the model it was given. */
   fit(mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>, picked = false) {
-    const { base, light } = this, whole = mesh.geometry === base.geometry; mesh.onBeforeRender = mesh.onBeforeShadow = nothing; if (mesh.material.map !== base.material.map) mesh.material.map = base.material.map;
+    const { base, light } = this, whole = mesh.geometry === base.geometry; mesh.onBeforeRender = mesh.onBeforeShadow = nothing; if (mesh.userData.lent) { mesh.userData.lent = false; mesh.material.map = base.material.map; } // only what was put on here: the field guide puts on others
     if (!whole || !sight.on || closeup.on) return; mesh.updateMatrix(); const e = mesh.matrix.elements, { x, y, z } = V.copy(this.middle).applyMatrix4(mesh.matrix), k = Math.sqrt(Math.max(e[0] ** 2 + e[1] ** 2 + e[2] ** 2, e[4] ** 2 + e[5] ** 2 + e[6] ** 2)), r = this.reach * k;
     const inside = seen(x, y, z, r); if (!inside && !(mesh.castShadow && shades(x, y, z, r))) { mesh.visible = false; return; }
     const px = pixels(this.size * k, x, y, z, picked), off = slack(), w = this.worn; if (inside && this.fine && graphics.now.detail && PLAIN * px > off) finery.want(this.fine, px);
-    const near = w && PLAIN * px > off, { geometry, levels } = near ? w.pile : light; mesh.geometry = geometry; if (near) mesh.material.map = w.of.material.map;
+    const near = w && PLAIN * px > off, { geometry, levels } = near ? w.pile : light; mesh.geometry = geometry; if (near) { mesh.material.map = w.of.material.map; mesh.userData.lent = true; }
     const pick = (most: number, last: number) => { let l = last; while (l && levels[l].e * px > most && !(near && l === 1 && .7 * PLAIN * px <= most)) l--; return levels[l]; };
     // The last list of a detailed model is for its shadow.
     const own = pick(off, near && levels.length > 2 ? levels.length - 2 : levels.length - 1), shade = near ? levels[levels.length - 1] : pick(off * SOFT, levels.length - 1);

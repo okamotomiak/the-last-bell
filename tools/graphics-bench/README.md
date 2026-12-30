@@ -1,6 +1,6 @@
 # Graphics benchmark
 
-Thirteen fixed scenes, the same ticks and cameras every time, for comparing branches.
+Fourteen fixed scenes, the same ticks and cameras every time, for comparing branches.
 
 ```bash
 node --experimental-strip-types tools/graphics-bench/battles.ts        # once: records the battles from fixed seeds (about 6 minutes, not in git)
@@ -16,3 +16,4 @@ node tools/graphics-bench/bench.mjs http://localhost:4700 before.json men50,clos
 - **`cpuMs`** is the JavaScript of one frame. Compare it only between runs on the same quiet machine.
 - **`gpuMs`, `fps`, `low1`** include drawing. When `gpu` says SwiftShader the processor drew the pictures: these are software-rendered numbers and say nothing about frame rates on a graphics card. `low1` is the slowest picture of the run.
 - **`coldWorstMs`** is the worst picture of the first pass, where shaders and models arrive.
+- `who.mjs http://localhost:4700 men100` counts one picture object by object and pass by pass, in under a minute. `--of footman-2 --at 420 --near 3 --shots folder` looks at one body instead, and `--and "&whole"` draws everybody without levels of detail.

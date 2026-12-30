@@ -390,7 +390,7 @@ export class Dornaks {
   }
   private readonly hold = new WorkPose();
   dispose() {
-    this.near.end(); this.clear();
+    this.near.end(); this.kin?.dispose(); this.kin = undefined; this.clear();
     if (this.base) { this.base.geometry.dispose(); this.base.material.map?.dispose(); this.base.material.dispose(); }
     this.base = undefined; this.asked = false;
   }
