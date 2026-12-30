@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HZ, ANIM } from '../src/sim/tune.ts';
-import { bowShock, fireStage, heaveAt, rungOffset } from '../src/game/view/response.ts';
+import { bowShock, fireStage, heaveAt, heavyRung, rungOffset } from '../src/game/view/response.ts';
 import { Matrix4 } from 'three';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 
@@ -66,4 +66,11 @@ test('the shield bearer reacts only after the recorded arrow contact and recover
   assert.notDeepEqual(draw(54),draw(49));
   assert.deepEqual(draw(100),draw(49));
   assert.deepEqual(draw(49),draw(50));
+});
+
+test('one in plate climbs with one hand or foot at a time, from rung to rung', () => {
+  for (const pitch of [.26, .3, .34, .4]) { const at = (d: number) => [[false, false], [true, false], [false, true], [true, true]].map(([left, hand]) => { const own = d + (hand ? 1.13 : 0); return own + heavyRung(own, pitch, left, hand); }); let last = at(1), most = 0;
+    for (let d = 1.002; d < 3; d += .002) { const is = at(d), goes = is.filter((v, i) => Math.abs(v - last[i]) > 1e-3 * pitch /* one sets out as the other arrives */); most = Math.max(most, goes.length);
+      is.forEach((v, i) => { assert.ok(v > last[i] - 1e-9 && v - last[i] < .06 * pitch, 'a limb jumps'); const rung = v / pitch - .5; if (Math.abs(v - last[i]) < 1e-9) assert.ok(Math.abs(rung - Math.round(rung)) < 1e-6 && Math.abs(Math.round(rung)) % 2 === i % 2, 'it holds between two rungs'); assert.ok(Math.abs(v - d - (i > 1 ? 1.13 : 0)) < 1.15 * pitch, 'out of his reach'); }); last = is; }
+    assert.equal(most, 1); }
 });

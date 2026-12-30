@@ -9,8 +9,6 @@ import { POSE, frameAt, pose, type Recording } from '../recording.ts';
 import { HIP, SOLE, handTo, legAt, mix, rowAt, seg } from './footPoses.ts';
 import { GE, GL, GO, GP, GR, GS, GW, GX, GY, GZ, HP, HW, HY, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY } from './people.ts';
 
-/** Who gets up like this. */
-export const HEAVY = new Set(['knight', 'blackKnight', 'captain']);
 /** Ticks until he stands, and until he has nothing left of it. */
 const STANDS = 56, OVER = 74, BLADE = 1.17;
 /** So far from upright, as the height of a man's axis, he still lies, and so far he stands. */
