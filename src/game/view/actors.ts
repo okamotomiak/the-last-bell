@@ -245,7 +245,7 @@ export class ActorBatch extends Batch {
     const g = this.mesh.geometry, size = new T.Vector3(); this.balls = jointBalls(g, this.joints - 1); g.computeBoundingBox(); g.boundingBox!.getSize(size); this.tall = Math.max(size.x, size.y, size.z);
     const crowd = this.crowd = new Crowd(this.mesh, { ball: (i, out) => this.ball(i, out), row: i => this.nearRow(i) }, DETAILED.has(name) ? { name, free: f => { f.geometry.dispose(); f.map?.dispose(); }, fetch: async () => {
       const [skin, l] = await Promise.all([this.ready(name, '/campaign/detail/' + name + '.glb', generation), lists('detail/' + name)]); if (!skin) throw Error('no longer wanted'); skin.map.anisotropy = 8;
-      this.turns = Array.from({ length: this.joints - 1 }, (_, i) => { const at = i - 16, light = this.hinges[at], fine = skin.hinges[at]; return light && fine ? light.clone().invert().multiply(fine) : this.binds[FINE(i)].clone().invert().multiply(skin.binds[FINE(i)]); });
+      this.turns = Array.from({ length: this.joints - 1 }, (_, i) => { if (this.beast) return this.binds[i].clone().invert().multiply(skin.binds[i]); const at = i - 16, light = this.hinges[at], fine = skin.hinges[at]; return light && fine ? light.clone().invert().multiply(fine) : this.binds[FINE(i)].clone().invert().multiply(skin.binds[FINE(i)]); });
       return { geometry: skin.geometry, map: skin.map, lists: l };
     } } : undefined);
     void lists(name).then(l => { if (this.crowd !== crowd) return; if (l && !fits(l, g)) console.warn('The levels of ' + name + ' are of another model: run scripts/make-lods.ts'); crowd.give(l); });

@@ -242,7 +242,7 @@ export class Kin {
     const inside = seen(x, y, z, r); if (!inside && !(mesh.castShadow && shades(x, y, z, r))) { mesh.visible = false; return; }
     const px = pixels(this.size * k, x, y, z, picked), off = slack(), w = this.worn; if (inside && this.fine && graphics.now.detail && PLAIN * px > off) finery.want(this.fine, px);
     const near = w && PLAIN * px > off, { geometry, levels } = near ? w.pile : light; mesh.geometry = geometry; if (near) mesh.material.map = w.of.material.map;
-    const pick = (most: number, last: number) => { let l = last; while (l && levels[l].e * px > most && !(near && l === 1 && .0024 * px <= most)) l--; return levels[l]; };
+    const pick = (most: number, last: number) => { let l = last; while (l && levels[l].e * px > most && !(near && l === 1 && .7 * PLAIN * px <= most)) l--; return levels[l]; };
     // The last list of a detailed model is for its shadow.
     const own = pick(off, near && levels.length > 2 ? levels.length - 2 : levels.length - 1), shade = near ? levels[levels.length - 1] : pick(off * SOFT, levels.length - 1);
     mesh.onBeforeShadow = () => geometry.setDrawRange(shade.from, shade.count); mesh.onBeforeRender = (_r, _s, camera) => { const l = camera.layers.mask & 1 << CAST ? shade : own; geometry.setDrawRange(l.from, l.count); };
@@ -252,3 +252,5 @@ export class Kin {
   dispose() { this.gone = true; if (this.fine) finery.forget(this.fine); this.unpile(this.light); }
 }
 const nothing = () => {}, shed = (m: Hide) => { m.geometry.dispose(); m.material.map?.dispose(); m.material.normalMap?.dispose(); m.material.dispose(); };
+/** Up to how many pixels tall each level is used at `high`, for scripts/check-lods.ts. */
+export function sizes(errors: number[], fine: boolean) { const off = OFF[2]; let e = fine ? PLAIN : 0; return { first: off / (.7 * PLAIN), plain: off / PLAIN, light: errors.map(x => off / (e = Math.max(x, e * 1.1))) }; }

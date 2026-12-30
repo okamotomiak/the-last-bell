@@ -1,0 +1,101 @@
+// The levels of detail of people and beasts: src/game/view/lod.ts, the files in public/lod/ and scripts/make-lods.ts, which makes them.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import * as T from 'three';
+import { graphics, MODEL_BUDGET } from '../src/game/graphics.ts';
+import { ActorBatch } from '../src/game/view/actors.ts';
+import { Batch } from '../src/game/view/batch.ts';
+import { DETAILED, DETAILED_KIT } from '../src/game/view/closeup.ts';
+import { loader } from '../src/game/view/gltf.ts';
+import { aim, CAST, Crowd, finery, fits, Kin, mirrored, sight, solid, type Fine } from '../src/game/view/lod.ts';
+import { packLists, unpackLists } from '../src/game/view/lodPack.ts';
+import { DRAWN } from '../src/game/view/marks.ts';
+
+const root = new URL('../public', import.meta.url), file = (u: string) => Uint8Array.from(readFileSync(new URL(root + u)));
+Object.assign(globalThis, { self: globalThis, createImageBitmap: async () => ({ width: 1, height: 1, close() {} }) });
+loader.loadAsync = (async (u: string) => loader.parseAsync(file(u).buffer, '')) as typeof loader.loadAsync;
+const listsOf = async (n: string) => unpackLists(file('/lod/' + n + '.bin'));
+
+const camera = (z: number, x = 0) => { const c = new T.PerspectiveCamera(40, 16 / 9, .1, 400); c.position.set(x, 1.5, z); c.lookAt(x, 1, z - 10); return c; };
+const sun = () => { const s = new T.DirectionalLight(); s.position.set(30, 40, 20); s.castShadow = true; return s; };
+/** A ball of many triangles with two lighter lists, stamped at some places. */
+function yard(at: [number, number, number][]) {
+  const g = new T.IcosahedronGeometry(1, 20), n = g.attributes.position.count; g.setIndex(Array.from({ length: n }, (_, i) => i)); for (const [k, s] of [['aCol', 3], ['aS', 4], ['aOff', 3]] as const) g.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s)); g.addGroup(0, n, 0);
+  const b = new Batch(g, { cap: 64 }), crowd = b.crowd = new Crowd(b.mesh, solid(b.mesh)), list = (share: number) => Uint32Array.from({ length: Math.floor(n / 3 * share) * 3 }, (_, i) => i);
+  b.mesh.castShadow = true; crowd.give({ corners: n, whole: n, lists: [{ error: .005, tris: list(.5) }, { error: .02, tris: list(.1) }] });
+  const picture = () => { b.begin(); for (const p of at) b.put(new T.Matrix4().makeTranslation(...p)); b.end(); return (b.mesh.children as T.InstancedMesh[]).filter(m => m.visible).map(m => ({ casts: m.layers.isEnabled(CAST), drawn: m.layers.isEnabled(DRAWN), tris: m.geometry.index!.count / 3, n: m.count, at: Array.from(m.instanceMatrix.array.slice(0, m.count * 16)) })).sort((a, b) => +a.casts - +b.casts || b.tris - a.tris); }; // in whatever order they were first needed
+  return { b, picture, whole: n / 3 };
+}
+const off = () => { sight.on = false; };
+
+test('a file of levels comes back as it was packed', async () => {
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js'); await MeshoptDecoder.ready; const real = (await listsOf('knight')).get('')!, raw = file('/lod/knight.bin');
+  const head = new DataView(raw.buffer).getUint32(4, true), sizes = (JSON.parse(new TextDecoder().decode(raw.subarray(8, 8 + head))) as Record<string, { lists: number[][] }>)[''].lists; let at = 8 + head, k = 0;
+  const again = packLists({ '': real }, () => raw.slice(at, at += sizes[k++][2])); assert.deepEqual(again, raw); assert.deepEqual((await unpackLists(again)).get(''), real);
+  await assert.rejects(unpackLists(new Uint8Array(20)), /Not a file/);
+});
+
+test('every list is of the model that is shipped now, lighter than the one before, and only of corners it has', async () => {
+  const check = (n: string, l: Awaited<ReturnType<typeof listsOf>> extends Map<string, infer L> ? L : never, g: T.BufferGeometry) => {
+    assert.ok(fits(l, g), `${n}: the model has changed, run scripts/make-lods.ts`); let last = l.whole, error = 0;
+    for (const x of l.lists) { assert.ok(x.tris.length < last * .8 && x.tris.length % 3 === 0, `${n}: ${x.tris.length} after ${last}`); assert.ok(x.error > error, `${n}: errors rise`); assert.ok(x.tris.every(i => i < l.corners), `${n}: a corner it does not have`); last = x.tris.length; error = x.error; }
+  };
+  const has = new Set(readdirSync(new URL(root + '/lod/')).map(f => f.replace('.bin', '')));
+  // People go through the game's own preparation, which adds nothing to the corners. The Dornak and the wyvern are cut up by theirs, and are held to it in the browser.
+  for (const n of ['knight', 'archer', 'footman', 'orc', 'troll', 'warg', 'siegeGiant', 'warhorse', 'dog']) {
+    assert.ok(has.has(n)); check(n, (await listsOf(n)).get('')!, ((await loader.loadAsync('/actors/' + n + '.glb')).scene.children[0] as T.Mesh).geometry);
+    if (DETAILED.has(n)) check('detail/' + n, (await listsOf('detail/' + n)).get('')!, ((await loader.loadAsync('/campaign/detail/' + n + '.glb')).scene.children[0] as T.Mesh).geometry);
+  }
+  for (const n of DETAILED) assert.ok(has.has(n), n + ' has levels'); const kit = await listsOf('kit'); assert.ok(kit.size > 20); assert.equal([...(await listsOf('detail/kit')).keys()].filter(k => !DETAILED_KIT.has(k)).length, 0);
+});
+
+test('without a camera everybody is drawn whole by one mesh, and so in the field guide', () => {
+  const { b, picture } = yard([[0, 0, 0], [0, 0, -50]]); off(); assert.equal(picture().length, 0); assert.equal(b.mesh.layers.mask, 1); assert.equal(b.mesh.count, 2);
+  aim(camera(10), 1080); assert.ok(picture().length); assert.equal(b.mesh.layers.mask, 0, 'and with one it is not drawn as well'); off(); assert.equal(picture().length, 0); assert.equal(b.mesh.layers.mask, 1); b.dispose();
+});
+
+test('whoever is far away has fewer triangles, and each is drawn once', () => {
+  const { b, picture, whole } = yard([[0, 1, 0], [0, 1, -26], [0, 1, -230]]); aim(camera(4), 1080); const all = picture(); off();
+  const of = (z: number) => all.filter(h => h.drawn && h.at.some((v, i) => i % 16 === 14 && v === z)).map(h => h.tris); assert.deepEqual(of(0), [whole]); assert.equal(of(-230).length, 1); assert.ok(of(-230)[0] <= whole * .5, `${of(-230)}`); b.dispose();
+});
+
+test('the same place gives the same picture, whatever was looked at before', () => {
+  const at = Array.from({ length: 40 }, (_, i) => [(i % 8 - 4) * 3, 1, -i * 5] as [number, number, number]), a = yard(at), b = yard(at), s = sun(); aim(camera(6), 1080, { sun: s }); const now = a.picture();
+  for (const z of [60, -40, 2, 200]) { aim(camera(z, z / 9), 720, { sun: s }); b.picture(); } aim(camera(6), 1080, { sun: s }); assert.deepEqual(b.picture(), now); off(); a.b.dispose(); b.b.dispose();
+});
+
+test('who is out of sight is left out, but not while their shadow falls into the picture or water mirrors them', () => {
+  // the camera looks down -z; the sun stands behind it on the right
+  const s = sun(); s.position.set(0, 20, 40); const behind = yard([[0, 3, 9]]), far = yard([[90, 1, 9]]); aim(camera(6), 1080, { sun: s, low: 0 });
+  const a = behind.picture(); assert.ok(a.length === 1 && a[0].casts && !a[0].drawn, 'only for the shadow'); assert.equal(far.picture().length, 0);
+  aim(camera(6), 1080, { low: 0 }); assert.equal(behind.picture().length, 0, 'no sun, no shadow'); const over = yard([[0, 9, -6]]); assert.equal(over.picture().length, 0); aim(camera(6), 1080, { mirror: 4 }); const m = over.picture(); assert.ok(m.length === 1 && m[0].casts);
+  const c = camera(6); mirrored(c); assert.ok(c.layers.isEnabled(CAST) && !c.layers.isEnabled(DRAWN)); off(); for (const y of [behind, far, over]) y.b.dispose();
+});
+
+test('the joints of the detailed model are those of the light one, turned from its rest into the other', async () => {
+  type Inner = { load(n: string): Promise<void>; ready(n: string, u: string, g: number): Promise<{ binds: T.Matrix4[]; geometry: T.BufferGeometry }>; turns: T.Matrix4[]; binds: T.Matrix4[]; joints: number; nearRow(i: number): number; poses: { value: T.DataTexture }; crowd: { fine: Fine } };
+  Object.assign(globalThis, { fetch: async (u: string) => { try { return new Response(file(u)); } catch { return new Response(null, { status: 404 }); } } });
+  for (const n of ['knight', 'warg']) {
+    const actor = new ActorBatch(), a = actor as unknown as Inner; await a.load(n); await new Promise(r => setTimeout(r, 20)); assert.ok(await a.crowd.fine.fetch() > 1e6); const fine = await a.ready(n, '/campaign/detail/' + n + '.glb', 0);
+    actor.begin(); actor.start(n); const world = new T.Matrix4().makeRotationY(.7).setPosition(3, 1, -2); for (const j of [0, 1, 2, 5]) actor.set(j, world, j); actor.end(); const row = a.nearRow(0); assert.equal(row, 1); assert.equal(a.nearRow(0), 1, 'made once');
+    const data = a.poses.value.image.data as Float32Array; for (const j of [0, 1, 2, 5]) { const got = new T.Matrix4().fromArray(data, (row * a.joints + j) * 16).elements, want = world.clone().multiply(fine.binds[j]).elements; got.forEach((v, i) => assert.ok(Math.abs(v - want[i]) < 2e-4, `${n} joint ${j}: ${v} for ${want[i]}`)); }
+    const w = a.joints * 16; assert.deepEqual(data.slice(row * w + w - 16, row * w + w), data.slice(w - 16, w), 'the same looks'); actor.dispose();
+  }
+});
+
+test('detailed models come one at a time, stay within the budget, and the one longest out of use goes first', async () => {
+  const MB = 1048576, room = MODEL_BUDGET[graphics.now.detail], each = Math.floor(room / 3), log: string[] = [], make = (name: string): Fine => ({ name, px: 0, last: 0, state: 'none', bytes: 0, guess: each * MB, fetch: async () => { log.push('+' + name); return each * MB; }, drop: () => { log.push('-' + name); } });
+  const [a, b, c, d] = ['a', 'b', 'c', 'd'].map(make), look = async (...f: [Fine, number][]) => { aim(camera(5), 1080); for (const [x, px] of f) finery.want(x, px); await new Promise(r => setImmediate(r)); };
+  await look([a, 300], [b, 900], [c, 500]); for (let i = 0; i < 6; i++) await look([a, 300], [b, 900], [c, 500]); assert.deepEqual(log, ['+b', '+c', '+a']); assert.equal(finery.bytes, each * MB * 3);
+  await look([b, 900], [c, 500], [d, 310]); await look([b, 900], [c, 500], [d, 310]); assert.equal(log.length, 3, 'a was here a moment ago, and d is hardly larger'); for (let i = 0; i < 100; i++) await look([b, 900], [c, 500], [d, 310]); assert.deepEqual(log.slice(3), ['-a', '+d']); assert.ok(finery.bytes <= room * MB);
+  for (const f of [a, b, c, d]) finery.forget(f); assert.equal(finery.bytes, 0); assert.equal(finery.all.size, 0); off();
+});
+
+test('a beast draws less of its model from afar, all of it when it has lost a part, and leaves the model itself alone', async () => {
+  const lists = file('/lod/warhorse.bin'); Object.assign(globalThis, { window: globalThis, fetch: async () => new Response(lists) }); const base = (await loader.loadAsync('/actors/warhorse.glb')).scene.children[0] as T.SkinnedMesh<T.BufferGeometry, T.MeshStandardMaterial>, own = base.geometry.index!, kin = new Kin('warhorse', base); await new Promise(r => setTimeout(r, 60));
+  const mesh = new T.Mesh(base.geometry, new T.MeshStandardMaterial()); mesh.castShadow = true; const drawn = (z: number) => { mesh.geometry = base.geometry; mesh.visible = true; mesh.position.set(0, 0, z); aim(camera(6), 1080, { sun: sun() }); kin.fit(mesh); off(); if (!mesh.visible) return 0; mesh.onBeforeRender(null!, null!, camera(6), null!, null!, null!); return Math.min(mesh.geometry.drawRange.count, mesh.geometry.index!.count); };
+  assert.equal(drawn(2), own.count); assert.ok(drawn(-150) < own.count * .4); assert.equal(drawn(400), 0, 'far behind the camera'); assert.equal(base.geometry.index, own); assert.equal(base.geometry.drawRange.count, Infinity);
+  const cut = new T.BufferGeometry(); mesh.geometry = cut; mesh.position.set(0, 0, -150); aim(camera(6), 1080); kin.fit(mesh); assert.equal(mesh.geometry, cut); off(); mesh.geometry = base.geometry; kin.fit(mesh); assert.equal(mesh.geometry, base.geometry, 'no camera'); kin.dispose(); assert.ok(base.geometry.attributes.position);
+  delete (globalThis as { window?: unknown }).window;
+});
