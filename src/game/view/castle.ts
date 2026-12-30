@@ -260,7 +260,7 @@ export class CastleView {
     this.stamp();
   }
 
-  install(models: Stonewatch) {
+  install(models: Pick<Stonewatch, 'Ashlar' | 'Wedge'>) {
     this.rectangular.install(models.Ashlar);
     this.trim.install(models.Ashlar);
     // Without the chamfer round each stone a tower loses its dark joints, all of it at once.
@@ -275,6 +275,7 @@ export class CastleView {
   clad(coat?: THREE.Material) { this.coat = coat; if (coat) this.rectangular.mesh.material = this.radial.mesh.material = this.trim.mesh.material = coat; }
 
   installKit(kit: import('./retinue.ts').Retinue) {
+    const Ashlar = kit.get('body_crenel'), Wedge = kit.get('Wedge'); if (Ashlar && Wedge) this.install({ Ashlar, Wedge });
     // The timber and slate of the usual models do not belong on the ice, which has houses and roofs of its own.
     if (this.skins.size || this.s.land === 'ice') return;
     // Towers and battlements keep the stone of the walls. Stairs and arches are laid stone by stone, see `dressed`.

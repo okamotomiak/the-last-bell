@@ -1,7 +1,7 @@
 'use client';
 import { trapCapacity, trapDepletion } from '../../sim/model.ts';
 import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
-import { LAST_WAVE, joining, scoreKey } from '../../sim/armies.ts';
+import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import { featPoints, featsFor, type FeatId } from '../../sim/feats.ts';
 import type { Call } from '../../sim/saddle.ts';
 import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, repair, repairCost, salvageValue, type SurvivalState } from '../../sim/survival.ts';
@@ -12,6 +12,8 @@ import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
 import { BuildIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { TrapResets } from './TrapResets.tsx';
+import { NewRaiders } from './WaveBadges.tsx';
+import { WaveWarning } from './WaveWarning.tsx';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -56,7 +58,7 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
   const { room, more } = lodging(sv);
   const free = room - sv.blueprint.units.length;
   return <div className="wave-room">
-    <BuildIcon n="timberWall" size={32}/>
+    <BuildIcon n="guard" size={32}/>
     {free > 0 ? <>Defender slots <b>{free} open</b></>
       : free < 0 ? <>Shelter <b>{room} places</b></>
       : more === null ? <>Defenders <b>At wave limit</b></>
@@ -74,7 +76,6 @@ export function Between() {
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0;
   const calls = (Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]);
-  const arrivals = joining(sv.army ?? 'classic', sv.wave, false);
   // Give advice without claiming we measured the current gaps in the walls.
   const warning = sv.wave === 1 && sv.army !== 'zombies' ? 'Watch both side paths.' : s.brief;
   const weather = weatherWords(s);
@@ -83,17 +84,14 @@ export function Between() {
   return (
     <>
       <h2>Before wave {sv.wave}</h2>
-      <div className="wave-alert warning">
-        <Icon n="warn" size={20}/>
-        <span>{warning}{weather && <small>{weather}</small>}</span>
-      </div>
+      <WaveWarning key={sv.wave} warning={warning} weather={weather} waveKey={`${sv.seed}-${sv.army}-${sv.wave}`}/>
       {locked && <p className="warning">Resume this wave with your current castle.</p>}
       {sv.practice && <p className="warm">Practice · No high scores</p>}
       <Unlocks wave={sv.wave} />
       <DefenderRoom sv={sv}/>
       <Company />
       <Scouts of={sv} compact />
-      {arrivals && <p className="warm">{arrivals}</p>}
+      <NewRaiders army={sv.army ?? 'classic'} wave={sv.wave}/>
       <TrapResets survival={sv}/>
       {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair to rearm.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">

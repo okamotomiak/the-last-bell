@@ -48,6 +48,10 @@ export class Batch {
   }
   /** Always drawn in full: its details are finer than what the simplifier measures. */
   whole = false;
+  /** The model it was given for good. */
+  fit?: Model;
+  /** Fetches the real model. Called once, the first time anything is drawn in this batch. */
+  ask?: () => void;
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
   /** Shares everybody out over lighter and more detailed models. */
@@ -63,6 +67,7 @@ export class Batch {
   }
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
+    if (this.ask) { const { ask } = this; this.ask = undefined; ask(); }
     this.stain?.end(this.n);
     if (this.crowd?.share(this.n)) return;
     let moved = false; for (const [i, a] of this.at.entries()) if (this.sent[i].send(a, this.n) && !i) moved = true;

@@ -1,12 +1,14 @@
 // Compresses the 3D models in public/ where they stand. Safe to run again: packed files are skipped.
-//   node scripts/pack-models.mjs [--dry] [file.glb ...]
+//   node scripts/pack-models.mjs [--dry] [--exact] [file.glb ...]
 // Parts, names, vertex order and data types all stay the same, since faces, joints and wreck pieces
 // are looked up by vertex. Positions are kept to 16 bits, normals to 12. Everything else is exact.
+// With --exact those are too. The siege engines need it: they break up by the shape of their parts, and a quarter of a millimetre lets a roof fall another way.
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
 const EXT = 'EXT_meshopt_compression', FLOAT = 5126;
 const WIDTH = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, PARTS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const exact = process.argv.includes('--exact');
 await MeshoptEncoder.ready;
 await MeshoptDecoder.ready;
 
@@ -17,7 +19,7 @@ function squeeze(bytes, accessor, use) {
   let mode = 'ATTRIBUTES', filter = 'NONE', data = bytes;
   if (use === 'index') mode = count % 3 ? 'INDICES' : 'TRIANGLES';
   else if (size % 4) return;
-  else if (accessor.componentType === FLOAT) {
+  else if (accessor.componentType === FLOAT && !exact) {
     // One exponent for the whole column, so corners that met still meet exactly.
     filter = 'EXPONENTIAL';
     data = MeshoptEncoder.encodeFilterExp(new Float32Array(Uint8Array.from(bytes).buffer), count, size, /NORMAL|TANGENT/.test(use) ? 12 : 16, 'SharedComponent');
@@ -76,7 +78,7 @@ function pack(file) {
   return Buffer.concat([head, json, body, ...chunks]);
 }
 
-const named = process.argv.slice(2).filter((a) => a !== '--dry'), dry = process.argv.includes('--dry');
+const named = process.argv.slice(2).filter((a) => a !== '--dry' && a !== '--exact'), dry = process.argv.includes('--dry');
 let before = 0, after = 0;
 for (const path of named.length ? named : readdirSync('public', { recursive: true }).filter((f) => f.endsWith('.glb')).sort().map((f) => 'public/' + f)) {
   const file = readFileSync(path), small = pack(file);

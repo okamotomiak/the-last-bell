@@ -93,7 +93,7 @@ if (vS.x < .5) {
     vec2 q = side == 0 ? P.zy : side == 1 ? P.xz : P.xy, qx = side == 0 ? lbX.zy : side == 1 ? lbX.xz : lbX.xy, qy = side == 0 ? lbY.zy : side == 1 ? lbY.xz : lbY.xy;
     float layer = 11., per = 5.5, strong = .85;
     if (wood > .5) { layer = 0.; per = 2.6; strong = .8; }
-    else if (steel > .3) { layer = 2.; per = 4.2; strong = .24; }
+    else if (steel > .3 || uSort == 0 && vS.y < -.5 /* a dark blade or the paint on a shield: nothing woven */) { layer = 2.; per = 4.2; strong = .24; }
     else if (leather > .3) { layer = 3.; per = 7.; strong = .95; }
     else if (lbSkin > .5) { layer = 3.; per = uSort == 1 ? 13. : uSort == 3 ? 3.4 : 8.; strong = uSort == 1 ? .26 : uSort == 3 ? .9 : .55; }
     else if (lbHair > .4) { layer = 10.; per = 6.5; strong = .8; }

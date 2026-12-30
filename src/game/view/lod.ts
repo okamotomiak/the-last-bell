@@ -3,10 +3,13 @@
 // less than about a pixel off the whole, by how large they are on the screen, and whoever is out of sight is left out.
 // It depends on where the camera is and on nothing that came before it, so the same tick from the same place is the same picture.
 import * as T from 'three';
+import { arrivals } from '../arrivals.ts';
 import { graphics, MODEL_BUDGET, type Step } from '../graphics.ts';
 import { affordable, closeup } from './closeup.ts';
 import { DRAWN } from './marks.ts';
 import { unpackLists, type Lists } from './lodPack.ts';
+import { uniforms } from './material.ts';
+import { Sent } from './sent.ts';
 
 /** Only shadows and what is mirrored in water see this layer: everybody who is needed there, with a light model. */
 export const CAST = 2;
@@ -62,7 +65,7 @@ export const slack = () => OFF[graphics.now.detail] / Math.max(.3, graphics.ease
 const files = new Map<string, Promise<Map<string, Lists>>>();
 export function lists(file: string, name = ''): Promise<Lists | undefined> {
   let f = files.get(file);
-  if (!f) files.set(file, f = fetch('/lod/' + file + '.bin').then(async r => { if (!r.ok) throw Error(r.status + ''); return unpackLists(new Uint8Array(await r.arrayBuffer())); }).catch(e => { console.warn('No levels for ' + file, e); return new Map<string, Lists>(); }));
+  if (!f) files.set(file, f = arrivals.hold(fetch('/lod/' + file + '.bin').then(async r => { if (!r.ok) throw Error(r.status + ''); return unpackLists(new Uint8Array(await r.arrayBuffer())); }).catch(e => { console.warn('No levels for ' + file, e); return new Map<string, Lists>(); })));
   return f.then(m => m.get(name));
 }
 /** Whether those lists were made for this very model. */
@@ -104,7 +107,7 @@ export interface Rows {
 }
 export interface Ball { x: number; y: number; z: number; r: number; size: number }
 interface Level { e: number; tris: number; fine: boolean; index: T.BufferAttribute | T.InterleavedBufferAttribute; geometry: T.BufferGeometry }
-interface Heap { mesh: T.InstancedMesh; at: Map<string, T.InstancedBufferAttribute>; cap: number; n: number }
+interface Heap { mesh: T.InstancedMesh; at: Map<string, T.InstancedBufferAttribute>; sent: WeakMap<T.InstancedBufferAttribute, Sent>; cap: number; n: number }
 const ball: Ball = { x: 0, y: 0, z: 0, r: 0, size: 0 }, BALL = new T.Sphere(new T.Vector3(), 1e5);
 /** All of one batch, shared out over its levels. The batch keeps them in the order they were stamped, and nothing else has to know. */
 export class Crowd {
@@ -140,7 +143,7 @@ export class Crowd {
     if (!h) {
       const g = new T.BufferGeometry(); for (const k in level.geometry.attributes) { const a = level.geometry.attributes[k]; if (!(a as T.InstancedBufferAttribute).isInstancedBufferAttribute) g.setAttribute(k, a); }
       g.setIndex(level.index as T.BufferAttribute); g.addGroup(0, level.index.count, 0);
-      const m = new T.InstancedMesh(g, mesh.material, 0); m.frustumCulled = false; m.boundingSphere = BALL; m.raycast = () => {}; m.matrixAutoUpdate = false; m.receiveShadow = mesh.receiveShadow; m.castShadow = casts; m.layers.set(casts ? CAST : DRAWN); m.userData.lod = (casts ? 'cast ' : '') + (level.fine ? 'fine ' : '') + level.tris; mesh.add(m); h = list[l] = { mesh: m, at: new Map(), cap: 0, n: 0 };
+      const m = new T.InstancedMesh(g, mesh.material, 0); m.frustumCulled = false; m.boundingSphere = BALL; m.raycast = () => {}; m.matrixAutoUpdate = false; m.receiveShadow = mesh.receiveShadow; m.castShadow = casts; m.layers.set(casts ? CAST : DRAWN); m.userData.lod = (casts ? 'cast ' : '') + (level.fine ? 'fine ' : '') + level.tris; mesh.add(m); h = list[l] = { mesh: m, at: new Map(), sent: new WeakMap(), cap: 0, n: 0 };
     }
     h.mesh.customDepthMaterial = mesh.customDepthMaterial; h.mesh.material = level.fine ? this.dressed(mesh.material) : mesh.material;
     if (h.cap < n) { h.cap = Math.max(8, h.cap); while (h.cap < n) h.cap *= 2; h.at.clear(); }
@@ -158,7 +161,9 @@ export class Crowd {
     if (!sight.on || closeup.on) { this.rest(); return false; }
     if (this.of !== this.mesh.geometry) this.build(); const { levels } = this; if (!levels.length) { this.rest(); return false; }
     if (this.a.length < n) { const cap = Math.max(n, this.a.length * 2); this.a = new Int8Array(cap); this.b = new Int8Array(cap); this.t = new Float32Array(cap); this.c = new Int8Array(cap); }
-    const { a, b, t, c, count, to } = this, L = levels.length, off = slack(), { iA, iB } = this.mesh.geometry.attributes, ghosts = iB?.array, first = levels.findIndex(l => !l.fine), mixed = this.worn ? Math.min(1, ++this.since / COMES) : 1, casts = this.mesh.castShadow && (sight.shades || sight.mirror === sight.mirror);
+    const { a, b, t, c, count, to } = this, L = levels.length, off = slack(), { iA, iB } = this.mesh.geometry.attributes, ghosts = iB?.array, first = levels.findIndex(l => !l.fine), mixed = this.worn ? Math.fround(Math.min(1, ++this.since / COMES)) : 1, /** which of them are mixed because the detailed one has just come */ comes = (i: number) => mixed < 1 && levels[a[i]].fine && t[i] === mixed ? 2 : 0, casts = this.mesh.castShadow && (sight.shades || sight.mirror === sight.mirror);
+    // Half and half is every other pixel, which shows on a bright blade. So the grid goes round by one pixel a picture, and the eye sees the mean.
+    if (mixed < 1) uniforms.uMix.value.set(this.since >> 1 & 1, (this.since + 1) >> 1 & 1);
     count.length = 2 * L; count.fill(0); let most = 0;
     for (let i = 0; i < n; i++) {
       this.rows.ball(i, ball); const { x, y, z, r, size } = ball, inside = seen(x, y, z, r), shaded = casts && shades(x, y, z, r); a[i] = b[i] = c[i] = -1; t[i] = 1; if (!inside && !shaded) continue;
@@ -177,11 +182,11 @@ export class Crowd {
     const home = (l: number) => { while (to[l] !== l) l = to[l]; return l; };
     count.fill(0); for (let i = 0; i < n; i++) { if (a[i] >= 0) { a[i] = home(a[i]); b[i] = t[i] < 1 ? home(b[i]) : a[i]; count[a[i]]++; if (b[i] !== a[i]) count[b[i]]++; } if (c[i] >= 0) count[c[i] = home(c[i])]++; }
     this.mesh.layers.mask = 0; const heaps: (Heap | undefined)[] = []; for (let l = 0; l < 2 * L; l++) { const list = l < L ? this.near : this.far; if (count[l]) heaps[l] = this.heap(list, l % L, count[l], l >= L); else if (list[l % L]) { list[l % L].mesh.visible = false; list[l % L].mesh.count = 0; } }
-    for (let i = 0; i < n; i++) { if (a[i] >= 0) { const two = b[i] !== a[i]; this.stamp(heaps[a[i]]!, i, levels[a[i]].fine, two ? 1 - t[i] : 0); if (two) this.stamp(heaps[b[i]]!, i, levels[b[i]].fine, t[i] - 1); } if (c[i] >= 0) this.stamp(heaps[c[i]]!, i, false, 0); }
-    for (const h of heaps) if (h) { h.mesh.count = h.n; h.mesh.visible = h.n > 0; for (const at of h.at.values()) { at.clearUpdateRanges(); at.addUpdateRange(0, h.n * at.itemSize); at.needsUpdate = true; } }
+    for (let i = 0; i < n; i++) { if (a[i] >= 0) { const two = b[i] !== a[i]; this.stamp(heaps[a[i]]!, i, levels[a[i]].fine, two ? 1 - t[i] + comes(i) : 0); if (two) this.stamp(heaps[b[i]]!, i, levels[b[i]].fine, t[i] - 1 - comes(i)); } if (c[i] >= 0) this.stamp(heaps[c[i]]!, i, false, 0); }
+    for (const h of heaps) if (h) { h.mesh.count = h.n; h.mesh.visible = h.n > 0; /* what stands still is not handed over again, and so its shadow can be kept */ for (const at of h.at.values()) { let s = h.sent.get(at); if (!s) h.sent.set(at, s = new Sent()); s.send(at, h.n); } }
     return true;
   }
-  /** Copies the ith into a heap. fades: the pixels it leaves out, or with a minus the only ones it has. */
+  /** Copies the ith into a heap. fades: the pixels it leaves out, or with a minus the only ones it has. Two more for a model that has just come. */
   private stamp(h: Heap, i: number, fine: boolean, fades: number) {
     const j = h.n++, { mesh } = this;
     for (const [k, to] of h.at) { const from = (k === 'instanceMatrix' ? mesh.instanceMatrix : mesh.geometry.attributes[k]).array, s = to.itemSize, out = to.array; for (let q = 0; q < s; q++) out[j * s + q] = from[i * s + q]; if (k === 'iB' && fades) out[j * 4] = fades; }

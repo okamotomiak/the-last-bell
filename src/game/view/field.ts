@@ -1,66 +1,46 @@
-// The sheets are data, not display images. Keep the channels linear and
-// generate mipmaps per tile, so the bark never bleeds onto the plaster.
-import * as THREE from 'three';
-
-/** A picture with square tiles one below the other, as one texture with a layer for each. Small screens get large tiles at half the size. */
-export async function sheet(src: string | string[], layers: number, full = 512, colour = false) {
-  const images = await Promise.all([src].flat().map(async src => { const image = new Image(); image.src = src; await image.decode(); return image; })), heights = images.map(image => image.naturalHeight / full);
-  if (images.some(image => image.naturalWidth !== full) || heights.reduce((a, b) => a + b) !== layers)
-    throw new Error('Unexpected field sheet dimensions');
-  const side = full > 512 && matchMedia('(pointer: coarse)').matches ? full / 2 : full;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = side;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-  const stride = side * side * 4;
-  const pixels = new Uint8Array(stride * layers);
-  let layer = 0;
-  for (const [i, image] of images.entries()) for (let j = 0; j < heights[i]; j++, layer++) {
-    ctx.drawImage(image, 0, j * full, full, full, 0, 0, side, side);
-    pixels.set(ctx.getImageData(0, 0, side, side).data, layer * stride);
-  }
-  const map = new THREE.DataArrayTexture(pixels, side, side, layers);
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.magFilter = THREE.LinearFilter;
-  map.minFilter = THREE.LinearMipMapLinearFilter;
-  if (colour) map.colorSpace = THREE.SRGBColorSpace;
-  if (full > 512) map.anisotropy = 4;
-  map.generateMipmaps = map.needsUpdate = true;
-  return map;
-}
+// The surfaces that are laid on by the metre: small materials, and the ground with its rock.
+import type * as THREE from 'three';
+import { Sheets, sheet } from './sheet.ts';
 
 export const field = {
   fieldColor: { value: null as THREE.DataArrayTexture | null },
   fieldDetail: { value: null as THREE.DataArrayTexture | null },
   fieldReady: { value: false },
-  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. Then the four sorts of stone in SLAB, and limestone, granite, snow, sand and ice from scripts/make-scenery.py. */
+  /** Four squares of soil, see scripts/make-surfaces.py: short grass, trodden earth, mud and gravel. All have the same mean, as the ground brings its own colour. Then rock, snow, sand and ice from scripts/make-scenery.py and the sorts of stone in SLAB, in the order of ORDER. A yard only has as many of them as it needs, see SOILS. */
   soilColor: { value: null as THREE.DataArrayTexture | null },
   soilRelief: { value: null as THREE.DataArrayTexture | null },
   soilReady: { value: false },
   /** 1 where the ground is soil, 0 where it is snow or ice, -1 where it is sand */
   uSoil: { value: 1 },
 };
-let pending: Promise<void> | undefined;
-export function loadField() {
-  return pending ??= Promise.all([sheet('/field-colors.jpg', 12), sheet('/field-detail.jpg', 12)]).then(([color, detail]) => {
-    field.fieldColor.value = color;
-    field.fieldDetail.value = detail;
-    field.fieldReady.value = true;
-  }).catch(error => {
-    pending = undefined;
-    throw error;
-  });
-}
+/** Puts new textures into these uniforms and returns the old ones. */
+export const swap = (...pairs: [{ value: THREE.Texture | null }, THREE.Texture][]) => pairs.map(([u, t]) => { const old = u.value; u.value = t; return old; });
+const small = new Sheets(async () => {
+  const [color, detail] = await Promise.all([sheet('/field-colors.jpg', 12), sheet('/field-detail.jpg', 12)]);
+  const old = swap([field.fieldColor, color], [field.fieldDetail, detail]); field.fieldReady.value = true; return old;
+});
+export const loadField = () => small.load();
 
-let soil: Promise<void> | undefined;
+/** How many layers of soil each kind of country needs. Every yard has bare ground, rock and the green slabs round its bell. */
+export const SOILS = { hills: 7, /** snow, sand and ice */ far: 10, /** steps of cream stone */ steps: 11, /** marble floors */ marble: 13 } as const;
+/** The layers in this order, as tiles of ground, paving and crags one below the other. */
+const ORDER = [0, 1, 2, 3, 8, 9, 7, 10, 11, 12, 5, 4, 6];
+let layers = 0;
+const soil = new Sheets(async () => {
+  const pick = ORDER.slice(0, layers), [color, relief] = await Promise.all([
+    sheet(['/surfaces/ground.webp', '/surfaces/paving.webp', '/surfaces/crags.webp'], 13, 1024, true, pick),
+    sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp', '/surfaces/crags-relief.webp'], 13, 1024, false, pick)]);
+  const old = swap([field.soilColor, color], [field.soilRelief, relief]); field.soilReady.value = true; return old;
+});
 /** Never fails: without its maps the ground is drawn from the field sheet. */
-export const loadSoil = () => soil ??= Promise.all([sheet(['/surfaces/ground.webp', '/surfaces/paving.webp', '/surfaces/crags.webp'], 13, 1024, true), sheet(['/surfaces/ground-relief.webp', '/surfaces/paving-relief.webp', '/surfaces/crags-relief.webp'], 13, 1024)]).then(([color, relief]) => {
-  field.soilColor.value = color; field.soilRelief.value = relief; field.soilReady.value = true;
-}).catch(error => { soil = undefined; console.warn('Using plain ground', error); });
+export function loadSoil(need: number = SOILS.hills): Promise<void> {
+  const more = need > layers; layers = Math.max(layers, need); return soil.load(more).catch(error => { layers = 0; console.warn('Using plain ground', error); });
+}
 
 /** In the y channel of aS: from here on a stone's own number, 0 to 1 above this. */
 export const OWN = 10;
-/** Sorts of stone with a picture of their own, as so many times OWN. In the order of public/surfaces/paving.webp. */
-export const SLAB = { marble: 2, cream: 3, black: 4, green: 5 } as const;
+/** Sorts of stone with a picture of their own, as so many times OWN. In the order of their layers, see ORDER. */
+export const SLAB = { green: 2, cream: 3, marble: 4, black: 5 } as const;
 
 export const FIELD_HEAD = /* glsl */ `
 uniform highp sampler2DArray fieldColor, fieldDetail;
@@ -178,7 +158,7 @@ export const FIELD_COLOR = /* glsl */ `
     fRough = clamp(1.06 - .16 * relief.z, .7, 1.);
   } else if (s == 10. && soilReady) {
     // sand and snow: the same picture twice, at two sizes, and only where the foot has not smoothed it
-    vec2 q = P.xz / 3.4, qx = dFdx(q), qy = dFdy(q); vec3 pigment, relief, wide, far; float layer = uSoil < -.5 ? 11. : 10.;
+    vec2 q = P.xz / 3.4, qx = dFdx(q), qy = dFdy(q); vec3 pigment, relief, wide, far; float layer = uSoil < -.5 ? 8. : 7.;
     float which = smoothstep(.42, .58, texture(uN, vec3(P.xz * .017, .55)).r + .12 * (texture(uN, vec3(P.xz * .11, .2)).r - .5));
     soil(layer, q, qx, qy, which, pigment, relief); soil(layer, q * .23 + .4, qx * .23, qy * .23, 1. - which, wide, far);
     pigment *= 4.67; wide *= 4.67; c *= pigment * mix(vec3(1.), wide, .6); drift = dot(pigment * wide, vec3(.333));
@@ -186,7 +166,7 @@ export const FIELD_COLOR = /* glsl */ `
     fRough = uSoil < -.5 ? 1. : .82;
   } else if (s == 7. && soilReady) {
     float which = smoothstep(.45, .55, texture(uN, P * .019 + .6).r + .16 * (texture(uN, P * .16).r - .5));
-    vec4 rock = crag(uIce > .5 ? vec2(12.) : vec2(8., 9.), which, P, normalize(vLN), uIce > .5 ? 9. : 7.5, uIce > .5 ? .7 : 1.);
+    vec4 rock = crag(uIce > .5 ? vec2(9.) : vec2(4., 5.), which, P, normalize(vLN), uIce > .5 ? 9. : 7.5, uIce > .5 ? .7 : 1.);
     c *= rock.rgb * 4.67;
     if (uIce < .5) {
       // beds of lighter and darker stone, and dark streaks where the rain runs down
@@ -198,11 +178,11 @@ export const FIELD_COLOR = /* glsl */ `
     }
   } else if (s == 2. && vS.y >= ${2 * OWN}. && soilReady && uIce < .5 && (floor(vS.y / ${OWN}.) != ${SLAB.cream}. || abs(normalize(vLN).y) > .8)) {
     // slabs of marble and other fine stone, each from another part of the picture, some of them turned
-    float sort = floor(vS.y / ${OWN}.), own = fract(vS.y) + seed; vec3 nn = abs(normalize(vLN)), h = fract(own * vec3(17.31, 41.77, 93.13));
+    float sort = floor(vS.y / ${OWN}.), own = fract(vS.y) + seed; vec3 nn = abs(normalize(vLN)), h = fract(own * vec3(17.31, 41.77, 93.13)); float slab = sort < 2.5 ? 6. : sort + 7.;
     vec2 q = planar(P, vLN) / 2.2; if (h.x > .5) q = vec2(q.y, -q.x);
     vec2 qx = dFdx(planar(P, vLN)) / 2.2, qy = dFdy(planar(P, vLN)) / 2.2; if (h.x > .5) { qx = vec2(qx.y, -qx.x); qy = vec2(qy.y, -qy.x); }
     grainUV = q + h.yz;
-    vec3 pigment = textureGrad(soilColor, vec3(grainUV, sort + 2.), qx, qy).rgb, relief = textureGrad(soilRelief, vec3(grainUV, sort + 2.), qx, qy).rgb;
+    vec3 pigment = textureGrad(soilColor, vec3(grainUV, slab), qx, qy).rgb, relief = textureGrad(soilRelief, vec3(grainUV, slab), qx, qy).rgb;
     if (sort == ${SLAB.cream}.) pigment = vec3(.70, .67, .60) * pow(pigment / vec3(.70, .67, .60), vec3(2.3)); // years of feet have dirtied the cracks
     c *= pigment * (.86 + .28 * fract(own * 57.19)); bump = (relief.rg * 2. - 1.) * .9;
     fRough = (sort == ${SLAB.marble}. || sort == ${SLAB.black}. ? .42 : .82) + .16 * n;

@@ -9,6 +9,8 @@ import { Batch } from '../src/game/view/batch.ts';
 import { DETAILED, DETAILED_KIT } from '../src/game/view/closeup.ts';
 import { loader } from '../src/game/view/gltf.ts';
 import { aim, CAST, Crowd, finery, fits, Kin, mirrored, sight, solid, type Fine } from '../src/game/view/lod.ts';
+import { letGo, onLoan } from '../src/game/view/letGo.ts';
+import { uniforms } from '../src/game/view/material.ts';
 import { packLists, unpackLists } from '../src/game/view/lodPack.ts';
 import { DRAWN } from '../src/game/view/marks.ts';
 
@@ -65,6 +67,12 @@ test('the same place gives the same picture, whatever was looked at before', () 
   for (const z of [60, -40, 2, 200]) { aim(camera(z, z / 9), 720, { sun: s }); b.picture(); } aim(camera(6), 1080, { sun: s }); assert.deepEqual(b.picture(), now); off(); a.b.dispose(); b.b.dispose();
 });
 
+test('those who stand still are not handed to the graphics card again, so their shadows can be kept', () => {
+  const at: [number, number, number][] = [[0, 1, 0], [2, 1, -26], [0, 1, -60]], { b, picture } = yard(at); aim(camera(6), 1080, { sun: sun() }); picture(); picture();
+  const versions = () => (b.mesh.children as T.InstancedMesh[]).filter(m => m.visible).map(m => [m.instanceMatrix.version, (m.geometry.attributes.iA as T.BufferAttribute).version]), before = versions(); picture(); assert.deepEqual(versions(), before);
+  at[0] = [.5, 1, 0]; picture(); assert.notDeepEqual(versions(), before); off(); b.dispose();
+});
+
 test('who is out of sight is left out, but not while their shadow falls into the picture or water mirrors them', () => {
   // the camera looks down -z; the sun stands behind it on the right
   const s = sun(); s.position.set(0, 20, 40); const behind = yard([[0, 3, 9]]), far = yard([[90, 1, 9]]); aim(camera(6), 1080, { sun: s, low: 0 });
@@ -99,4 +107,19 @@ test('a beast draws less of its model from afar, all of it when it has lost a pa
   const cut = new T.BufferGeometry(); mesh.geometry = cut; mesh.position.set(0, 0, -150); aim(camera(6), 1080); kin.fit(mesh); assert.equal(mesh.geometry, cut); off(); mesh.geometry = base.geometry; kin.fit(mesh); assert.equal(mesh.geometry, base.geometry, 'no camera');
   const other = new T.Texture(); mesh.geometry = new T.BufferGeometry(); mesh.material.map = other; kin.fit(mesh); assert.equal(mesh.material.map, other, 'the picture the field guide put on it stays'); kin.dispose(); assert.ok(base.geometry.attributes.position);
   delete (globalThis as { window?: unknown }).window;
+});
+test('a detailed model that has just come is mixed in on a grid that moves on with every picture, and both halves make up one body', async () => {
+  const g = new T.IcosahedronGeometry(1, 20), n = g.attributes.position.count; g.setIndex(Array.from({ length: n }, (_, i) => i)); for (const [k, s] of [['aCol', 3], ['aS', 4], ['aOff', 3]] as const) g.setAttribute(k, new T.BufferAttribute(new Float32Array(n * s), s)); g.addGroup(0, n, 0);
+  const b = new Batch(g, { cap: 8 }), crowd = b.crowd = new Crowd(b.mesh, solid(b.mesh), { name: 'new', fetch: async () => ({ geometry: g.clone(), map: null }), free: () => {} }), seen = new Set<string>(), parts: number[] = []; aim(camera(4), 1080); b.begin(); b.put(new T.Matrix4()); b.end(); aim(camera(4), 1080); await new Promise(r => setTimeout(r, 20));
+  for (let i = 0; i < 14; i++) {
+    b.begin(); b.put(new T.Matrix4()); b.end(); const f = (b.mesh.children as T.InstancedMesh[]).filter(m => m.visible && m.layers.isEnabled(DRAWN)).map(m => m.geometry.attributes.iB.array[0]);
+    if (i < 11) { assert.equal(f.length, 2, 'both are drawn'); assert.equal(f[0], -f[1], 'one has the pixels the other leaves out'); assert.ok(f[0] > 2 && f[0] < 3, 'marked as new'); parts.push(f[0] - 2); seen.add(uniforms.uMix.value.toArray().join()); } else assert.deepEqual(f, [0], 'then it stands alone');
+  }
+  assert.equal(seen.size, 4, 'every pixel has its turn'); parts.slice(1).forEach((x, i) => assert.ok(x < parts[i], 'less and less is left out')); off(); crowd.dispose();
+});
+test('a canvas that is given up is no longer held by what the yard draws too', () => {
+  const m = new T.Material(), own = new T.Material(), yards = () => {}, dead = () => {}, add = T.EventDispatcher.prototype.addEventListener, heard: string[] = []; m.addEventListener('dispose', yards);
+  const gl = onLoan({ render: () => { m.addEventListener('dispose', dead); own.addEventListener('dispose', dead); }, compile: () => { throw new Error('no'); }, dispose: () => heard.push('dispose'), forceContextLoss: () => heard.push('lost'), domElement: { isConnected: false } } as unknown as T.WebGLRenderer);
+  gl.render(new T.Scene(), camera(4)); assert.throws(() => gl.compile(new T.Scene(), camera(4))); assert.equal(T.EventDispatcher.prototype.addEventListener, add, 'nothing is left behind, not even after a fault'); assert.ok(m.hasEventListener('dispose', dead));
+  letGo(gl); assert.ok(!m.hasEventListener('dispose', dead) && !own.hasEventListener('dispose', dead)); assert.ok(m.hasEventListener('dispose', yards), 'the yard still listens'); assert.deepEqual(heard, ['dispose']);
 });

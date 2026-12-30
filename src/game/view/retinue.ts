@@ -41,9 +41,11 @@ export function prepareRetinue(scene: THREE.Object3D): Retinue {
   return models;
 }
 
+/** What comes from public/kit/figures.glb: bodies, clothes and armour put together from parts, for whoever has no model of their own yet. */
+export const FIGURES: ReadonlySet<string> = new Set('apron barrel beard braid brush cap claws crossbow cuisse deadHead fore fur gauntlet greatHelm greave hair haunch head helm hideSleeve hock hood jaw kettle mantle mask orcHead pauldron paw plume quilt rags rerebrace scarf shin skirt spaulder straw surcoat tabard thigh torso trollHead upper whiskers wolf'.split(' '));
 let pack: Promise<Retinue> | undefined;
 export function loadRetinue() {
-  return pack ??= loader.loadAsync('/retinue.glb')
+  return pack ??= loader.loadAsync('/kit/figures.glb')
     .then(gltf => prepareRetinue(gltf.scene)).catch(error => {
       pack = undefined;
       throw error;

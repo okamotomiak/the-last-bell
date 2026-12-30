@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useRef, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
-import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, CylinderGeometry, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 import { horizontalLog, contacts, controlAt, pairKey, pieceQ, sizeOf, wirePoints, type Piece, type V3 } from '../../sim/model.ts';
 import { ZUP, qmul } from '../../sim/math.ts';
 import { frameAt, headTick, indexOf, pose, POSE, since, rigAt, ropeRelease, ropeVersions } from '../recording.ts';
@@ -277,13 +277,14 @@ export function RiggingView() {
   });
   const count = Math.max(1, data.ropes.length);
   const room = count * 24 + data.cables * 80;
+  // whole, not as an element with a child: the child is taken off before the shape is disposed of, and its buffer would stay
+  const shaft = useMemo(() => new CylinderGeometry(0.5, 0.5, 1, 10).setAttribute('twist', new InstancedBufferAttribute(new Float32Array(room), 1)), [room]);
+  useEffect(() => () => shaft.dispose(), [shaft]);
   return (
     <>
       {heat && <primitive object={heat.group} dispose={null} />}
       <instancedMesh ref={lines} args={[undefined, undefined, room]} frustumCulled={false}>
-        <cylinderGeometry args={[0.5, 0.5, 1, 10]}>
-          <instancedBufferAttribute key={room} attach="attributes-twist" args={[new Float32Array(room), 1]} />
-        </cylinderGeometry>
+        <primitive object={shaft} attach="geometry" dispose={null} />
         <meshStandardMaterial roughness={0.74} onBeforeCompile={strands} />
       </instancedMesh>
       <instancedMesh ref={chains} args={[undefined, undefined, data.cables * 512 + 1]} frustumCulled={false}>
