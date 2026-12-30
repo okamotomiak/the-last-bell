@@ -23,21 +23,11 @@ vec3 daySky(vec3 ray){
 }
 `;
 
-// Compute only the low-frequency lighting at reduced resolution. Keep water,
-// actors, typography and the film's focus/colour treatment at native resolution.
-export const lighting =
+/** How much light the cloud deck lets down to a point. */
+export const cloudCover =
   clouds +
   /* glsl */ `
-varying vec2 st;
-uniform sampler2D distTex;
-uniform highp sampler2DShadow lightDepth;
-uniform mat4 fromEye, lightMatrix;
-uniform vec3 eye;
-uniform float shadowDensity, shaftAmount, altitude, patchScale, coverMid, cloudLod;
-uniform int steps;
-float dither(vec2 uv){
-  return fract(52.9829189*fract(dot(uv,vec2(.06711056,.00583715))));
-}
+uniform float patchScale, coverMid, cloudLod;
 float cover(vec3 world){
   vec2 pt=(world.xz-solarVector.xz*world.y/max(.15,solarVector.y))*patchScale;
   vec3 dir=normalize(vec3(pt.x+.62,1.,pt.y-.35));
@@ -46,6 +36,23 @@ float cover(vec3 world){
   vec3 q=radianceAt(textureLod(airDome,uv,cloudLod).rgb);
   float bright=dot(q,vec3(.275,.615,.11));
   return smoothstep(-.32,.41,(q.r-q.b)*.93+.48*(bright-coverMid));
+}
+`;
+
+// Compute only the low-frequency lighting at reduced resolution. Keep water,
+// actors, typography and the film's focus/colour treatment at native resolution.
+export const lighting =
+  cloudCover +
+  /* glsl */ `
+varying vec2 st;
+uniform sampler2D distTex;
+uniform highp sampler2DShadow lightDepth;
+uniform mat4 fromEye, lightMatrix;
+uniform vec3 eye;
+uniform float shadowDensity, shaftAmount, altitude;
+uniform int steps;
+float dither(vec2 uv){
+  return fract(52.9829189*fract(dot(uv,vec2(.06711056,.00583715))));
 }
 void main(){
   float depth=texture2D(distTex,st).r;

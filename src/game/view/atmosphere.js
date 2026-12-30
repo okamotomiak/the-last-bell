@@ -4,6 +4,7 @@ import * as T from 'three';
 import { clouds, lighting, composite } from './skylight.js';
 import { grade, grading } from './grade.js';
 import { glow } from './airGlow.ts';
+import { moodOf } from './mood.ts';
 
 const U = (value) => ({ value });
 const vec = (...xyz) => new T.Vector3(...xyz);
@@ -177,11 +178,10 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     depthWrite: false,
     vertexShader: vertex,
     fragmentShader:
-      composite +
-      (yard ? grading : '') +
+      (yard ? grading : composite) +
       `
       uniform sampler2D image; varying vec2 st;
-      void main(){${yard ? 'vec2 uv=bend(st);gl_FragColor=vec4(bloomed(illuminate(graded(lensed(image,uv),uv,texture2D(image,uv).a),uv),uv)*barred(st),1.);' : 'gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);'}
+      void main(){${yard ? 'vec2 uv=bend(st);gl_FragColor=vec4(toned(bloomed(murky(graded(lensed(image,uv),uv,texture2D(image,uv).a),uv),uv))*barred(st),1.);' : 'gl_FragColor=vec4(illuminate(texture2D(image,st).rgb,st),1.);'}
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -251,7 +251,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e });
     sun.shadow.camera.updateProjectionMatrix();
   }
-  function finished(scene, camera, tier, time, options, lightPass) {
+  function finished(scene, camera, tier, time, options, lightPass, world) {
     target ??= new T.WebGLRenderTarget(1, 1, {
       type: T.HalfFloatType,
       depthTexture: new T.DepthTexture(1, 1),
@@ -261,8 +261,9 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     surface.image.value = target.texture;
-    surface.hasAir.value = !!lightPass?.(target);
-    last?.run(target, camera, tier, time, options.air);
+    const lit = lightPass?.(target);
+    surface.hasAir.value = !!lit;
+    last?.run(target, camera, tier, time, options.air, lit ? v : null, surface.solarTint.value, world);
     renderer.setRenderTarget(null);
     plane.material = finish;
     renderer.render(screen, ortho);
@@ -280,7 +281,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
       woodland(null, null);
       // Night has no sky map or sun shafts, but it is where fire shows best.
       const night = last && sun && !disposed ? Math.min(budget, skyTier(quality, canvas.width * canvas.height, supported)) : 0;
-      return night ? finished(scene, camera, night, time, options, null) : raw();
+      return night ? finished(scene, camera, night, time, options, null, world) : raw();
     }
     const { width: w, height: h } = canvas;
     if (!w || !h) return;
@@ -339,7 +340,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
     v.altitude.value = forest ? 19 : battle ? 23 : 26;
     v.coverMid.value = profile === wood ? 1 : 1.25;
     surface.solarTint.value.set(sun.color.r, sun.color.g, sun.color.b).lerp(gold, forest ? 0.94 : 0.52);
-    const beam = forest ? 0.047 : highView ? 0.0025 : battle ? 0.008 : profile === ford ? 0.005 : 0.012;
+    const beam = forest ? 0.047 : highView ? 0.0025 : battle ? 0.008 * moodOf(world).beam : profile === ford ? 0.005 : 0.012;
     const intensity = shafts ? beam * (1 - 0.93 * rain) : 0;
     const usePost = tier && (last || intensity > 0.001 || v.shadowDensity.value > 0.001);
     if (currentWorld !== world) {
@@ -369,6 +370,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
         v.lightDepth.value = depth;
         v.distTex.value = source.depthTexture;
         v.shaftAmount.value = intensity;
+        if (last) return surface; // the yard looks into its air and its corners in one go, see airPass.js
         v.steps.value = tier === 2 ? (cut ? 64 : 28) : 14;
         const scale = Math.min(tier === 2 ? (cut ? 0.65 : 0.45) : 0.32, (cut ? 980 : 640) / w);
         rays ??= new T.WebGLRenderTarget(1, 1, { depthBuffer: false });
@@ -380,7 +382,7 @@ export function atmosphere(renderer, quality, mode = 'all', invalidate = () => {
         return surface;
       };
       if (glass) return glass.shoot(scene, camera, focus, dusk, lightPass);
-      finished(scene, camera, tier, time, options, lightPass);
+      finished(scene, camera, tier, time, options, lightPass, world);
     } finally {
       restore?.();
       if (shadows) {
