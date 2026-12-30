@@ -31,8 +31,8 @@ test('the axeman still dies as he did before there was a second death', async ()
   const r = staged(6), d = indexOf(r).down.get('axeman-6')!, film = await look(r, ['knight-7', 'axeman-6'], Array.from({ length: 161 }, (_, i) => d - 20 + i)), sums = [-16, 0, 24, 140].map((to, i, all) => { let sum = 0, n = 0; for (let t = i ? all[i - 1] + 1 : -20; t <= to; t++) for (const m of film.get(d + t)!) for (const b of [...m.b, ...m.loose ?? [], m.w]) for (const e of b.elements) sum += e * ((n++ * 7919 % 997) / 997 - .5); return sum; });
   SUMS.forEach((s, i) => assert.ok(Math.abs(sums[i] - s) < 1e-3, `he is drawn otherwise: ${sums.map(s => s.toFixed(5))}`));
 });
-/** From the code before there was another. */
-const SUMS = [3.03575, 13.39677, 7.67346, 21.84478];
+/** Taken again when plate got its own stance: the stroke and the head's fall are as they were, how the two come to it and where the axe and the body end up is not. */
+const SUMS = [3.93488, 12.96051, 7.47561, 21.20558];
 
 /** Five knights in the duel yard against these. */
 function duel(seed: number, ticks: number, groups: { t: number; count: number; type: string }[]) {
