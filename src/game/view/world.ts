@@ -277,7 +277,7 @@ export class World {
   /** Gets the plants and rock on their way together with the kit, though they are only put up after it. */
   hurry() { if (typeof Image === 'undefined') return; void foliageMap(); if (this.scanned) void outcropMap(); }
   /** The parts of the kit that stand about here. */
-  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.castle || this.column ? ['castle' as const] : [])]; }
+  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.column?.parts ?? (this.castle ? ['castle' as const] : []))]; }
   /** How much of the ground's pictures this country shows. */
   get soils() { const { s } = this, low = chapter(s.id) ? 1.1 : .5; return s.id === 'edrun-tower' ? SOILS.marble : s.terrain.some(t => t.h[1] < low) ? SOILS.steps : s.snow || s.land === 'ice' || s.land === 'sea' ? SOILS.far : SOILS.hills; }
   installKit(kit: import('./retinue.ts').Retinue) {
