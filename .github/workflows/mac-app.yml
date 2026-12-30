@@ -1,0 +1,55 @@
+# Builds the game after a change on main and puts it where the Mac app looks for updates. See docs/mac-app.md.
+name: Mac app
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', 'mac/**', 'package.json', 'package-lock.json', 'next.config.ts', '.github/workflows/mac-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+# One at a time. While one builds, only the newest of those that wait is kept, so a busy hour costs a few builds and not thirty.
+concurrency:
+  group: mac-app
+  cancel-in-progress: false
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  game:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      app: ${{ steps.app.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: gh release view mac-app >/dev/null 2>&1 || gh release create mac-app --prerelease --title "Mac app" --notes "Download the zip for your Mac, apple or intel, and open it. The other files are the game itself, which the app fetches."
+      - run: node mac/publish.mjs out ${{ github.run_number }}
+      - id: app
+        run: |
+          v=$(node -p "require('./mac/package.json').version")
+          n=$(gh release view mac-app --json assets --jq "[.assets[].name | select(startswith(\"The-Last-Bell-$v-\"))] | length")
+          echo "needed=$([ "$n" = 2 ] && echo false || echo true)" >> "$GITHUB_OUTPUT"
+  # The app around the game is made only when mac/package.json has a new version.
+  app:
+    needs: game
+    if: needs.game.outputs.app == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "mac\nsrc/app/saves" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm run package
+        working-directory: mac
+      - name: Open it, let it fetch the game and see that it stays open
+        run: |
+          export BELL_DATA="$RUNNER_TEMP/data" BELL_SAVES="$RUNNER_TEMP/saves" BELL_LOGIN="$GH_TOKEN"
+          app=$(ls -d mac/dist/*-"$(uname -m | sed s/x86_64/x64/)"/*.app)
+          "$app/Contents/MacOS/The Last Bell" & pid=$!
+          for i in $(seq 90); do [ -e "$BELL_DATA/game/current.json" ] && break; sleep 2; done
+          [ -e "$BELL_DATA/game/current.json" ]; sleep 20; kill -0 $pid; kill $pid
+      - run: gh release upload mac-app -R "$GITHUB_REPOSITORY" --clobber mac/dist/*.zip
