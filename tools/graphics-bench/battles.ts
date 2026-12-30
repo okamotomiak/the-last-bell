@@ -8,6 +8,7 @@ import { newRecording, type Recording } from '../../src/game/recording.ts';
 import { autoFasten, KINDS, restY, SPEC, type Blueprint, type Fighter, type Piece, type Scenario, type Unit } from '../../src/sim/model.ts';
 import { SCENARIOS } from '../../src/sim/scenarios.ts';
 import { CASTLES } from '../../src/sim/challenges/castles.ts';
+import { newSurvival, survivalScenario } from '../../src/sim/survival.ts';
 import { longScenario } from '../../src/sim/village.ts';
 import { Simulation, type SimOptions } from '../../src/sim/sim.ts';
 import { HZ, type Command } from '../../src/sim/tune.ts';
@@ -45,7 +46,7 @@ export const MAKE: Record<string, () => Made> = {
 const under = (id: string, weather: Partial<Scenario['weather'] & object>, t: number, more: Partial<Scenario> = {}): (() => Made) => () => { const s = { ...SCENARIOS[id], ...more, duration: 90 } as Scenario; s.weather = { rain: 0, wind: [2, .6], sky: 'day', ...s.weather, ...weather }; return { s, b: { ...s.starter, scenario: s.id, seed: s.seed }, t }; };
 const sky = (weather: Scenario['weather'], more: Partial<Scenario> = {}): (() => Made) => () => { const { s, b } = open(50), y = { ...s, ...more, weather }; return { s: y, b, t: 10 }; };
 Object.assign(MAKE, {
-  river: under('edrun-harl', {}, 16), mill: under('edrun-mill', {}, 16), sea: under('lantern', { sky: 'day' }, 16), dawn: sky({ sky: 'dawn', rain: 0, wind: [1.4, .5] }), dusk: sky({ sky: 'dusk', rain: 0, wind: [2, .4] }),
+  river: () => { const v = newSurvival('normal', 5, 'classic', false, 'ford'), s = { ...survivalScenario(v), weather: { sky: 'day', rain: 0, wind: [1.5, .5] }, duration: 90 } as Scenario; return { s, b: bp(s, [], men(['guard', 'archer', 'knight'], 12, 6, 14)), t: 20 }; }, mill: under('edrun-mill', {}, 16), sea: under('lantern', { sky: 'day' }, 16), dawn: sky({ sky: 'dawn', rain: 0, wind: [1.4, .5] }), dusk: sky({ sky: 'dusk', rain: 0, wind: [2, .4] }),
   rain: sky({ sky: 'storm', rain: .8, wind: [2.5, 1] }), snow: sky({ sky: 'day', rain: 0, wind: [1.6, .4] }, { snow: true }), night: sky({ sky: 'night', rain: 0, wind: [1.2, .4] }),
   blaze: () => { const m = MAKE.fire(); return { ...m, s: { ...m.s, weather: { sky: 'day', rain: 0, wind: [2.5, 1] } } }; },
 });
