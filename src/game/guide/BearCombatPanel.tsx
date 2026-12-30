@@ -1,37 +1,40 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { BEAR } from '../../sim/bearCombat.ts';
 import { guidePicture } from '../portraits.ts';
-import { bearAxes, bearMatchups, bearStats } from './bearStats.ts';
+import { bearMatchups, bearStats } from './bearStats.ts';
 import { entryOf } from './entries.ts';
+import { statIcons } from './statIcons.ts';
+import { CombatRadar } from './CombatRadar.tsx';
 
-const point = (index: number, fraction: number) => {
-  const angle = index * Math.PI * 2 / bearAxes.length;
-  const radius = Math.min(1, fraction) * 76;
-  return { x: 180 + Math.sin(angle) * radius, y: 114 - Math.cos(angle) * radius };
-};
-const polygon = (ring?: number) => bearAxes.map(({ ratio }, i) => {
-  const { x, y } = point(i, ring ?? ratio);
-  return `${x},${y}`;
-}).join(' ');
-
-function Radar() {
-  return <figure className="bear-radar" aria-label="Base combat stats. Farther out means higher. See Stats for the scale.">
-    <svg viewBox="0 0 360 218" aria-hidden="true">
-      <g stroke="var(--rule)" fill="none">
-        {[1, .8, .6, .4, .2].map(r => <polygon key={r} points={polygon(r)} fill="#cea052" fillOpacity=".07" />)}
-        {bearAxes.map(({ label }, i) => {
-          const { x, y } = point(i, 1);
-          return <line key={label} x1="180" y1="114" x2={x} y2={y} />;
-        })}
-      </g>
-      <polygon points={polygon()} stroke="#93380f" strokeWidth="2.5" fill="#de681f" fillOpacity=".55" />
-      {bearAxes.map(({ label, ratio }, i) => {
-        const { x, y } = point(i, ratio);
-        return <circle key={label} cx={x} cy={y} r="4" fill="#ffe6a0" stroke="#792906" strokeWidth="2" />;
-      })}
-    </svg>
-    {bearAxes.map(({ label, value }) => <div key={label}>{label}<strong>{value}</strong></div>)}
-  </figure>;
+function CombatNumbers() {
+  const [active, setActive] = useState<string>();
+  // The game blurs buttons before click. Remember the open tip at touch-down.
+  const tappedOpen = useRef(false);
+  const values = { ...bearStats, 'Damage against a braced target': `${BEAR.bracedDamage} HP` };
+  return <div className="bear-numbers">
+    <div className="guide-stat-grid" role="group" aria-label="Combat stats">
+      {(Object.keys(statIcons) as (keyof typeof statIcons)[]).map(label =>
+        <button type="button" key={label} aria-label={`${label}, ${values[label]}`}
+          onPointerDown={e => { tappedOpen.current = e.pointerType !== 'mouse' && active === label; }}
+          onPointerEnter={e => { if (e.pointerType === 'mouse') setActive(label); }}
+          onPointerLeave={e => { if (e.pointerType === 'mouse') setActive(undefined); }}
+          onFocus={e => { if (e.currentTarget.matches(':focus-visible')) setActive(label); }}
+          onBlur={() => setActive(undefined)}
+          onClick={e => {
+            if (e.detail && tappedOpen.current) {
+              setActive(undefined);
+            } else {
+              e.currentTarget.focus({ preventScroll: true });
+              setActive(label);
+            }
+          }}>
+          <img src={statIcons[label]} alt="" width={36} height={36} />
+          {values[label]}
+          {active === label && <span role="tooltip">{label}</span>}
+        </button>)}
+    </div>
+    <p>Values are for a healthy bear’s normal swipe. A running charge can pin a target for two bites.</p>
+  </div>;
 }
 
 function Matchups({ go }: { go: (id: string) => void }) {
@@ -64,15 +67,7 @@ export function BearCombatPanel({ go }: { go: (id: string) => void }) {
         <button type="button" aria-pressed={!radar} onClick={() => showRadar(false)}>Stats</button>
       </div>
     </div>
-    {radar ? <Radar /> : <div className="bear-numbers">
-      <dl>
-        {(['Speed', 'Range', 'Attack interval', 'Damage'] as const).map(label =>
-          <div key={label}><dt>{label}</dt><dd>{bearStats[label]}</dd></div>)}
-        <div><dt>Against a braced target</dt><dd>{BEAR.bracedDamage} HP</dd></div>
-      </dl>
-      <p>Values are for a healthy bear’s normal swipe. A running charge can pin a target for two bites.</p>
-      <p><b>Radar scale</b> · The outer ring marks 12 HP, 5 m/s, 3 m of reach, 2 swipes per second and 4 damage.</p>
-    </div>}
+    {radar ? <CombatRadar unit="bear" /> : <CombatNumbers />}
     <Matchups go={go} />
   </section>;
 }
