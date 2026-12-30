@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { hardwareCost } from '../../sim/fittings.ts';
 import { cost } from '../../sim/model.ts';
-import { FOLK } from '../../sim/roster.ts';
 import { HZ, SETTLE } from '../../sim/tune.ts';
 import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
@@ -13,7 +12,6 @@ import './bear.css';
 
 const bear = entryOf('bear');
 const facts = Object.fromEntries(bear.facts);
-const health = parseInt(facts.Health, 10);
 const replacement = hardwareCost({ kind: 'bear' });
 const { plan, opponent } = EXAMPLES.bear;
 const art = (name: string) => `/ui/guide/bear/${name}.webp`;
@@ -22,12 +20,6 @@ const steps = [
   ['open', 'Gate opens', 'The trip line starts the winch, which lifts the gate. Keep the opening clear.'],
   ['charge', 'Bear charges', 'The bear goes for the nearest person it can reach, even a guard.'],
 ] as const;
-
-function Hearts({ count }: { count: number }) {
-  return <span className="bear-hearts" role="img" aria-label={`${count} health`}>
-    {Array.from({ length: count }, (_, i) => <img key={i} src={art('heart')} alt="" />)}
-  </span>;
-}
 
 type Props = {
   go: (id: string) => void;
@@ -65,20 +57,16 @@ export function BearPage({ go, spot, demo, watch }: Props) {
       <img className="g-face" src={guidePicture('bear')!} alt="" width={72} height={72} />
       <div><h2 id="g-name" tabIndex={-1}>{bear.name}</h2><p>Slow, heavy and on nobody’s side.</p></div>
     </header>
+    <div className="bear-stats">
+      <span><img src={art('coins')} alt="Cost" />{facts.Cost}</span>
+      <span><img src={art('weight')} alt="Weight" />{facts.Weight}</span>
+      <span><img src={art('heart')} alt="" />{facts.Health}</span>
+    </div>
     <div className="bear-warning">
       <Icon n="warn" size={26} /><strong>Attacks both sides</strong>
       <span>{['guard', 'footman'].map(id => <button key={id} type="button" onClick={() => go(id)} aria-label={`Open ${entryOf(id).name}`} title={entryOf(id).name}>
         <img src={guidePicture(id)!} alt="" width={44} height={44} />
       </button>)}</span>
-    </div>
-    <div className="bear-stats">
-      <span><img src={art('coins')} alt="Cost" />{facts.Cost}</span>
-      <span><img src={art('weight')} alt="Weight" />{facts.Weight}</span>
-      <span><img src={art('heart')} alt="" />{health} HP</span>
-    </div>
-    <div className="bear-health">
-      <span>Bear <Hearts count={health} /></span>
-      <span>Footman <Hearts count={FOLK.footman.hp} /></span>
     </div>
     <section id="g-example" className="bear-example">
       <div className="bear-heading"><h3>{plan.name}</h3><span>{plan.pieces.length} parts · {cost(plan)} credits</span></div>

@@ -12,7 +12,7 @@
 .bear-page > header .g-face { width: clamp(56px, 19cqw, 84px); height: auto; border: 2px solid #472c0c; border-radius: 50%; }
 .bear-page > header h2 { font: 700 clamp(32px, 10cqw, 46px)/1 var(--title); }
 .bear-page > header p { margin-top: 4px; color: var(--ink); font-size: clamp(15px, 4.3cqw, 19px); }
-.bear-warning, .bear-heading, .bear-stats, .bear-health, .bear-row, .bear-page summary { display: flex; align-items: center; }
+.bear-warning, .bear-heading, .bear-stats, .bear-row, .bear-page summary { display: flex; align-items: center; }
 .bear-warning {
   margin: 12px 0; background: linear-gradient(105deg, #f4c399, #edaa8c); border: 1px solid #ce825b;
   border-radius: 5px; padding: 0 6px 0 10px; gap: 8px; color: #411c0e;
@@ -22,15 +22,11 @@
 .bear-warning button { min-width: 44px; min-height: 50px; }
 .bear-warning img { border-radius: 50%; border: 1px solid #7e4528; }
 .bear-warning button:hover img { outline: 2px solid var(--ink); }
-.bear-stats, .bear-health { justify-content: space-evenly; font: 600 clamp(15px, 4.55cqw, 22px)/1.2 var(--title); }
-.bear-stats { padding-block: 8px; border-block: 1px solid var(--rule); }
-.bear-stats span, .bear-health > span { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1 0 auto; }
-.bear-stats span + span, .bear-health > span + span { border-left: 1px solid var(--rule); }
+.bear-stats { margin-top: 12px; padding-block: 8px; border-block: 1px solid var(--rule); font: 600 clamp(15px, 4.55cqw, 22px)/1.2 var(--title); }
+.bear-stats span { display: flex; align-items: center; justify-content: center; gap: 5px; flex: 1; }
+.bear-stats span + span { border-left: 1px solid var(--rule); }
 .bear-stats img { width: clamp(22px, 7.5cqw, 36px); }
-.bear-health { font-size: clamp(14px, 4cqw, 18px); padding: 9px 0 12px; }
-.bear-hearts { display: flex; }
-.bear-hearts img { width: min(3.9cqw, 18px); }
-.bear-stats img, .bear-hearts, .bear-story img { mix-blend-mode: multiply; }
+.bear-stats img, .bear-story img { mix-blend-mode: multiply; }
 .bear-example { border-radius: 4px; border: 1px solid #d3b985; border-left: 4px solid var(--link); padding: 10px 11px; background: #f4e3bd; }
 .bear-heading { justify-content: space-between; gap: 5px; margin-bottom: 6px; }
 .bear-heading h3 { margin: 0; font-size: clamp(21px, 6.3cqw, 29px); }
@@ -81,7 +77,6 @@
 .bear-page details a { display: block; text-decoration: underline; margin-top: 8px; color: var(--link); }
 @container (max-width: 325px) {
   .bear-warning { padding-left: 5px; gap: 4px; }
-  .bear-health > span { flex-direction: column; }
   .bear-stats span { flex-direction: column; gap: 2px; }
   .bear-row { flex-wrap: wrap; gap: 3px 8px; }
   .bear-row > span:last-child { margin-left: 42px; text-align: left; max-width: none; }
