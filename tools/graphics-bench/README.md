@@ -46,7 +46,8 @@ npx next build && node tools/graphics-bench/serve.mjs out 4700
 node tools/graphics-bench/load.mjs http://localhost:4700 load.json sandbox,campaign --mbit 40 --ms 30 --shots shots
 ```
 
-- `first`: the first draw call on the canvas. On the title and what is opened from there that is the title's tower.
+- `shown`: the first picture of the place itself on its own canvas that is not one plain colour. Main shows a yard before it is complete, so `shown` can come long before `done`.
+- `first`: the first draw call on any canvas, hidden ones included. On the title and what is opened from there that is the title's tower.
 - `done`: from here on the picture stays as it is, so everything in view has its real model and surface. This is the number to compare.
 - `ready`: when the game itself takes the cover off (the mark `yard-ready`, from `src/game/arrivals.ts`). Builds from before that have none.
 - `stall`: the longest the page stood still. Use `--all` for it: without that most pictures are left out, and the small ones that `prepare.ts` draws under the cover would all pile up in the next one that is drawn.
