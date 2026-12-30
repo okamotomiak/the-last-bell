@@ -25,6 +25,8 @@ export const arrivals = {
   begin() { ready = false; still = 0; after = []; from = performance.now(); },
   /** Whether a picture would only show half of what belongs there. Drawing it all the same would hold up what is still being unpacked. */
   get early() { return !ready && open > 0 && performance.now() - from < PATIENCE; },
+  /** Whether the yard has taken so long that it is shown whatever is still missing. */
+  get late() { return performance.now() - from > 2 * PATIENCE; },
   /** Before each picture of the yard, once everything in it has been put in its place and has asked for what it lacks. */
   drawn() {
     if (ready || (still = open ? 0 : still + 1) < QUIET) return;
@@ -42,6 +44,8 @@ async function work() {
 
 /** Whether somebody asked their browser to save data. */
 export const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+/** Whether there is memory to spare for a yard behind the title. Browsers that do not say how much there is get it unless they run on a phone or tablet. */
+export const roomy = () => !saving() && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8 && !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
 const had = new Set<string>();
 /** Brings files into the browser's cache without opening them, so that they are there at once when they are first drawn. Not for somebody who asked their browser to save data. */
 export async function ahead(...urls: string[]) {
