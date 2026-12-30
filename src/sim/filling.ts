@@ -1,5 +1,5 @@
-// Raiders who find a moat in their way fill it up. They fetch bundles of brushwood from the back of the
-// field, carry them to the bank and throw them in. See "Raider thinking" in DESIGN.md.
+// Raiders who find a moat in their way fill it up. They fetch bundles of brushwood from the back or the
+// sides of the field, carry them to the bank and throw them in. See "Raider thinking" in DESIGN.md.
 // Only water the player had dug can be filled. A river is too wide and too deep.
 import { label, type Dug, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -26,6 +26,8 @@ const LADEN = 0.72;
 const GATHER = 80, GRIPS = 0.45, THROW = 44, LETS_GO = 0.5;
 /** A dropped bundle lies there this long for somebody else to take. */
 const LIES = 40 * HZ;
+/** How far in from the side of the yard brushwood grows, m. Only on their own side of the water, and never right beside it. */
+const EDGE = 1.5;
 /** Seconds one bundle takes, there and back. Only a guess to weigh this against other ways in. */
 const TRIP = 13;
 const NOTHING = 0, WORLD = 0x0004fffe;
@@ -147,14 +149,14 @@ export class Filling {
     return true;
   }
   private held(u: Person) { const k = this.bundles.get(u.mem.bundle as string); return k && !k.b.gone && k.by === u ? k : undefined; }
-  /** Where the next bundle comes from: one that lies about, or the back of the field. */
+  /** Where the next bundle comes from: one that lies about, or else the back or a side of the field, whichever is nearer. */
   private look(u: Person, comp: number) {
-    const S = this.S, n = S.nav, e = S.s.entry, spot = Number(u.mem.spot); u.mem.pick = null;
+    const S = this.S, n = S.nav, e = S.s.entry, y = S.s.yard, spot = Number(u.mem.spot); u.mem.pick = null;
     let best = -1, bs = 12; for (const [id, k] of this.bundles) if (!k.by && !k.b.gone && loadOf(k.b) <= capacity(u) && !this.us.list.some(o => o !== u && o.mem.pick === id)) { const p = S.pos(k.b), d = Math.hypot(p[0] - u.x, p[2] - u.z); if (d < bs && this.W.ground(p[0], p[2]) === comp) { bs = d; u.mem.pick = id; } }
     if (u.mem.pick) return; bs = 1e9; const sx = n.x(spot), sz = n.z(spot);
     // the nearest ground at the edge that they can walk to, or if there is none, a good way back from the water
     for (const back of [true, false]) {
-      for (let c = u.seed % 3; c < n.n; c += 3) { const x = n.x(c), z = n.z(c); if (this.W.comp[c] !== comp || n.blocked[1][c]) continue; const off = Math.hypot(x - sx, z - sz); if (back ? x < e.x0 || x > e.x1 || z < e.z0 + 0.3 || z > e.z1 - 0.3 : off < 6) continue; const s = off + Math.hypot(x - u.x, z - u.z) + S.rand(u.i, c) * 2.5 + this.W.risk(x, z); if (s < bs) { bs = s; best = c; } }
+      for (let c = u.seed % 3; c < n.n; c += 3) { const x = n.x(c), z = n.z(c); if (this.W.comp[c] !== comp || n.blocked[1][c]) continue; const off = Math.hypot(x - sx, z - sz), rear = x >= e.x0 && x <= e.x1 && z >= e.z0 + 0.3 && z <= e.z1 - 0.3, flank = Math.min(x - y.x0, y.x1 - x) < EDGE && z >= sz && off >= 6; if (back ? !rear && !flank : off < 6) continue; const s = off + Math.hypot(x - u.x, z - u.z) + S.rand(u.i, c) * 2.5 + this.W.risk(x, z); if (s < bs) { bs = s; best = c; } }
       if (best >= 0) break;
     }
     u.mem.gx = best < 0 ? u.x : n.x(best); u.mem.gz = best < 0 ? u.z : n.z(best);
