@@ -29,7 +29,7 @@ function stage(r: Recording) {
   art.draw = ((...a: Parameters<typeof draw>) => {
     draw(...a);
     if (art.rehearsing) return;
-    const actor = art['actors'][a[0]], row = (actor['n'] - 1) * actor['joints'] * 16;
+    const actor = art.model(a[0], a[8])!, row = (actor['n'] - 1) * actor['joints'] * 16;
     folk.set(a[0], { feet: a[1].clone(), code: a[2], t: a[3], bones: (actor['poses'].value.image.data as Float32Array).slice(row, row + 14 * 16) });
   }) as typeof draw;
   const at = (tick: number) => { folk.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); };

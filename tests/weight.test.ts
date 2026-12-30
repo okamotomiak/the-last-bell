@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { indexOf, newRecording, type Recording } from '../src/game/recording.ts';
-import { actorName } from '../src/game/view/cast.ts';
+import { ORCS, actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
 import { BX, GP, GW, GY, HW, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
@@ -39,7 +39,7 @@ function fight(kind: 'guard' | 'knight', foe: 'footman' | 'troll' | 'orc' | 'shi
 }
 async function stage(r: Recording) {
   const p = new Painter(), actors = p.people['actors'] as unknown as Record<string, { load(n: string): Promise<unknown> }>;
-  for (const name of ['guard', 'knight', 'footman', 'veteran', 'shield', 'orc', 'troll']) await actors[name]?.load(name);
+  for (const name of ['guard', 'knight', 'footman', 'veteran', 'shield', ...ORCS, 'troll']) await actors[name]?.load(name);
   return { p, draw: (tick: number) => p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }), of: (id: string) => p['walks'].get(r.bodies.findIndex(b => b.id === id))! };
 }
 

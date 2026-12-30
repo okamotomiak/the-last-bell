@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { KNEEL } from '../../sim/crawling.ts';
 import { bodyShape } from '../../sim/roster.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
+import { actorName } from './cast.ts';
 import { joint } from './engines.ts';
 import { HIP, SHIN, THIGH, mix, seg } from './footPoses.ts';
 import { crawls, places, row } from './grapplePoses.ts';
@@ -44,14 +45,14 @@ export function goesUnder(type: RaiderType | UnitKind, e: ArrayLike<number>, gon
   m[1] = by(UP[1], .45, FLAT[1], u); m[2] = by(UP[2], -.1, FLAT[2], u); m[3] = by(UP[3], 1.12, FLAT[3], u); m[6] = by(UP[6], -.3, FLAT[6], u);
   for (const i of [8, 14]) { const to = seg(u, .02, .46); for (let k = 0; k < 3; k++) m[i + k] = mix(UP[i + k], FLAT[i + k], to); m[i + 2] += .1 * Math.sin(PI * to); }
   for (const [n, i] of [20, 27].entries()) { const late = n === first ? 0 : .2, back = seg(u, .36 + late, .76 + late), s = i === 20 ? -1 : 1; for (let k = 0; k < 3; k++) m[i + k] = mix(UP[i + k], FLAT[i + k], back); m[i + 1] += .07 * Math.sin(PI * back); m[i] += s * .05 * Math.sin(PI * seg(u, .1, .9)); m[i + 3] += s * .55 * Math.sin(PI * u); m[i + 6] = mix(0, FLAT[i + 6], back); }
-  bears(type); places(0, 0); if (tilt) tips(tilt, r / K, .87 * scale / K);
+  bears(type, seed); places(0, 0); if (tilt) tips(tilt, r / K, .87 * scale / K);
 }
-/** How high over the ground the knees, the elbows and the wrists have to stay for what he wears there, and how much higher his belly. */
-const SLIM = [.09, .08, .085], BULK: Partial<Record<RaiderType | UnitKind, readonly number[]>> = { sapper: [.19, .1, .115, .035], orc: [.13, .09, .1, .01], orcbow: [.13, .09, .1], axeman: [.115, .11, .085], captain: [.115, .09, .09], crew: [.13, .08, .085], mason: [.15, .11, .085], guard: [.115, .1, .09] };
+/** How high over the ground the knees, the elbows and the wrists have to stay for what he wears there, and how much higher his belly and his boots, and how much further he bows his back. By his body, or else by what he is. */
+const SLIM = [.09, .08, .085], BULK: Partial<Record<string, readonly number[]>> = { sapper: [.19, .1, .115, .035], orc: [.13, .09, .1, .01], orcbow: [.13, .09, .1], orcUngar: [.26, .11, .11, .091, .04, .055], axeman: [.115, .11, .085], captain: [.115, .09, .09], crew: [.13, .08, .085], mason: [.15, .11, .085], guard: [.115, .1, .09] };
 /** The ground bears him: boots, knees, elbows and hands rest on it and not in it. */
-function bears(type: RaiderType | UnitKind) {
-  const m = row, [knee, elbow, wrist, belly = 0] = BULK[type] ?? SLIM; m[1] += belly * lies; places(0, 0);
-  for (const n of [20, 27]) { const right = n === 20; joint(TWO, NONE, J[OX], HIP + J[HY], J[OZ]); m[n + 1] += Math.max(0, -sole(TWO, J, right, 0)); }
+function bears(type: RaiderType | UnitKind, seed: number) {
+  const m = row, [knee, elbow, wrist, belly = 0, boot = 0, bow = 0] = BULK[actorName(type, seed)!] ?? BULK[type] ?? SLIM; m[1] += belly * lies; m[3] += bow * lies; places(0, 0);
+  for (const n of [20, 27]) { const right = n === 20; joint(TWO, NONE, J[OX], HIP + J[HY], J[OZ]); m[n + 1] += Math.max(0, -sole(TWO, J, right, 0)) + boot * lies; }
   joint(CHEST, NONE, m[0], m[1], m[2], m[3], m[4], m[5]);
   for (const i of [8, 14]) { m[i + 1] = Math.max(m[i + 1], wrist); props(A.set(i === 8 ? -.25 : .25, .48, 0).applyMatrix4(CHEST), i, UPPER, FORE, elbow); }
   for (const n of [20, 27]) props(A.set(m[0] + (n === 20 ? -.105 : .105), m[1] + .01, m[2]), n, THIGH, SHIN, knee);

@@ -1,3 +1,4 @@
+import { ORCS } from '../src/game/view/cast.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -36,7 +37,7 @@ function fight(kind: 'guard' | 'knight', foe: 'footman' | 'zombie' | 'shield' | 
 /** Paints a recording with the real models, whose boots are held to the ground. */
 async function stage(r: Recording) {
   const p = new Painter(), art = p.people, folk = new Map<string, { at: number[]; code: number; t: number }>(), draw = art.draw.bind(art);
-  for (const a of ['guard', 'knight', 'footman', 'shield', 'orc', 'zombie', 'troll'] as const) await art['actors'][a]['load'](a);
+  for (const a of ['guard', 'knight', 'footman', 'shield', ...ORCS, 'zombie', 'troll'] as const) await art['actors'][a]['load'](a);
   art.draw = ((...a: Parameters<typeof draw>) => { draw(...a); if (!art.rehearsing) folk.set(a[0], { at: [...a[1].elements], code: a[2], t: a[3] }); }) as typeof draw;
   const at = (tick: number) => { folk.clear(); p.paint({ tick, time: tick / 60, dt: 1 / 60, rec: r, still: [], ghosts: [], blueprint: r.blueprint, ties: [], sel: null, target: null, overlay: false, only: null, wind: 0, hide: null, lens: null }); };
   /** How far along the way they face the front boot, the back boot and the hips are. */

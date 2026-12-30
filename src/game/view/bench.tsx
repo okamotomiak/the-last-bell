@@ -32,11 +32,12 @@ function stage() {
     // act=strike|walk|down|work|shoot|climb|carry poses the whole line.
     const a = Q.get('act'), code = { strike: 1, shoot: 2, climb: 3, carry: 6, shield: 8, work: 14 }[a ?? ''];
     const f = a === 'walk' ? walk(0, 1, 1.2) : a === 'down' ? (time: number, p: number[]) => { const u = Math.min(1, Math.max(0, (time + .5) * 1.5)); tip(p, [1, 0, 0], -1.5 * u); p[1] -= .6 * u; p[8] = 9; } : code !== undefined ? act(code, 1.2) : undefined;
-    // Villagers pick the man's or the woman's model from their id, so choose ids that give the one asked for.
-    const folk = ROLE === 'goodwife' || ROLE === 'villager' ? Array.from({ length: 400 }, (_, k) => `villager-${k + 1}`).filter(id => actorName('villager', seedOf(id)) === ROLE) : [];
+    // Villagers pick the man's or the woman's model from their id, and orcs one of three, so choose ids that give the one asked for.
+    const kind = ROLE === 'goodwife' || ROLE === 'villager' ? 'villager' : ROLE.startsWith('orc') ? Q.has('bow') ? 'orcbow' : 'orc' : undefined;
+    const folk = kind ? Array.from({ length: 400 }, (_, k) => `${kind}-${k + 1}`).filter(id => actorName(kind, seedOf(id)) === ROLE) : [];
     for (let i = 0; i < 12; i++) {
       const x = (i - 5.5) * (ROLE === 'troll' ? 1.6 : ROLE === 'warg' ? 1.5 : .95);
-      const id = keepLook(folk.length ? (g.body('unit', 'villager', 'home', [.27, .6, .27], [x, .87, 2], 0, f, { id: folk[i] }), folk[i]) : g.man(ROLE as T, 'home', x, 2, 0, f), i);
+      const id = keepLook(folk.length ? (g.body('unit', kind, 'home', [.27, .6, .27], [x, .87, 2], 0, f, { id: folk[i] }), folk[i]) : g.man(ROLE as T, 'home', x, 2, 0, f), i);
       if (Q.has('hurt')) { g.wound(-1, id, 'armL', 'arrow'); g.wound(-1, id, 'head', 'cut'); }
     }
     return g.make();
@@ -103,7 +104,7 @@ function Meter({ done }: { done: (r: Record<string, number>) => void }) {
 
 export default function Bench() {
   const rec = useMemo(stage, []), [res, setRes] = useState<Record<string, number> | null>(null);
-  useEffect(() => { player.cursor = START + Math.round(+(Q.get('t') ?? 0) * 60); player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, playing: !Q.has('t'), quality: 'high', cinema: false }); }, [rec]);
+  useEffect(() => { player.cursor = START + Math.round(+(Q.get('t') ?? 0) * 60); player.jumped++; useGame.setState({ screen: 'play', phase: 'review', rec, bp: rec.blueprint, playing: !Q.has('t'), quality: Q.get('q') === 'low' ? 'low' : 'high', cinema: false }); }, [rec]);
   const done = (r: Record<string, number>) => { Object.assign(window, { lbBench: { army: ARMY, ...r } }); setRes(r); };
   return (
     <main className="h-dvh w-full relative overflow-hidden bg-black">

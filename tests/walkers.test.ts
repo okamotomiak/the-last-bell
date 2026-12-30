@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { Group, Matrix4, Vector3 } from 'three';
 import { pen } from '../src/game/view/batch.ts';
-import { actorName } from '../src/game/view/cast.ts';
+import { ORCS, actorName } from '../src/game/view/cast.ts';
 import { Column } from '../src/game/view/column.ts';
 import { PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { carts } from '../src/sim/campaign.ts';
@@ -24,7 +24,7 @@ Object.assign(globalThis, {
 const art = new PeopleArt(), actors = art['actors'], SEED = .3;
 type Kind = Parameters<PeopleArt['draw']>[0];
 const kinds = ['archer', 'crossbow', 'guard', 'knight', 'mason', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'orc', 'orcbow', 'zombie', 'troll'] as Kind[];
-for (const name of new Set(['villager', 'goodwife', ...kinds.map(k => actorName(k, SEED)!)]) as Set<keyof typeof actors>) await actors[name]['load'](name as string);
+for (const name of new Set(['villager', 'goodwife', ...ORCS, ...kinds.map(k => actorName(k, SEED)!)]) as Set<keyof typeof actors>) await actors[name]['load'](name as string);
 
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const at = new Matrix4(), V = new Vector3(), M = new Matrix4();

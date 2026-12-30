@@ -8,7 +8,7 @@ import { hash } from '../../sim/math.ts';
 import { S } from './material.ts';
 
 export const LOOKS = 12;
-export const ROLES = ['archer', 'crossbow', 'knight', 'mason', 'goodwife', 'villager', 'footman', 'shield', 'axeman', 'bowman', 'captain', 'crew', 'ladder', 'torch', 'zombie', 'orc', 'troll', 'warg', 'guard'] as const;
+export const ROLES = ['archer', 'crossbow', 'knight', 'mason', 'goodwife', 'villager', 'footman', 'shield', 'axeman', 'bowman', 'captain', 'crew', 'ladder', 'torch', 'zombie', 'orc', 'troll', 'warg', 'guard', 'orcUngar', 'orcKael'] as const;
 export type Role = typeof ROLES[number];
 const bit = (names: string) => names.split(' ').reduce((m, n) => m | (1 << ROLES.indexOf(n as Role)), 0);
 
@@ -55,7 +55,9 @@ const COAT = {
 };
 const WIDTH = [1, 1.06, .93, 1.03, .955, 1.08, .96, 1.065, 1, .97, 1.04, 1.08];
 const JAW = [1, .97, 1.09, .91, .94, 1.1, 1.05, 1.065, .96, 1.085, .92, 1.02];
-const ENEMY = bit('footman shield axeman bowman captain crew ladder torch zombie orc troll warg');
+const ENEMY = bit('footman shield axeman bowman captain crew ladder torch zombie orc orcUngar orcKael troll warg');
+/** Any of the three bodies an orc can have. They share their twelve looks. */
+const orcish = (role: Role) => role.startsWith('orc');
 
 /** The castle guard has its own twelve, with beards, plumes and shield devices.
  * coat, metal, trim, skin, beard, beard length, plume, crown, width, shoulders */
@@ -78,7 +80,7 @@ export const GUARDS: [string, string, string, string, string, number, number, nu
 export function palette(role: Role) {
   const g = role === 'guard', folk = role === 'goodwife' || role === 'villager' || role === 'mason';
   const col = (i: number) => (s: string) => g ? GUARDS.map(r => new T.Color('#' + r[i])) : pick(s);
-  const skin = role === 'warg' || role === 'troll' || role === 'orc' || role === 'zombie' ? SKIN[role] : SKIN.folk;
+  const skin = orcish(role) ? SKIN.orc : role === 'warg' || role === 'troll' || role === 'zombie' ? SKIN[role] : SKIN.folk;
   const coat = folk ? COAT.plain : ENEMY & (1 << ROLES.indexOf(role)) ? COAT.raid : COAT.home;
   return {
     uRole: { value: ROLES.indexOf(role) },
@@ -123,7 +125,7 @@ vec3 lbShape(vec3 p, int i) {
 /** Four programs (wargs, the guard, monsters, everyone else), each with only its own branch; role tests
  * inside one stay uniform branches. One program for all of them measured ~0.4 ms slower at 250 units, and
  * one per role would add a compile hitch each time a new kind first walks on. */
-const family = (role: Role) => role === 'warg' || role === 'guard' ? role : role === 'zombie' || role === 'orc' || role === 'troll' ? 'monster' : 'folk';
+const family = (role: Role) => role === 'warg' || role === 'guard' ? role : role === 'zombie' || orcish(role) || role === 'troll' ? 'monster' : 'folk';
 function paintFor(role: Role) {
   const R = (names: string) => `R(${bit(names)})`, is = (r: Role) => `uRole == ${ROLES.indexOf(r)}`;
   const WARG = /* glsl */ `
@@ -141,9 +143,9 @@ function paintFor(role: Role) {
   bool mouth = z > .29 && ((red > green * 2.5 && red > .07) || l > .53 || l < .009);
   diffuseColor.rgb = mouth ? a : mix(a, base, .91);`;
 
-  const TROLL = is('troll'), ORC = is('orc'), DEAD = is('zombie');
+  const TROLL = is('troll'), ORC = is('orc'), KIN = R('orcUngar orcKael'), DEAD = is('zombie');
   const MONSTER = /* glsl */ `
-  bool troll = ${TROLL}, orc = ${ORC}, dead = ${DEAD};
+  bool troll = ${TROLL}, orc = ${ORC}, kin = ${KIN}, dead = ${DEAD};
   bool edge = abs(x - .009) < .0025 || abs(x - .023) < .002;
   bool stripe = (k < .5 ? x < .011 : k < 1.5 ? abs(y - .902 - x * .65) < .01 : k < 2.5 ? edge : abs(y - .873 + x * .46) < .009);
   float n = dead ? sin(y * 147. + sin(z * 134.) + sin(x * 183.) + idx) * .003 + sin(z * 63. + y * 132.) * .003 : 0.;
@@ -151,13 +153,18 @@ function paintFor(role: Role) {
   float arms = smoothstep(.104, .173, x);
   float mask = max(head, arms);
   if (orc) mask = max(head, smoothstep(.63, .9, green / (red + .001)) * smoothstep(.37, .55, y));
+  if (kin) { // grey and brown of hide in dark leather: whatever is warm, and on the skull and the arms whatever is bright. Not the red scarf, nor the bones and furs on the left shoulder.
+    float warm = red / (green + .001), skull = smoothstep(.845, .865, y) * (1. - smoothstep(.08, .1, x)), limb = smoothstep(.115, .14, x) * smoothstep(.33, .36, y) * (1. - smoothstep(.72, .76, loc.x < 0. ? y - .08 : y));
+    mask = max(smoothstep(1.12, 1.4, warm) * smoothstep(.02, .06, l) * smoothstep(.53, .57, y), max(skull * smoothstep(.05, .12, l), limb * smoothstep(.05, .1, l)));
+    mask *= (1. - smoothstep(1.9, 2.5, warm)) * (1. - smoothstep(.075, .1, loc.x) * smoothstep(.71, .74, y) * (1. - skull));
+  }
   if (dead) mask = max(head, arms) * smoothstep(.28, .51, y);
   if (troll) mask = max(head, 1. - smoothstep(.68, .81, y)) * smoothstep(.39, .55, y);
   vec3 flesh = skinTone * l * (troll ? 3.65 : 2.85);
   if (dead) flesh *= .77 + .23 * sin(x * 107. + z * 152. + y * 31. + n * 245.);
   if (!dead && idx != 3. && idx != 7. && y > .833 && z > .03 && stripe && l > .033 && head > .49) flesh = mix(flesh, (idx < 5. ? vec3(.29, .042, .012) : idx < 9. ? vec3(.035, .034, .028) : vec3(.71, .635, .48)) * l * 2., .88);
   vec3 cloth = dead ? mix(steel, coat, .36) : troll ? mix(hairTone, steel * .6, .24) : mix(coat, steel, .12);
-  vec3 other = mix(a, cloth * l * 4.3, .72 * smoothstep(.28, .45, y));
+  vec3 other = mix(a, cloth * l * 4.3, .72 * smoothstep(.28, .45, y) * (kin ? 1. - .8 * smoothstep(.12, .24, l) : 1.));
   diffuseColor.rgb = mix(other, mix(a, flesh, .89), mask);`;
 
   const FOLK = /* glsl */ `
