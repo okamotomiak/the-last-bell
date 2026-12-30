@@ -7,6 +7,9 @@ import { isKnight, isPlated } from '../src/sim/model.ts';
 import { FOLK, TROOP_COST } from '../src/sim/roster.ts';
 import { portrait, unitPortrait } from '../src/game/portraits.ts';
 import { actorName, movesLike } from '../src/game/view/cast.ts';
+import { Show } from '../src/game/view/show.ts';
+import { fighterScene } from '../src/game/view/fighterScene.ts';
+import { indexOf } from '../src/game/recording.ts';
 import { D, yard } from './people.lab.ts';
 import { battle } from './wings.lab.ts';
 import type { Blueprint } from '../src/sim/model.ts';
@@ -29,12 +32,15 @@ test('knight and black knight cross swords: blows are parried on both sides, and
   let ours = 0, theirs = 0, home = 0, raid = 0;
   for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
     const r = fight('knight', 1, 1, seed); ours += fallen(r, 'knight'); theirs += fallen(r, 'blackKnight');
-    for (const f of r.frames) for (const e of (f as never as { exchanges?: { from: number; result: string }[] }).exchanges ?? []) if (e.result === 'parry') { if (r.bodies[e.from]?.side === 'home') home++; else raid++; }
-    for (const e of (r as never as { exchanges?: { from: number; result: string }[] }).exchanges ?? []) if (e.result === 'parry') { if (r.bodies[e.from]?.side === 'home') home++; else raid++; }
+    for (const e of indexOf(r).exchanges) if (e.result === 'parry') { if (r.bodies[e.from]?.side === 'home') home++; else raid++; }
   }
-  console.log({ ours, theirs, home, raid }); assert.ok(home > 3 && raid > 3); assert.ok(ours >= 2 && theirs >= 2);
+ assert.ok(home > 3 && raid > 3); assert.ok(ours >= 2 && theirs >= 2);
 });
 test('one guard cannot hold him, three can', () => {
   let one = 0, three = 0; for (const seed of [1, 2, 3, 4]) { one += fallen(fight('guard', 1, 1, seed), 'blackKnight'); three += fallen(fight('guard', 3, 1, seed), 'blackKnight'); }
-  console.log({ one, three }); assert.ok(one <= 2 && three >= 2);
+  assert.ok(one <= 2 && three >= 2);
+});
+test('the gallery shows the two of them taking turns', () => {
+  const r = fighterScene(new Show({}), 'knight-bout').make(11), e = indexOf(r).exchanges.filter(x => x.result !== 'windup');
+  assert.deepEqual(e.map(x => r.bodies[x.from]!.type), ['knight', 'blackKnight', 'knight', 'blackKnight', 'knight', 'blackKnight', 'knight']); assert.deepEqual(e.map(x => x.result), ['parry', 'parry', 'parry', 'parry', 'parry', 'hit', 'parry']);
 });

@@ -30,6 +30,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
   else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
+  else if (what === 'bout') bout(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0);
   else if (what === 'work' || what === 'light' || what === 'rain') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'rain') g.notes.push({ id, tick: 0, state: 'shoot', reason: 'Rain of arrows' } as Show['notes'][number]); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
     const giant = who === 'troll', taken = what === 'block' || what === 'hit', foe = other ? other as RaiderType | UnitKind : what === 'open' ? (side === 'home' ? 'axeman' : 'mason') : side === 'home' ? 'footman' : 'guard', big = other ? BIG[other] : undefined, club = giant || taken && foe === 'troll', every = giant ? 92 : taken && big ? big[0] : 54, gap = giant ? 1.5 : big ? big[taken ? 2 : 1] : who === 'zombie' ? 1 /* as near as the battle lets them come */ : 1.15, blows = 4, first = 1, by = g.extra.length;
@@ -40,6 +41,12 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain|blackKnight/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** The two take turns: each blow is parried and answered, the last but one goes home. The one strikes at the first of these ticks, the other at the next, and so on. */
+function bout(g: Show, type: RaiderType | UnitKind, foe: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number) {
+  const LONG = 54, EVERY = 62, BLOWS = 7, swings = (mine: number): Anim => (t, a) => { const u = (t - 1) * HZ, n = Math.floor(u / EVERY), k = (u - n * EVERY) / LONG; if (u > 0 && n < BLOWS && n % 2 === mine && k < 1) a[8] = ANIM.strike + Math.min(.98, k); };
+  g.man(type, side, x0, z0, 0, swings(0)); g.man(foe, side === 'home' ? 'raid' : 'home', x0, z0 + 1.2, 180, swings(1)); const still = g.make().bodies.length - 2;
+  for (let n = 0; n < BLOWS; n++) for (const [at, result] of [[0, 'windup'], [.55, n === BLOWS - 2 ? 'hit' : 'parry']] as const) g.blows.push({ tick: tickOf(1 + (n * EVERY + at * LONG) / HZ), from: still + n % 2, to: still + 1 - n % 2, bash: false, result, pos: [x0, 1.25, z0 + .6] });
 }
 /** Knocked over at 1 s, on his back or on his face, stood up again by the battle at 2.4 s in half a second, and off he goes at 3.4 s. */
 function faller(g: Show, type: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number, face: boolean) {
