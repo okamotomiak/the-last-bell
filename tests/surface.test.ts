@@ -109,3 +109,8 @@ test("the sky's edge is faint on a giant's cloth", () => {
   const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, m = f.match(/cloth\*\(uSort == 3 \? ([.\d]+) : ([.\d]+)\)/);
   assert.ok(m); assert.ok(+m[1] < +m[2] / 3);
 });
+
+test('polished plate keeps its shape: the picture hardly dents it', () => {
+  const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'knight', map: new T.Texture() }))).fragmentShader, m = f.match(/mix\(([.\d]+), ([.\d]+), min\(1\., steel/);
+  assert.ok(m); assert.ok(+m[2] <= +m[1] / 3);
+});

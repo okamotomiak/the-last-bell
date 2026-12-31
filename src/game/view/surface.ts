@@ -110,7 +110,7 @@ if (vS.x < .5) {
       // folds, seams, scales and rivets are painted light on dark, so the picture says how high they stand
       vec2 mx = dFdx(vMapUv), my = dFdy(vMapUv); const vec3 luma = vec3(.3, .59, .11); // the .04 keeps the grain of nearly black fur and mail from standing up as peaks
       if (uRelief > 1.5) {
-      float at = lbLevel(mx, my, vec2(textureSize(map, 0))), h = sqrt(dot(textureLod(map, vMapUv, at).rgb, luma) + .04), deep = (lbSkin > .5 ? uSort == 3 ? .014 : .008 : wood > .5 ? .008 : uSort == 3 ? .011 : .02) * lbNear;
+      float at = lbLevel(mx, my, vec2(textureSize(map, 0))), h = sqrt(dot(textureLod(map, vMapUv, at).rgb, luma) + .04), deep = (lbSkin > .5 ? uSort == 3 ? .014 : .008 : wood > .5 ? .008 : uSort == 3 ? .011 : mix(.02, .005, min(1., steel * 1.6)) /* brush strokes on polished plate are no dents */) * lbNear;
       lbRise += clamp(vec2(sqrt(dot(textureLod(map, vMapUv + mx, at).rgb, luma) + .04), sqrt(dot(textureLod(map, vMapUv + my, at).rgb, luma) + .04)) - h, -.12, .12) * deep;
       }
     #endif
