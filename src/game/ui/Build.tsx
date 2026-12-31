@@ -94,9 +94,9 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
 };
 /** Steps of stairs that stand already, and a way to fit them again once the wall beside them has changed. */
-function StairSize({ p }: { p: Piece }) {
+export function StairSize({ p, go }: { p: Piece; go?: (to: Piece) => void }) {
   const { bp, edit, say } = usePick('bp', 'edit', 'say'), s = useScenario(), n = p.rise ?? 6;
-  const put = (g: ReturnType<typeof refit>) => !g ? say('No wall beside these stairs') : g.error ? say(g.error) : edit(movePiece(g.piece!, s));
+  const put = (g: ReturnType<typeof refit>) => !g ? say('No wall beside these stairs') : g.error ? say(g.error) : go ? go(g.piece!) : edit(movePiece(g.piece!, s));
   return <div className="wall-size"><Count label={`Steps, ${(n * RISE.step).toFixed(1)} m`} n={n} min={RISE.min} max={RISE.max} go={v => put(restep(p, v, bp, s))} /><button type="button" className="btn" onClick={() => put(refit(p, bp, s))}>Fit the wall</button></div>;
 }
 const COVER = [[false, 'Wet hides'], [true, 'Slate']] as const, SPANS = [[2, 1], [2, 2], [3, 2], [4, 3]] as const;
