@@ -30,8 +30,8 @@ export class Column {
   get millTowers() {
     return chapter(this.s.id) === 2;
   }
-  /** The wheels of the carts and of the mill are those of a siege engine, whose file nobody else may have asked for yet. */
-  get parts(): Part[] { return this.s.convoy || this.millTowers ? ['castle', 'engines'] : ['castle']; }
+  /** The wheels of the carts and of the mill, which siege engines have too, are in the file of the castle as well. */
+  readonly parts: Part[] = ['castle'];
   installKit(kit: Retinue) {
     const turn = Math.PI / 2;
     const at = new T.Object3D();
