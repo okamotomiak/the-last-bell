@@ -1476,6 +1476,16 @@ polygon.bench-stencil {
 .tackle-art .wheel { fill: #d59a3f; stroke: #20170d; stroke-width: 1.5; }
 .tackle-art .knot { fill: #f2d79c; stroke: #20170d; stroke-width: 1; }
 .tackle-art text { font: bold 10.5px sans-serif; text-anchor: middle; fill: #20170d; }
+.swivel-art[data-small] { width: 84px; }
+.swivel-art polygon { stroke: #20170d; stroke-width: 1.2; stroke-linejoin: round; }
+.swivel-art [data-mat='wood'] { fill: #8a6238; }
+.swivel-art [data-mat='wood'] [data-shade='0'] { fill: #a97c4b; }
+.swivel-art [data-mat='wood'] [data-shade='2'] { fill: #6d4a28; }
+.swivel-art [data-mat='stone'] [data-shade='0'] { fill: #b9bab2; }
+.swivel-art [data-mat='stone'] [data-shade='2'] { fill: #7c7d77; }
+.tackle-art.swivel-art .trip { stroke: #b3261e; stroke-width: 2.5; stroke-dasharray: 6 4; }
+.tackle-art.swivel-art .sweep { stroke: #d59a3f; stroke-width: 4; }
+.swivel-art marker path { fill: #d59a3f; }
 .tackle-list { grid-template-columns: 1fr 1fr; }
 .tackle-list em { font-style: normal; font-weight: bold; display: block; }
 .tackle-page { display: grid; grid-template-columns: minmax(150px, 2fr) 3fr; gap: 10px 20px; align-items: start; }

@@ -2,7 +2,7 @@
 // workshop validators, costs and undo history. No recipe survives into physics.
 import { dist } from '../sim/math.ts';
 import { fitGear, fittings, trestles, type Gear } from '../sim/fittings.ts';
-import { knotAt, sizeOf, wheels, wirePoints, type Blueprint, type Fastening, type Piece, type V3 } from '../sim/model.ts';
+import { knotAt, sizeOf, wheels, wirePoints, type Blueprint, type Fastening, type JointStops, type Piece, type V3 } from '../sim/model.ts';
 import { blank, room, centre, join, joints, linkWire, setPart, stock, timberParts, type Stock } from './designer.ts';
 import { addPulley, connect, isJoin, knotWorld, setLine, splitLine } from './ropeEditor.ts';
 import { faceNames, FACES, faces } from '../sim/spikes.ts';
@@ -10,7 +10,7 @@ import { configureGear, signal, spikeFace } from './workshopEdits.ts';
 import type { TrapPlan } from './trapPlans.ts';
 
 export type AssemblyStep = {
-  tool: Stock | 'joint' | 'rope' | 'chain' | 'pulley' | 'wire' | 'signal' | 'rails' | 'spikes';
+  tool: Stock | 'select' | 'joint' | 'rope' | 'chain' | 'pulley' | 'wire' | 'signal' | 'rails' | 'spikes';
   detail: string;
   targets: V3[];
   preview?: Piece;
@@ -26,6 +26,8 @@ function settings(g: Gear): string {
   if (g.kind === 'cart') say.push('track ' + g.travel + ' m', 'rail drop ' + (g.drop ?? 0) + ' m');
   return say.map((t) => ' · ' + t).join('');
 }
+/** The limits of a hinge or a swivel, as the designer labels them. */
+const stopsText = (s: JointStops) => s.free ? '' : 'axes' in s ? ` · limits X ${s.axes[0]}°, Y ${s.axes[2]}°, Z ${s.axes[1]}°` : ` · stops ${s.min}° to ${s.max}°`;
 type Fork = {join:Piece; second:Fastening; t:number};
 /** Puts the plan's join into the first rope, under the names the plan uses. */
 function tieInto(bp: Blueprint, plan: TrapPlan, {join, second, t}: Fork): Blueprint | string {
@@ -104,10 +106,13 @@ export function cuttingList(plan: TrapPlan): AssemblyStep[] {
     if (!c) {
       const match = contacts.find(j => (j.a===f.a && j.b===f.b) || (j.a===f.b && j.b===f.a));
       if (!match) throw new Error('Missing contact for ' + f.id);
-      const kind = f.hinge ? 'hinge' : f.kind;
-      steps.push({tool:'joint', detail:f.hinge ? (f.b==='ground' ? 'Hinge the foot to the ground' : 'Hinge the deck to the bank') :
-        f.b==='ground' ? 'Anchor the foot with iron' : 'Fasten the touching faces with iron',
-        targets:[match.p],build:bp=>join(bp,match,kind)});
+      const kind = f.hinge ? 'hinge' : f.pivot ? 'pin' : f.kind, stops = f.stops, limits = stops ? stopsText(stops) : '';
+      steps.push({tool:'joint', detail:(f.pivot ? 'Set a Swivel Joint' : f.hinge ? (f.b==='ground' ? 'Hinge the foot to the ground' : 'Hinge the deck to the bank') :
+        f.b==='ground' ? 'Anchor the foot with iron' : 'Fasten the touching faces with iron') + limits,
+        targets:[match.p],build:bp=>{
+          const next=join(bp,match,kind);
+          return typeof next==='string' || !stops ? next : {...next,fastenings:next.fastenings.map(q=>q.a===match.a && q.b===match.b && !q.cable ? {...q,stops:structuredClone(stops)} : q)};
+        }});
       continue;
     }
     const fork = forks.get(f.id);

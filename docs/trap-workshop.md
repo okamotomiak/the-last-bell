@@ -27,6 +27,11 @@ The field guide has a **Trap designer** group with a page for each trigger, devi
 - `src/game/tackles.ts` holds the rigs. The drawing, the steps, the coach and the guide page **Block and tackle** all come from the same plan. To add a rig, add a line to `TACKLES`.
 - `purchaseOf` reads any rope the player draws and names it in the inspector. It counts the ropes that pull up on the load, and refuses ropes that pull sideways.
 - Success is measured from the recording. `tests/tackles.test.ts` checks that every rig really lifts at its stated ratio, and that the same stone fails on a single whip.
+
+**Lessons → Swivel traps** teaches three traps that only work with a swivel: a tipping tray, a flail and a sweeping arm. The timber stands ready. The player adds the swivels, the rope that holds the trap back and the trip line. The sweeping arm also needs its tilt locked.
+
+- `src/game/swivels.ts` holds the traps, with the same split as the pulley systems. Each one also sets the raider's start and path, because a raider left alone walks round the posts.
+- The coach accepts any trip line close enough to work. `tests/swivel-lessons.test.ts` builds each trap from its own steps and checks that it catches the raider, also 10 cm to either side.
 - Leave room between the counterweight and the load, or they jam. The counterweight must run from a wheel on the beam.
 
 ## What persists

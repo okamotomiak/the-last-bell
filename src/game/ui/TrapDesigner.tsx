@@ -18,6 +18,7 @@ import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.
 import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { TACKLES, isTackle, tackleCue, tackleIds, tacklePlan, tackleStart, tackleSteps, type Tackle } from '../tackles.ts';
+import { SWIVELS, isSwivelTrap, raiderFor, swivelCue, swivelIds, swivelPlan, swivelStart, swivelSteps, type SwivelTrap } from '../swivels.ts';
 import { testLimit, type TestWind, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
 import { openFromBench } from '../guide/open.tsx';
@@ -29,6 +30,7 @@ import { deleteTrapPlan, planIssue, validTrapPlan, loadTrapPlans, saveTrapPlan, 
 
 import { armPlan } from './TrapPlans.tsx';
 import { TackleArt } from './TackleArt.tsx';
+import { SwivelArt } from './SwivelArt.tsx';
 import { exitRopes } from './RopeWorkshop.tsx';
 import { usePhone } from './bits.tsx';
 import { BuildIcon, CategorySymbol, Icon, UnitIcon } from './icons.tsx';
@@ -159,14 +161,14 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const [busy, lock] = useState(false),
     [replace, overwrite] = useState(false),
     [autoPlace, placeNext] = useState(false);
-  const [lesson, guide] = useState<Lesson | Tackle>();
-  /** the pulley system whose page is open under Lessons */
-  const [study, look] = useState<Tackle>('whip');
+  const [lesson, guide] = useState<Lesson | Tackle | SwivelTrap>();
+  /** the pulley system or swivel trap whose page is open under Lessons */
+  const [study, look] = useState<Tackle | SwivelTrap>('whip');
   const [panel, show] = useState<Panel | undefined>(request.lesson ? 'lessons' : undefined);
   const starters = useMemo(starterPlans, []);
   const [tracing,trace] = useState<TrapPlan>();
   const [target,aim] = useState(-1);
-  const list = useMemo(() => tracing ? (isTackle(lesson) ? tackleSteps(lesson) : cuttingList(tracing)) : [], [tracing, lesson]);
+  const list = useMemo(() => tracing ? (isTackle(lesson) ? tackleSteps(lesson) : isSwivelTrap(lesson) ? swivelSteps(lesson) : cuttingList(tracing)) : [], [tracing, lesson]);
   const step = list[progress];
   const [personal, showPersonal] = useState(false);
   const [details, inspect] = useState(false);
@@ -311,7 +313,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     window.addEventListener('beforeunload', guard);
     return () => window.removeEventListener('beforeunload', guard);
   }, [dirty]);
-  const coach = !lesson || step ? undefined : isTackle(lesson) ? tackleCue(lesson, bp, { film }) : lessonCue(lesson, bp, { view: view.view, plane, tool, snap, selected, brush, film, scout, withScout });
+  const coach = !lesson || step ? undefined : isTackle(lesson) ? tackleCue(lesson, bp, { film }) : isSwivelTrap(lesson) ? swivelCue(lesson, bp, { film }) : lessonCue(lesson, bp, { view: view.view, plane, tool, snap, selected, brush, film, scout, withScout });
   const palette = coach?.focus && [...parts, ...tools].some((t) => t === coach.focus);
   const adjust = ['postHeight', 'foot', 'turn', 'link'].includes(coach?.focus ?? '');
   const cue = coach?.focus; useEffect(() => { if (palette || adjust) fold(false); }, [cue, palette, adjust]);
@@ -508,7 +510,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       foot: bp.fastenings.some((f) => f.a === p.id && f.b === 'ground'),
     });
   }
-  function restore(plan?: TrapPlan, lesson?: Lesson | Tackle, initialView: Viewpoint = 'Front') {
+  function restore(plan?: TrapPlan, lesson?: Lesson | Tackle | SwivelTrap, initialView: Viewpoint = 'Front') {
     switchRack(false);
     const next = plan ? openDesign(plan) : blank();
     if (typeof next === 'string') {
@@ -566,6 +568,16 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     restore(undefined, id);
     set({ bp: tackleStart(id) });
     if (steps) trace(tacklePlan(id));
+    refit((i) => i + 1);
+  }
+  /** A swivel trap. The timber stands ready, and the raider already has his path through it. */
+  function beginSwivel(id: SwivelTrap, steps: boolean) {
+    restore(undefined, id, 'Angle');
+    set({ bp: swivelStart(id) });
+    const { start, path } = raiderFor(id);
+    setScout(start);
+    setStrokes([path]);
+    if (steps) trace(swivelPlan(id));
     refit((i) => i + 1);
   }
   // An example from the field guide. The design that was on the bench is asked about first.
@@ -864,7 +876,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <Icon n="back" size={20} />
           <span>Back</span>
         </button>
-        <h1>{isTackle(lesson) ? TACKLES[lesson].name : lesson ? LESSONS[lesson][0] : 'Trap designer'}</h1>
+        <h1>{isTackle(lesson) ? TACKLES[lesson].name : isSwivelTrap(lesson) ? SWIVELS[lesson].name : lesson ? LESSONS[lesson][0] : 'Trap designer'}</h1>
         <span className="draft-title">
           {saved?.plan.name ?? 'New plan'}
           {dirty ? ' *' : ''}
@@ -1065,6 +1077,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           </span>
           {coach?.done && isTackle(lesson) && (
             <button className="btn bench-strong" aria-label="Next pulley system" onClick={() => { look(tackleIds[(tackleIds.indexOf(lesson) + 1) % tackleIds.length]); show('tackle'); }}>
+              Next
+            </button>
+          )}
+          {coach?.done && isSwivelTrap(lesson) && (
+            <button className="btn bench-strong" aria-label="Next swivel trap" onClick={() => { look(swivelIds[(swivelIds.indexOf(lesson) + 1) % swivelIds.length]); show('tackle'); }}>
               Next
             </button>
           )}
@@ -1470,7 +1487,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               discard: 'Leave this draft?',
               delete: 'Delete plan?',
               lessons: 'Trap lessons',
-              tackle: TACKLES[study].name,
+              tackle: isTackle(study) ? TACKLES[study].name : SWIVELS[study].name,
             }[panel]
           }
         >
@@ -1657,6 +1674,19 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   </button>
                 ))}
               </div>
+              <h3>Swivel traps</h3>
+              <p>A hinge swings on one line. A swivel turns any way the ropes pull it, until you set limits.</p>
+              <div className="bench-lessons tackle-list">
+                {swivelIds.map((k) => (
+                  <button className="btn" key={k} aria-label={SWIVELS[k].name} onClick={() => { look(k); show('tackle'); }}>
+                    <SwivelArt id={k} small />
+                    <span>
+                      <b>{SWIVELS[k].name}</b>
+                      <small>{SWIVELS[k].tip}</small>
+                    </span>
+                  </button>
+                ))}
+              </div>
               <button className="btn free-build" onClick={readGuide}><Icon n="book" size={18} />How every mechanism works, with example traps</button>
               <button className="btn free-build" onClick={close}>
                 {lesson ? 'Resume lesson' : built ? 'Keep editing' : 'Free build'}
@@ -1664,16 +1694,20 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </>
           )}
           {panel === 'tackle' && (() => {
-            const t = TACKLES[study], start = (steps: boolean) => (coach?.done ? beginTackle(study, steps) : leave(() => beginTackle(study, steps)));
+            const t = isTackle(study) ? TACKLES[study] : SWIVELS[study];
+            const begin = (steps: boolean) => (isTackle(study) ? beginTackle(study, steps) : beginSwivel(study, steps));
+            const start = (steps: boolean) => (coach?.done ? begin(steps) : leave(() => begin(steps)));
             return <div className="tackle-page">
-              <TackleArt id={study} />
+              {isTackle(study) ? <TackleArt id={study} /> : <SwivelArt id={study} />}
               <div>
-                <b className="tackle-ratio">{t.ratio} to 1</b>
+                {isTackle(study) && <b className="tackle-ratio">{TACKLES[study].ratio} to 1</b>}
                 <p>{t.what}</p>
                 <p>{t.why}</p>
                 <p><b>Good for: </b>{t.use}</p>
               </div>
-              <p className="tackle-task">The frame and both stones stand ready. You add the {t.ropes.length > 1 ? 'ropes' : 'rope'} and the wheels. Then a raider trips the line, the small stone drops and you see what it lifts.</p>
+              <p className="tackle-task">{isTackle(study)
+                ? <>The frame and both stones stand ready. You add the {TACKLES[study].ropes.length > 1 ? 'ropes' : 'rope'} and the wheels. Then a raider trips the line, the small stone drops and you see what it lifts.</>
+                : <>The timber stands ready. You add the {SWIVELS[study].swivels.length > 1 ? 'swivels' : 'swivel'}, the rope that holds it back and the trip line. Then a raider walks into it.</>}</p>
               <button className="btn bench-strong" onClick={() => start(true)}>Build it step by step</button>
               <button className="btn" onClick={() => start(false)}>Try it alone</button>
               <button className="btn" onClick={() => show('lessons')}>All lessons</button>
