@@ -5,7 +5,7 @@ import * as T from 'three';
 import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
-import { HULK_SKIN, SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
+import { HULK_SKIN, SORT, SURFACE_FINISH, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
 import { bloodMaps, StainLayer } from '../src/game/view/blood.ts';
 import { ROLES, vary } from '../src/game/view/variety.ts';
 import { samples } from '../src/game/view/warm.ts';
@@ -113,4 +113,11 @@ test("the sky's edge is faint on a giant's cloth", () => {
 test('polished plate keeps its shape: the picture hardly dents it', () => {
   const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'knight', map: new T.Texture() }))).fragmentShader, m = f.match(/mix\(([.\d]+), ([.\d]+), min\(1\., steel/);
   assert.ok(m); assert.ok(+m[2] <= +m[1] / 3);
+});
+
+test('rain runs down a gate that was modelled lying as well as one modelled upright, and not across it', () => {
+  // the shader's own three choices, read out of it and worked out here for each way a piece can have been made
+  const pick = (name: string) => { const m = SURFACE_FINISH.match(new RegExp(`${name} = (?:abs\\()?ups\\.y >= max\\(ups\\.x, ups\\.z\\) \\? (\\w+) : ups\\.x > ups\\.z \\? \\w+\\.(\\w{3}) : \\w+\\.(\\w{3})`)); assert.ok(m, name); return ['xyz', m[2], m[3]]; };
+  for (const name of ['along', 'faces']) { const [upright, onX, onZ] = pick(name); assert.equal(upright[1], 'y'); assert.equal(onX[1], 'x'); assert.equal(onZ[1], 'z'); for (const o of [upright, onX, onZ]) assert.equal([...o].sort().join(''), 'xyz'); }
+  assert.match(SURFACE_FINISH, /run = texture\(uN, vec3\(side \* \.62, along\.y \* \.035/, 'long in the way that is up'); assert.match(SURFACE_FINISH, /streak = .*smoothstep\(\.72, \.92, max\(ups/, 'none on what leans');
 });

@@ -71,7 +71,7 @@ if (aS.w > 0.0) {
 const VERT_HEAD = /* glsl */ `
 attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
 uniform float uTime; uniform vec3 uWind;
-varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying vec3 vUp; varying float vWY;
 #include <common>`;
 // aOff is in metres and ignores the instance scale, so bevels, knots and rope keep their size on a piece of any length.
 const VERT = /* glsl */ `
@@ -96,12 +96,13 @@ vA = iA; vB = iB; vLN = normal;
 #else
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
 #endif
+{ mat3 to = mat3(modelMatrix) * mat3(instanceMatrix); vUp = normalize(vec3(to[0].y, to[1].y, to[2].y) / iSc); } // which way of its own is up, as a gate may have been made lying down
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 /** Alpha over 1 tells the last pass what shines, see grade.js. */
 const LIT = '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1 * min(1., fLit);\n#endif';
 const FRAG_HEAD = /* glsl */ `
 uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce; uniform vec2 uMix;
-varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying vec3 vUp; varying float vWY;
 float fRough, fMetal; vec3 fGlow; /* light of its own, which the last pass spreads */ float fLit;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
