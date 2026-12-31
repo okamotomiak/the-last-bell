@@ -53,6 +53,15 @@ def keys(T,ks,loop=False):
 def frame(D,F):
     """Rotation taking +Z to D and -Y to the part of F square to it."""
     D=nrm(D);F=nrm(F-(F*D).sum(-1,keepdims=True)*D);y=-F;return np.stack([np.cross(y,D),y,D],-1)
+def steady(D,F,most=40,s=2.):
+    """F where it comes to lie along D jumps round it from one picture to the next. Such a jump is spread over the pictures beside it."""
+    D=nrm(np.broadcast_to(D,np.broadcast_shapes(D.shape,F.shape)));F=np.broadcast_to(F,D.shape);G=nrm(F-(F*D).sum(-1,keepdims=True)*D);c=[G[0]]
+    for i in range(1,len(D)):c.append(nrm(c[-1]-(c[-1]@D[i])*D[i]))
+    c=np.array(c);a=np.unwrap(np.arctan2((np.cross(c,G)*D).sum(-1),(c*G).sum(-1)));j=np.r_[0,np.abs(np.diff(a))];hit=np.flatnonzero(j>np.radians(most))
+    if not len(hit):return F
+    k=np.zeros(len(a));i=np.arange(len(a))
+    for h in hit:k=np.maximum(k,np.clip((3*s-np.abs(i-h+.5))/(1.5*s),0,1))
+    a=a+(smooth(a,s)-a)*k;return c*np.cos(a)[:,None]+np.cross(D,c)*np.sin(a)[:,None]
 def ik(a,b,la,lb,pole):
     """Elbow or knee between a and b. Returns the joint and the end that is reached."""
     d=b-a;L=np.linalg.norm(d,axis=-1,keepdims=True);m=(la+lb)*.995
@@ -88,8 +97,8 @@ def solve(t):
     for k in(-1,1):
         S=str(k);hip='hip'+S;s.put(hip,None);A=P['foot'+S][1];foot=g('f'+S,A)
         kn,e=ik(s.p[hip],foot,L('knee'+S),L('foot'+S),nrm(g('kn'+S,np.array([k*.22,0,1.]))))
-        s.R[hip]=aim(0,P['knee'+S][1]-P[hip][1],nrm(kn-s.p[hip]),Z,g('kn'+S,np.array([k*.22,0,1.])));s.put('knee'+S,None)
-        s.R['knee'+S]=aim(0,A-P['knee'+S][1],nrm(e-s.p['knee'+S]),Z,s.R[hip]@Z);s.put('foot'+S,g('Rf'+S,I));s.put('toe'+S,s.R['foot'+S]@axis(X,np.radians(-g('toe'+S,0.))))
+        s.R[hip]=aim(0,P['knee'+S][1]-P[hip][1],nrm(kn-s.p[hip]),X,np.cross(nrm(g('kn'+S,np.array([k*.22,0,1.]))),nrm(e-s.p[hip])));s.put('knee'+S,None)
+        s.R['knee'+S]=aim(0,A-P['knee'+S][1],nrm(e-s.p['knee'+S]),X,s.R[hip]@X);s.put('foot'+S,g('Rf'+S,I));s.put('toe'+S,s.R['foot'+S]@axis(X,np.radians(-g('toe'+S,0.))))
     D=nrm(g('D',Z));F=g('F',-Y);grip=g('grip',GRIP[-1]);left=g('left',0.);Rl=g('lR',I);lpos=g('lpos',GRIP[1]);slide=g('lslide',-.26);relax=g('relax',1.)
     for k in(-1,1):
         S=str(k);palm=GRIP[k];arm='arm'+S;w0=palm-P['hand'+S][1];la,lb=L('elbow'+S),L('hand'+S);pole=nrm(g('el'+S,np.array([k*.8,-.5,-.6])))
@@ -105,20 +114,21 @@ def solve(t):
         for it in range(6):
             # the fist turns about the haft until it lines up with the forearm
             free=Rl if k>0 else None
-            H=frame(ax,fd);Hr=frame(np.broadcast_to(Z,fd.shape),np.broadcast_to(f0,fd.shape));on=H@np.swapaxes(Hr,-1,-2)
+            H=frame(ax,steady(ax,fd));Hr=frame(np.broadcast_to(Z,fd.shape),np.broadcast_to(f0,fd.shape));on=H@np.swapaxes(Hr,-1,-2)
             if k>0:on=slerp(free,on,left)
-            w=tgt-np.einsum('nij,j->ni',on,w0);e,w2=ik(s.p[arm],w,la,lb,pole);fd=nrm(w2-e)
-        s.R[arm]=aim(0,P['elbow'+S][1]-P[arm][1],nrm(e-s.p[arm]),np.array([k*1.,0,0]),_bend(e-s.p[arm],w2-e,s.R['chest']@np.array([k*1.,0,0]),k));s.put('elbow'+S,None)
+            w=tgt-np.einsum('nij,j->ni',on,w0);bow=steady(w-s.p[arm],pole);e,w2=ik(s.p[arm],w,la,lb,bow);fd=nrm(w2-e)
+        s.R[arm]=aim(0,P['elbow'+S][1]-P[arm][1],nrm(e-s.p[arm]),np.array([k*1.,0,0]),-k*np.cross(bow,nrm(w2-s.p[arm])));s.put('elbow'+S,None)
         # the forearm takes half of the hand's twist
         base=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),s.R[arm]@np.array([k*1.,0,0]))
-        full=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),on@AT['hand'+S]@AT['elbow'+S].T@np.array([k*1.,0,0]));s.R['elbow'+S]=slerp(base,full,np.full(N,.6))
+        full=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),steady(fd,on@AT['hand'+S]@AT['elbow'+S].T@np.array([k*1.,0,0])));s.R['elbow'+S]=twist(base,full,fd,.6)
         s.put('hand'+S,on)
     # the hammer sits in the right fist and may turn in it
-    hp=g('hgrip',np.zeros(3)) if 'hgrip' in t else grip+D*g('slip',0.)[:,None];HD=nrm(g('hD',Z)) if 'hD' in t else D;off=np.einsum('nji,nj->ni',s.R['hand-1'],hp-s.p['hand-1'])-(P['hammer'][1]-P['hand-1'][1]);s.put('hammer',frame(HD,F),off)
+    hp=g('hgrip',np.zeros(3)) if 'hgrip' in t else grip+D*g('slip',0.)[:,None];HD=nrm(g('hD',Z)) if 'hD' in t else D;off=np.einsum('nji,nj->ni',s.R['hand-1'],hp-s.p['hand-1'])-(P['hammer'][1]-P['hand-1'][1]);s.put('hammer',frame(HD,steady(HD,F)),off)
     return s
-def _bend(u,f,out,k):
-    """The way the elbow's outside looks: square to the plane of the bend."""
-    n=np.cross(nrm(u),nrm(f));m=np.linalg.norm(n,axis=-1,keepdims=True);w=np.clip((m-.08)/.25,0,1);n=nrm(n)*np.sign((n*out).sum(-1,keepdims=True)+1e-9);return nrm(n*w+out*(1-w))
+def twist(base,full,ax,part):
+    """Part of the turn about the forearm from one to the other, followed from picture to picture, so that it never takes the other way round."""
+    q=full@np.swapaxes(base,-1,-2);v=np.stack([q[:,2,1]-q[:,1,2],q[:,0,2]-q[:,2,0],q[:,1,0]-q[:,0,1]],-1);a=np.unwrap(np.arctan2((v*ax).sum(-1),np.trace(q,axis1=1,axis2=2)-1));a-=2*np.pi*np.round(np.median(a)/2/np.pi)
+    return axis(ax,a*part)@base
 def trail(s,t,loop):
     """Skirt, braids, bellows and pack follow what the body does."""
     N=s.N;dt=1/FPS;sub=4;laps=3 if loop else 1;g=lambda k,d:np.broadcast_to(np.asarray(t.get(k,d),float),(N,)+np.shape(d));vel=g('vel',np.zeros(3));floor=t.get('floor')

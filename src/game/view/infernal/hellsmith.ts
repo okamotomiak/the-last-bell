@@ -8,6 +8,25 @@ import { usual, yaw, type ClipRig, type Gait, type Look, type Unit } from '../in
 const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
 const GAITS: Gait[] = [{ clip: 'Walk', stride: 1.004, upTo: 1.25 }, { clip: 'March', stride: 1.427 }];
 const RUNS: Gait[] = [{ clip: 'Walk', stride: 1.004, upTo: 1.1 }, { clip: 'Run', stride: 1.6 }];
+/** Run starts with the other foot: this much of a loop further on, its feet are where those of Walk are. */
+const LEAD: Record<string, number> = { Run: .86 };
+interface Path { x: number[]; z: number[]; steps: number[] }
+const paths = new WeakMap<Recording, Map<string, Path>>();
+const rate = (speed: number, run: boolean) => { const [a, b] = run ? RUNS : GAITS, w = smooth(speed / a.upTo! * 5 - 4); return (1 - w) / a.stride + w / b.stride; };
+/** Loops walked so far, long and short strides counted as such, so that one gait passes into the other on the same foot. */
+function steps(l: Look) {
+  const { rec: r, body: b } = l; if (!r || b.slot < 0) return l.walked * rate(l.speed, l.state === 'retreat');
+  let all = paths.get(r); if (!all) paths.set(r, all = new Map());
+  let p = all.get(b.id); if (!p) all.set(b.id, p = { x: [], z: [], steps: [] });
+  const now = frameAt(r, l.tick), { x, z } = p;
+  for (let i = p.steps.length; i <= now; i++) {
+    const tick = r.frames[i].tick, there = tick >= b.born && pose(r, b.slot, tick, i, at); x.push(there ? at[0] : NaN); z.push(there ? at[2] : NaN);
+    let k = i; while (k > 0 && r.frames[k].tick > tick - 24 && x[k - 1] === x[k - 1]) k--;
+    const d = i ? Math.hypot(x[i] - x[i - 1], z[i] - z[i - 1]) : NaN, v = k < i ? Math.hypot(x[i] - x[k], z[i] - z[k]) * HZ / (tick - r.frames[k].tick) : 0;
+    p.steps.push((p.steps[i - 1] ?? 0) + (d === d ? d * rate(v, noteAt(r, b.id, tick)?.state === 'retreat') : 0));
+  }
+  const d = Math.hypot(l.at.x - x[now], l.at.z - z[now]); return p.steps[now] + (d === d ? d * rate(l.speed, l.state === 'retreat') : 0);
+}
 /** Metres climbed in one loop: two rungs. The act counts 1.25 m. */
 const CLIMB = 2;
 
@@ -66,7 +85,8 @@ function move(rig: ClipRig, l: Look) {
   const blow = l.code === ANIM.strike && !fallen ? swing(l) : undefined;
   // what he struck last: a blow that killed goes on to its end, and at a wall he steps up again after it
   const was = !blow && !fallen && l.code === ANIM.move ? l.previous(60) : undefined, end = was?.code === ANIM.strike ? l.before(Math.floor(was.at) - 3) : undefined, last = end?.code === ANIM.strike ? swing(end) : undefined;
-  usual(rig, l, { gaits: l.state === 'retreat' ? RUNS : GAITS, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.strike]: last?.clip ?? 'Strike', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
+  const gone = steps(l), gaits = (l.state === 'retreat' ? RUNS : GAITS).map(g => ({ ...g, stride: l.walked / ((gone + (LEAD[g.clip] ?? 0)) || 1) || 1 }));
+  usual(rig, l, { gaits, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.strike]: last?.clip ?? 'Strike', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
 
   if (fallen || l.state === 'recovering') return;
   // He takes his stand so that the hammer ends at its mark. At a wall he steps back once and stays there from blow to blow.
@@ -77,7 +97,7 @@ function move(rig: ClipRig, l: Look) {
   if (l.code === ANIM.climb) rig.play('Climb', l.phase * CLIMB * rig.seconds('Climb'), 1, true);
   else if (l.code === ANIM.crawl) rig.play('Crawl', l.walked / .9 * rig.seconds('Crawl'), smooth(l.phase / .9), true);
   // everybody at the rope pulls together: see heaveAt
-  else if (l.code === ANIM.capture) rig.play('Ring', l.tick / HZ * 5.8 / Math.PI / 2 * rig.seconds('Ring'), 1, true);
+  else if (l.code === ANIM.capture) rig.play('Ring', l.tick / HZ * 5.8 / Math.PI / 2 * rig.seconds('Ring'), smooth((l.tick - (l.previous(30)?.at ?? -Infinity)) / 27), true);
   else if (l.state === 'wait' && !l.code) rig.play('Rest', l.time, smooth((l.tick - l.since) / HZ - 2) * (1 - smooth(l.speed * 5)), true);
 }
 
