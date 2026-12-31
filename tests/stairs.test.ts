@@ -5,7 +5,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Simulation } from '../src/sim/sim.ts';
 import { KINDS, aabbHalf, obb, overlaps, sizeOf, type Blueprint, type Box, type Piece, type Scenario, type V3 } from '../src/sim/model.ts';
 import { HZ } from '../src/sim/tune.ts';
-import { longScenario, newVillage } from '../src/sim/village.ts';
+import { PRICE, longScenario, newVillage } from '../src/sim/village.ts';
 import { WALL, ghosts, spotFor, type Aim, type Brush } from '../src/game/editing.ts';
 import { refit, restep } from '../src/game/stairs.ts';
 import { GROUPS } from '../src/game/siege.ts';
@@ -70,4 +70,13 @@ test('a soldier walks up fitted stairs of every height', () => {
 });
 test('short stairs are gone from the build bar, and castles that have them still open', () => {
   assert.ok(!GROUPS.some(g => (g.kinds as string[]).includes('steps')) && GROUPS.some(g => g.kinds.includes('stairs'))); assert.ok(KINDS.includes('steps'));
+});
+test('in the Long Siege stairs that stand change height for the wood they add, and sell for what they cost', () => {
+  const n = newVillage('normal', 5), sc = longScenario(n.village), stones = wall(6).map(p => ({ ...p, z: 3 })), low: Piece = { id: 'stairs-1', kind: 'stairs', rise: 2, x: 0, y: 0.4, z: 2.34, yaw: 0 };
+  n.blueprint.pieces.push(...stones, low); const sim = new Simulation(RAPIER, n.blueprint, sc), go = (t: number) => { for (let i = 0; i < t * HZ; i++) sim.step(); }, stock = () => sim.realm!.s.stock.wood, no = () => sim.drains().flatMap(o => o.events).filter(e => e.type === 'refused').map(e => e.observed); go(0.5); for (const site of Object.values(sim.realm!.s.sites)) site.want = 0; go(1); no();
+  const g = refit(low, { ...n.blueprint, ...sim.survey('live') }, sc)!; assert.equal(g.error, null); assert.equal(g.piece!.rise, 8); const tall = { ...g.piece!, id: 'stairs-2' }, each = PRICE.stairs.wood! / 6;
+  sim.realm!.s.stock.wood = 1; sim.command({ type: 'restep', id: 'stairs-1', piece: tall }); assert.match(no()[0], /Not enough wood/); assert.ok(sim.body('stairs-1') && !sim.body('stairs-2'));
+  sim.realm!.s.stock.wood = 50; sim.command({ type: 'restep', id: 'stairs-1', piece: { ...tall, z: tall.z + 1 } }); assert.equal(no().length, 1, 'not into the wall'); assert.equal(stock(), 50);
+  sim.command({ type: 'restep', id: 'stairs-1', piece: tall }); assert.ok(Math.abs(stock() - (50 - 6 * each)) < 0.01, `${stock()}`); go(0.5); assert.ok(!sim.body('stairs-1') && sim.body('stairs-2')); assert.equal(sim.survey('live').pieces.find(p => p.id === 'stairs-2')?.rise, 8);
+  const had = stock(); sim.command({ type: 'sell', id: 'stairs-2' }); assert.ok(Math.abs(stock() - had - 4 * each) < 0.2, `${stock() - had}`); sim.free();
 });

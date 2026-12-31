@@ -9,7 +9,7 @@ import { ENGINE_LIMIT, joining } from './armies.ts';
 import { rearm } from './demolition.ts';
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { animal, canLift, cordIssue,pruneCords } from './fittings.ts';
-import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { RISE, riseShare, cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, hash, mul, qinv, qmul, rot, sub, v } from './math.ts';
 import { rebuildBatches, throwsFire } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
@@ -255,6 +255,7 @@ export class Realm {
     else if (c.type === 'build') this.build(c.pieces, c.fastenings, c.units);
     else if (c.type === 'editRope') this.editRope(c);
     else if (c.type === 'sell') this.sell(c.id);
+    else if (c.type === 'restep') this.restep(c.id, c.piece);
     else if (c.type === 'clear') {
       const jam = this.jams.get(c.id);
       if (jam) { jam.clearing = true; this.dispatch(); }
@@ -518,8 +519,24 @@ export class Realm {
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
       original?.cut ? priceOf({pieces:[original]}) :
       kind === 'post' && !b.parent ? times(PRICE.post, postShare(b.dims[1])) :
-      original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[kind];
+      original?.tree || original?.sling || (original?.rise && !b.parent) ? priceOf({pieces:[original]}) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
+  }
+  /** Puts stairs of another height where these ones stand. More steps cost what they add. Fewer give back as much as selling them would. */
+  private restep(id: string, piece: Piece) {
+    const S = this.sim, b = S.body(id), now = S.survey('live'), was = now.pieces.find(p => p.id === id), n = piece.rise ?? 6; if (S.result || !b || b.gone || b.side === 'raid' || !was) return;
+    if (was.kind !== 'stairs' || was.cut || piece.kind !== 'stairs' || piece.cut || !Number.isInteger(n) || n < RISE.min || n > RISE.max || S.body(piece.id)) return this.no('These stairs cannot be changed');
+    if (this.ownsTrapPart(id)) return this.no('Wait for the raid to end before changing this trap');
+    if (b.wear > 0.03 || b.fire > 0.02) return this.no('Repair the stairs first');
+    if (now.fastenings.some(f => fasteningMembers(f).includes(id))) return this.no('Untie the stairs first');
+    const e = placementError(piece, now.pieces.filter(p => p.id !== id), S.s, now.rubble) ?? this.crowded(piece); if (e) return this.no(e, [piece.x, piece.y, piece.z]);
+    const more = (PRICE.stairs.wood ?? 0) * (riseShare(piece) - riseShare(was)), bought = this.bought.get(id), fresh = this.fullRefund(b);
+    if (more > 0 ? !this.pay({ wood: more }) : false) return;
+    if (more < 0) { if (fresh) this.refund({ wood: -more }); else this.gain({ wood: -more * REFUND }); }
+    this.drop(b); S.raise(piece); this.bought.delete(id); if (fresh && bought !== undefined) this.bought.set(piece.id, bought);
+    this.s.used.stairs = Math.max(this.s.used.stairs ?? 0, +piece.id.split('-')[1]); S.built([piece], []);
+    const kept = this.s.castle?.pieces, at = kept?.findIndex(p => p.id === id) ?? -1; if (kept && at >= 0) kept[at] = piece;
+    S.emit('built', piece.id, `${label(piece.id)} went up`, [piece.x, piece.y, piece.z]); this.clear([piece]); S.refresh(); this.assign();
   }
   /** How much of a whole piece a broken part is. */
   private share(b: Body) {
@@ -533,7 +550,7 @@ export class Realm {
   private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }
   costToMend(b: Body): Price { const k = b.type as Kind;
     const original = this.sim.bp.pieces.find(p=>p.id===b.id);
-    if(original?.cut) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
+    if(original?.cut || original?.rise) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
     return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
     const S = this.sim;
