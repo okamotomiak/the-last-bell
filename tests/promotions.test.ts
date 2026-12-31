@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { waveBudget, TROOP_COST } from '../src/sim/armies.ts';
-import { gain, level, pending, promote, fresh, readCareer, effect } from '../src/sim/veterans.ts';
+import { XP, gain, level, levelText, mods, pending, risenText, specialize, fresh, readCareer, DRILLS, SPECIALTIES, type Career, type Trade } from '../src/sim/veterans.ts';
 import { PACKS, spendShot } from '../src/sim/ammunition.ts';
 import { learn, observe, stopped, credit } from '../src/sim/scouting.ts';
+import { tire } from '../src/sim/wind.ts';
+import { boiler, spendSteam, steamAt, steamLeft } from '../src/sim/steam.ts';
 import { newSurvival, survivalScenario, applyResult, parseSurvival } from '../src/sim/survival.ts';
 import { longScenario, newVillage, readLong, waveOf } from '../src/sim/village.ts';
 
@@ -22,12 +24,16 @@ test('kill credit is once per defeat, sharing a recent assist and preserving pro
     assert.equal(a.career!.xp,TROOP_COST.troll);
     assert.equal(b.career!.xp,6);
     assert.equal(b.career!.assists,1);
-    assert.equal(pending(a.career),2);
+    assert.equal(pending(a.career),false);
+    assert.equal(specialize(a.career!,1),undefined,'nothing to choose before level 6');
+    assert.ok(sim.units.combat(a).spread<sim.units.combat(b).spread,'levels count without a choice');
+    a.career!.xp=XP[5];
+    assert.equal(pending(a.career),true);
+    assert.equal(specialize(a.career!,99),undefined);
     const before=sim.units.combat(a).time;
-    a.career=promote(a.career!,1,0)!;
+    a.career=specialize(readCareer(a.career),1)!;
     assert.ok(sim.units.combat(a).time<before);
-    assert.equal(promote(a.career,1,0),undefined);
-    assert.equal(promote(a.career,99,1),undefined);
+    assert.equal(specialize(a.career,0),undefined,'the choice is for good');
     assert.ok(spendShot(sim,'arrows',a.id));
     const next=applyResult(s,{won:true,reason:'Held',tick:100,events:[],survey:sim.survey()});
     const read=parseSurvival(JSON.parse(JSON.stringify(next)));
@@ -38,31 +44,21 @@ test('kill credit is once per defeat, sharing a recent assist and preserving pro
   } finally {sim.free();}
 });
 
-test('the third path makes guards and pikemen land more blows, as its card says',()=>{
-  const s=newSurvival('normal',17);
-  for (const [i,kind] of (['guard','pikeman','knight'] as const).entries()) s.blueprint.units.push({id:kind+'-1',x:i*2-2,y:0,z:0,kind,yaw:0});
-  const sim=new Simulation(RAPIER,s.blueprint,survivalScenario(s));
-  try {
-    for(const u of sim.units.home.filter(u=>u.type!=='villager')){
-      const before=sim.units.combat(u).hit;
-      const says=effect(u.type as 'guard',u.career!,2);
-      u.career!.picks=[2];
-      const gained=sim.units.combat(u).hit/before-1, promised=says.includes('melee hit chance')?parseFloat(says)/100:0;
-      assert.ok(Math.abs(gained-promised)<1e-9,`${u.type}: ${says}, got ${gained}`);
-    }
-    assert.ok(effect('pikeman',fresh(),2).startsWith('7%'));
-  } finally {sim.free();}
-});
-
-test('six orc kills earn 36 XP, title at six, eleven choices max, service alone cannot stack XP',()=>{
+test('six orc kills earn 36 XP, title at six, one choice in a whole career, service alone cannot stack XP',()=>{
   const c=fresh();
   for(let i=0;i<6;i++){c.kills++;c.orcs++;gain(c,TROOP_COST.orc,0);}
   assert.equal(c.xp,36);assert.equal(c.title,undefined);
   gain(c,44,0);assert.equal(level(c.xp),6);assert.equal(c.title,'the Orc Slayer');
-  gain(c,500,0);assert.equal(level(c.xp),12);assert.equal(pending(c),11);
+  gain(c,500,0);assert.equal(level(c.xp),12);assert.equal(pending(c),true);
+  assert.equal(pending(specialize(c,0)),false);
   assert.equal(readCareer(fresh(),20).xp,0);
   assert.equal(readCareer(undefined,5).xp,56);
-  assert.equal(readCareer({...c,picks:Array(20).fill(2)}).picks.length,11);
+  // A save from before specialties: the levels stay, the old picks go, and whoever is far enough chooses anew.
+  const old=readCareer({...c,picks:Array(20).fill(2)} as never);
+  assert.ok(!('picks' in old));assert.equal(level(old.xp),12);assert.equal(pending(old),true);
+  assert.equal(readCareer({...c,spec:1}).spec,1);
+  assert.equal(readCareer({...c,spec:7 as never}).spec,undefined);
+  assert.equal(readCareer({...fresh(),xp:XP[4],spec:1}).spec,undefined,'level 5 has no specialty yet');
   const busy=fresh();
   for(let wave=1;wave<=12;wave++){
     gain(busy,5*TROOP_COST.footman+TROOP_COST.orc,0);
@@ -91,8 +87,12 @@ test('Long Siege can promote on pause and save mid-raid without charging twice o
     const g=sim.units.find('guard-1')!;
     const attacker=sim.units.recruit('troll',0,12);
     sim.units.hurt(attacker,99,g.id,'sword');
-    sim.command({type:'promote',id:g.id,path:0,at:0});
-    assert.deepEqual(g.career?.picks,[0]);
+    sim.command({type:'promote',id:g.id,path:0});
+    assert.equal(g.career?.spec,undefined,'level 3 is too early');
+    g.career=readCareer({...g.career!,xp:XP[5]});
+    sim.command({type:'promote',id:g.id,path:0});
+    sim.command({type:'promote',id:g.id,path:1});
+    assert.equal(g.career?.spec,0);
     const stone=sim.realm!.s.stock.stone;
     assert.ok(spendShot(sim,'stones','mangonel-1'));
     const save=readLong(JSON.parse(JSON.stringify({blueprint:{...sim.bp,...sim.survey()},village:sim.realm!.save()})));
@@ -128,34 +128,149 @@ test('equal budgets learn different counters from previous losses and preserve t
     for(let i=1;i<100;i++)assert.ok(waveBudget(i+1,difficulty,false)>waveBudget(i,difficulty,false));
 });
 
-test('Survival Leadership boosts nearby allies, with only the strongest active knight counting', () => {
+type Us = Simulation['units'];
+/** People of these kinds in a row on open ground, two metres apart, all of them new. */
+function yard(kinds: readonly Trade[], run: (us: Us, all: Us['home'], sim: Simulation) => void) {
   const s = newSurvival('normal', 17);
-  for (const [i, kind] of (['archer','guard','knight','knight'] as const).entries()) {
-    s.blueprint.units.push({id:kind+'-'+(i+1), x:i, y:0, z:0, kind, yaw:0});
-  }
+  for (const [i, kind] of kinds.entries()) s.blueprint.units.push({ id: kind+'-'+(i+1), x: i*2-4, y: 0, z: 0, kind, yaw: 0 });
   const sim = new Simulation(RAPIER, s.blueprint, survivalScenario(s));
-  try {
-    const us = sim.units, [archer, guard, leader, other] = us.home;
-    const enemy = us.recruit('footman', 0, 2);
-    const bow = us.combat(archer), sword = us.combat(guard), raider = us.combat(enemy), self = us.combat(leader);
-    leader.x = 5;
-    const near = (value:number, expected:number) => assert.ok(Math.abs(value - expected) < 1e-9, String(value));
-    for (let i = 1; i <= 3; i++) {
-      const text = effect('knight', leader.career!, 2, true);
-      assert.ok(text.includes('+'+5*i+'% attack speed') && text.includes('+'+3*i+'% accuracy') && text.includes('5 m'));
-      leader.career!.picks.push(2);
-      near(bow.time / us.combat(archer).time, 1 + .05*i);
-      near(us.combat(archer).spread / bow.spread, 1 - .03*i);
-      near(us.combat(guard).hit / sword.hit, 1 + .03*i);
-      assert.deepEqual(us.combat(leader), self);
-      assert.deepEqual(us.combat(enemy), raider);
+  try { run(sim.units, sim.units.home.filter(u => u.type !== 'villager'), sim); } finally { sim.free(); }
+}
+const master = (lv: number, spec?: 0|1): Career => ({ ...fresh(), xp: XP[lv-1], ...(spec !== undefined && { spec }) });
+const near = (value: number, expected: number) => assert.ok(Math.abs(value - expected) < 1e-9, value+' is not '+expected);
+
+test('every kind gains something at every level, and its card says what', () => {
+  for (const kind of Object.keys(DRILLS) as Trade[]) for (const spec of [0,1] as const) {
+    let last = mods(kind, fresh());
+    for (let n = 2; n <= 12; n++) {
+      const now = mods(kind, master(n, n > 5 ? spec : undefined));
+      assert.notDeepEqual(now, last, `${kind} level ${n}`);
+      assert.ok(levelText(kind, n, spec).length > 3);
+      last = now;
     }
-    other.career!.picks = [2];
-    near(us.combat(guard).hit / sword.hit, 1.09);
-    leader.x = 5.01;
-    near(us.combat(archer).spread / bow.spread, .97);
+    const { base, cost, line, master: end } = SPECIALTIES[kind][spec];
+    assert.ok(line && cost && end.line);
+    assert.ok(Object.entries(base).some(([k, v]) => k === 'crowd' || v! < 0), kind+' pays for '+SPECIALTIES[kind][spec].name);
+  }
+  assert.deepEqual(mods('guard', master(9)), mods('guard', master(5)), 'nothing more until a specialty is chosen');
+  assert.deepEqual(mods('footman', master(12, 1)), mods('villager', master(12, 1)));
+});
+
+test('guards, knights and pikemen last longer with training, and dwarves hold more steam that comes back faster', () => {
+  for (const kind of ['guard','knight','pikeman'] as const) assert.ok(DRILLS[kind].includes('wind'));
+  yard(['guard','guard'], (us, [a, b]) => {
+    b.career = master(3);
+    for (const u of [a, b]) { u.stamina = 1; u.mem.press = 1; us.sim.tick = u.i + 1; tire(us, u, 0); }
+    near((1 - a.stamina) / (1 - b.stamina), 1.2);
+  });
+  assert.deepEqual(boiler('vanguard', fresh()), { most: 100, rate: 8 });
+  assert.deepEqual(boiler('vanguard', master(4)), { most: 110, rate: 8.8 });
+  assert.deepEqual(boiler('demolitionist', master(4)), { most: 110, rate: 8.8 });
+  yard(['vanguard'], (us, [u], sim) => {
+    u.career = master(4);
+    assert.equal(steamLeft(u, 0), 110);
+    assert.ok(spendSteam(us, u, 10, 'travel'));
+    const log = sim.drain().events;
+    for (const t of [0, 60, 90, 200, 400, 2000]) near(steamAt(log, u.id, sim.tick + t), steamLeft(u, sim.tick + t));
+    assert.equal(steamAt(log, u.id, sim.tick + 6000), 110);
+  });
+});
+
+test('a banner helps everybody near it, only the strongest counts, and a fallen knight carries none', () => {
+  yard(['archer','guard','knight','knight'], (us, [archer, guard, leader, other]) => {
+    const enemy = us.recruit('footman', 0, 2), bow = us.combat(archer), sword = us.combat(guard), raider = us.combat(enemy);
+    other.x = 1; leader.career = master(6, 0);
+    near(bow.time / us.combat(archer).time, 1.10);
+    near(us.combat(archer).spread / bow.spread, .94);
+    near(us.combat(guard).hit / sword.hit, 1.06);
+    assert.deepEqual(us.combat(enemy), raider);
+    other.career = master(7, 0);
+    near(bow.time / us.combat(archer).time, 1.15);
+    other.x = leader.x = archer.x + 5.01;
+    assert.deepEqual(us.combat(archer), bow);
+    other.career = master(12, 0); // his reaches 9 metres
+    assert.ok(us.combat(archer).time < bow.time);
     other.state = 'fallen';
     assert.deepEqual(us.combat(archer), bow);
-    assert.ok(effect('knight', fresh(), 2, false).includes('less fear'));
+  });
+});
+
+test('a champion and a duelist want room, a hedge wants another pike', () => {
+  yard(['knight','pikeman','pikeman'], (us, [knight, pike, mate]) => {
+    knight.career = master(6, 1); pike.career = master(6, 0);
+    knight.x = pike.x + 1; const beside = us.combat(knight).time; knight.x = -30; const alone = us.combat(knight).time;
+    assert.ok(alone < beside);
+    const two = us.combat(pike).hit; mate.x = 30; assert.ok(two > us.combat(pike).hit);
+  });
+});
+
+test('harm to foes: heartseeker doubles an arrow for anybody, a beast hunter only hurts the huge more', () => {
+  yard(['archer','pikeman'], (us, [archer, pike]) => {
+    archer.career = master(12, 0); pike.career = master(12, 1);
+    const troll = us.recruit('troll', 0, 9), man = us.recruit('orc', 3, 9);
+    const lost = (u: typeof troll, by: string) => { const hp = u.hp; us.hurt(u, 1, by, 'hit', 'cut'); return hp - u.hp; };
+    assert.equal(lost(troll, archer.id), 2); assert.equal(lost(man, archer.id), 2);
+    assert.equal(lost(troll, pike.id), 4); assert.equal(lost(man, pike.id), 1);
+  });
+});
+
+test('a last stand saves somebody once in a wave and not twice', () => {
+  yard(['guard'], (us, [guard]) => {
+    guard.career = master(12, 0);
+    const foe = us.recruit('footman', 0, 9);
+    us.hurt(guard, 50, foe.id, 'axe'); assert.equal(guard.hp, 1); assert.ok(!guard.b.gone && guard.state !== 'down' && guard.state !== 'fallen');
+    us.hurt(guard, 50, foe.id, 'axe'); assert.ok(guard.hp <= 0);
+  });
+});
+
+test('a duelist strikes back after a block, and a shield wall covers those beside it', () => {
+  yard(['guard','guard','archer'], (us, [duel, wall, archer], sim) => {
+    duel.career = master(11, 1); wall.career = master(11, 0); wall.x = 20; archer.x = 20.5;
+    const foe = us.recruit('axeman', duel.x, 1); foe.x = duel.x; foe.z = duel.z + 1; foe.hp = 50;
+    let back = 0, shielded = 0;
+    for (let i = 0; i < 300; i++) {
+      sim.tick = i; duel.hp = archer.hp = 9; const was = foe.hp;
+      us.hurt(duel, 1, foe.id, 'axe', 'cut'); if (duel.hp === 9) { assert.equal(was - foe.hp, 1); back++; } else assert.equal(foe.hp, was);
+      foe.hp = 50; us.hurt(archer, 1, foe.id, 'arrow', 'arrow'); if (archer.hp === 9) shielded++;
+    }
+    assert.ok(back > 30 && back < 150, String(back)); assert.ok(shielded > 30 && shielded < 120, String(shielded));
+  });
+});
+
+test('every third shot of a master of the volley is three arrows for the price of one', () => {
+  yard(['archer'], (us, [archer], sim) => {
+    archer.career = master(12, 1);
+    assert.ok(spendShot(sim, 'arrows', archer.id));
+    const foe = us.recruit('footman', 0, 12), left = () => sim.supply!.rounds!.arrows!, had = left(), sent: number[] = [];
+    let n = 0; const loose = sim.shots.loose.bind(sim.shots); sim.shots.loose = (...a: Parameters<typeof loose>) => { n++; return loose(...a); };
+    for (let i = 0; i < 6; i++) { n = 0; us.loose(archer, us.at(foe), foe, 0); sent.push(n); }
+    assert.deepEqual(sent, [1,1,3,1,1,3]); assert.equal(had - left(), 6);
+  });
+});
+
+test('a fire master keeps the wood near him from catching', () => {
+  yard(['mason'], (us, [mason]) => {
+    assert.equal(us.damp(us.at(mason)), 0);
+    mason.career = master(6, 1); assert.equal(us.damp(us.at(mason)), .5);
+    mason.career = master(12, 1); assert.equal(us.damp(us.at(mason)), 1);
+    assert.equal(us.damp([mason.x+9, 1, mason.z]), 0);
+  });
+});
+
+test('whoever levelled up in a wave is honoured once when it is held, and the history keeps it', () => {
+  assert.equal(risenText([]), '');
+  assert.equal(risenText(['archer','guard','archer']), '2 archers and 1 guard levelled up');
+  const s = newSurvival('normal', 17);
+  for (const [i, x] of [-2, 2].entries()) s.blueprint.units.push({ id: 'archer-'+(i+1), x, y: 0, z: 0, kind: 'archer', yaw: 0 });
+  const sim = new Simulation(RAPIER, s.blueprint, survivalScenario(s));
+  try {
+    const troll = sim.units.recruit('troll', 0, 10); sim.units.hurt(troll, 99, 'archer-1', 'hit');
+    const first = sim.drain().events, rank = first.find(e => e.type === 'rank')!; assert.match(rank.observed, /reached level 3 · 1 m more range/);
+    sim.units.honours(); sim.units.honours();
+    const log = [...first, ...sim.drain().events], told = log.filter(e => e.raised); assert.equal(told.length, 1);
+    assert.deepEqual(told[0].raised, ['archer-1']); assert.equal(told[0].observed, '1 archer levelled up');
+    const next = applyResult(s, { won: true, reason: 'Held', tick: 100, events: log, survey: sim.survey() });
+    assert.deepEqual(next.history[0].rose, ['archer']);
+    assert.deepEqual(parseSurvival(JSON.parse(JSON.stringify(next))).history[0].rose, ['archer']);
   } finally { sim.free(); }
 });

@@ -10,6 +10,7 @@ import { nearest } from './raiders.ts';
 import { isHuge } from './vanguard.ts';
 import type { Body, Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
+import { mods, GAIN } from './veterans.ts';
 
 /** Seconds the fuse burns once the barrel has left his hands. */
 export const FUSE = 3;
@@ -99,7 +100,7 @@ export function tossing(us: Units, o: Person): boolean {
 
 export function explode(us: Units, at: V3, by: string, side: 'raid' | 'home', id?: string) {
   const shards = us.find(by)?.equipment === 'demolitionist' ? 1 : 0;
-  const S = us.sim, p: V3 = [at[0], at[1] + .25, at[2]], R = POWDER.reach, how = `Blown up by ${label(by)}`, spares = (o: { side?: string }) => !POWDER.own && o.side === side, near = (d: number) => clamp((R - d) / (R - POWDER.full), 0, 1), much = (of: readonly [number, number], n: number) => of[1] + (of[0] - of[1]) * n;
+  const S = us.sim, p: V3 = [at[0], at[1] + .25, at[2]], trained = (m => ({ harm: 1 + GAIN.blast * m.blast, reach: m.wide ? 1.25 : 1 }))(((o?: Person) => mods(o?.type, o?.career))(us.find(by) ?? undefined)), R = POWDER.reach * trained.reach, how = `Blown up by ${label(by)}`, spares = (o: { side?: string }) => !POWDER.own && o.side === side, near = (d: number) => clamp((R - d) / (R - POWDER.full), 0, 1), much = (of: readonly [number, number], n: number) => trained.harm * (of[1] + (of[0] - of[1]) * n);
   S.emit('blast', by, `The barrel of ${label(by)} blew up`, p, { power: 1.6, ...(id && { other: id }) });
   for (const e of S.engines.list) { if (!e.alive || e.b.gone || spares(e)) continue; const q = nearest(S, e.b, p), d = dist(q, p); if (d < R && (d < .8 || S.shots.sees(p, q, [e.id]))) S.engines.blown(e, much(POWDER.engine, near(d)), by, how, p); }
   for (const o of [...us.list]) {

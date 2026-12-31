@@ -10,7 +10,7 @@ import { HZ, SETTLE } from '../src/sim/tune.ts';
 import { RAPIER } from './lab.ts';
 
 test('Sandbox totals count the whole roster, including riders and crew exactly once', () => {
-  assert.deepEqual(attackCost(siegeScenario(SIEGE0)), { troops: 48, engines: 42, total: 90 });
+  assert.deepEqual(attackCost(siegeScenario(SIEGE0)), { troops: 48, engines: 36, total: 84 });
   const empty = readSiege({ people: {}, engines: [] });
   assert.equal(attackCost(siegeScenario(empty)).total, 0);
   for (const t of TROOPS) {

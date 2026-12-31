@@ -27,7 +27,7 @@ import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
 import { chief, decoys, FEINT, feints, scout, shunned } from './commander.ts';
-import { promote } from './veterans.ts';
+import { specialize } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, trainingPrice, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
@@ -258,7 +258,7 @@ export class Realm {
     if (c.type === 'promote') {
       const u = S.units.find(c.id);
       if (!u?.career || u.state === 'down' || u.b.gone) return;
-      const next = promote(u.career,c.path,c.at);
+      const next = specialize(u.career,c.path);
       if (next) u.career = next;
       return;
     }
@@ -765,8 +765,11 @@ export class Realm {
     const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ; this.weather();
     if (s.next <= 0) this.wave(); if (this.show && S.tick === this.show.at) S.units.war.feint(this.show.side); if (S.tick % 12 === 5 && this.pendingRaiders) this.admit();
   }
+  /** A raid is on, and whoever learns something in it is honoured once it is over. */
+  private manned = false;
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
+    if (this.manned && t % 6 === 0 && !this.fighting()) { this.manned = false; S.units.honours(); }
     if(s.raidPattern&&t%6===0&&!this.fighting())this.finishRaid();
     if (this.folds.length) this.folds = this.folds.filter(f => { if (!f.b.gone && t >= f.at) f.go(); return !f.b.gone && t < f.at; });
     if (t % 15 === 3) this.watch();
@@ -1056,7 +1059,7 @@ export class Realm {
     });
     s.castle = { pieces, ties };
     const fresh = joining(s.army ?? 'classic', w.n, true);
-    rearm(S.units); S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
+    rearm(S.units); this.manned = true; S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
   }
   private get pendingRaiders() { return this.queue.length + (this.s.zombieReserve ?? 0); }
   private admit() {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buy, newSurvival, outfit, parseSurvival } from '../src/sim/survival.ts';
 import { equipment } from '../src/sim/equipment.ts';
 import { newVillage, longScenario, readLong } from '../src/sim/village.ts';
-import { fresh } from '../src/sim/veterans.ts';
+import { fresh, XP } from '../src/sim/veterans.ts';
 import { stage, D } from './reinforce.lab.ts';
 import { Simulation, RAPIER } from './people.lab.ts';
 import { points } from '../src/sim/pikes.ts';
@@ -12,7 +12,7 @@ import { bowReach } from '../src/sim/ranges.ts';
 
 test('a single purchase survives saving and preserves XP, health and the other recruit',()=>{
   const s=newSurvival('normal',57);
-  s.blueprint.units=[-1,1].map((x,i)=>({id:'archer-'+(i+1),kind:'archer',x,y:0,z:0,yaw:0,hp:1,career:{...fresh(),xp:9,picks:[1]}}));
+  s.blueprint.units=[-1,1].map((x,i)=>({id:'archer-'+(i+1),kind:'archer',x,y:0,z:0,yaw:0,hp:1,career:{...fresh(),xp:XP[6],spec:1}}));
   const id='archer-1', cost=equipment.archer.cost;
   for(const blocked of [{...s,credits:cost-.1},{...s,over:true}]) assert.equal(outfit(blocked,id),blocked);
   assert.equal(outfit(s,'missing'),s);
@@ -21,7 +21,7 @@ test('a single purchase survives saving and preserves XP, health and the other r
   const saved=parseSurvival(JSON.stringify(paid));
   assert.equal(saved.blueprint.units[0].equipment,'archer');
   assert.equal(saved.blueprint.units[0].hp,1);
-  assert.deepEqual(saved.blueprint.units[0].career?.picks,[1]);
+  assert.deepEqual(saved.blueprint.units[0].career?.spec,1);
   assert.equal(saved.blueprint.units[1].equipment,undefined);
   assert.equal(s.blueprint.units[0].equipment,undefined);
   saved.credits=100;

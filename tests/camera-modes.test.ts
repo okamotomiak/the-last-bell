@@ -4,11 +4,12 @@ import test from 'node:test';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import type { Blueprint, V3 } from '../src/sim/model.ts';
-import { headTick, indexOf, newRecording, type Recording } from '../src/game/recording.ts';
+import { POSE, alive, frameAt, headTick, indexOf, newRecording, pose, type Recording } from '../src/game/recording.ts';
 import { isDown } from '../src/game/story.ts';
 import { camOf } from '../src/game/store.ts';
 import { Director, blocksAt, clearRide, clearTo, highlights, rideAt, ridesOf, slowMotion, thickest, watching, type Picture, type Setting } from '../src/game/view/director.ts';
 import { clipAt, starOf } from '../src/game/view/operator.ts';
+import { atLens } from '../src/game/view/cinema.ts';
 import { facing, killerOf, nextStar, starAt, turnTo } from '../src/game/view/soldier.ts';
 import { defense } from './campaign-designs.ts';
 import { build, DESIGNS } from './early.answers.ts';
@@ -20,6 +21,7 @@ function fight(id: string, bp: Blueprint, secs: number): Recording {
 }
 const bridge = fight('edrun-bridge', defense(SCENARIOS['edrun-bridge']), 62), ladders = fight('ladders', build('ladders', DESIGNS.ladders.best), 60);
 const home = { look: [0, 1, 4] as V3, d: 24 }, dist = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const eye3 = ([x, y, z]: V3) => ({ x, y, z });
 interface Shown { t: number; kind: string; p: Picture; take: object; ride: boolean }
 /** Films a whole battle at 60 pictures a second. */
 function shoot(r: Recording, live: boolean, more: Partial<Setting> = {}): Shown[] {
@@ -53,6 +55,22 @@ test('a ride follows an arrow from the bow to whoever it kills, on a clear line'
   const rides = ridesOf(bridge); assert(rides.length > 3); let free = 0;
   for (const q of rides) { assert(q.to > q.from); assert(isDown(bridge, q.hit!, q.to + 12), 'nobody died of it'); const open = clearRide(bridge, q, () => 0); if (!open) continue; free++; const p: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }; let last: V3 | null = null; for (let t = q.from; t <= q.to + 60; t++) { assert(rideAt(bridge, open, t, p)); if (last) assert(dist(last, p.eye) < 1.5, `jumps ${dist(last, p.eye)}`); last = [...p.eye]; } assert(dist(p.eye, p.look) > 1.2, 'inside whoever was hit'); }
   assert(free > rides.length / 3, `${free} of ${rides.length}`);
+});
+test('on a ride the lens never comes inside anybody: not the archer it starts from, nobody on the way and not whoever is hit', () => {
+  let flown = 0; for (const q of ridesOf(bridge)) {
+    const open = clearRide(bridge, q, () => 0); if (!open) continue; flown++; const p: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }, buf = new Float32Array(POSE);
+    for (let t = q.from; t <= q.to + 66; t++) { rideAt(bridge, open, t, p); const fi = frameAt(bridge, t); for (const b of bridge.bodies) if (b?.kind === 'unit' && alive(b, t) && pose(bridge, b.slot, t, fi, buf)) {
+      const [wide, half] = b.dims, foot = buf[1] - wide - half, top = foot + (isDown(bridge, b.id, t) ? wide : wide + half) * 2, gap = Math.hypot(Math.max(0, Math.hypot(p.eye[0] - buf[0], p.eye[2] - buf[2]) - wide), Math.max(0, foot - p.eye[1], p.eye[1] - top)); assert(gap > .5, `${gap.toFixed(2)} m from ${b.id} at ${t}, on the way from ${q.by} to ${q.hit}`);
+    } }
+  }
+  assert(flown > 2, `${flown} flown`);
+});
+test('a film shows whoever it is close to whole, and leaves out only whoever the lens would go through', () => {
+  const man: V3 = [.28, .57, 0], giant: V3 = [1.1, 1.6, 0], eye = (x: number, y = 1.5) => ({ x, y, z: 0 });
+  assert.equal(atLens([0, .85, 0], man, eye(2.3)), 0, 'where the camera once stood to see an arrow strike'); assert.equal(atLens([0, .85, 0], man, eye(.9)), 0); assert.equal(atLens([0, .85, 0], man, eye(.3)), 1);
+  assert.equal(atLens([0, 2.7, 0], giant, eye(1.7)), 0); assert.equal(atLens([0, 2.7, 0], giant, eye(1.2)), 1); assert.equal(atLens([0, .85, 0], man, eye(0, 2.4)), 0, 'from above');
+  // and on a ride that is nobody at all
+  for (const q of ridesOf(bridge)) { const open = clearRide(bridge, q, () => 0); if (!open) continue; const p: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }, buf = new Float32Array(POSE); for (let t = q.from; t <= q.to + 66; t += .5) { rideAt(bridge, open, t, p); const fi = frameAt(bridge, t); for (const b of bridge.bodies) if (b?.kind === 'unit' && alive(b, t) && pose(bridge, b.slot, t, fi, buf)) assert.equal(atLens(buf, b.dims, eye3(p.eye)), 0, `${b.id} fades at ${t}`); } }
 });
 test('time slows for the biggest moments and for the followed soldier only', () => {
   const big = bridge.events.find(e => e.type === 'down' && /^troll/.test(e.id)); if (big) assert(slowMotion(bridge, big.tick) < .5);

@@ -105,6 +105,8 @@ export interface SimEvent {
   /** What a block of locked shields does. other is the most wanted person sheltered in it, if any. */
   testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
+  /** Everybody who reached a new level in the wave that has just been held. */
+  raised?: string[];
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
   hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** one of yours went down after them, a blow fell there, they dig on, and the last of them is dead */ 'enter' | 'clash' | 'resume' | 'cleared' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; holds?: [number, number][]; end?: number; how?: string; over?: V3; since?: number } };
   /** What a stone looks like without the corner it just lost. */
@@ -162,7 +164,7 @@ export function ropeKey(f?: Fastening | null) {
 export type Command =
   | { type: 'summon'; who: 'horn' | 'eagle' }
   | {type:'equip'; id:string}
-  | {type:'promote'; id:string; path:number; at:number}
+  | {type:'promote'; id:string; /** which of the two specialties */ path:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
   | { type:'road'; action:RoadOrder }

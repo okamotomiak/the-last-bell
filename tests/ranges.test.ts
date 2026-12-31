@@ -3,6 +3,7 @@ import test from 'node:test';
 import { bowFan, engineFan, fansBuilt, fewer, type Fan } from '../src/game/view/ranges.ts';
 import { SIGHT, bowReach } from '../src/sim/ranges.ts';
 import { HOME_BALLISTA, KIT } from '../src/sim/engine-throw.ts';
+import { fresh, XP } from '../src/sim/veterans.ts';
 import type { Blueprint } from '../src/sim/model.ts';
 
 test('an archer reaches further from high up and with training, and less in rain', () => {
@@ -10,9 +11,10 @@ test('an archer reaches further from high up and with training, and less in rain
   assert.equal(bowReach('archer', 2.5, 0), 26.5);
   assert.equal(bowReach('archer', 30, 0), 28);
   assert.ok(Math.abs(bowReach('archer', 0, 1) - 24 * 0.65) < 1e-9);
-  const career = { picks: [2, 2] } as never;
-  assert.equal(bowReach('archer', 0, 0, career), 26);
-  assert.equal(bowReach('crossbow', 0, 0, career), 24, 'the third path of a crossbowman is about bolts');
+  const career = { ...fresh(), xp: XP[2] };
+  assert.equal(bowReach('archer', 0, 0, career), 25);
+  assert.equal(bowReach('longbow', 0, 0, { ...career, xp: XP[5], spec: 0 }) - bowReach('longbow', 0, 0), 4, 'one metre from training and three as a Long shot');
+  assert.equal(bowReach('crossbow', 0, 0, career), 24, 'a crossbowman trains other things');
 });
 test('the shape drawn is the one they shoot by', () => {
   assert.equal(bowFan('archer', false, [1, 0, 2], 0.05, 0)!.hi, 24);

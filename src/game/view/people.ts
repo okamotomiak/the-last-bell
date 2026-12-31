@@ -16,7 +16,7 @@ import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
 import { cinch, dressing } from './firstAid.ts';
-import { braced, act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
+import { braced, act, alike, burden, cheers, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
@@ -653,7 +653,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   if (type === 'crossbow') J[SX] = J[SYY] = J[SZ] = J[SR] = 0;
   else if (LOOK[type as keyof typeof LOOK]?.bow) { J[SX] = 0; J[SYY] = -.36; J[SZ] = .3; J[SR] = .15; }
   setGrip(type, code, p, gait, amp, time, seed); special(type, code, p, gait, amp, time, seed); burden.what = '';
-  if (!OWN_BLOWS.has(type)) actionPose(type, code, p); if (flop < .01 && !busy) folk(type, code, p, gait, amp, time, seed);
+  if (!OWN_BLOWS.has(type)) actionPose(type, code, p); if (flop < .01 && !busy) { folk(type, code, p, gait, amp, time, seed); if (act.cue === 'cheer') cheers(type, amp); }
   if (code === ANIM.sweep && type !== 'siegeGiant') {
     // Plant, load the back leg, then drive the club across chest height.
     // The blow lands at 55% of the recorded swing, as the near side of the club's head touches.
@@ -2792,10 +2792,10 @@ export class PeopleArt {
       // goes where that goes. An arm that is caught or cut has nothing left to swing with.
       const kept = r ? L.right : L.bow || holding, swing = caught || sleeve || (!r && holding) ? undefined : gait;
       // Every zombie reaches out in its own way, somewhere between the recorded one and the old stagger.
-      const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * recorded(type, seed, r); if (brawl && swing) share = mix(share, 1, brawl.w / swing.high);
+      const idles = idle(w, r ? 0 : 1, grasp, ticks); let share = idles ? offLoad(M1, PV, s, shoulder, idles) * (1 - clamp(held, 0, 1)) : kept && CARRIED[type] && held < .99 && (grasp || code !== ANIM.carry) ? 0 : (1 - clamp(held, 0, 1)) * recorded(type, seed, r); if (brawl && swing) share = mix(share, 1, brawl.w / swing.high); share *= 1 - act.up;
       if (swing && !share && held < .99) {
         const lain = landed ? bend : NaN; if (landed) ARM_LAIN.copy(M1);
-        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held), by = (r ? -.62 : .42) * swing.swing, [x, y, z] = CARRIED[type]!;
+        const sore = ws.some(w => w.part === arm && w.tick <= tick), easy = w.high * w.gait * (1 - held) * (1 - act.up), by = (r ? -.62 : .42) * swing.swing, [x, y, z] = CARRIED[type]!;
         const tilt = sore ? 0 : (x + by - (r ? P[RX] : P[LX])) * easy;
         joint(M1, PV, s * shoulder, .48, 0, (r ? P[RX] : P[LX]) + tilt, r ? P[RY] : P[LY], mix(r ? P[RZ] : P[LZ], z, sore ? 0 : easy)); bend = mix(bend, y + by * .8, sore ? 0 : easy);
         nod = -(by * .7) * easy;

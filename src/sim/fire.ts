@@ -1,7 +1,7 @@
 // Flames: catching, spreading, burning through, and being put out.
 import { label, type V3 } from './model.ts';
 import { clamp, rot, sub } from './math.ts';
-import { isRoof, isWooden, type Body, type Simulation } from './sim.ts';
+import { isPiece, isRoof, isWooden, type Body, type Simulation } from './sim.ts';
 import { closeToFire } from './morale.ts';
 import { ruinOf } from './ruins.ts';
 import { HZ } from './tune.ts';
@@ -147,6 +147,9 @@ export class Fire {
 
   ignite(b: Body, by: string, at?: V3) {
     if (b.gone || !isWooden(b) || b.fire || b.wear >= 1 || (b.parent && this.spent.has(b.parent))) return;
+    // Near a fire warden the castle's own wood is wetted down.
+    const damp = isPiece(b) && b.type !== 'oil' ? this.sim.units.damp(this.sim.pos(b)) : 0;
+    if (damp && (damp >= 1 || this.sim.rand(this.sim.tick, b.slot + 4247) < damp)) return;
     if (b.type === 'bastion' && this.sim.rand(this.sim.tick, b.slot + 4241) > STONE) return;
     if (isRoof(b) && (b.slate || this.sim.rand(this.sim.tick, b.slot + 4243) > HIDES)) return;
     b.fire = 0.15;

@@ -8,7 +8,7 @@ import { LEAP, loaded } from './demolition.ts';
 import { highRims, roomy, steady, wide } from './flight.ts';
 import { under, unseen } from './irregulars.ts';
 import type { Body } from './sim.ts';
-import { BOILER, canPull, steamCost, steamLeft } from './steam.ts';
+import { BOILER, boiler, canPull, steamCost, steamLeft } from './steam.ts';
 import { swing } from './swing.ts';
 import { swingTo } from './travel.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -268,7 +268,7 @@ export function watch(us: Units, u: Person, target: Person | null, ready: boolea
     if (u.goal) us.go(u, null);
     us.root(u); m.job = 'own'; u.face = target ? us.at(target) : null;
     us.note(u, 'guard', !target ? 'Watching from high ground' : attack ? 'Waiting for a flank to open' :
-      steamCost(shot) + reserve > BOILER.capacity ? 'Waiting for a closer shot' : 'Saving steam for the attack and the return');
+      steamCost(shot) + reserve > boiler(u.type, u.career).most ? 'Waiting for a closer shot' : 'Saving steam for the attack and the return');
     return true;
   }
   if (target && !w.returning && t < w.flankUntil) {

@@ -11,7 +11,7 @@
 .training{display:flex;gap:10px}
 .training button{display:flex;flex:1;flex-direction:column;align-items:center;gap:7px;padding:14px 10px;font:inherit;line-height:1.15}
 .company.vellum .training .btn strong,.company.vellum .training .btn small{color:#ffdc90}
-.company.vellum .training .btn{padding-inline:14px;min-width:0;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;background:none;border:0;border-image:var(--art-plaque);color:var(--color-chalk)}
+.company.vellum .training .btn{padding-inline:24px;min-width:0;white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;background:none;border:0;border-image:var(--art-plaque);color:var(--color-chalk)}
 .company.vellum .training .btn:enabled:hover{border-image:var(--art-plaque-hv)}
 .company.vellum .training .btn:disabled{opacity:1;filter:grayscale(.65)}
 .training small{margin-top:auto;font-size:.93em}
@@ -36,6 +36,18 @@
 .dock .tile.wave-lock{cursor:help}
 .dock .tile.wave-lock .icon{filter:grayscale(.8);opacity:.65}
 .dock .tile.wave-lock i{color:#eee1c1;background:#303841;white-space:nowrap}
+
+.training .cost{font-style:italic}
+.mastery{display:flex;gap:12px;align-items:center}
+.mastery .icon{flex:none}
+.levels{list-style:none;margin:.5em 0;padding:0;columns:2;column-gap:28px}
+.levels li{display:flex;gap:10px;align-items:baseline;break-inside:avoid;padding:4px 0;border-bottom:1px solid #88673c55}
+.levels li>b{min-width:1.4em;text-align:right}
+.levels li>span{flex:1;min-width:0}
+.levels small{white-space:nowrap}
+.levels [data-got=false]{opacity:.72}
+.levels [data-key=true]>span{font-weight:700}
+@media(max-width:550px){.levels{columns:1}}
 .outfit{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;margin:10px 0;border-block:1px solid #a88349}
 .outfit>div{flex:1 1 180px;line-height:1.25}
 .outfit strong,.outfit small{display:block}

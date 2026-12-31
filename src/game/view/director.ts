@@ -112,22 +112,39 @@ function study(r: Recording) {
 export const struck = (r: Recording, from: number, to: number) => { const { moments } = study(r); for (let i = since(moments, from + 1); i < moments.length && moments[i].tick <= to; i++) if (moments[i].w >= 5) return true; return false; };
 /** Shots that are worth riding along with. Only a recording that has gone far enough knows where one ends. */
 export const ridesOf = (r: Recording) => study(r).rides;
-/** Where the camera is on a ride. It flies just behind, hangs back before the end and watches it strike. */
+/** How long the camera stays to watch what a shot did, in ticks. */
+const LINGER = Math.round(1.1 * HZ);
+/** Where the camera is on a ride. It looks over the shoulder of whoever shoots, catches up until it flies just behind, hangs back before the end, further from somebody great, and watches it strike. */
 export function rideAt(r: Recording, ride: Ride, tick: number, out: Picture): boolean {
-  const s = ride.shot === undefined ? undefined : indexOf(r).shots.get(ride.shot), big = !s, d = ride.slot === undefined ? 0 : r.bodies[ride.slot].dims[0], back = big ? 2.6 + d * 2 : 1.15, stop = big ? 5.5 : 2.3;
+  const s = ride.shot === undefined ? undefined : indexOf(r).shots.get(ride.shot), big = !s, d = ride.slot === undefined ? 0 : r.bodies[ride.slot].dims[0], back = big ? 2.6 + d * 2 : 1.5, whole = (id: string | null) => { const b = id === null ? undefined : r.bodies[indexOf(r).slot.get(id) ?? -1]; return b?.kind === 'unit' ? tallOf(b) : 1.7; }, stop = big ? 5.5 : 1.3 + whole(ride.hit) * .95, hands = big ? 0 : .3 + whole(ride.by) * .5;
   const where = (t: number): V3 | null => { t = clamp(t, ride.from, ride.to); if (s) return flies(s, (t - s.born) / HZ); return pose(r, ride.slot!, t, frameAt(r, t), buf) ? [buf[0], buf[1], buf[2]] : null; };
   const p = where(tick), end = where(ride.to), a = where(min(tick, ride.to - 4) - 2), b = where(min(tick, ride.to - 4) + 3); if (!p || !end || !a || !b) return false;
-  let v: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const n = hypot(...v) || 1; v = [v[0] / n, v[1] / n, v[2] / n]; const flat = hypot(v[0], v[2]) || 1, left = hypot(end[0] - p[0], end[1] - p[1], end[2] - p[2]), lag = max(back, stop - left), [side, up] = ride.off ?? (big ? [.9, .9] : [.3, .22]);
+  let v: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const n = hypot(...v) || 1; v = [v[0] / n, v[1] / n, v[2] / n]; const flat = hypot(v[0], v[2]) || 1, left = hypot(end[0] - p[0], end[1] - p[1], end[2] - p[2]), gone = clamp((tick - ride.from) / (ride.to - ride.from), 0, 1), lag = max(back + hands * (1 - ease(min(1, gone / .6))), stop - left), [side, up] = ride.off ?? (big ? [.9, .9] : [.8, .4]);
   for (let k = 0; k < 3; k++) out.eye[k] = p[k] - v[k] * lag; out.eye[0] += v[2] / flat * side; out.eye[2] -= v[0] / flat * side; out.eye[1] = max(out.eye[1] + up, .5);
   for (let k = 0; k < 3; k++) out.look[k] = mix(p[k] + v[k] * 3, end[k], clamp(1 - left / 8, 0, 1)); out.fov = big ? 50 : 46; return true;
 }
 
-/** Finds a line for the camera that nothing stands in, most of all where it strikes. Without one there is no ride. */
+/** Everybody at a tick, as a camera has to keep clear of them: the middle, how high they reach from there and how far to the side, with their arms and wings. Whoever lies takes up more ground and less air. */
+interface Bulk { x: number; z: number; foot: number; top: number; wide: number; slot: number }
+function crowd(r: Recording, tick: number): Bulk[] {
+  const fi = frameAt(r, tick), out: Bulk[] = [];
+  for (const b of r.bodies) if (b?.kind === 'unit' && alive(b, tick) && pose(r, b.slot, tick, fi, buf)) { const tall = tallOf(b), foot = buf[1] - tall / 2, down = isDown(r, b.id, tick); out.push({ x: buf[0], z: buf[2], foot, top: foot + (down ? b.dims[0] * 2.2 : tall), wide: max(b.dims[0], down ? tall * .4 : tall * (WINGED.has(b.type ?? '') ? .75 : .12)), slot: b.slot }); }
+  return out;
+}
+/** How far a point is from the outside of somebody, 0 inside. */
+const apart = (p: V3, q: Bulk) => hypot(max(0, hypot(p[0] - q.x, p[2] - q.z) - q.wide), max(0, q.foot - p[1], p[1] - q.top));
+/** How near the lens may come to anybody. A little closer and they are left out of the picture, see atLens. */
+export const ROOM = .55;
+/** Finds a line for the camera that nothing and nobody stands in, most of all where it strikes. Without one there is no ride. */
 export function clearRide(r: Recording, ride: Ride, ground: (x: number, z: number) => number): Ride | null {
-  if (ride.off) return ride; const big = ride.shot === undefined, k = big ? 1 : .4, p: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }, start = blocksAt(r, ride.from), late = blocksAt(r, ride.to); let best: Ride | null = null, low = 1.2;
-  for (const [side, up] of [[1, .6], [-1, .6], [1.6, 1.4], [-1.6, 1.4], [0, 2], [2.6, .4], [-2.6, .4], [0, 3.4]]) {
-    const q: Ride = { ...ride, off: [side * k, up * k] }; let bad = Math.abs(side) * .1 + up * .1;
+  if (ride.off) return ride; const big = ride.shot === undefined, k = big ? 1 : .5, p: Picture = { eye: [0, 0, 0], look: [0, 0, 0], fov: 40 }, start = blocksAt(r, ride.from), late = blocksAt(r, ride.to), hit = ride.hit === null ? -1 : indexOf(r).slot.get(ride.hit) ?? -1, by = indexOf(r).slot.get(ride.by) ?? -1; let best: Ride | null = null, low = 1.2;
+  const last = min(ride.to + LINGER, headTick(r) - 1), steps: { t: number; u: number; folk: Bulk[] }[] = []; for (let t = ride.from; t < ride.to; t += max(1, (ride.to - ride.from) / 40)) steps.push({ t, u: (t - ride.from) / (ride.to - ride.from), folk: crowd(r, t) }); for (let t = ride.to; t <= last; t += 6) steps.push({ t, u: 1, folk: crowd(r, t) });
+  search: for (const [side, up] of [[1.6, .8], [-1.6, .8], [1.6, 1.8], [-1.6, 1.8], [2.8, .8], [-2.8, .8], [1, .6], [-1, .6], [0, 2], [2.6, .4], [-2.6, .4], [2.6, 2.8], [-2.6, 2.8], [0, 3.4], [4, 2], [-4, 2]]) {
+    const q: Ride = { ...ride, off: [side * k, up * k] }; let bad = Math.abs(side) * .1 + up * .1 + (side ? 0 : .15); // a little from the side one sees it go in
+    for (const { t, folk } of steps) { if (!rideAt(r, q, t, p)) return null; for (const f of folk) if (apart(p.eye, f) < ROOM) continue search; }
     for (const u of [.35, .6, .8, .92, 1]) { if (!rideAt(r, q, ride.from + (ride.to - ride.from) * u, p)) return null; const at = u < .8 ? start : late, seen = clearTo(p.look, p.eye, at, .02); if (within(p.eye, at, .25) || p.eye[1] < ground(p.eye[0], p.eye[2]) + .2) bad += u < .8 ? .7 : 2; if (seen < .97 && (u === 1 ? seen > .08 : seen > .5)) bad += u < .8 ? .4 : 1.5; }
+    // at the end p is where it strikes: a back in front of that is no picture
+    for (const f of steps.find(x => x.u === 1)!.folk) { if (f.slot === hit || f.slot === by) continue; const dx = p.look[0] - p.eye[0], dz = p.look[2] - p.eye[2], n = dx * dx + dz * dz || 1, m = clamp(((f.x - p.eye[0]) * dx + (f.z - p.eye[2]) * dz) / n, 0, .85), y = mix(p.eye[1], p.look[1], m); if (hypot(p.eye[0] + dx * m - f.x, p.eye[2] + dz * m - f.z) < f.wide + .05 && y > f.foot && y < f.top) bad += .6; }
     if (bad < low) { low = bad; best = q; }
   } return best;
 }
@@ -219,22 +236,22 @@ const WINGED = new Set<string>(['wyvern', 'griffin', 'griffinKnight', 'giantEagl
 const LIFTS = [0, 1.1, 2.6];
 export class Director {
   take: Take | null = null; age = 0;
-  private was: Take[] = []; private at: V3 = [0, 0, 0]; private mid: V3 = [0, 0, 0]; private stand: V3 | null = null; private n = 0; private checked = 0; private blind = 0; private rode = -1e9; private clip: Clip | null = null; private jumps = -1; private seen = -1;
+  private was: Take[] = []; private at: V3 = [0, 0, 0]; private mid: V3 = [0, 0, 0]; private stand: V3 | null = null; private n = 0; private checked = 0; private blind = 0; private rode = -1e9; /** a ride without a clear line, not to be looked for again */ private shut: Ride | null = null; private clip: Clip | null = null; private jumps = -1; private seen = -1;
   /** the ride it is on, for the slow motion */
   get ride() { return this.take?.ride ?? null; }
   /** Moves on by dt seconds of watching and says where the camera is. */
   film(r: Recording, tick: number, dt: number, jumps: number, s: Setting, out: Picture) {
     const other = s.clip?.cut !== undefined && this.seen < s.clip.cut && tick >= s.clip.cut, cut = other || !this.take || jumps !== this.jumps || (s.clip ?? null) !== this.clip || tick < this.take.from - 1; this.seen = tick; if (cut) this.checked = 0; this.jumps = jumps; this.age += dt; this.checked -= dt;
-    const t = this.take, last = !!s.clip && s.clip.to - tick < 1.5 * HZ /* no new angle for the last moment of a scene */, over = !cut && t && !last && (t.ride ? tick > t.ride.to + 1.1 * HZ : this.age >= t.len);
+    const t = this.take, last = !!s.clip && s.clip.to - tick < 1.5 * HZ /* no new angle for the last moment of a scene */, over = !cut && t && !last && (t.ride ? tick > t.ride.to + LINGER : this.age >= t.len);
     let ride: Ride | undefined, next: Spot | undefined;
-    if (s.clip?.ride && !this.take?.ride && tick >= s.clip.ride.from && tick < s.clip.ride.to - 4) ride = s.clip.ride;
+    if (s.clip?.ride && s.clip.ride !== this.shut && !this.take?.ride && tick >= s.clip.ride.from && tick < s.clip.ride.to - 4) ride = s.clip.ride;
     else if (s.replay && !s.clip && !this.take?.ride && (cut || this.age > 1.6) && tick - this.rode > 14 * HZ ) ride = ridesOf(r).find(q => q.from <= tick && q.from > tick - 5 && q.w >= 4);
     if (!ride && !cut && !over && !t!.ride && this.checked <= 0) { // a look round four times a second: has something bigger begun, or has something come in the way?
       this.checked = .25; const best = spotsAt(r, tick, min(s.until, tick + 1.2 * HZ))[0], now = this.at;
       if (!s.clip && this.age > 2.2 && best && best.w > 6 && best.w > 2.4 * t!.spot.w && hypot(best.p[0] - now[0], best.p[2] - now[2]) > 3) next = best;
       if (!PLACE.has(t!.kind) && !last) { const seen = clearTo(out.look, out.eye, blocksAt(r, tick)); this.blind = seen < .97 && seen > .12 ? this.blind + .25 : 0; if (this.blind >= .75 && this.age > 1.4) next ??= undefined, this.age = 1e9; }
     }
-    if (ride) { const open = clearRide(r, ride, s.ground); if (!open) this.rode = tick - 13 * HZ; ride = open ?? undefined; }
+    if (ride) { const open = clearRide(r, ride, s.ground); if (!open) { this.rode = tick - 13 * HZ; this.shut = ride; } ride = open ?? undefined; }
     if (ride) { this.begin({ kind: 'ride', spot: { kind: 'ride', p: [0, 0, 0], w: 9, slots: [], size: 1 }, at: [0, 0, 0], len: 99, az: 0, spin: 0, d: [0, 0], h: [0, 0], fov: [46, 46], aim: 0, still: false, ride, from: tick }, s); this.rode = tick; }
     else if (cut || over || next || this.age >= 1e9) this.begin(this.plan(r, tick, s, next), s);
     this.picture(r, tick, cut || this.age === 0 ? 0 : dt, s, out);

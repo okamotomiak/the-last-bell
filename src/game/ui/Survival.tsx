@@ -14,6 +14,7 @@ import { BuildIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { TrapResets } from './TrapResets.tsx';
 import { NewRaiders } from './WaveBadges.tsx';
 import { WaveWarning } from './WaveWarning.tsx';
+import { risenText } from '../../sim/veterans.ts';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -89,6 +90,7 @@ export function Between() {
       {sv.practice && <p className="warm">Practice · No high scores</p>}
       <Unlocks wave={sv.wave} />
       <DefenderRoom sv={sv}/>
+      {!!h?.rose?.length && <p className="good rose"><Icon n="star" size={18}/> {risenText(h.rose)}.</p>}
       <Company />
       <Scouts of={sv} compact />
       <NewRaiders army={sv.army ?? 'classic'} wave={sv.wave}/>

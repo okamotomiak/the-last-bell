@@ -15,6 +15,7 @@ import { isWooden, type Body } from './sim.ts';
 import { ROCKS, type Engine } from './engines.ts';
 import { hasShot, spendShot } from './ammunition.ts';
 import { able, type Person, type Units } from './units.ts';
+import { mods } from './veterans.ts';
 
 /** The most he can push with, in newtons, and metres from him at which he gets hold of something that flies. */
 export const FORCE = 14000, GRIP = 6.5;
@@ -36,6 +37,8 @@ const /** how high over his feet he holds a rock that has to go over heads */ OV
 const G = 9.81, begin = (us: Units, u: Person, step: string | null) => { u.mem.step = step; u.mem.from = us.sim.tick; };
 export const mightLeft = (u: Person, tick: number) => rested(Number(u.mem.might ?? MIGHT.full), tick - Number(u.mem.mightTick ?? tick));
 function spend(us: Units, u: Person, cost: number, tell = true) {
+  // A master stonecaller has every third move for nothing. Holding a stone up is not a move.
+  if (cost > MIGHT.hold / 4 && mods(u.type, u.career).free && (u.mem.moves = Number(u.mem.moves ?? 0) + 1) % 3 === 0) cost = 0;
   const t = us.sim.tick, left = Math.max(0, mightLeft(u, t) - cost * us.combat(u).time); u.mem.might = left; u.mem.mightTick = t; if (tell) us.sim.emit('might', u.id, '', us.at(u), { might: +left.toFixed(1) });
 }
 /** What he stands on, if it is earth or stone. On planks he feels nothing. */
