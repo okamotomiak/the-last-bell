@@ -2,7 +2,7 @@ import * as T from 'three';
 import { ANIM, HZ } from '../../../sim/tune.ts';
 import { usual, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
 
-const { smoothstep } = T.MathUtils, BITE = 49, REST = 14;
+const { smoothstep } = T.MathUtils, REST = 14;
 /** A steady number from 0 to 1 for a pair of whole numbers, so that every hound, and every bite, goes its own way. */
 const chance = (a: number, b: number) => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -18,11 +18,18 @@ function waiting(rig: ClipRig, l: Look, calm: number) {
   if (chance(l.body.slot, turn) < .6) over(rig, l, 'Scent', t - 4, smoothstep(t, 4, 4.7) * (1 - smoothstep(t, 9.6, 10.3)) * calm * (1 - smoothstep(l.speed, .05, .35)), true);
 }
 
+/** The first tick of the blow it is in. Bites run at different paces, so this looks back to where the phase began instead of working it out. */
+function began(l: Look) {
+  let t = Math.ceil(l.tick), k = l.phase;
+  for (const least = t - 200; t > least; t--) { const a = l.then(t - 1); if (!a || Math.floor(a[8] + .001) !== l.code || a[8] - l.code > k + .05) break; k = a[8] - l.code; }
+  return t;
+}
+
 /** Two ways to bite, by the tick the bite began. One that killed is carried through as the same one. */
 function biting(l: Look) {
   let blow: Look | undefined = l;
   if (l.code === ANIM.move) { const was = l.previous(60); blow = was?.code === ANIM.strike ? l.before(Math.round(was.at) - 1) : undefined; }
-  return !!blow && blow.code === ANIM.strike && chance(l.body.slot, Math.round(blow.tick - blow.phase * BITE)) < .5;
+  return !!blow && blow.code === ANIM.strike && chance(l.body.slot, began(blow)) < .5;
 }
 
 const unit: Unit = {
