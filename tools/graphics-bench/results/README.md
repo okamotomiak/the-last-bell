@@ -3,6 +3,7 @@
 Main `1ed1b8cd` → graphics overhaul `04fd7a5a`, at 960x540, rounds of 8 pictures a scene, the two builds in turns on one quiet machine.
 **All times are software-rendered (SwiftShader).** They compare the two builds with each other and say nothing about frame rates on a graphics card. Calls, triangles and memory are exact, and came out the same in every round.
 The raw numbers of every round are in `main-1ed1b8cd-final.json` and `overhaul-04fd7a5a.json`.
+The final build `e2e9c2d3` was timed against `04fd7a5a` afterwards, in turns, two rounds each on another machine: men200 +2.6%, closeup +0.2%, castle +0.9%, where two rounds of one build lie up to 11% apart. Calls, triangles and memory are the same. So what came in between costs nothing that can be measured here.
 
 | scene | setting | rounds | main ms (lowest–highest) | new ms (lowest–highest) | change | worst first picture ms | calls | triangles | textures MB | buffers MB |
 |---|---|---|---|---|---|---|---|---|---|---|
