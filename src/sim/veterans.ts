@@ -66,6 +66,7 @@ export const paths = {
   griffinKnight: [['Barded wings','Steady seat','Ironclad'],['Swift blade','Battle rhythm','Onslaught'],['Sky banner','Rallying cry','Lord of the tower']],
   vanguard: [['Riveted plate','Stone skin','Mountain born'],['Quick valves','High pressure','Wrecking ball'],['Deep voice','Hold of the clan','Thane']],
   demolitionist: [['Riveted plate','Stone skin','Mountain born'],['Quick valves','Steady hands','Short fuse'],['Deep voice','Hold of the clan','Powder master']],
+  mountainMage: [['Riveted plate','Stone skin','Mountain born'],['Deep breath','Rooted stance','Heart of the mountain'],['Deep voice','Hold of the clan','Voice of stone']],
   mason: [['Quick repairs','Master joiner','Restorer'],['Bucket line','Fire warden','Fire master'],['Thick gloves','Hard hat','Stone skin']],
 };
 export const LEADERSHIP = { radius: 5, speed: 5, accuracy: 3 };
@@ -77,5 +78,6 @@ export function effect(kind: Exclude<UnitKind,'villager'>, c: Career, path: numb
   const armour = rate(7,'chance to block an incoming hit');
   if (kind === 'mason') return [rate(20,'faster repairs'),rate(25,'more water per splash'),armour][path];
   if (isBow(kind)) return [rate(10,'less aiming error'),rate(5,'shorter reload'),kind === 'archer' || kind === 'longbow' ? '+'+n+' m range' : rate(8,'chance to save a bolt')][path];
+  if (kind === 'mountainMage') return [armour,rate(5,'less strength for each move'),rate(8,'less fear for allies within 5 m')][path];
   return [armour,rate(5,'shorter attack interval'),kind === 'guard' || kind === 'pikeman' ? rate(7,'higher melee hit chance') : rate(8,'less fear for allies within 5 m')][path];
 }

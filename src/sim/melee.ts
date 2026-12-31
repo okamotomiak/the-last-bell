@@ -69,7 +69,7 @@ export function strike(us: Units, u: Person, f: Person) {
 export function raiderStrike(us: Units, u: Person, f: Person) {
   const S = us.sim, t = S.tick;
   u.face = [f.x, f.y, f.z];
-  const long = u.type === 'blackKnight', blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder';
+  const long = u.type === 'blackKnight', blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder' || u.type === 'mountainMage';
   us.swing(u, u.type === 'warg' ? 49 : u.type === 'orc' ? 62 : long ? 56 : 72, ANIM.strike, () => {
     if (u.type === 'orc') u.mem.blows = Number(u.mem.blows ?? 0) + 1;
     const vsBlade = (long ? .56 : u.type === 'axeman' || u.type === 'orc' ? .42 : .34) + weary(us, f).open;

@@ -6,6 +6,7 @@ import { CAUGHT } from './footPoses.ts';
 import { TOLLS } from './necromancer.ts';
 import { REEL } from '../../sim/vanguard.ts';
 import { CLUBS } from '../../sim/clubs.ts';
+import { CRAFT } from '../../sim/craft.ts';
 import { riseOf } from './rope.ts';
 import { ropeSounds } from './ropework.ts';
 
@@ -23,6 +24,9 @@ const ACTS: Record<string, Record<number, readonly Cue[]>> = {
     /** both axes over the rail, up, and down on the boards */ [REEL.rail]: [[.16, 'clash', .5, 1.15], [.22, 'dwarf-effort', .5, 1], [.5, 'dwarf-effort', .6, .95], [.74, 'land', .55, .85], [.74, 'dwarfstep', .8, .85], [.76, 'mail', .35, .95]],
     [REEL.latch]: [[.55, 'whoosh', .5, .75], [.93, 'hookbite', .8, .85], [.95, 'dwarf-effort', .6, .95]], /** and in between its own groans as it heaves */ [REEL.cling]: [[.12, 'whoosh', .4, .9], [.17, 'dwarf-effort', .6, 1], [.24, 'grunt', .5, .48], [.43, 'whoosh', .4, .95], [.48, 'dwarf-effort', .6, 1], [.62, 'grunt', .45, .42], [.8, 'whoosh', .8, .5], [.83, 'grunt', .7, .5], [.86, 'clash', .3, 1.1]] },
   demolitionist: { [REEL.aim]: [[.3, 'latch', .4, 1], [.55, 'hookshot', .8, .95], [.92, 'hookbite', .7, .95]], [REEL.fly]: [[.03, 'vent', .6, .95], [.04, 'winch', .7, .95], [.06, 'miner-effort', .45, 1], [.5, 'whoosh', .6, .75]], [REEL.smash]: [[.2, 'miner-effort', .7, .95], [.55, 'keg', 1, 1], [.55, 'fuse', .9, 1]], [REEL.flip]: [[.04, 'vent', .5, 1.1], [.06, 'miner-effort', .4, 1.05], [.45, 'hookshot', .7, .95], [.47, 'whoosh', .4, 1.6]], [REEL.alight]: [...LANDS, [.6, 'clash', .15, 1.5]] },
+  /** the ground opens, and then his fist on the rock */ mountainMage: { [CRAFT.heave]: [[.03, 'earthstir', .6, .9], [.22, 'crack', .5, .75], [.24, 'boulder', .5, 1.25], [.46, 'miner-effort', .6, .9], [.55, 'thud', .7, .75, .06]],
+    [CRAFT.catch]: [[.12, 'miner-effort', .7, .85], [.5, 'whoosh', .5, .5], [.55, 'heft', .8, .7, .1]], [CRAFT.hold]: [[.02, 'rumble', .3, 1.2], [.5, 'scrape', .15, .6]],
+    [CRAFT.hurl]: [[.3, 'miner-effort', .8, .8], [.5, 'whoosh', .9, .5], [.55, 'heft', .7, .85]], [CRAFT.aside]: [[.1, 'miner-effort', .6, .9], [.5, 'whoosh', .8, .55]], [CRAFT.lower]: [[.2, 'rumble', .25, 1.1]] },
   sapper: { [ANIM.strike]: [[.4, 'effort', .2, .9], [.86, 'wrench', .32, 1]] },
   powderGoblin: { [ANIM.wall]: [[.06, 'whoosh', .2, 1.5], [CAUGHT, 'fuse', .8, 1], [.62, 'whoosh', .4, 1.2]] },
   necromancer: { [ANIM.wall]: TOLLS.map(swings) },

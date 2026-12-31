@@ -41,7 +41,7 @@ import { calm } from '../view/live.ts';
 import { Hand } from './Touch.tsx';
 import { flip, useHud } from './hud.ts';
 import { usePhone, B, Kbd, Meter, Rank, Seg, usePick, useScenario } from './bits.tsx';
-import { EngineCondition, PersonCondition, SteamGauge } from './Condition.tsx';
+import { EngineCondition, PersonCondition, SteamGauge, MightGauge } from './Condition.tsx';
 import { BuildIcon, CategorySymbol, Icon, Star } from './icons.tsx';
 import { Dials, SiegeEditor } from './Lab.tsx';
 import { Between } from './Survival.tsx';
@@ -308,6 +308,7 @@ export function Inspector() {
         : capacity > 0 ? <p>{!left ? <strong className="bad">{p?.kind === 'sand' ? 'Most of the sand is gone. Top it up.' : p?.kind === 'moat' ? 'Filled up. Raiders can walk across. Dig it out.' : 'Spent. Rearm before the next wave.'}</strong> : p?.kind === 'sand' ? left + ' of ' + capacity + ' landings left' : p?.kind === 'moat' ? (left < capacity ? 'Partly filled. It takes ' + left + ' more bundles to fill it.' : 'Clear water. It takes ' + capacity + ' bundles of brushwood to fill it.') : p?.kind === 'oil' ? 'Ready to ignite' : left + ' of ' + capacity + ' uses left'}</p>
         : p?.wear ? <><Meter v={1 - p.wear} tone={p.wear > 0.5 ? 'bad' : 'warm'} label="Condition" /><small className="dim">{Math.round((1 - p.wear) * 100)}% sound</small></> : null}
       {(u?.kind === 'vanguard' || u?.kind === 'demolitionist') && <SteamGauge />}
+      {u?.kind === 'mountainMage' && <MightGauge />}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
