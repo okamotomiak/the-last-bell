@@ -94,7 +94,7 @@ test("a giant's red cloth is not taken for skin, nor his skin for cloth", () => 
 });
 
 test('the relief is read by size alone, and red wool is never leather on a giant', () => {
-  const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, near = f.slice(f.indexOf('vec3 lbX = dFdx(P)'), f.indexOf('float patchy ='));
-  assert.ok(near.length > 100); assert.doesNotMatch(near, /textureGrad/, 'filtered along the slant it costs a third of the whole picture'); assert.equal(near.match(/textureLod\(map,/g)?.length, 3);
+  const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, from = f.indexOf('vec3 lbX = dFdx(P)'), near = f.slice(from, f.indexOf('float patchy =', from));
+  assert.ok(near.length > 100); assert.doesNotMatch(near, /textureGrad/, 'filtered along the slant it costs a quarter of the whole picture'); assert.equal(near.match(/textureLod\(map,/g)?.length, 3);
   assert.ok(f.includes(`if (uSort == 3) leather *= 1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]}`));
 });
