@@ -103,6 +103,7 @@ export function fit(kind) {
       arms(1,[164,182,-70],[268,149,-74],[332,197,-69]);
       add('fuse','head',[9,246,153]);add('wick','fuse',[153,328,229]);
       add('belly','chest',[0,-30,40]);add('bell','belly',[-250,-32,91]);
+      soften=(_x,y,z)=>max(0,min(1,(y-43)/105,(312-y)/105,(-30-z)/64));
       bind=(x,y,z)=>{
         const s=x>-12?1:-1, r=abs(x+12);
         if(y>215 && z>152 && x>6)return separate('fuse');
@@ -201,6 +202,7 @@ export function fit(kind) {
       }
       add('glove','wrist-1',[-332,302,101]);
       add('cup','wrist1',[314,179,201]);
+      soften=(x,y,z)=>max(0,min(1,(-y-317)/130,(172-abs(x-22))/68,(266-z)/92));
       bind=(x,y,z)=>{
         const s=x>22?1:-1,r=abs(x-22);
         if(y>53 && r>70 && z<-17 && (y>115 || r>128))return wing(s,x);
@@ -225,6 +227,9 @@ export function fit(kind) {
       arms(1,[241,125,-71],[291,14,-56],[352,-61,-9]);
       add('pack','chest',[306,198,-107]);add('grate','chest',[92,155,132]);
       add('bell','base',[158,-77,128]);
+      soften=(x,y,z)=>max(0,min(1,(159-abs(x-37))/76,(-y-87)/83,(y+418)/83,(-z-39)/83),
+        min(1,(x-185)/96,(y+328)/94,(-y-58)/96),
+        min(1,(190-abs(x-64))/67,(-y-104)/86,(y+410)/86,(z-31)/86));
       bind=(x,y,z)=>{
         if(x<-151 && z>97 && y> -77 && (x<-373 || y>202 || z>192 || y<36 && z>140))
           return separate('hammer','wrist-1');
@@ -233,6 +238,10 @@ export function fit(kind) {
         if(y>218 && abs(x-56)<220 && (z>8 || y>326))return torso(y,75);
         if(x< -119 && y> -36 && y<253 && z> -81 && (x< -195 || y>55))return arm(-1,x,y,z,88);
         if(x>208 && y> -197 && y<174 && (y>7 || x>280))return arm(1,x,y,z);
+        // The corner of the leather apron hangs in front of the far shin.
+        // Driving it with the shin bone buried it during the hammer swing.
+        if(x>65 && x<225 && y< -137 && y> -396 && z>22)
+          return blend('base','hip1',(x-131)/82);
         if(y< -225 && abs(x-44)>36 || y< -134 && abs(x-44)>97 && z>-145)return leg(x<45?-1:1,y,126);
         if(z>89 && y>75 && y<214 && abs(x-92)<97)return 'grate';
         return y>156?'chest':torso(y);
@@ -252,6 +261,7 @@ export function fit(kind) {
       // Feet of the three actual Imp passengers, starting at the outer
       // bucket. Last occupied seat gets picked up first.
       [[203,159,120],[64,176,119],[-73,197,122]].forEach((p,i)=>add('rider'+i,'basket',p));
+      soften=(x,y,z)=>max(0,min(1,(174-abs(x-20))/68,(y+383)/83,(-75-y)/62),min(1,(x-105)/79,(y+325)/91,(170-y)/56));
       bind=(x,y,z)=>{
         if(x>36 && x<149 && y>298 && y<383 && z> -4 && z<97) return separate('tower','toll');
         if(x>-154 && x<323 && z>-18 && y>166-.14*x && (y>290 || z>27 || x> -65))return separate('tower','basket');
@@ -264,9 +274,15 @@ export function fit(kind) {
           if(y> -60 && slope<1)return ['chest','arm-1',ease(slope)*(part[0]==='chest'?part[2]:1)];
           if(x< -175)return part;
         }
+        if(x>195 && z>81 && y< -196)return 'wrist1';
         if(x>228 && y<93 && (y>-198 || z>53 && y>-453 || x>294 && y> -410))
           return arm(1,x,y,z,93);
-        if(y< -136 && (abs(x-19)>58 || y< -238 && z<122))return leg(x<17?-1:1,y,109);
+        // A central strip of rock bridges both thighs. Keep its weight on
+        // the pelvis when a knee drops, well clear of the opposite shin.
+        if(y< -136 && (abs(x-19)>58 || y< -238 && z<122)){
+          if(y> -344 && abs(x-19)<95 && z<57)return blend('base',x<17?'hip-1':'hip1',(abs(x-19)-28)/67);
+          return leg(x<17?-1:1,y,109);
+        }
         return y> -60?'chest':torso(y);
       };
       break;
@@ -285,6 +301,7 @@ export function fit(kind) {
         add('light'+i,'chapel',[-274+45*Math.sin(a),-155,99+45*Math.cos(a)]);
         add('strip'+i,'chapel',[-274+39*Math.sin(a),-193,99+39*Math.cos(a)]);
       }
+      soften=(x,y,_z)=>max(0,min(1,(-x-27)/68,(y+191)/80,(201-y)/94));
       bind=(x,y,z)=>{
         if(y>415 || (x< -29 && y>259) || (y>290 && x>179) ||
           x>253+(y+13)*.063 && z>57 && y<303 || x>214 && y< -229 && z>21)
@@ -309,6 +326,7 @@ export function fit(kind) {
       for(const s of sides)wings(s,[-7+68*s,164,-48],[-1+271*s,294,-88+s*60]);
       add('mantle','base',[-21,-14,-41]);add('office','chest',[-12,108,129]);
       add('bell','base',[-93,-20,88]);
+      soften=(x,y,z)=>max(0,min(1,(155-abs(x+12))/82,(-y-74)/102,(y+389)/89,(65-z)/66));
       bind=(x,y,z)=>{
         const s=x> -12?1:-1,r=abs(x+12);
         if((x<-213 && z>54 || x<-163 && y>151 && z>84) && (x<-240 || y>104))return separate('axe','wrist-1');

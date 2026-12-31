@@ -2,10 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {loader} from '../src/game/view/gltf.ts';
-import {type Mesh, Vector3} from 'three';
-import {ANIM, QS, STRIDE} from '../src/sim/tune.ts';
+import {type Mesh, Vector3, Matrix4, Quaternion} from 'three';
+import {ANIM, HZ, QP, QQ, QS, SAMPLE, STRIDE, type SimEvent, type BodyMeta} from '../src/sim/tune.ts';
 import {INFERNAL, type InfernalKind} from '../src/sim/roster.ts';
-import {castHook,hostPhase,swingRelease} from '../src/game/view/hostMotion.ts';
+import {strikeTurn,turnBlow,castHook,gaitSpeed,lowTarget,outgoing,hostPhase,rakeAge,swingRelease,windupPhase} from '../src/game/view/hostMotion.ts';
+import {HostSupport, LastStep, braceFall, collapse, fallTransform} from '../src/game/view/hostFall.ts';
+import {ReaperCuts} from '../src/game/view/hostBlows.ts';
+import type {Recording} from '../src/game/recording.ts';
 import {HostRig, poseHost, hostSkin} from '../src/game/view/infernal.ts';
 
 async function load(kind: InfernalKind) {
@@ -13,7 +16,7 @@ async function load(kind: InfernalKind) {
   const gltf = await loader.parseAsync(Uint8Array.from(file).buffer,'');
   const actor = gltf.scene.children[0] as Mesh;
   const rig = new HostRig(JSON.parse(actor.userData.pivots));
-  return {rig, ...hostSkin(actor.geometry), index: actor.geometry.index!, triangles: actor.geometry.index!.count/3, attributes: actor.geometry.attributes};
+  return {rig, geometry:actor.geometry, ...hostSkin(actor.geometry), index: actor.geometry.index!, triangles: actor.geometry.index!.count/3, attributes: actor.geometry.attributes};
 }
 
 test('each Host mesh uses a valid palette for its equipment and all animated poses', async () => {
@@ -202,7 +205,7 @@ test('the chain follows both hands, the hook leaves the fist on cast and the lit
 });
 
 test('loaded walkers hold the planted ankle in place as the body moves forward', async () => {
-  for (const kind of ['infernalGolem','hellsmith','pitLord','chainFiend','succubus'] as const) {
+  for (const kind of ['infernalGolem','hellsmith','pitLord','chainFiend','succubus','cinderborn','gargoyle'] as const) {
     const {rig} = await load(kind);
     const buffer = new Float32Array(rig.order.length*16);
     for (let i=-6; i<=6; i++) {
@@ -282,5 +285,362 @@ test('the ruff and basalt shoulder spread the pull of a leap or overhead swing',
       worst=Math.max(worst,moved[a].distanceTo(moved[b])-rest[a].distanceTo(rest[b]));
     }
     assert.ok(worst<.13,kind+' stretched a triangle edge by '+worst+' local units');
+  }
+});
+
+function sampleAction(state:number,tick:number) {
+  const xf=new Int32Array(STRIDE);
+  xf[6]=QQ;
+  xf[8]=Math.round(state*QS/2);
+  return {xf,n:1,tick};
+}
+
+test('Reaper draws up, returns down and sweeps across the guard on the recorded hit frame',async()=>{
+  const {rig}=await load('soulReaper'), palette=new Float32Array(16*rig.order.length);
+  const tip=(stroke:number,k:number)=>{
+    poseHost(rig,'soulReaper',ANIM.strike,k,0,0,0,0,0,false,false,Infinity,undefined,stroke);
+    rig.write(palette,0);
+    // Point on the cutting edge, in metres at the Reaper's battle scale.
+    return new Vector3(-.745,2.05,-.155).divideScalar(1.1)
+      .applyMatrix4(rig.joints.wrist1.matrix).multiplyScalar(1.1);
+  };
+  for(const stroke of [0,1,2]){
+    const a=tip(stroke,.433), hit=tip(stroke,.55), b=tip(stroke,.665);
+    assert.ok(Math.abs(hit.x)<.13 && hit.z>1.5 && Math.abs(hit.y-1)<.15,'miss '+stroke);
+    assert.ok(a.x>.5 && b.x<-.3,'no follow-through '+stroke);
+    if(stroke===0)assert.ok(a.y<.5 && b.y>2);
+    if(stroke===1)assert.ok(a.y>2 && b.y<.5);
+    if(stroke===2)assert.ok(Math.abs(a.y-b.y)<.15 && a.x-b.x>2);
+    assert.deepEqual(hit,tip(stroke,.55));
+  }
+});
+
+test('committed swings count once, including on a cold seek, streaming append or rewind',()=>{
+  const frames=[.04,.32,-1,.1,.55,.55,.76,.03,.32,.55,-1,.05,.6,.9,-1,.1]
+    .map((phase,i)=>sampleAction(phase<0?ANIM.move:ANIM.strike+phase,i*SAMPLE));
+  const cuts=new ReaperCuts();
+  assert.equal(cuts.at(frames,0,12),2);
+  for(const [i,expected] of [[1,0],[3,0],[6,0],[7,1],[9,1],[15,0],[12,2],[0,0]])
+    assert.equal(cuts.at(frames,0,i),expected,'sample '+i);
+  const partial=frames.slice(0,7).map(f=>({...f}));
+  assert.equal(cuts.at(partial,0,6),0);
+  partial.push(...frames.slice(7));
+  assert.equal(cuts.at(partial,0,11),2);
+});
+
+test('the Gargoyle flares through a held strike and carries that beat into the climb',()=>{
+  const frames=[ANIM.move,...Array(6).fill(ANIM.strike+.55),ANIM.wall,ANIM.move]
+    .map((state,i)=>sampleAction(state,i*SAMPLE));
+  const age=(i:number)=>rakeAge(frames,0,i,frames[i].tick);
+  assert.equal(age(0),Infinity);
+  assert.ok(age(1)<.03 && age(6)>.26 && age(7)>age(6));
+  assert.equal(age(8),Infinity);
+  assert.equal(age(2),1.5*SAMPLE/HZ);
+});
+
+test('a falling flier keeps its final living pose and does not land while still losing height',()=>{
+  const frames=[ANIM.move,ANIM.strike+.55,ANIM.down,ANIM.down,ANIM.down,ANIM.down]
+    .map((state,i)=>{
+      const f=sampleAction(state,i*SAMPLE);
+      f.xf[1]=QP*[4,4,3,2,1,1][i];
+      if(i>1)f.xf[3]=f.xf[6]=Math.round(QQ/Math.SQRT2);
+      return f;
+    });
+  const rec={frames} as Recording, b={slot:0} as BodyMeta;
+  const step=new LastStep(2*SAMPLE);
+  step.read(rec,b,4);
+  assert.equal(step.code,ANIM.strike);
+  assert.ok(Math.abs(step.k-.55)<.001 && step.impact(4*SAMPLE)<0);
+  step.read(rec,b,5);
+  assert.equal(step.impact(5*SAMPLE),0);
+  step.read(rec,b,3);
+  assert.ok(step.impact(3*SAMPLE)<0);
+  const seek=new LastStep(step.tick);
+  seek.read(rec,b,5);
+  assert.equal(step.impact(6*SAMPLE),seek.impact(6*SAMPLE));
+});
+
+test('nine different landings blend out of the last pose, rest on the mesh and stop moving',async()=>{
+  for(const kind of INFERNAL){
+    if(kind==='imp')continue;
+    const {rig,geometry,bones,weights,attributes:{position}}=await load(kind);
+    const support=new HostSupport(geometry,rig.order.length);
+    const write=()=>{
+      const out=new Float32Array(16*rig.order.length);
+      rig.write(out,0);
+      return out;
+    };
+    poseHost(rig,kind,ANIM.move,0,.52,.73,1.9,0,2,true);
+    const alive=write();
+    collapse(rig,kind,0,0,-Infinity,0,2,true);
+    assert.deepEqual(write(),alive,kind+' popped at the start of the fall');
+    const q=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),Math.PI/2);
+    const at=new Vector3(0,.34,0), step=new LastStep(0);
+    const {bottom,load:roll}=fallTransform(kind,step,3,1,{dims:[.34,.66,0]} as BodyMeta,q,at);
+    collapse(rig,kind,3,roll,1,0,2,true);
+    const rested=write();
+    collapse(rig,kind,6,roll,4,0,2,true);
+    assert.deepEqual(write(),rested,kind+' kept moving');
+    const world=new Matrix4().compose(at,q,new Vector3(1,1,1));
+    world.elements[13]+=bottom-support.lowest(rig,world);
+    let low=Infinity;
+    const p=new Vector3(),v=new Vector3(),contacts=new Set<number>();
+    // Compare the fast support query with every skinned vertex as the
+    // body rolls. A protruding blade or toe can slide between samples.
+    const axis=new Vector3(.8,0,-.6);
+    const poses=[.27,.69,1.31,1.59].map(angle=>({
+      matrix:new Matrix4().compose(at,new Quaternion().setFromAxisAngle(axis,angle),new Vector3(2,2,2)),
+      low:Infinity,
+    }));
+    for(let i=0;i<position.count;i++){
+      const id=bones.getX(i);
+      if(rig.order[id].scale<.01)continue;
+      p.setScalar(0);
+      for(let k=0;k<4;k++){
+        const w=weights.getComponent(i,k);
+        if(w)p.addScaledVector(v.fromBufferAttribute(position,i).applyMatrix4(rig.order[bones.getComponent(i,k)].matrix),w);
+      }
+      for(const pose of poses)pose.low=Math.min(pose.low,v.copy(p).applyMatrix4(pose.matrix).y);
+      const h=p.applyMatrix4(world).y-bottom;
+      low=Math.min(low,h);
+      if(h<.13)contacts.add(id);
+    }
+    for(const pose of poses)assert.ok(Math.abs(pose.low-support.lowest(rig,pose.matrix))<1e-5,kind);
+    assert.ok(Math.abs(low)<1e-5 && contacts.size>=3,kind+' floor '+low+', contacts '+contacts.size);
+  }
+});
+
+
+test('release falls between two recorded frames and leads continuously back into a stride',async()=>{
+  const {rig}=await load('infernalGolem'), j=rig.joints;
+  const event={tick:593,castTicks:90,infernal:'windup'} as SimEvent;
+  assert.equal(windupPhase(event,654,ANIM.move),undefined,'interrupted windup');
+  assert.equal(windupPhase(event,682.75,ANIM.move),89.75/90);
+  assert.equal(windupPhase(event,683,ANIM.throw),undefined);
+  const pose=(after:number,code:number)=>{
+    poseHost(rig,'infernalGolem',code,0,1.1,.9,1.1,1,0,false,false,after);
+    rig.write(new Float32Array(16*rig.order.length),0);
+    return [j.palm,j.ankle1,j['ankle-1']].map(joint=>joint.origin.clone().applyMatrix4(joint.matrix));
+  };
+  const release=pose(0,ANIM.move);
+  assert.deepEqual(release,pose(0,ANIM.throw));
+  const recovering=pose(.4899,ANIM.move), walking=pose(.49,ANIM.move);
+  for(let i=0;i<3;i++)assert.ok(walking[i].distanceTo(recovering[i])<.002,'snapped back to a walk');
+});
+
+test('stride weight varies continuously as a sample arrives and never converts flight to a run',()=>{
+  const frames=Array.from({length:11},(_,i)=>{
+    const f=sampleAction(i>=6 && i<=9?ANIM.leap+.2:ANIM.move,i*SAMPLE);
+    f.xf[2]=i*QP/10;
+    return f;
+  });
+  const speed=(i:number)=>gaitSpeed(frames,0,Math.floor(i),i*SAMPLE);
+  assert.ok(speed(.5)>0 && speed(.5)<speed(1));
+  for(let i=1;i<frames.length;i++){
+    assert.ok(Math.abs(speed(i)-speed(i-.0001))<.001);
+    assert.equal(speed(i),gaitSpeed(frames.slice(0,i+1),0,i,i*SAMPLE));
+  }
+  assert.ok(speed(5)>.78);
+  assert.equal(speed(9),0);
+});
+
+test('a galloping Hellhound holds each paw on the ground for its own stance',async()=>{
+  const {rig}=await load('hellhound'), palette=new Float32Array(rig.order.length*16);
+  for(const side of [-1,1])for(const front of [false,true]){
+    const paw=rig.joints['ankle'+side+(front?'F':'')];
+    const start=2*Math.PI*((front?.49:0)-side*.066);
+    let initial=0;
+    for(let k=0;k<8;k++){
+      const travelled=k*.1;
+      poseHost(rig,'hellhound',ANIM.move,0,1,start+hostPhase('hellhound',travelled),4,0,0,false);
+      rig.write(palette,0);
+      const at=paw.origin.clone().applyMatrix4(paw.matrix);
+      if(!k)initial=at.z;
+      assert.ok(Math.abs(at.z+travelled-initial)<.001 && Math.abs(at.y-paw.origin.y)<.001);
+    }
+  }
+});
+
+test('interrupted hook, call and second swipe blend from their source without stealing the next hit',()=>{
+  for(const [kind,prev,next] of [
+    ['chainFiend',ANIM.pull+.43,ANIM.move],
+    ['succubus',ANIM.shoot+.63,ANIM.move],
+    ['soulReaper',ANIM.move,ANIM.strike],
+    ['hellhound',ANIM.move,ANIM.strike],
+    ['gargoyle',ANIM.wall+.12,ANIM.roof],
+  ] as const){
+    const frames=[ANIM.strike+.58,prev,next,next,next,next].map((v,i)=>sampleAction(v,i*SAMPLE));
+    const start=outgoing(frames,0,2,SAMPLE*1.5,kind,next);
+    assert.equal(start?.code,Math.floor(prev),kind);
+    assert.equal(start?.weight,1);
+    if(next===ANIM.strike)assert.ok(start?.resume && start.resume.phase>.5);
+    const mid=outgoing(frames,0,3,SAMPLE*3,kind,next);
+    assert.ok(mid && mid.weight>0 && mid.weight<1);
+    assert.equal(outgoing(frames,0,5,SAMPLE*5+.4,kind,next),undefined);
+  }
+});
+
+test('a recoverable spill uses the last local ground contact and gives control back to the living pose',async()=>{
+  const frames=[0,1,2,3,4,5].map(i=>{
+    const f=sampleAction(ANIM.move,i*SAMPLE);
+    f.xf[1]=Math.round(QP*[1,1,.3,.3,.6,1][i]);
+    if(i===2||i===3)f.xf[3]=f.xf[6]=Math.round(QQ/Math.SQRT2);
+    return f;
+  });
+  const rec={frames} as Recording, b={slot:0,dims:[.3,.7,.3]} as BodyMeta;
+  const step=new LastStep(SAMPLE);
+  step.read(rec,b,5);
+  assert.equal(step.impact(3*SAMPLE),0);
+  // Standing up interpolates the centre and the quaternion separately.
+  // The animated mesh should not follow the lower tip through the soil.
+  assert.ok(Math.abs(step.risingFloor(rec,b,4,-.1,.51))<.001);
+  frames[4].xf[0]=QP;
+  assert.equal(step.risingFloor(rec,b,4,-.1,.51),-.1,'cannot borrow ground from across a ledge');
+  for(const kind of ['hellhound','chainFiend','succubus','hellsmith'] as const){
+    const {rig}=await load(kind);
+    const write=()=>{
+      const p=new Float32Array(16*rig.order.length);
+      rig.write(p,0);
+      return p;
+    };
+    const read=(tilt:number,age:number)=>{
+      poseHost(rig,kind,ANIM.move,0,.71,.5,0,0,0,false);
+      const at=new Vector3(0,1,0),q=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),tilt);
+      const {load:roll}=fallTransform(kind,step,age,age-.3,b,q,at,true);
+      braceFall(rig,kind,age,roll,age-.3,0,0,false);
+      return write();
+    };
+    const standing=read(0,0),braced=read(Math.PI/2,.9);
+    assert.notDeepEqual(braced,standing);
+    assert.notDeepEqual(braced,read(Math.PI/2,1.28),kind+' should still breathe');
+    assert.deepEqual(read(0,1.8),standing,kind+' must stand back up');
+    assert.deepEqual(read(Math.PI/2,.9),braced,kind+' must rewind');
+  }
+});
+
+test('a held air strike reaches the marked archer, a grounded slash keeps the feet down',async()=>{
+  const {rig,attributes:{position},bones,weights}=await load('gargoyle');
+  const palette=new Float32Array(16*rig.order.length);
+  // At contact in the Sandbox battle the archer's upper capsule centre
+  // is 1.464 m below the flier's centre. Compare actual skinned talons.
+  const mark=new Vector3(0,-.664,.022), p=new Vector3(), v=new Vector3();
+  const talon=rig.order.indexOf(rig.joints.ankle1);
+  const nearest=(age:number)=>{
+    poseHost(rig,'gargoyle',ANIM.strike,.55,447/HZ,.4,2,0,0,false,false,Infinity,undefined,0,age);
+    rig.write(palette,0);
+    let gap=Infinity;
+    for(let i=0;i<position.count;i++){
+      if(bones.getX(i)!==talon)continue;
+      p.setScalar(0);
+      for(let k=0;k<4;k++){
+        const a=rig.order[bones.getComponent(i,k)];
+        p.addScaledVector(v.fromBufferAttribute(position,i).applyMatrix4(a.matrix),weights.getComponent(i,k));
+      }
+      gap=Math.min(gap,p.multiplyScalar(.8).distanceTo(mark));
+    }
+    return gap;
+  };
+  assert.ok(nearest(0)>.54);
+  assert.ok(nearest(.275)<.28);
+  assert.ok(nearest(Infinity)>.58);
+  const frames=[ANIM.strike+.39,ANIM.strike+.45,ANIM.strike+.55].map((v,i)=>sampleAction(v,i*SAMPLE));
+  assert.equal(rakeAge(frames,0,2,frames[2].tick),Infinity);
+});
+
+test('a low cut follows the recorded opponent and ignores future and unrelated exchanges',async()=>{
+  const frames=[0,1,2,3].map(i=>{
+    const xf=new Int32Array(3*STRIDE);
+    xf[6]=xf[STRIDE+6]=QQ;
+    xf[2*STRIDE+3]=xf[2*STRIDE+6]=Math.round(QQ/Math.SQRT2);
+    return {xf,n:3,tick:i*SAMPLE,exchanges:[{
+      from:[1,0,1,0][i],to:i===3?1:2,result:'windup' as const,tick:i*SAMPLE,pos:[0,0,0] as [number,number,number],bash:false
+    }]};
+  });
+  assert.equal(lowTarget(frames,0,0),0);
+  assert.equal(lowTarget(frames,0,2),1);
+  assert.equal(lowTarget(frames,0,3),0);
+  assert.equal(lowTarget(frames,0,2),1);
+  const {rig}=await load('soulReaper'),palette=new Float32Array(16*rig.order.length);
+  function cut(height:number){
+    poseHost(rig,'soulReaper',ANIM.strike,.55,0,0,0,0,0,false,false,Infinity,undefined,1,Infinity,height);
+    rig.write(palette,0);
+    return new Vector3(-.745,2.05,-.155).divideScalar(1.1).applyMatrix4(rig.joints.wrist1.matrix).multiplyScalar(1.1);
+  }
+  const high=cut(0),low=cut(1);
+  assert.ok(low.y>0 && low.y<high.y-.4,'blade must follow the lower target');
+  assert.deepEqual(cut(0),high);
+});
+
+test('the hammerhead and axe rise with the windup and the long haft clears the legs',async()=>{
+  for(const [kind,windup] of [['hellsmith',.41],['pitLord',.37]] as const){
+    const {rig,bones,weights,attributes:{position}}=await load(kind);
+    const hand=rig.joints['wrist-1'],slot=rig.order.indexOf(hand);
+    const palette=new Float32Array(rig.order.length*16);
+    // Check the business end of the rigid prop. A raised wrist alone can
+    // leave an upside-down hammer hidden behind the furnace.
+    const head=new Vector3(), butt=new Vector3(), v=new Vector3();
+    let n=0,m=0;
+    for(let i=0;i<position.count;i++){
+      if(bones.getX(i)!==slot || weights.getX(i)<.98)continue;
+      v.fromBufferAttribute(position,i);
+      if(v.y>1.64){head.add(v);n++}
+      if(v.y<.21){butt.add(v);m++}
+    }
+    assert.ok(n>8);
+    head.divideScalar(n);
+    const at=(k:number)=>{
+      poseHost(rig,kind,ANIM.strike,k,1.2+k,0,0,0,0,false);
+      rig.write(palette,0);
+      return head.clone().applyMatrix4(hand.matrix);
+    };
+    const ready=at(0), high=at(windup), blow=at(.55), follow=at(.66), rebound=at(.8);
+    assert.ok(high.y>ready.y+.18 && high.y>1.93,kind+' needs a visible windup');
+    assert.ok(high.y-blow.y>1 && blow.z-high.z>1,kind+' must swing down and forward');
+    // The short hammer bounces. The axe follows through, then lifts free.
+    assert.ok(kind==='hellsmith'?follow.y>blow.y+.42:follow.y<blow.y,kind+' follow-through');
+    assert.ok(rebound.y>blow.y+.29,kind+' must lift off the target');
+    if(kind==='pitLord'){
+      assert.ok(m>8);
+      butt.divideScalar(m);
+      for(let i=0;i<=55;i++){
+        at(i/100);
+        const tail=butt.clone().applyMatrix4(hand.matrix);
+        assert.ok(tail.x<-.4 || tail.y>1,kind+' shaft crossed the legs at '+i);
+      }
+    }
+  }
+});
+
+
+test('a sidestep turns the blow in local space, without a snap on a feint or a rear crossing',async()=>{
+  const frames=Array.from({length:10},(_,i)=>{
+    const xf=new Int32Array(2*STRIDE);
+    xf[6]=xf[STRIDE+6]=QQ;
+    xf[STRIDE]=QP;
+    return {xf,n:2,tick:i*SAMPLE,exchanges:i?[]:[{
+      from:0,to:1,result:'windup' as const,tick:0,pos:[0,0,0] as [number,number,number],bash:false
+    }]};
+  });
+  const angle=strikeTurn(frames,0,9,27);
+  assert.ok(angle>1.3 && angle<Math.PI/2);
+  assert.equal(strikeTurn(frames,1,9,27),0);
+  // A recording sample arrives at this tick. It must not cause a sudden
+  // change of direction just because its opponent switched sides.
+  frames[9].xf[STRIDE]=-QP;
+  assert.equal(strikeTurn(frames,0,9,27),angle);
+  for(const f of frames)f.xf[4]=f.xf[6]=Math.round(QQ/Math.SQRT2);
+  assert.ok(Math.abs(strikeTurn(frames,0,8,24))<.002);
+  for(const f of frames)f.xf[STRIDE]=-QP;
+  assert.equal(strikeTurn(frames,0,9,27),0);
+  for(const kind of ['hellhound','pitLord'] as const){
+    const {rig}=await load(kind);
+    function turn(k:number,weight?:number){
+      poseHost(rig,kind,ANIM.strike,k,1,0,0,0,0,false);
+      turnBlow(rig,kind,angle,k,weight===undefined?undefined:{phase:k,weight});
+      return rig.joints.base.rotation.y;
+    }
+    assert.ok(turn(.55)>.12);
+    assert.ok(Math.abs(turn(.24,.5))<.04);
+    assert.equal(turn(.55,0),turn(1));
   }
 });

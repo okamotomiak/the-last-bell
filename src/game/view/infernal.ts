@@ -3,7 +3,9 @@
 import * as T from 'three';
 import { ANIM, HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { isInfernalKind, type InfernalKind } from '../../sim/roster.ts';
-import { hostPhase, poseSculpt, swingRelease, type StrikeRelease } from './hostMotion.ts';
+import { blendPose, keepPose, braceFall, collapse, DROP_IN, fallTransform, HostSupport, LastStep } from './hostFall.ts';
+import { ReaperCuts } from './hostBlows.ts';
+import { strikeTurn, turnBlow, lowTarget, gaitSpeed, outgoing, windupPhase, rakeAge, hostPhase, poseSculpt, swingRelease, type StrikeRelease } from './hostMotion.ts';
 import { INFERNAL_RIDERS } from '../../sim/model.ts';
 import { type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
@@ -51,9 +53,10 @@ export class HostRig {
 
 const TWO = [-1,1];
 export function poseHost(rig:HostRig, kind:InfernalKind, code:number, phase:number, time:number, stride:number,
-  speed:number, seats:number, souls:number, missing:boolean, corpse=false, afterThrow=Infinity, unwind?:StrikeRelease) {
+  speed:number, seats:number, souls:number, missing:boolean, corpse=false, afterThrow=Infinity, unwind?:StrikeRelease, stroke=0, airAge=Infinity,lowMark=0) {
   rig.reset();
-  if(kind!=='imp')return poseSculpt(rig,kind,code,phase,time,stride,speed,seats,souls,missing,corpse,afterThrow,unwind);
+  if(kind!=='imp' && (corpse||code===ANIM.down))return collapse(rig,kind,3,1,1,seats,souls,missing);
+  if(kind!=='imp')return poseSculpt(rig,kind,code,phase,time,stride,speed,seats,souls,missing,afterThrow,unwind,stroke,airAge,lowMark);
   const j=rig.joints;
   const low=code===ANIM.crawl, dead=code===ANIM.down||corpse, walk=dead?0:min(1,speed*1.35);
   const breathe=dead?0:sin(time*2.9), swing=dead?0:sin(stride)*walk;
@@ -129,6 +132,7 @@ export function hostSkin(geo:T.BufferGeometry) {
 
 class Formation extends Batch {
   rig:HostRig;
+  private support?:HostSupport;
   private surface:T.MeshStandardMaterial;
   private shadow = new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   private poses:{value:T.DataTexture};
@@ -173,7 +177,7 @@ class Formation extends Batch {
     animate(this.shadow,this.poses,true);
     this.mesh.customDepthMaterial=this.shadow;
   }
-  stamp(m:T.Matrix4) {
+  stamp(m:T.Matrix4,floor?:number,contact=0) {
     let data=this.poses.value;
     if(this.n===data.image.height){
       const old=data;
@@ -182,6 +186,14 @@ class Formation extends Batch {
       old.dispose();
     }
     this.rig.write(data.image.data as Float32Array,this.n*this.rig.order.length*16);
+    if(floor!==undefined && contact>0){
+      this.support??=new HostSupport(this.mesh.geometry,this.rig.order.length);
+      const dy=floor-this.support.lowest(this.rig,m);
+      // Stop the feet going through the floor quickly. Ease in the
+      // other direction so a lifted foot can finish the last stride.
+      const weight=dy>0 ? 1-(1-Math.sqrt(contact))**3 : contact;
+      m.elements[13]+=weight*dy;
+    }
     this.put(m);
   }
   override end() {super.end();if(this.n)this.poses.value.needsUpdate=true}
@@ -195,6 +207,9 @@ export class InfernalHost {
   private gone=false;
   private rec?: Recording|null;
   private events=new Map<string,SimEvent[]>();
+  private falls=new Map<string,number|LastStep>();
+  private stumbles=new WeakMap<SimEvent,LastStep>();
+  private strokes=new Map<number,ReaperCuts>();
   private seen=0;
   private log:SimEvent[]=[];
   private effects?:InfernalEffects;
@@ -229,11 +244,18 @@ export class InfernalHost {
   }
   begin(r:Recording|null,tick:number) {
     if(this.rec!==r || (r && this.seen>r.events.length)){
-      this.rec=r;this.seen=0;this.events.clear();this.log.length=0;
+      this.rec=r;this.seen=0;this.events.clear();this.strokes.clear();this.falls.clear();this.log.length=0;
       if(r)for(const g of r.scenario.groups)if(isInfernalKind(g.type))void this.request(g.type);
     }
     if(r)while(this.seen<r.events.length){
       const e=r.events[this.seen++];
+      if(e.type==='down')this.falls.set(e.id,e.tick);
+      if(e.type==='fall'||e.type==='recover'){
+        const list=this.events.get(e.id)??[];
+        list.push(e);
+        this.events.set(e.id,list);
+        continue;
+      }
       if(!e.infernal && (e.type!=='blast' || !r.bodies.some(b=>b.id===e.id && b.type==='cinderborn')))continue;
       this.log.push(e);
       let list=this.events.get(e.id);
@@ -244,32 +266,102 @@ export class InfernalHost {
     this.effects?.begin(r,tick,this.log);
     for(const model of this.models.values())model.begin();
   }
+  // Do not construct fall trackers for every casualty in a mixed army.
+  private lastStep(id:string){
+    const entry=this.falls.get(id);
+    if(typeof entry!=='number')return entry;
+    const step=new LastStep(entry);
+    this.falls.set(id,step);
+    return step;
+  }
   draw(kind:InfernalKind,b:BodyMeta,a:Float32Array,tick:number,time:number,seed:number,speed:number,distance:number,fi:number) {
     const model=this.models.get(kind);
     if(!model){void this.request(kind);return false}
     const size=b.dims[0]+b.dims[1],code=Math.floor(a[8]+.001);
     let seats=INFERNAL_RIDERS as number, souls=0, missing=false;
-    let latest:SimEvent|undefined;
+    let latest:SimEvent|undefined, stumble:SimEvent|undefined;
     for(const e of this.events.get(b.id)??[]){
       if(e.tick>tick)break;
+      if(e.type==='fall'||e.type==='recover'){
+        stumble=e.type==='fall'?e:undefined;
+        continue;
+      }
       latest=e;
       if(e.infernal==='spill')missing=true;
       else if(e.infernal==='seats'||e.infernal==='throw'||e.infernal==='windup')seats=e.power??seats;
       else if(e.infernal==='soul')souls=e.power??0;
       else if(e.type==='blast'&&kind==='cinderborn')return true;
     }
-    const unwind=code===ANIM.move && kind!=='imp' && this.rec && !pen.ghost
-      ? swingRelease(this.rec.frames,b.slot,fi,tick) : undefined;
-    poseHost(model.rig,kind,code,max(0,a[8]-code),time+seed*5,seed*6+hostPhase(kind,distance/size),speed,seats,souls,missing,tick>=b.died,
-      latest?.infernal==='throw' ? (tick-latest.tick)/HZ : Infinity,unwind);
+    const step=this.rec && kind!=='imp' && b.slot>=0 && !pen.ghost?this.lastStep(b.id):undefined;
+    const falling=step && (tick>=step.tick || code===ANIM.down);
+    const age=falling?max(0,(tick-step.tick)/HZ):0;
+    if(falling)step.read(this.rec!,b,fi);
+    const sample=falling?step.start:fi, poseTick=falling?this.rec!.frames[sample].tick:tick;
+    const action=falling?step.code:code;
+    if(age<DROP_IN){
+      const clock=(falling?poseTick/HZ:time)+seed*5, phase=seed*6+hostPhase(kind,distance/size);
+      const gait=falling?step.speed:speed;
+      let stride=gait,stroke=0,airAge=Infinity,blend=0;
+      const frames=this.rec?.frames;
+      const recorded=kind!=='imp' && frames && b.slot>=0 && !pen.ghost;
+      if(recorded){
+        const next=frames[sample+1];
+        // Sample action codes on the same side of the midpoint as pose().
+        const nearest=next && 2*poseTick>=frames[sample].tick+next.tick ? sample+1 : sample;
+        stride=gaitSpeed(frames,b.slot,sample,poseTick);
+        const prior=outgoing(frames,b.slot,nearest,poseTick,kind,action);
+        if(kind==='soulReaper'){
+          let cuts=this.strokes.get(b.slot);
+          if(!cuts)this.strokes.set(b.slot,cuts=new ReaperCuts());
+          stroke=cuts.at(frames,b.slot,nearest);
+        }
+        if(kind==='gargoyle')airAge=rakeAge(frames,b.slot,nearest,poseTick);
+        if(prior){
+          const previous=this.strokes.get(b.slot)?.at(frames,b.slot,prior.fi)??0;
+          poseHost(model.rig,kind,prior.code,prior.k,clock,phase,stride,seats,souls,missing,false,
+            Infinity,prior.resume,previous,airAge);
+          keepPose(model.rig);
+          blend=prior.weight;
+        }
+      }
+      const unwind=recorded && action===ANIM.move?swingRelease(frames,b.slot,sample,poseTick):undefined;
+      const lowered=recorded && (action===ANIM.strike || unwind) &&
+        (kind==='soulReaper'||kind==='pitLord'||kind==='hellsmith')?lowTarget(frames,b.slot,sample):0;
+      const cast=kind==='infernalGolem'?windupPhase(latest,poseTick,action):undefined;
+      poseHost(model.rig,kind,cast===undefined?action:ANIM.throw,cast??(falling?step.k:max(0,a[8]-code)),
+        clock,phase,stride,seats,souls,missing,!falling && tick>=b.died,
+        latest?.infernal==='throw' ? (poseTick-latest.tick)/HZ : Infinity,unwind,stroke,airAge,lowered);
+      if(recorded && (kind==='hellhound'||kind==='pitLord') && (action===ANIM.strike||unwind)){
+        const turn=strikeTurn(frames,b.slot,sample,poseTick);
+        turnBlow(model.rig,kind,turn,falling?step.k:max(0,a[8]-code),unwind);
+      }
+      if(blend)blendPose(model.rig,blend);
+    }
     q.fromArray(a,3).normalize();
-    pos.set(a[0],a[1],a[2]).add(v.set(0,-size,0).applyQuaternion(q));
+    pos.set(a[0],a[1],a[2]);
+    let floor:number|undefined, contact=0;
+    if(falling && kind!=='imp'){
+      const impact=step.impact(tick);
+      const shape=fallTransform(kind,step,age,impact,b,q,pos);
+      collapse(model.rig,kind,age,shape.load,impact,seats,souls,missing);
+      floor=shape.bottom;
+      contact=ease(age,0,.21);
+    }else if(stumble && kind!=='imp' && this.rec && !pen.ghost && b.slot>=0){
+      let slip=this.stumbles.get(stumble);
+      if(!slip)this.stumbles.set(stumble,slip=new LastStep(stumble.tick));
+      slip.read(this.rec,b,fi);
+      const dt=(tick-slip.tick)/HZ, hit=slip.impact(tick);
+      const shape=fallTransform(kind,slip,dt,hit,b,q,pos,true);
+      braceFall(model.rig,kind,dt,shape.load,hit,seats,souls,missing);
+      floor=slip.risingFloor(this.rec,b,fi,shape.bottom,shape.load);
+      contact=ease(shape.load,0,.074);
+    }else pos.add(v.set(0,-size,0).applyQuaternion(q));
     transform.compose(pos,q,v.setScalar(size));
     // The basalt sculpt has empty seats. Stamp the same rigged Imp used on foot.
     const imps=kind==='infernalGolem' && !missing && seats>0 ? this.models.get('imp') : undefined;
-    if(kind==='chainFiend' && code===ANIM.pull && this.rec && !pen.ghost)
+    if(!falling && kind==='chainFiend' && code===ANIM.pull && this.rec && !pen.ghost)
       this.effects?.aim(this.rec,tick,model.rig,transform,latest);
-    model.stamp(transform);
+    model.stamp(transform,floor,contact);
     if(imps){
       for(let i=0;i<seats;i++){
         const rider=model.rig.joints['rider'+i];
@@ -281,7 +373,7 @@ export class InfernalHost {
         imps.stamp(this.passenger);
       }
     }
-    if(this.rec && !pen.ghost)this.effects?.draw(this.rec,tick,b,code,model.rig,transform,latest);
+    if(this.rec && !pen.ghost && !falling)this.effects?.draw(this.rec,tick,b,code,model.rig,transform,latest);
     return true;
   }
   end(){for(const model of this.models.values())model.end();this.effects?.end()}
