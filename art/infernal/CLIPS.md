@@ -12,7 +12,7 @@ Each of the ten has a skeleton and named clips inside its own GLB. A shared play
 
 A GLB without a skin still moves by code: `poseHost` in `infernal.ts` with `hostMotion.ts`, `hostBlows.ts`, `hostFall.ts` and `hostRest.ts`. The moment a GLB has a skin and clips, none of that is used for it any more. `host.mjs` and `imp.mjs` fitted those meshes and would overwrite a finished GLB, so do not run them for one.
 
-The fitted meshes already have good weights, four a corner, and these joints: base, chest, head, hip, knee and ankle, arm, elbow and wrist, with 1 for its left and -1 for its right, and its own gear. Keep mesh and UVs. Add joints where a move needs them (spine, neck, shoulders, toes, fingers, jaw, cloth, tail links) and share out the weights again there.
+The fitted meshes already have good weights, four a corner, and these joints: base, chest, head, hip, knee and ankle, arm, elbow and wrist, with 1 for its left and -1 for its right, and its own gear. Keep mesh and UVs, but for one repair: on all ten, 6 to 33% of the triangles have corners on different pieces of the texture and show stripes and specks. `Model.mend()`, called first, gives each the piece its neighbours have and moves no point. Add joints where a move needs them (spine, neck, shoulders, toes, fingers, jaw, cloth, tail links) and share out the weights again there.
 
 ## The GLB
 
