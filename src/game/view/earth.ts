@@ -12,7 +12,7 @@ const LAYERS = 5;
 export const earth = { earthColor: { value: null as T.DataArrayTexture | null }, earthRelief: { value: null as T.DataArrayTexture | null }, earthReady: { value: false }, earthSnow: { value: 0 }, uN: uniforms.uN };
 const ground = new Sheets(async () => {
   const [color, relief] = await Promise.all([sheet('/fx/earth.jpg', LAYERS, 512, true), sheet('/fx/earth-relief.jpg', LAYERS)]);
-  color.anisotropy = relief.anisotropy = 4; const old = swap([earth.earthColor, color], [earth.earthRelief, relief]); earth.earthReady.value = true; return old;
+  color.anisotropy = 4; const old = swap([earth.earthColor, color], [earth.earthRelief, relief]); earth.earthReady.value = true; return old;
 });
 let asked = false;
 /** Fetched when the first clod is drawn, or once the yard has nothing else to do. */

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
@@ -97,4 +98,14 @@ test('the relief is read by size alone, and red wool is never leather on a giant
   const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, from = f.indexOf('vec3 lbX = dFdx(P)'), near = f.slice(from, f.indexOf('float patchy =', from));
   assert.ok(near.length > 100); assert.doesNotMatch(near, /textureGrad/, 'filtered along the slant it costs a quarter of the whole picture'); assert.equal(near.match(/textureLod\(map,/g)?.length, 3);
   assert.ok(f.includes(`if (uSort == 3) leather *= 1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]}`));
+});
+
+test('only colour is filtered along the slant, bumps are read by size alone', () => {
+  const read = (name: string) => readFileSync(new URL(`../src/game/view/${name}.ts`, import.meta.url), 'utf8');
+  assert.match(read('sheet'), /if \(full > 512 && colour\) map\.anisotropy = 4/); assert.match(read('cutStone'), /if \(colour\) \{ t\.anisotropy = 4/); assert.doesNotMatch(read('earth'), /relief\.anisotropy/);
+});
+
+test("the sky's edge is faint on a giant's cloth", () => {
+  const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, m = f.match(/cloth\*\(uSort == 3 \? ([.\d]+) : ([.\d]+)\)/);
+  assert.ok(m); assert.ok(+m[1] < +m[2] / 3);
 });
