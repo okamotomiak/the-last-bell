@@ -159,6 +159,8 @@ export const roofGeo = (deep: number, slate: boolean, bare = false) => kit(k => 
   }
   if (!slate) k.pole(0.05, 0.05, 1, 8, { s: 'wood', c: COL.sawnB, at: [0, foot + rise + 0.04, 0], r: [0, 0, Math.PI / 2] });
 });
+/** A rock as it comes out of the ground, until its scan is there. */
+export const roughGeo = (i: number) => kit(k => k.ball(1, { s: 'rock', c: ['#756d60', '#6c675d', '#7a7264'][i], k: [1.22, .9, 1.1] }, 1, .5, i * 5 + 2));
 export const boulderGeo = () => kit(k => k.ball(1, { s: 'stone', c: '#ffffff', tint: true }, 2, 0.17, 3));
 export const rockGeo = () => kit(k => k.ball(1, { s: 'rock', c: '#ffffff', tint: true }, 1, 0.5, 5));
 export const bellGeo = () => {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, D, TOWER, type Man } from './reinforce.lab.ts';
 import { model } from './wings.lab.ts';
-import { fallen, FORCE, grounded, mightLeft } from '../src/sim/mountain.ts';
+import { earth, fallen, FORCE, grounded, mightLeft } from '../src/sim/mountain.ts';
 import { CRAFT, CRAFTS, HIT, MIGHT, mightAt, ROCK } from '../src/sim/craft.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
 import type { Blueprint, UnitKind, V3 } from '../src/sim/model.ts';
@@ -56,11 +56,18 @@ test('every rock takes strength, the recording says how much is left, and rest b
   } finally { g.free(); } function able(p: { hp: number }) { return p.hp > 0; }
 });
 
-test('on planks he feels no stone, on a stone wall he does', () => {
-  const wall = D('timber', Array.from({ length: 4 }, (_, k) => [-1.1, 0, 1.1].map(x => ['stone', x, 3, k] as Put)).flat()) as Blueprint;
-  for (const [bp, throws] of [[TOWER(), false], [wall, true]] as const) { const g = stage(bp, [[KIND, 0, 3, throws ? 2 : 2.85]]); try {
-    const u = g.of(KIND)[0]; assert.ok(g.us.feet(u) > 1, `he stands at ${g.us.feet(u).toFixed(1)} m`); assert.equal(grounded(g.us, u), throws); g.us.recruit('footman', 0, 12); g.step(4 * HZ); assert.equal(own(g.log, 'heave').length > 0, throws, g.told());
+test('new rocks come out of natural ground, on a wall only from a rock pile beside him, and on planks not at all', () => {
+  const wall = (pile: boolean) => D('timber', [...Array.from({ length: 4 }, (_, k) => [-1.1, 0, 1.1].map(x => ['stone', x, 3, k] as Put)).flat(), ...(pile ? [['rocks', 1.1, 3, 4] as Put] : [])]) as Blueprint;
+  for (const [name, bp, at, holds, rocks] of [['planks', TOWER(), [0, 3, 2.85], false, 0], ['wall', wall(false), [0, 3, 2], true, 0], ['pile', wall(true), [-.6, 3, 2], true, 1], ['ground', null, [0, 3, 0], true, 1]] as const) { const g = stage(bp, [[KIND, ...at] as unknown as Man]); try {
+    const [u] = g.of(KIND); if (name !== 'ground') assert.ok(g.us.feet(u) > 1, `${name}: he stands at ${g.us.feet(u).toFixed(1)} m`); assert.equal(grounded(g.us, u), holds, name); const pile = g.s.engines.list.find(e => e.type === 'rocks');
+    g.us.recruit('troll', 0, 14); g.step(5 * HZ); assert.equal(own(g.log, 'heave').length > 0, !!rocks, `${name} ${g.told()}`); if (pile) { assert.ok(pile.used > 0); assert.ok(g.said(/took a rock from the pile/)); assert.ok(g.said(/threw a rock/)); }
   } finally { g.free(); } }
+});
+
+test('a wall, a parapet and a paved court of an old castle are not natural ground, the yard before it is', () => {
+  const box = (as: string | undefined, x: number, top: number) => ({ c: [x, top / 2, 0], h: [1.5, top / 2, 1.5], as }) as never, g = stage(null, [], { terrain: [box('wall', -8, 3), box('court', 0, 2), box(undefined, 8, 2)] }); try {
+    assert.equal(earth(g.us, -8, 3, 0), false); assert.equal(earth(g.us, 0, 2, 0), false); assert.equal(earth(g.us, 8, 2, 0), true, 'living rock'); assert.equal(earth(g.us, 4, 0, 3), true);
+  } finally { g.free(); }
 });
 
 test('his moves keep time with the battle', async () => {

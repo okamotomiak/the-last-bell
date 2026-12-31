@@ -58,6 +58,7 @@ import { bodyShape, hulk } from '../../sim/roster.ts';
 import { SHIELDS } from '../../sim/shields.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
+import { isRough, loadRough } from './roughRock.ts';
 import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
 import { tempo } from './shooting.ts';
@@ -258,6 +259,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   });
 }
 
+const UNDYED = new THREE.Color('#ffffff');
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
 /** Whose killing blow is no cut that runs on through. */
 /** In or on the mound of the dead the body lies at any angle, and that is no fall. */
@@ -318,7 +320,7 @@ export class Painter {
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     ...roofSkins(),
     hides1: new Batch(G.roofGeo(1, false), { cap: 8 }), hides2: new Batch(G.roofGeo(2, false), { cap: 8 }), hides3: new Batch(G.roofGeo(3, false), { cap: 8 }), slates1: new Batch(G.roofGeo(1, true), { cap: 8 }), slates2: new Batch(G.roofGeo(2, true), { cap: 8 }), slates3: new Batch(G.roofGeo(3, true), { cap: 8 }),
-    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), rough0: new Batch(G.roughGeo(0), { cap: 8 }), rough1: new Batch(G.roughGeo(1), { cap: 8 }), rough2: new Batch(G.roughGeo(2), { cap: 8 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
@@ -528,6 +530,7 @@ export class Painter {
       redraw?.();
     }).catch(error => console.warn('Using built-in wheel cart', error));
     loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
+    loadRough().then(k => { if (!active() || !k) return; k.forEach((m, i) => this.b[`rough${i as 0 | 1 | 2}`].install(m)); redraw?.(); }).catch(e => console.warn('Using plain rocks', e));
     loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); redraw?.(); }).catch(error => console.warn('Using plain pots', error));
     loadWorkshop((name,model)=>{
       if (!active()) return;
@@ -894,6 +897,7 @@ export class Painter {
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
         { const l = limbOf(b.id); if (l && this.golems.limb(l, b.parent!, P, Q, (s.tick - b.born) / HZ, pen.ghost, pen.heat > 0 ? 0xa32210 : pen.sel ? 0x4a2c0a : 0)) { const w = s.rec && l !== 'head' && lodged(s.rec, this.idx?.wounds.get(b.parent!), l, s.tick); if (w) B.bolt.put(this.golems.stuck(w.yaw, M)); break; } }
         if (b.parent?.startsWith('golem') || b.parent?.startsWith('siegeGiant')) { pen.tint(b.parent[0] === 'g' ? C.golem : C.boulder, (b.parent[0] === 'g' ? .85 : .95) + seed * 0.3); P.y -= d[0] * .28; B.lump.put(M.compose(P, Q, S.set(1.35 + seed * .3, .8 + seed * .25, 1.1).multiplyScalar(d[0]))); break; } // broken lumps, not shot
+        if (isRough(b)) { pen.tint(UNDYED, .92 + seed * .16); B[`rough${Math.floor(seed * 2.999) as 0 | 1 | 2}`].put(M.compose(P, Q, S.setScalar(d[0]))); break; } // broken out of the ground, not dressed for an engine
         pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
       case 'bolt':
         if (s.rec && this.idx && b.parent && this.inLimb(b, s.rec, s.tick)) break; // drawn with the arm it stuck in
