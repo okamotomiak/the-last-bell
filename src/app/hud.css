@@ -439,3 +439,6 @@ html[data-calm='true'] .coach.ticked { animation: none; }
 .status .counter { min-height: var(--tap); cursor: help; }
 .status .counter:is(:hover,:focus-visible) { color:#ffd98a; }
 @media (pointer: coarse) { .status .counter { min-height:44px; min-width:44px; } }
+/* The size of a placed piece sits on the parchment itself, without the dark box it has over the yard. */
+.inspect.vellum .wall-size { background: none; padding: 0; align-items: center; justify-content: space-between; color: var(--ink); }
+.inspect.vellum .wall-size :is(.count, .count span, .count output) { color: var(--ink); }
