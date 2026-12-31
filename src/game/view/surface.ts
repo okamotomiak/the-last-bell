@@ -9,7 +9,7 @@ import { field } from './field.ts';
 export const SORT = { thing: 0, folk: 1, orc: 2, hulk: 3, dead: 4, beast: 5 } as const;
 const BEINGS: Record<string, number> = {};
 for (const [sort, names] of [
-  [SORT.folk, 'archer axeman bowman captain crew crossbow footman goodwife guard knight ladder mason shield torch villager pikeman mountedArcher reliefCavalry stealthGrappler vanguard demolitionist griffinKnight sapper necromancer'],
+  [SORT.folk, 'archer axeman bowman captain crew crossbow footman goodwife guard knight ladder mason shield torch villager pikeman mountedArcher reliefCavalry stealthGrappler vanguard demolitionist mountainMage griffinKnight sapper necromancer'],
   [SORT.orc, 'orc orcUngar orcKael powderGoblin'], [SORT.hulk, 'troll siegeGiant'], [SORT.dead, 'zombie'], [SORT.beast, 'warg'],
 ] as const) for (const n of names.split(' ')) BEINGS[n] = sort;
 /** By the name of the model. */

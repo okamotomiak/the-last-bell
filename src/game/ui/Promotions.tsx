@@ -16,7 +16,7 @@ import './promotions.css';
 
 const marks = {
   longbow:['target','timer','eye'], archer:['target','timer','eye'], crossbow:['target','gear','store'],
-  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mason:['hammer','fire','shield']
+  guard:['shield','timer','guard'], knight:['shield','knight','captain'], pikeman:['shield','timer','target'], griffinKnight:['shield','knight','captain'], vanguard:['shield','gear','captain'], demolitionist:['shield','fire','captain'], mountainMage:['shield','gear','captain'], mason:['hammer','fire','shield']
 };
 /** What is known of the raiders' plans. */
 export function Scouts({ of, compact }: { of: CommandIntel | null; compact?: boolean }) {

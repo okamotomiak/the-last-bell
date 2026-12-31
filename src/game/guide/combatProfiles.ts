@@ -7,6 +7,7 @@ import { CHARGE, SLAM, SPEAR } from '../../sim/saddle.ts';
 import { SMASH } from '../../sim/clubs.ts';
 import { TAKES } from '../../sim/irregulars.ts';
 import { CLAWS } from '../../sim/zombear.ts';
+import { ROCK } from '../../sim/craft.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { HZ } from '../../sim/tune.ts';
 import { animals, travelSpeed } from './combatBase.ts';
@@ -54,6 +55,7 @@ export const combatProfiles = {
   pikeman: fighter('pikeman', POINT, B.pike.every / HZ),
   vanguard: fighter('vanguard', 1.35, B.sword.every / HZ),
   demolitionist: fighter('demolitionist', 1.35, B.sword.every / HZ),
+  mountainMage: fighter('mountainMage', ROCK.reach, B.rock.every, B.rock.harm),
   reliefCavalry: fighter('reliefCavalry', CHARGE.close, CHARGE.every / HZ, CHARGE.lance),
   griffinKnight: fighter('griffinKnight', SPEAR.reach, SPEAR.every / HZ, SPEAR.harm),
   griffin: fighter('griffin', SLAM.r, SLAM.rest / HZ, SLAM.harm),
@@ -121,6 +123,7 @@ export const attackNotes: Partial<Record<CombatId, string>> = {
   villager: 'A villager only fights when called to the militia.',
   pikeman: 'A single thrust. It deals double damage beside another braced pikeman.',
   vanguard: 'Sword strikes on foot. The cable gives a much longer reach against giants.',
+  mountainMage: 'Rocks out of the ground, for as long as his strength lasts. Up close he has only his fists.',
   demolitionist: 'Hand-to-hand combat after dropping the barrel.',
   reliefCavalry: 'A lance charge. The knight draws a sword if the lance breaks.',
   griffinKnight: 'Spear strikes from the saddle. The griffin attacks separately.',

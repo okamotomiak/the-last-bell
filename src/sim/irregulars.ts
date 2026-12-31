@@ -14,6 +14,7 @@ import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, pole, seek, shows
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
+import { mountain, mountainBefore } from './mountain.ts';
 import { chargesBefore, crack } from './fuse.ts';
 import { releaseSmoke } from './smoke.ts';
 import { KNIVES } from './grapplerGear.ts';
@@ -723,7 +724,7 @@ function target(us: Units, u: Person): V3 | null {
 }
 
 // ---- the necromancer ----
-const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'longbow', 'guard', 'mason', 'crossbow', 'knight', 'blackKnight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'longbow', 'guard', 'mason', 'crossbow', 'knight', 'blackKnight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
 const RING = 8, CALLS = 3;
 /** A body that can still get up: somebody who was a person, once, and once only. */
 export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;
@@ -751,7 +752,7 @@ export function toll(us: Units, u: Person): boolean {
 
 /** Everything that must happen each tick, whoever's turn it is to think. */
 export function irregularsBefore(us: Units) {
-  const S = us.sim, t = S.tick; demolitionBefore(us); chargesBefore(us);
+  const S = us.sim, t = S.tick; demolitionBefore(us); chargesBefore(us); mountainBefore(us);
   for (const l of us.lines.values()) if (!l.gone) { // a rope is only as good as what it hangs from
     const cut = us.list.some(o => o.mem.step === 'rope' && o.mem.ride && o.mem.line === l.by && Number(o.mem.sawn ?? 0) >= 2); if (!cut && holds(us, l)) continue;
     l.gone = cut ? 'cut' : 'loose'; S.emit('drop', l.by, `${label(l.by)}'s rope ${cut ? 'was cut' : 'came loose'}`, l.hook, { line: l.by });
@@ -776,6 +777,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); case 'mountainMage': return mountain(us, u); default: return false; }
 }
 

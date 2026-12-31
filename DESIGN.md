@@ -178,6 +178,15 @@ The vanguard's cables with a barrel of powder in place of the axes, one barrel a
 - `view/demolitionRig.ts` is the vanguard's rig with a second set of clips for his arms full. Given a new barrel in the middle of a fight, his arms open first, and it is seen only once they are round it (`takesAt`). `view/kegs.ts` draws the loose barrel out of his own model, `view/toss.ts` has the giants' moves.
 `tests/demolition.lab.ts` tries the barrel on anything: `tests/demolition.lab.ts troll 8 tell`.
 
+### Dwarven mountain mage (`mountain.ts`, numbers in `craft.ts`)
+He moves rock without touching it (the owner asked for this, and that dwarves never defy physics). Rocks and stones stay ordinary bodies all the while: `mountainBefore` pushes them every tick, never harder than `FORCE` newtons for each mage, and that alone decides what he can stop. A catapult's stone comes to rest within `GRIP`, a trebuchet's takes two mages.
+- `heaves` starts a throw at somebody from `ROCK.near` to `ROCK.reach`. The rock (30 kg) comes out of the ground at `RISES` and leaves at `PUNCH`. The picture shows it one of three ways, by the tick he began at (`throwOf` in `view/mageRig.ts`): a long punch, both fists, or a jumping kick, all with the stamp and the throw at the same ticks. He sends a caught stone back with a turning kick. It is tracked like a stone from an engine (`engine-throw.ts`), hurts by 2, or by 1 and without knocking them over if they weigh more than 160 kg, and bursts where it lands. Only one raider in three sees one coming and dodges.
+- `saves` looks 37 ticks ahead at every stone in the air that passes within `SAVES` of him. If enough mages stand close they `catch` it together, `hold` it and `hurl` it back at an engine or its crew, or `lower` it when nobody is in reach or their strength runs out. One who is not strong enough turns it `aside`. He does not run from a stone he can deal with (`trusts`).
+- `MIGHT` is his strength: what each move costs, and how it comes back after a rest. The recording has it in the `might` event, so `mightAt` gives the same number in a replay. While an engine of theirs can still throw he keeps `MIGHT.keep` for its stones.
+- He needs earth or stone under his feet (`grounded`). On planks he can do nothing.
+- Poses use the codes in `CRAFT`; `CRAFTS` holds how long each takes and must stay as long as the clips. `view/mageRig.ts` is the vanguard's rig without axes and cables. The events `heave`, `halt`, `swerve` and `settle` raise the dust.
+- `tests/mountain.lab.ts` tries him against anything: `tests/mountain.lab.ts 1 footman 3`. One alone beats three footmen, two shield bearers, an orc or four zombies, and loses to four footmen, two bowmen, a troll or a siege giant. Two beat a troll.
+
 ### Who comes when (`ARRIVES` in `armies.ts`)
 Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
 
