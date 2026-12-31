@@ -73,3 +73,65 @@ def mend(p, uv, f, *rest, picture=None):
     use = np.unique(inv[out]); slot = np.full(len(first), -1); slot[use] = np.arange(len(use)); keep = first[use]
     print('seams:', len(todo), 'triangles mended,', whole, 'whole,', part, 'in part;', len(p), '->', len(keep), 'corners')
     return (P2[keep], U2[keep], slot[inv[out]], *[a[keep] for a in R2])
+
+def smear(p, uv, f):
+    """How much each triangle squeezes its texture, against the usual: 1 is right, 0 is one line of the picture drawn out."""
+    e1, e2 = p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]]; l = np.maximum(np.linalg.norm(e1, axis=1), 1e-9); x = (e1 * e2).sum(1) / l; y = np.maximum(np.linalg.norm(np.cross(e1, e2), axis=1) / l, 1e-9)
+    a = (uv[f[:, 1]] - uv[f[:, 0]]) / l[:, None]; b = (uv[f[:, 2]] - uv[f[:, 0]] - a * x[:, None]) / y[:, None]; s = np.linalg.svd(np.stack([a, b], -1), compute_uv=False)
+    m = np.median(np.sqrt(s[:, 0] * s[:, 1])); return s[:, 1] / m, s[:, 0] / m
+
+def unsmear(p, uv, f, *rest, picture, rough=52., rounds=3):
+    """Triangles with drawn out texture, or one that does not go with what lies beside it, are given the picture of a neighbour: carried on over the
+    edge between them, or mirrored at it where the picture ends there. Of all neighbours the one is taken that meets the others best."""
+    from PIL import Image
+    im = np.asarray(Image.open(picture).convert('RGB'), float); size = im.shape[0]; lo, hi = smear(p, uv, f); sound = (lo > .4) & (hi < 2.4)
+    pos = np.unique(p.round(5), axis=0, return_inverse=True)[1].ravel(); T = uv[f].copy(); g = pos[f]; q = p[f]; area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1) / 2
+    from PIL import ImageDraw
+    cover = Image.new('L', (size, size)); dr = ImageDraw.Draw(cover)
+    for t in T[sound] * size: dr.polygon([tuple(z) for z in t], fill=255)
+    cover = np.asarray(cover) > 0
+    beside = {}
+    for i, t in enumerate(g):
+        for j in range(3): beside.setdefault(tuple(sorted((t[j], t[(j + 1) % 3]))), []).append((i, j))
+    def look(z): k = np.clip((np.asarray(z) * size).astype(int), 0, size - 1); return im[k[..., 1], k[..., 0]], cover[k[..., 1], k[..., 0]]
+    def rim(t, i, j, k):
+        """Colours of triangle i just inside its edge j, from corner k on."""
+        a, b, c = t[j], t[(j + 1) % 3], t[(j + 2) % 3]; a, b = (a, b) if g[i][j] == k else (b, a); return look(np.stack([(a * (1 - s) + b * s) * .88 + c * .12 for s in (.2, .4, .6, .8)]))[0]
+    def others(i):
+        for j in range(3):
+            for o, oj in beside[tuple(sorted((g[i][j], g[i][(j + 1) % 3])))]:
+                if o != i and len(beside[tuple(sorted((g[i][j], g[i][(j + 1) % 3])))]) == 2: yield j, o, oj
+    def clash(t, i, ok):
+        s = n = 0.
+        for j, o, oj in others(i):
+            if ok[o]: w = np.linalg.norm(q[i][j] - q[i][(j + 1) % 3]); s += w * np.abs(rim(t, i, j, g[i][j]) - rim(T[o], o, oj, g[i][j])).mean(); n += w
+        return s / n if n else 0.
+    ok = sound.copy(); worst = np.array([clash(T[i], i, sound) if sound[i] else 99 for i in range(len(f))])
+    # of two that clash the smaller one gives way
+    for i in np.flatnonzero(sound & (worst > rough)):
+        big = [area[o] for _, o, _ in others(i) if sound[o]]
+        if len(big) > 1 and area[i] < 3 * np.median(big): ok[i] = False
+    todo = list(np.flatnonzero(~ok)); first = len(todo); better = 0
+    for _ in range(rounds * 8):
+        if not todo: break
+        ready = sorted((-sum(ok[o] for _, o, _ in others(i)), -area[i], i) for i in todo if any(ok[o] for _, o, _ in others(i)))
+        if not ready: break
+        left = set(todo)
+        for n_, _, i in ready[:max(20, len(ready) // 3)]:
+            now = clash(T[i], i, ok) * (1. if not sound[i] else .5) + (25 if not sound[i] else 0); best = (now, T[i])
+            for j, o, oj in others(i):
+                if not ok[o]: continue
+                k0, k1 = g[i][j], g[i][(j + 1) % 3]; jo = (oj, (oj + 1) % 3) if g[o][oj] == k0 else ((oj + 1) % 3, oj); c = 3 - sum(jo); A, B, C = q[o][jo[0]], q[o][jo[1]], q[o][c]; a, b, cu = T[o][jo[0]], T[o][jo[1]], T[o][c]
+                e = B - A; L = np.linalg.norm(e); u = e / max(L, 1e-9); co = (C - A) @ u, np.linalg.norm(C - A - ((C - A) @ u) * u); D = q[i][(j + 2) % 3] - A; d = D @ u, np.linalg.norm(D - (D @ u) * u)
+                if co[1] < 1e-6 or L < 1e-6: continue
+                along = (b - a) / L; up = (cu - a - along * co[0]) / co[1]
+                for side in (-1, 1):
+                    for part in (1., .7):
+                        z = a + along * d[0] + up * d[1] * side * part; t = np.empty((3, 2)); t[j] = a; t[(j + 1) % 3] = b; t[(j + 2) % 3] = z
+                        inside = np.mean([look(t.T @ w)[1] for w in ((1/3, 1/3, 1/3), (.1, .1, .8), (.8, .1, .1), (.1, .8, .1), (.45, .1, .45), (.1, .45, .45))]); s = clash(t, i, ok) + 160 * (1 - inside) + (3 if part < 1 else 0) + (2 if side > 0 else 0)
+                        if s < best[0]: best = (s, t)
+            better += best[1] is not T[i]; T[i] = best[1]; ok[i] = True; left.discard(i)
+        todo = [i for i in todo if i in left]
+    print('smears:', first, 'triangles looked at,', better, 'given the picture beside them')
+    key = np.c_[f.ravel(), (T.reshape(-1, 2) * 8192).round()].astype(np.int64); _, one, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); src = f.ravel()[one]
+    return (p[src], T.reshape(-1, 2)[one], inv.reshape(-1, 3), *[a[src] for a in rest])
