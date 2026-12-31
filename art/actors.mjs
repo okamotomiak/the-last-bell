@@ -406,6 +406,7 @@ function man(name) {
 }
 // Weld UV seam duplicates for weight diffusion, then normalize to four
 // byte weights per vertex. Their sum must remain 255 after rounding.
+// Five steps are for the plain models. scripts/soften-detail.mjs does the rest for the detailed ones, whose corners lie closer together.
 function smooth(points, idx, weight, wolf) {
   const ids = new Map(),
     v = points.map((p, i) => {

@@ -146,3 +146,14 @@ test('lighter lists keep the picture where it was: no cross on a shield falls ap
   for (const n of ['person_heater', 'person_round', 'person_tower']) for (const l of lists.get(n)!.lists) { const x = off(kit.get(n)!.geometry, l.tris); assert.ok(x < .06, `${n} ${l.tris.length / 3}: ${x}`); }
   for (const n of ['guard', 'knight', 'orc']) { const { geometry } = await (new ActorBatch() as unknown as { ready(n: string, u: string, g: number): Promise<{ geometry: T.BufferGeometry }> }).ready(n, `/actors/${n}.glb`, 0); for (const l of (await listsOf(n)).get('')!.lists) { const x = off(geometry, l.tris); assert.ok(x < .06, `${n} ${l.tris.length / 3}: ${x}`); } }
 });
+
+test('a detailed person bends over as wide a stretch as the plain one, so no strap or cloak is pulled out of a narrow strip', async () => {
+  // How fast the joints change on the way from corner to corner: the steepest thousandth of all edges, for a body one high.
+  const steep = async (url: string) => {
+    const g = ((await loader.loadAsync(url)).scene.children[0] as T.Mesh).geometry, p = g.attributes.position, b = g.attributes._bones, w = g.attributes._blend, idx = g.index!, all: number[] = [];
+    const row = (i: number) => { const r = new Float32Array(48); for (let k = 0; k < 4; k++) r[b.getComponent(i, k)] += w.getComponent(i, k); return r; };
+    for (let t = 0; t < idx.count; t++) { const i = idx.getX(t), j = idx.getX(t % 3 === 2 ? t - 2 : t + 1), A = row(i), B = row(j); let d = 0; for (let k = 0; k < 48; k++) d += Math.abs(A[k] - B[k]) / 2; all.push(d / Math.max(.004, Math.hypot(p.getX(i) - p.getX(j), p.getY(i) - p.getY(j), p.getZ(i) - p.getZ(j)))); }
+    all.sort((x, y) => x - y); return all[Math.floor(all.length * .999)];
+  };
+  for (const n of ['siegeGiant', 'stealthGrappler', 'troll', 'pikeman', 'griffinKnight', 'axeman', 'orc', 'shield']) { const plain = await steep(`/actors/${n}.glb`), fine = await steep(`/campaign/detail/${n}.glb`); assert.ok(fine < plain, `${n}: ${fine.toFixed(1)} against ${plain.toFixed(1)}`); }
+});
