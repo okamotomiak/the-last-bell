@@ -19,7 +19,7 @@ const ease = u => u * u * (3 - 2 * u), camAt = (K, u) => { let i = 0; while (i <
 for (const name of names && !names.startsWith('--') ? names.split(',') : Object.keys(SHOTS)) {
   const S = SHOTS[name], N = S.s * FPS, dir = `${out}/${name}`; fs.mkdirSync(dir, { recursive: true });
   const p = await (await b.newContext({ viewport: { width: +arg('width', 960), height: +arg('width', 960) * 9 / 16 }, deviceScaleFactor: 1 })).newPage(); p.setDefaultTimeout(240000); p.on('pageerror', e => console.log(name, 'ERROR', e.message.slice(0, 200)));
-  let open = 0, last = Date.now(); p.on('request', () => { open++; last = Date.now(); }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, () => { open--; last = Date.now(); });
+  let open = 0, last = Date.now(); const counts = r => !/worker/.test(r.url()); /* the end of a worker's script is never told */ p.on('request', r => { if (counts(r)) open++; last = Date.now(); }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, r => { if (counts(r)) open--; last = Date.now(); });
   const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && (open > 0 || Date.now() - last < 1500)) await p.waitForTimeout(200); };
   await p.addInitScript({ path: here('probe.js') }); await p.goto(`${url}/?bench&play&q=${Q}&t=${S.from}`); await p.evaluate(t => __probe.give(t), fs.readFileSync(`${CACHE}/${S.play}.json`, 'utf8')); await p.waitForFunction(() => __probe.gl && window.lb);
   await p.addStyleTag({ content: 'main{position:fixed!important;inset:0!important} main *:has(canvas),main canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' });
