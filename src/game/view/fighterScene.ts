@@ -8,14 +8,14 @@ import { tipped } from '../../sim/horde.ts';
 import { qo } from '../../sim/math.ts';
 import { zombieScene } from './zombieScene.ts';
 
-const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist']);
+const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist', 'mountainMage']);
 /** How long one act lasts, in ticks. */
 const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165 };
 
 /** Beasts and giants, as somebody to fight with: how long a blow of theirs lasts, in ticks, and how near they stand to whoever strikes them and to whoever they strike. */
 const BIG: Record<string, [number, number, number]> = { warg: [49, .95, .95], dog: [43, .95, .95], zombear: [62, 1.3, 1.4], troll: [103, 1.12, 1.6], siegeGiant: [92, 1.05, 1.5], golem: [92, 1.13, 1.6] };
 /** They have nothing to hold a blow off with: they get out of its way. */
-const DWARF = /vanguard|demolitionist/;
+const DWARF = /vanguard|demolitionist|mountainMage/;
 
 /** Several of them, with commas between, stand three to a row, APART metres from each other. */
 const APART = 6;

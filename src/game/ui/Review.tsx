@@ -31,7 +31,8 @@ import { usePhone, B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, UnitIcon } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
 import { steamAt } from '../../sim/steam.ts';
-import { EngineCondition, PersonCondition, GrapplerTools, SteamGauge } from './Condition.tsx';
+import { mightAt } from '../../sim/craft.ts';
+import { EngineCondition, PersonCondition, GrapplerTools, SteamGauge, MightGauge } from './Condition.tsx';
 import { woodcut } from '../portraits.ts';
 import { About } from './Build.tsx';
 import { eventIcon, toneOf, SquadControls } from './Run.tsx';
@@ -165,6 +166,7 @@ export function Picked({ children }: { children?: ReactNode }) {
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && (b.type === 'vanguard' || b.type === 'demolitionist') && b.born <= c && !isDown(r, b.id, c) &&
         <SteamGauge value={steamAt(past, b.id, c)} />}
+      {person && b.type === 'mountainMage' && b.born <= c && !isDown(r, b.id, c) && <MightGauge value={mightAt(past, b.id, c)} />}
       {person && b.type === 'stealthGrappler' && b.born <= c && <GrapplerTools r={r} id={b.id} tick={c} />}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
       {squad.length === 1 && b!.type === 'demolitionist' && !isDown(r, sel, c) && <p className="dim">{kegs(useGame.getState()).length ? `He has his barrel. ${coarse() ? 'Tap' : 'Right click'} a raider or a siege engine, and he swings over and sets it down there. With Place barrel you pick any spot, such as the foot of a wall. It hurts your own people and walls as well.` : 'His barrel is used up. He gets a new one with the next wave.'}</p>}

@@ -5,7 +5,7 @@ import * as T from 'three';
 import type { Exchange } from '../../sim/tune.ts';
 import type { Duel } from './duels.ts';
 
-export const DWARF = new Set(['vanguard', 'demolitionist']);
+export const DWARF = new Set(['vanguard', 'demolitionist', 'mountainMage']);
 /** A body on its joints: how far each has turned from the sculpt, where it is, where the sculpt has it, and what it hangs on. */
 export interface Limbs { q: T.Quaternion[]; at: T.Vector3[]; rest: T.Vector3[]; parents: number[]; id: Record<string, number> }
 /** One blow: how far along it is, how much of it shows, and which hands it is struck with. back: one from the other side. */
@@ -36,7 +36,7 @@ function held(right: boolean) { const s = right ? 1 : -1, frame = (m: T.Matrix4,
   frame(M, haft, edge); frame(N, off.copy(ALONG).setX(ALONG.x * s), d0.copy(KEEN).setX(KEEN.x * s)); return axe.setFromRotationMatrix(M.multiply(N.transpose())); }
 /** Brings the fist to where its axe, held along `haft` and `edge`, has the middle of its edge at `bit`, or the fist itself to `bit`. */
 function brings(l: Limbs, right: boolean, bit: T.Vector3, w: number, fist = false, round = false, elbow?: T.Vector3) {
-  if (w < .002) return; const s = right ? 'R' : 'L', h = l.id['hand' + s], x = l.id['axe' + s], one = l.parents[x] === h; held(right); if (one) rel.copy(l.q[h]).invert().multiply(l.q[x]).invert(); else rel.identity(); still.copy(axe).multiply(rel); wrist.copy(bit);
+  if (w < .002) return; const s = right ? 'R' : 'L', h = l.id['hand' + s], x = l.id['axe' + s], one = l.parents[x] === h; if (x === undefined) fist = true; /* a mage strikes with his fists */ held(right); if (one) rel.copy(l.q[h]).invert().multiply(l.q[x]).invert(); else rel.identity(); still.copy(axe).multiply(rel); wrist.copy(bit);
   if (!fist) { wrist.sub(off.copy(BIT).setX(BIT.x * (right ? 1 : -1)).applyQuaternion(axe)); if (one) wrist.sub(off.subVectors(l.rest[x], l.rest[h]).applyQuaternion(still)); }
   bends(l, l.id['upper' + s], l.id['fore' + s], h, wrist, one ? still : undefined /* a fist */, w, round, elbow);
 }

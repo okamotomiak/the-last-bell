@@ -215,6 +215,7 @@
 }
 .steam-gauge svg { color: #275659; flex-shrink: 0; }
 .steam-gauge .num { white-space: nowrap; }
+.might-gauge .steam-track i { background: linear-gradient(#f0d9a0, #b98a45 38%, #6b4a1f 92%); }
 .steam-track {
   position: relative;
   flex: 1;

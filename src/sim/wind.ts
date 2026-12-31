@@ -6,7 +6,7 @@ import { HZ } from './tune.ts';
 import { able, tall, type Person, type Units } from './units.ts';
 
 /** Seconds a fresh soldier lasts with one raider in reach. */
-export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
+export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, mountainMage: 20, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
   footman: 20, axeman: 15, shield: 20, captain: 25, blackKnight: 15, orc: 20, stealthGrappler: 20 };
 /** Raiders this close tire them, and those a step farther off a little less. Nobody rests with one inside `rest`. */
 export const NEAR = { reach: 2.2, close: 3.4, rest: 7, high: 2 };

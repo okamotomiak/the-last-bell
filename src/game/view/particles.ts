@@ -454,6 +454,9 @@ export class Particles {
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'trap': if (e.device === 'sand') { const low = [p[0], .2, p[2]]; this.dust(low, s, k, 14, cSAND, 1.5, .5, .4, .5, 1.3); this.chips(low, s, k, 34, cSAND, 3, .035, 0, 1.6); break; } this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
       case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'heave': { const low = [p[0], Math.max(.05, p[1] - .15), p[2]]; this.dust(low, s, k, this.reduced ? 4 : 14, cDUST, .8, .45, .5, .5, 1.2); this.chips(low, s, k, this.reduced ? 4 : 18, cEARTH, 2.2, .04, 0, 1.4); break; }
+      case 'halt': case 'swerve': this.dust(p, s, k, this.reduced ? 4 : 14, cSTONE, 1.1, .4, .45, -.2, .9); this.chips(p, s, k, this.reduced ? 3 : 12, cSTONE, 1.8, .035); break; /* what was loose on it flies on */
+      case 'settle': { const low = [p[0], Math.max(.05, p[1] - .3), p[2]]; this.dust(low, s, k, 6, cSTONE, .5, .4, .35, .1, .9); break; }
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;

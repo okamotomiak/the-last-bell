@@ -133,7 +133,7 @@ export const ARMED = new Set(['footman', 'shield', 'axeman', 'captain', 'orc', '
     A club sends the whole body off along the blow, so what it tears loose has that way to go as well, or it would be left hanging beside the troll. */
 const ROUNDHOUSE = .95, CLUBBED = .6, /** a head goes nearly square across the blow, and at once */ HEADLONG = 1.25;
 /** They come apart at the neck, the elbows, the knees and over the belt: see ripped.ts. */
-const DWARVES = new Set(['vanguard', 'demolitionist']);
+const DWARVES = new Set(['vanguard', 'demolitionist', 'mountainMage']);
 /** Where such a part is on one that stands: to his left, up and ahead. */
 const STOUT = { head: [0, 1.25, .04], arm: [.42, .78, .04], leg: [.15, .2, 0] };
 /** What becomes of a dwarf. He has not much of a neck, but it is where a man's axe comes along anyway. */
