@@ -1677,6 +1677,8 @@ export class Simulation {
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = (b.kind === 'unit' ? Math.round : c)((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };
+    for (const e of this.engines.list) if (e.traverse !== undefined && !e.b.gone)
+      (this.last.traverse ??= {})[e.b.slot] = e.traverse;
     for(const b of this.bodies)if(!b.gone&&b.timber) {
       const t=b.timber;
       (this.last.bends??={})[b.slot]=[...t.bend,t.crack];

@@ -30,7 +30,10 @@ export interface Engine {
   due: number; came: boolean;
   /** 0 nobody is working it, 0.5 to 1 how fast it goes. */
   rate: number; idle: number;
-  /** Throwing: how far this cycle is, the chosen shot, shots so far, and how well it has ranged in on `near`. */
+  /** Ballista bearing relative to the fixed stand, in radians. */
+  traverse?: number;
+  training?: Pick | null;
+  /** Throwing: work cycle, locked shot and ranging history. */
   work: number; pick: Pick | null; next: number; shots: number; near: V3 | null; ranged: number; held: number; avoid: V3 | null; told: number;
   /** Last piece aimed at, and how many shots stone has shrugged off. */
   last: string | null; baffled: number;
@@ -110,7 +113,7 @@ export class Engines {
     const tall = isTower(type) ? towerBuild(type, b.storeys) : undefined, [, h, d] = ENGINE[type].dims, maxHp = (tall?.tough ?? TOUGH[type]) * (spec?.hp ?? 1), i = this.list.length;
     const spots: V3[] = side === 'home' ? [[0, -h / 2, -d / 2 - 0.45]] : tall?.spots ?? SEATS(type, side);
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: handsOf(type, b.storeys), crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
-      work: spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, trim: { far: 1, side: 0 }, swinging: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
+      work: type === 'ballista' && !spec?.shots?.length ? 0 : spec ? 0.25 + this.sim.rand(i * 31 + 5, 1) * 0.3 : type === 'volley' ? 0.9 /* wound and loaded before the battle */ : 0.5, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, avoid: null, told: -9999, last: null, baffled: 0, mark: null, burst: null, trim: { far: 1, side: 0 }, swinging: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
     b.hp = e.hp / maxHp; this.list.push(e); this.byBody.set(b, e); return e;
   }

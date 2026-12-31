@@ -355,7 +355,7 @@ house('healer', [['Reaches', '14 m']], {
 const worked = 'Put a guard or a mason close beside it, within 2.5 metres. Archers will not work it.';
 piece('engines', 'ballista', [['Range', reach(HOME_BALLISTA)], ['Shoots every', sec(HOME_BALLISTA.cad)], ['Turns', `${HOME_BALLISTA.arc}° each way`], ['Bolt', kg(HOME_BALLISTA.mass)]], {
   what: 'A giant crossbow on a stand. It sends a heavy bolt in a flat, fast line that goes through everyone in the way.',
-  how: ['The bolt flies almost straight, and the stock tips only 15° up or down. The crew has to see the target, so behind a wall it is no use until it stands higher than the wall.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
+  how: ['The crew turns the bow 30° per second before drawing the string. Once they start drawing, they shoot at that spot even if the target moves.', 'The bolt flies almost straight, and the stock tips only 15° up or down. The crew has to see the target, so behind a wall it is no use until it stands higher than the wall.', 'It needs a person at the winch. If that person is hurt or called away, it stops.'],
   steps: ['Pick Ballista and set it on the ground, on stone or on a deck with a clear view. Select it to see its reach drawn on the ground.', 'Turn it [with {turn}|] to face the raiders’ engines.', worked, 'In the siege, use Focus [({order1})|] and [click|tap] the engine you want gone.'],
   good: ['Catapults and their crews', 'A ram or tower on its way in'],
   bad: ['A wall in front of it', 'Anything outside its fan', 'An archer’s arrow at its crew'], also: ['mangonel', 'catapult', 'guard'],
@@ -1052,7 +1052,7 @@ siege('trebuchet', 'trebuchet', thrown('trebuchet'), {
 siege('ballista', 'bolt', thrown('ballista'), {
   what: 'The raiders’ own giant crossbow. Flat, quick and very accurate.',
   how: ['A bolt weighs little next to a stone, but it is so fast that it splits a log or knocks one block out of a wall.', 'It needs a clear line. What it cannot see, it cannot hit.'],
-  steps: ['One person works it.', 'It picks a piece in plain view.', 'It shoots every few seconds, always flat.'],
+  steps: ['It turns up to 90° either way at 30° per second.', 'Once the crew starts drawing, the aim stays fixed. Move out of the line of fire.'],
   good: ['Single posts that carry a lot', 'Your people on an open deck'],
   bad: ['One arrow at the one who works it', 'Great stones in the line of fire', 'Your own ballista, which can shoot back'], also: ['ballista', 'block', 'archer'],
   know: { text: 'The Roman engineer Vitruvius wrote that the two rope springs of a ballista had to be tuned by ear. If both gave the same note when struck, it would shoot straight.', source: 'Vitruvius, On Architecture, book 10', url: 'https://lexundria.com/vitr/10.12/mg' },
