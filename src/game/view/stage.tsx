@@ -11,7 +11,7 @@ import { humanName } from '../names.ts';
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { SPEC, isKnight, dugOf, inRect, naturalWater, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
+import { SPEC, isKnight, dugOf, inRect, type Rect, aabbHalf, sizeOf, canFasten, contacts, label, pieceLabel, obb, pairKey, rolls as onWheels, type Blueprint, type ContactSpot, type OBB, type Piece, type Scenario, type V3 } from '../../sim/model.ts';
 import { timeOf, type SimEvent } from '../../sim/tune.ts';
 import { hulk } from '../../sim/roster.ts';
 import { windOf } from '../../sim/wind.ts';
@@ -45,6 +45,7 @@ import { loadKit, partFile, PARTS } from './field-kit.ts';
 import { ahead, arrivals } from '../arrivals.ts';
 import { expectedFiles } from './expected.ts';
 import { Prepare } from './prepare.ts';
+import { groundOf } from './ground.ts';
 import { Sheets } from './sheet.ts';
 import { loadCharred } from './timberSkin.ts';
 import { loadEarth } from './earth.ts';
@@ -97,7 +98,7 @@ export interface Still { bp: Blueprint; /** ditches including the ones under bri
 export function Stage({ s, labels }: { s: Scenario; labels: React.RefObject<HTMLDivElement | null> }) {
   const { gl, scene, camera, size, get } = useThree(), bp = useGame(q => q.bp), sel = useGame(q => q.sel), rec = useGame(q => q.rec), phase = useGame(q => q.phase), isolate = useGame(q => q.isolate), preset = useGame(presetOf), fine = useGame(q => q.fine), quality = preset === 'ultra' ? 'high' : preset, high = quality === 'high', building = phase === 'build' || !rec, rev = useGame(q => q.rev), filming = useGame(q => q.filming), tying = useGame(q => q.tool === 'fasten'), look = building || tying;
   const raidPaths = useRaidPaths(bp, s);
-  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), murk = useMemo(() => new Murk(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), world = useMemo(() => new World(s.moats?.some(m => 'id' in m) ? { ...s, moats: naturalWater(s) } : s, high, quality), [s, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
+  const painter = useMemo(() => new Painter(), []), fx = useMemo(() => new Particles(), []), marks = useMemo(() => new Marks(), []), murk = useMemo(() => new Murk(), []), ranges = useMemo(() => new RangeArt(s), [s]), rest = useMemo(() => new Rest(), []), land = groundOf(s), world = useMemo(() => new World(land, high, quality), [land, high, preset, fine]), tags = useRef<Labels | null>(null), prev = useRef({ cursor: 0, jump: -1, hud: 0});
   const prepare = useMemo(() => new Prepare(gl), [gl]); useEffect(() => () => prepare.dispose(), [prepare]);
   useEffect(() => {
     let current = true;
