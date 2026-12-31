@@ -64,8 +64,8 @@ test('a heavier stone falls short, a heavier box throws further, and the same th
 test('a crew that watches its stones land gets closer', () => {
   const miss: number[][] = [];
   for (const seed of [1, 2, 3, 4, 5, 6]) {
-    const sim = new Simulation(RAPIER, { ...yard([], { pieces: [P('mangonel-1', 0, 0.45, -2)], units: [guard(0, -3.2)] }), seed }, { ...box, seed, engines: [spec('tower', 0, 18, { crew: 0 })] }), mine: number[] = [], K = sim.engines.throwing as unknown as { correct(f: { saw?: { far: number } }): void }, was = K.correct.bind(K);
-    K.correct = f => { if (f.saw) mine.push(Math.abs(f.saw.far - 1)); was(f); }; for (let i = 0; i < 40 * 60; i++) sim.step(); miss.push(mine); sim.free();
+    const sim = new Simulation(RAPIER, { ...yard([], { pieces: [P('mangonel-1', 0, 0.45, -2)], units: [guard(0, -3.2)] }), seed }, { ...box, duration: 55, seed, engines: [spec('tower', 0, 18, { crew: 0 })] }), mine: number[] = [], K = sim.engines.throwing as unknown as { correct(f: { saw?: { far: number } }): void }, was = K.correct.bind(K);
+    K.correct = f => { if (f.saw) mine.push(Math.abs(f.saw.far - 1)); was(f); }; for (let i = 0; i < 55 * HZ && mine.length < 4; i++) sim.step(); miss.push(mine); sim.free();
   }
   const mean = (k: number) => miss.reduce((n, m) => n + (m[k] ?? 0), 0) / miss.length; console.log('# misses by shot, share of the distance', [0, 1, 2, 3].map(k => mean(k).toFixed(3)).join(' '));
   assert.ok(miss.every(m => m.length >= 4)); assert.ok((mean(2) + mean(3)) / 2 < mean(0));

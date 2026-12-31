@@ -238,7 +238,7 @@ export const SPEC: Record<Kind, Spec> = {
   stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck beside them, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
   roof: { size: [2, 0.7, 2], cost: 8, name: 'Roof', pitch: 2.02, mat: 'wood', shape: 'board', blurb: 'Keeps arrows and flying raiders off whoever stands under it. Heavy stones break it. Nobody can walk on it.', mass: 140 }, // boards and rafters, not a solid block
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
-  mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
+  mangonel: { size: [1.1, 0.9, 1.6], cost: 35, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   volley: { size: [1.9, 1.3, 2.3], cost: 54, name: 'Volley cart', pitch: 2.4, mat: 'engine', shape: 'engine', blurb: 'Ten crossbows that go off together. A volley knocks people down and stops a charge. Very slow to wind again.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
   caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
