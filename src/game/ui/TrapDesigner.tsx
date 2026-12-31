@@ -31,6 +31,8 @@ import { deleteTrapPlan, planIssue, validTrapPlan, loadTrapPlans, saveTrapPlan, 
 import { armPlan } from './TrapPlans.tsx';
 import { TackleArt } from './TackleArt.tsx';
 import { SwivelArt } from './SwivelArt.tsx';
+import { RunCompare, RunList } from './TestRuns.tsx';
+import { counts, KEPT, runKey, scoreOf, type TestRun } from '../testRuns.ts';
 import { exitRopes } from './RopeWorkshop.tsx';
 import { usePhone } from './bits.tsx';
 import { BuildIcon, CategorySymbol, Icon, UnitIcon } from './icons.tsx';
@@ -47,7 +49,7 @@ const tools: Tool[] = ['select', 'joint', 'erase', 'rope', 'chain', 'pulley', 'w
 const devices = fittingTools.filter(k => !animal(k)).sort((a, b) => Number(liquid(a)) - Number(liquid(b)));
 const defaults: Brush = { stock: 'post', yaw: 0, postHeight: 2.4, roll: 45, foot: true };
 const spawn: V3 = [0, 0, 4.5];
-type Panel = 'wind' | 'here' | 'files' | 'name' | 'lessons' | 'tackle' | 'discard' | 'delete';
+type Panel = 'wind' | 'here' | 'files' | 'name' | 'lessons' | 'tackle' | 'runs' | 'discard' | 'delete';
 type Draft = { bp: Blueprint; progress?: number; selected?: string; group?: string[] };
 const countLabel = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
 
@@ -216,6 +218,15 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     { film } = test,
     testing = !!film || test.busy;
   const finished = !!film && film.end >= testLimit;
+  /** every test since this plan was opened, and what the running one is up against */
+  const [runs, keepRuns] = useState<TestRun[]>(request.aside?.runs ?? []);
+  const [against, face] = useState<Pick<TestRun, 'opponent' | 'key'>>();
+  const now = useMemo((): TestRun | undefined => film && against && { ...against, n: (runs.at(-1)?.n ?? 0) + 1, bp, score: scoreOf(film.rec, film.end), ...(film.helped && { helped: true }) },
+    [film?.rec, film?.end, film?.helped, against, runs, bp]);
+  /** Writes down the test that is about to end. */
+  function keep() {
+    if (now && counts(now.score)) keepRuns([...runs, now].slice(-KEPT));
+  }
   const [mechanisms, switchRack] = useState(!!request.aside?.mechanisms);
   const stock = tool === 'arch' || parts.some((k) => k === tool);
   const part = bp.pieces.find((p) => p.id === selected);
@@ -529,6 +540,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     reflectAt(undefined);
     addMore(false);
     undoStack.current = [];
+    keepRuns([]);
     redoStack.current = [];
     rename(plan?.name ?? '');
     remember(plan ? { plan, bp: next } : undefined);
@@ -595,7 +607,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   /** Reads about the mechanisms in the field guide. This design comes back when the guide closes. */
   function readGuide() {
     const page = tool !== 'select' && EXAMPLES[tool] ? tool : part?.gear?.kind ?? (part?.spikes ? 'spikes' : 'trip');
-    if (!openFromBench(page, { bp, saved, name, undo: undoStack.current, redo: redoStack.current, mechanisms, view: view.view }))
+    if (!openFromBench(page, { bp, saved, name, undo: undoStack.current, redo: redoStack.current, mechanisms, view: view.view, runs }))
       warn('The field guide cannot be opened right now.');
   }
   function back() {
@@ -687,7 +699,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     }
     const issue = raider && (site ? (clearStart(site, start) ? null : 'No clear ground near the raider start. Pick another spot with Raider start.') : scoutError(bp, start));
     if (issue) {
-      if (testing) test.stop();
+      if (testing) { keep(); test.stop(); }
       activate('entry');
       warn(issue);
       return;
@@ -695,13 +707,28 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     activate('select');
     arrive(raider);
     scissors(false);
+    keep();
+    face(raider ? { opponent, key: runKey(opponent, start, route, wind, place?.centre) } : undefined);
     test.start(bp, wind, raider ? start : undefined, opponent, site, raider ? route : undefined);
   }
   function stop() {
+    keep();
     test.stop();
     scissors(false);
     message('');
     activate('select');
+  }
+  /** Puts the build of an earlier run back on the bench. Undo returns to the one that was there. */
+  function rebuild(run: TestRun) {
+    if (testing) stop();
+    show(undefined);
+    if (run.bp === bp) return message('This is the build of run ' + run.n + '.');
+    trace(undefined);
+    undoStack.current.push({ bp, selected, group, progress });
+    redoStack.current = [];
+    activate('select');
+    set({ bp: run.bp });
+    message('Back to the build of run ' + run.n + '.');
   }
   function cancel() {
     if (tracing && !panel && !testing) return target < 0 ? trace(undefined) : aim(-1);
@@ -1198,6 +1225,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                   {text}
                 </button>
               ))}
+              {runs.length > 0 && !step && <button type="button" className="btn" aria-label="Compare test runs" aria-haspopup="dialog" onClick={() => show('runs')}>
+                Runs · {runs.length}
+              </button>}
               <button type="button" className="btn wind-control" onClick={() => show('wind')}
                 aria-label={'Test wind, ' + windLabel(wind)} aria-haspopup="dialog">
                 Wind{windSpeed(wind) ? ' · ' + windLabel(wind) : <span className="bench-wide"> · Calm</span>}
@@ -1329,6 +1359,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 : (cables.length ? 'Pause to cut a line. ' : '') +
                   'Rewind to inspect the motion. Edit restores your original build.'}
             </small>
+            {now && <RunCompare now={now} runs={runs} live={!finished} open={() => { test.play(false); show('runs'); }} />}
             {failure && (
               <div className="bench-stack">
                 <button
@@ -1486,6 +1517,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               files: 'Plans',
               discard: 'Leave this draft?',
               delete: 'Delete plan?',
+              runs: 'Test runs',
               lessons: 'Trap lessons',
               tackle: isTackle(study) ? TACKLES[study].name : SWIVELS[study].name,
             }[panel]
@@ -1640,6 +1672,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </div>
             </>
           )}
+          {panel === 'runs' && <RunList runs={runs} now={now && counts(now.score) ? now : undefined} use={rebuild} />}
           {panel === 'lessons' && (
             <>
               <p>

@@ -72,6 +72,8 @@ export interface Film {
   site?: Site;
   tick: number;
   end: number;
+  /** a line was cut or a mechanism worked by hand */
+  helped?: boolean;
   tension: Record<string, number>;
 }
 type Props = {
