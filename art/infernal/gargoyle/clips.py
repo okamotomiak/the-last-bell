@@ -109,17 +109,18 @@ strike = keyed([(0, DIVE),
 def flare(p):
     """Coming down: nearly upright, wings beating forward against the fall, feet reaching for the ground."""
     w = tau * p; b = beat(p, .92, 14, .8)
-    return merge(b, arms(30, 34, 20, 50, 0, 8), legs(34 + 6 * cos(w - 1.4), 34 + 9 * cos(w - 2.1), 6 + 8 * cos(w - 2.8), 9, 12, -12), dict(pitch=6 - 6 * sin(w - .6), tilt=-46, waist=4, chest=6 - 5 * sin(w), gaze=30, up=.06 - .06 * cos(w - .85), af=30 + 9 * sin(w - 1), thR=-9, knR=8, bell=14 * sin(w - 1.4), tail=22 + 10 * sin(w - 1.2), tail2=9 * sin(w - 2.2), ear=6, jaw=-8))
+    return merge(b, arms(30, 34, 20, 50, 0, 8), legs(34 + 6 * cos(w - 1.4), 34 + 9 * cos(w - 2.1), 6 + 8 * cos(w - 2.8), 9, 12, -12), dict(pitch=6 - 6 * sin(w - .6), tilt=-46, waist=4, chest=6 - 5 * sin(w), gaze=30, up=.27 - .06 * cos(w - .85), af=30 + 9 * sin(w - 1), thR=-9, knR=8, bell=14 * sin(w - 1.4), tail=22 + 10 * sin(w - 1.2), tail2=9 * sin(w - 2.2), ear=6, jaw=-8))
 STANDS = merge(CROUCH, dict(fzL=.07, fzR=-.06, foL=-2, foR=6, fxL=-.015, fxR=.005))
 touch = keyed([(0, merge(flare(.35), dict(stand=0, across=0, fzL=.10, fzR=-.06, foL=-2, foR=6, fxL=.03, fxR=.05, fx=.045, fo=16, kn_out=16, ahead=0, tilt=-40, fp=0))),
     (.07, dict(stand=1, up=-.10, pitch=16, waist=8, chest=10, gaze=20, eA=0, eB=2, eC=10, cup=34)),
     (.17, merge(wings(-10, -18, -20, -18, -34, 8, .95, 26), dict(up=-.33, ahead=-.10, pitch=40, waist=16, chest=14, gaze=12, af=46, ao=30, el=22, claw=-6, hb=-24, tilt=-24, bell=-18, fxL=.045, fxR=.065, tail=-24, tail2=-18, jaw=3, ear=16))),    # deep into his knees, claws nearly on the ground
     (.32, merge(wings(8, 0, -8, -26, -42, 8, .85, 12), dict(up=-.29, ahead=-.09, pitch=36, af=36, el=40, gaze=2, tilt=-10, bell=10, tail=16, tail2=14, jaw=0))),
     (.52, merge(HALF, dict(up=-.16, ahead=-.04, pitch=22, waist=12, chest=14, tilt=0, af=24, ao=24, el=66, hb=4, claw=16, bell=-5, tail=-6, tail2=-6, jaw=-12, ear=0))), (.72, merge(FOLD, dict(eA=50, eB=66, open=.14, up=-.105, pitch=14, claw=24))), (.95, merge(STANDS, dict(tilt=0, tail=0, tail2=0, jaw=-13)))])
-leave = keyed([(0, merge(HALF, dict(eA=52, eB=54, eC=46, sA=-24, open=.85, cup=-4), arms(20, 24, 20, 40, 0, 14), dict(stand=0, up=-.17, ahead=-.02, pitch=34, waist=12, chest=10, gaze=-14, tilt=-30, th=52, kn=78, ft=8, sp=7, tt=10, toe=-22, across=0, fzL=.07, fzR=-.06, fo=16, fx=.045, bell=0, tail=-22, tail2=-10, ear=10))),
-    (.09, merge(wings(26, 34, 40, -8, -34, -14, 1, 36, 8, 12, 16), dict(up=.05, pitch=26, chest=-4, waist=-2, gaze=-18, af=-12, el=22, th=4, kn=12, ft=56, toe=34, bell=-16, tail=26, tail2=18, jaw=2, ear=24))),        # legs thrown straight, first stroke
-    (.20, merge(wings(-34, -30, -16, -4, -32, -12, 1, 28, 10, 14, 18), dict(up=.14, pitch=28, chest=-10, waist=-6, gaze=-12, af=-22, ao=20, el=26, th=-10, kn=10, ft=62, toe=20, tail=18, tail2=-12))),
-    (.36, merge(beat(.8, 1.1), dict(up=.08, pitch=38, tilt=-18, af=24, el=58, th=16, kn=44, ft=44, toe=0, gaze=-6))), (.55, merge(FLY, dict(tilt=-4)))])
+leave = keyed([(0, merge(HALF, dict(eA=52, eB=54, eC=46, sA=-24, open=.85, cup=-4), arms(26, 34, 4, 84, 6, 14), dict(stand=1, fp=0, up=-.17, ahead=-.02, pitch=34, waist=12, chest=10, gaze=-14, tilt=-30, th=52, kn=78, ft=8, sp=7, tt=10, toe=-22, across=0, fzL=.07, fzR=-.06, fo=16, fx=.045, bell=0, tail=-22, tail2=-10, ear=10))),
+    (.05, dict(stand=1, up=.06, fp=26, fy=.09, toe=-26)),
+    (.09, merge(wings(26, 34, 40, -8, -34, -14, 1, 36, 8, 12, 16), dict(stand=0, up=.42, pitch=26, chest=-4, waist=-2, gaze=-18, af=-12, el=22, th=4, kn=12, ft=56, toe=34, bell=-16, tail=26, tail2=18, jaw=2, ear=24))),        # legs thrown straight, first stroke
+    (.20, merge(wings(-34, -30, -16, -4, -32, -12, 1, 28, 10, 14, 18), dict(up=.36, pitch=28, chest=-10, waist=-6, gaze=-12, af=-22, ao=20, el=26, th=-10, kn=10, ft=62, toe=20, tail=18, tail2=-12))),
+    (.36, merge(beat(.8, 1.1), dict(up=.17, pitch=38, tilt=-18, af=24, el=58, th=16, kn=44, ft=44, toe=0, gaze=-6))), (.55, merge(FLY, dict(tilt=-4)))])
 # ---- blows and work ----
 SW = 1.0        # a blow on the ground; it lands at .55
 swipe = keyed([(0, STANDS),
