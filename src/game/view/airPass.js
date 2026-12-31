@@ -6,6 +6,8 @@ import { cloudCover } from './skylight.js';
 
 const U = (value) => ({ value });
 const vertex = 'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}';
+/** How many pixels away the slope of a surface is measured. The grid that mixes two levels (bayer in material.ts, lod.ts) gives these to the same level, but for one step in sixteen. */
+export const BESIDE = 2;
 /** Looks around each spot, and steps along each line of sight, for each step of graphics.now.occlusion and .volumetrics. */
 export const TAPS = [6, 8, 12, 18], STEPS = [6, 8, 12, 20];
 /* Half the looks search close by, for the dark line under a boot, a wheel or a course of stone, and half an arm's length around, for the foot of a wall or two men side by side. */
@@ -22,7 +24,8 @@ void main(){
   vec3 p=at(st); float far=-p.z, open=1., mask=0., light=0.;
   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   if(far<70.){
-    vec2 dx=vec2(grain.x,0.), dy=vec2(0.,grain.y);
+    // two pixels to each side and not one: where two levels of a model are mixed, the pixel beside this one is the other level's, a little nearer or further off, and the slope between them is nobody's
+    vec2 dx=vec2(grain.x*BESIDE,0.), dy=vec2(0.,grain.y*BESIDE);
     vec3 a=p-at(st-dx), b=at(st+dx)-p, c=p-at(st-dy), d=at(st+dy)-p;
     vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b, abs(c.z)<abs(d.z)?c:d));
     float turn=j*6.2832, near=0., wide=0.;
@@ -67,7 +70,7 @@ export function airPass(render) {
   let out;
   const look = (taps, steps, sky) => {
     const key = taps + ':' + (sky ? steps : 0); let m = made.get(key);
-    if (!m) made.set(key, m = new T.ShaderMaterial({ vertexShader: vertex, fragmentShader: airF, uniforms: sky ? { ...sky, ...u } : u, defines: { TAPS: taps, STEPS: steps, NEAR: '4.6', WIDE: '3.', ...(sky ? { SUN: 1 } : {}) }, depthTest: false, depthWrite: false }));
+    if (!m) made.set(key, m = new T.ShaderMaterial({ vertexShader: vertex, fragmentShader: airF, uniforms: sky ? { ...sky, ...u } : u, defines: { BESIDE: `${BESIDE}.`, TAPS: taps, STEPS: steps, NEAR: '4.6', WIDE: '3.', ...(sky ? { SUN: 1 } : {}) }, depthTest: false, depthWrite: false }));
     return m;
   };
   return {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { Particles } from '../src/game/view/particles.ts';
+import { BESIDE } from '../src/game/view/airPass.js';
 import { Glow, burning, glow, lanterns, panes } from '../src/game/view/airGlow.ts';
 
 const eye = () => { const c = new THREE.PerspectiveCamera(45, 16 / 9, .15, 900); c.position.set(0, 2, 20); c.lookAt(0, 2, 0); c.updateMatrixWorld(); return c; };
@@ -58,4 +59,15 @@ test('blood and chips over a red mark are not taken for fire, and the dust is dr
   for (const type of [0, 1.8, 9.5, 2, 3, 0, 5]) fx.put(type, type, 1, 0, .1, red, 1); fx.put(1, 0, 1, 0, .3, red, 1, 1); fx.put(3, 0, 1, 0, .05, red, 1, .8); fx.end();
   assert.deepEqual([fx.mesh.count, fx.soft.count], [2, 7], 'only what shines is drawn where the glow looks');
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => +sa[3].array[i * 4].toFixed(2)), [1.8, 2, 3, 5, 0, 9.5, 0]); assert.equal(sa[0].array[5 * 4], 9.5, 'each keeps its own place');
+});
+
+test('the slope of a surface is taken between pixels of one model, also while two levels are mixed', () => {
+  // the shader's own grid, said again in numbers: see bayer in material.ts
+  const material = fs.readFileSync(new URL('../src/game/view/material.ts', import.meta.url), 'utf8'), line = material.match(/float bayer\(vec2 p\) \{.*return (.*?); \}/)![1];
+  assert.equal(line, '(4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0', 'the grid has changed, so look again how far apart its halves lie');
+  const bayer = (x: number, y: number) => { const [ax, ay, bx, by] = [x & 1, y & 1, x >> 1 & 1, y >> 1 & 1]; return (4 * (2 * Math.abs(ax - ay) + ay) + 2 * Math.abs(bx - by) + by + .5) / 16; };
+  /** How many of the pixels have a neighbour so far away that belongs to the other level. */
+  const torn = (step: number, part: number) => { let n = 0; for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) for (const [i, j] of [[step, 0], [0, step]]) if (bayer(x, y) < part !== bayer(x + i & 3, y + j & 3) < part) n++; return n / 32; };
+  assert.equal(torn(1, .5), 1, 'half and half, the very next pixel is always the other one'); assert.equal(torn(BESIDE, .5), 0);
+  for (let k = 0; k <= 16; k++) assert.ok(torn(BESIDE, k / 16) <= .25 && torn(BESIDE, k / 16) <= torn(1, k / 16) + 1e-9, `${k} of 16`);
 });
