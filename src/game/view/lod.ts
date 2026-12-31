@@ -19,8 +19,8 @@ const OFF: Record<Step, number> = { 0: 1.3, 1: 1, 2: .75, 3: .45 };
 const SOFT = 3;
 /** How far the model everybody starts with lies off the detailed one, as a share of its size. */
 const PLAIN = .0033;
-/** So many more triangles are cheaper than one more draw call. */
-const CALL = 4000;
+/** So many more triangles are cheaper than one more draw call, for each step of `detail`. The slowest machines mostly wait for their processor. */
+const CALL: Record<Step, number> = { 0: 16000, 1: 8000, 2: 4000, 3: 4000 };
 /** Between two levels both are drawn, each with the pixels the other leaves out, over this share of the way. */
 const BLEND = .1;
 /** A detailed model that has just come in is mixed in over so many pictures. */
@@ -178,7 +178,7 @@ export class Crowd {
     if (this.fine && graphics.now.detail && PLAIN * most > off) finery.want(this.fine, most);
     // Where so few have a level that it is not worth a draw call, they get the next better one.
     for (let l = 0; l < 2 * L; l++) to[l] = l;
-    for (let l = 2 * L - 1; l > 0; l--) { if (l === L || l < L && levels[l - 1].fine && !levels[l].fine) continue; let up = l - 1; const end = l > L ? L + first : 0; while (up > end && !count[up]) up--; if (up < end || !count[l] || !count[up] || l < L && levels[up].fine && !levels[l].fine) continue; if (count[l] * (levels[up % L].tris - levels[l % L].tris) < CALL) { count[up] += count[l]; count[l] = 0; to[l] = up; } }
+    for (let l = 2 * L - 1; l > 0; l--) { if (l === L || l < L && levels[l - 1].fine && !levels[l].fine) continue; let up = l - 1; const end = l > L ? L + first : 0; while (up > end && !count[up]) up--; if (up < end || !count[l] || !count[up] || l < L && levels[up].fine && !levels[l].fine) continue; if (count[l] * (levels[up % L].tris - levels[l % L].tris) < CALL[graphics.now.detail]) { count[up] += count[l]; count[l] = 0; to[l] = up; } }
     const home = (l: number) => { while (to[l] !== l) l = to[l]; return l; };
     count.fill(0); for (let i = 0; i < n; i++) { if (a[i] >= 0) { a[i] = home(a[i]); b[i] = t[i] < 1 ? home(b[i]) : a[i]; count[a[i]]++; if (b[i] !== a[i]) count[b[i]]++; } if (c[i] >= 0) count[c[i] = home(c[i])]++; }
     this.mesh.layers.mask = 0; const heaps: (Heap | undefined)[] = []; for (let l = 0; l < 2 * L; l++) { const list = l < L ? this.near : this.far; if (count[l]) heaps[l] = this.heap(list, l % L, count[l], l >= L); else if (list[l % L]) { list[l % L].mesh.visible = false; list[l % L].mesh.count = 0; } }

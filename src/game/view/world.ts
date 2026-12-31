@@ -632,7 +632,7 @@ export class World {
       this.junk.push(this.meadow);
     }
     this.tufts = M;
-    this.grassB = this.spread(new Cells(grassGeo(), GROVE, { cast: false, mat: fxCloth }));
+    this.grassB = this.spread(new Cells(grassGeo(), this.fullFoliage ? GROVE : Infinity /* so few triangles are not worth a draw for each patch */, { cast: false, mat: fxCloth }));
     this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.
