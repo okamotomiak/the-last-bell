@@ -21,4 +21,4 @@ for name, poses in baked:
         if np.abs(o).max() > 1e-4: t['p'] = o if np.ptp(o, axis=0).max() > 1e-4 else o[:1]
         tracks[n] = t
     M.clip(name, K.FPS, tracks)
-M.save(P.ROOT/'public/actors/pitLord.glb')
+M.save(Path(__file__).resolve().parents[3]/'public/actors/pitLord.glb')
