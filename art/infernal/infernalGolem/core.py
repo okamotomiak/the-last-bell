@@ -3,7 +3,7 @@ import json, struct
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 import mesh
-from mesh import rig, ORDER, INDEX, HAND, SIDES, A, unit
+from mesh import rig, ORDER, INDEX, HAND, SIDES, YAW, A, unit
 
 def qm(a, b):
     w, x, y, z = a[3], a[0], a[1], a[2]; W, X, Y, Z = b[3], b[0], b[1], b[2]
@@ -33,6 +33,9 @@ def frame(d0, n0, d1, n1):
     return q / np.linalg.norm(q)
 
 REST = {k: A(*v[1]) for k, v in rig.items()}; PAR = {k: v[0] for k, v in rig.items()}
+def hinge(a, b, c): v = unit(REST[c] - REST[a]); k = REST[b] - REST[a]; return np.cross(v, unit(k - v * (k @ v)))
+HINGE = {a + t: hinge(a + t, b + t, c + t) for t in ('1', '-1') for a, b, c in (('hip', 'knee', 'foot'), ('arm', 'elbow', 'hand'))}
+SOLE = mesh.soles()
 class Pose:
     def __init__(s): s.q = {k: ID for k in ORDER}; s.o = {k: np.zeros(3) for k in ORDER}; s.s = {}
     def world(s, k):
@@ -47,28 +50,30 @@ class Pose:
         P = s.at(a); l1, l2 = np.linalg.norm(REST[b] - REST[a]), np.linalg.norm(REST[c] - REST[b]); v = to - P; d = np.linalg.norm(v); s.miss = max(0, d - (l1 + l2) * .995)
         d = min(max(d, abs(l1 - l2) * 1.05), (l1 + l2) * .995); v = unit(v); n = unit(pole - v * (pole @ v)); x = (l1*l1 - l2*l2 + d*d) / (2 * d); h = max(l1*l1 - x*x, 0) ** .5
         B = P + v * x + n * h; C = P + v * d; r0 = unit(REST[b] - REST[a]); r1 = unit(REST[c] - REST[b])
-        # keep the inside of the joint facing the pole
-        f0 = s.front.get(a, A(0, 0, 1)); f1 = n if a[0] == 'h' else -n
+        # both bones turn about the hinge between them, which stands across the bend however far it folds
+        f0 = HINGE[a]; f1 = np.cross(v, n)
         s.aim(a, frame(r0, f0, B - P, f1)); s.aim(b, frame(r1, f0, C - B, f1))
-    front = {}; wound = {}; most = {}
+    wound = {}; most = {}
     def leg(s, side, ankle, pitch=0, yaw=0, roll=0, toe=0, out=.12):
-        t = str(side); y = qm(ax((0, 1, 0), yaw), eu(pitch, 0, roll)); ankle = np.array(ankle, float); X = REST['foot' + t]; B = REST['toe' + t] - X
+        t = str(side); y = qm(ax((0, 1, 0), yaw), eu(pitch, 0, roll)); ankle = np.array(ankle, float); X = REST['foot' + t]; H = ax((0, 1, 0), -YAW[side]); B = qr(H, REST['toe' + t] - X); b = eu(-toe)
         # nothing of the sole goes under the ground, however the foot is turned
-        sole = [qr(y, v) for v in (A(-.12, -.13, -.17), A(.12, -.13, -.17), A(-.17, -.13, .16), A(.17, -.13, .16))] + [qr(y, B + qr(eu(-toe), v)) for v in (A(-.13, -.05, .2), A(.13, -.05, .2), A(0, -.05, .24))]
-        ankle[1] = max(ankle[1], .004 - min(v[1] for v in sole)); s.two('hip' + t, 'knee' + t, 'foot' + t, np.asarray(ankle, float), qr(s.turn('base'), A(side * out + .3 * np.sin(np.radians(yaw)), .15, 1)))
-        s.aim('foot' + t, y); s.q['toe' + t] = eu(-toe)
+        sole = [qr(y, v) for v in SOLE['foot', side]] + [qr(y, B + qr(b, v - B)) for v in SOLE['toe', side]]
+        ankle[1] = max(ankle[1], .002 - min(v[1] for v in sole)); s.two('hip' + t, 'knee' + t, 'foot' + t, ankle, qr(s.turn('base'), A(side * out + .3 * np.sin(np.radians(yaw)), .15, 1)))
+        s.aim('foot' + t, qm(y, H)); s.q['toe' + t] = qm(inv(H), qm(b, H))
     def arm(s, side, wrist, pole, d=None, n=None, twist=.5):
         t = str(side); s.two('arm' + t, 'elbow' + t, 'hand' + t, np.asarray(wrist, float), np.asarray(pole, float)); W, D, N, F = HAND[side]
         if d is not None:
             Q = frame(D, N, d, n); s.aim('hand' + t, Q)
-            # the forearm takes up half of the hand's twist about it
-            q = s.q['hand' + t]; a = unit(REST['hand' + t] - REST['elbow' + t]); tw = np.r_[a * (q[:3] @ a), q[3]]; g = np.degrees(2 * np.arctan2(tw[:3] @ a, tw[3])); w = Pose.wound.get(side, 0); g += 360 * round((w - g) / 360); Pose.wound[side] = g; Pose.most[side] = max(Pose.most.get(side, 0), abs(g))
+            # the forearm takes up half of the hand's twist about it, read from the axis the wrist folds on
+            q = s.q['hand' + t]; a = unit(REST['hand' + t] - REST['elbow' + t]); f0 = unit(F - a * (F @ a)); f1 = qr(q, F); f1 = f1 - a * (f1 @ a); g = np.degrees(np.arctan2(np.cross(f0, f1) @ a, f0 @ f1)); w = Pose.wound.get(side, 0); g += 360 * round((w - g) / 360); Pose.log.append((side, g)) if hasattr(Pose, 'log') else None; Pose.wound[side] = g; Pose.most[side] = max(Pose.most.get(side, 0), abs(g))
             tw = ax(a, g * twist); s.q['elbow' + t] = qm(s.q['elbow' + t], tw); s.q['hand' + t] = qm(inv(tw), q)
-        s.q['pad' + t] = slerp(ID, s.q['arm' + t], .42)
+        s.q['pad' + t] = slerp(ID, s.q['arm' + t], .55 if side > 0 else .42)
     def fist(s, side, c, thumb=None, spread=0):
-        t = str(side); W, D, N, F = HAND[side]; a = np.cross(D, N); th = c if thumb is None else thumb
-        for k in range(3): s.q[f'f{k}a{t}'] = qm(ax(a, c * 82), ax(N, spread * (k - 1) * 14 * (1 if (np.cross(N, D) @ F) > 0 else -1))); s.q[f'f{k}b{t}'] = ax(a, c * 95)
-        s.q['tha' + t] = qm(ax(D, (40 * th - 10) * (1 if np.cross(D, F) @ N > 0 else -1)), ax(a, 38 * th)); s.q['thb' + t] = ax(np.cross(F, N), (55 * th) * (1 if np.cross(np.cross(F, N), F) @ (D * 0 + N) > 0 else -1) )
+        # 0 is flat open and 1 a fist. The sculpted hands are partly closed already
+        t = str(side); W, D, N, F = HAND[side]; a = np.cross(D, N); th = c if thumb is None else thumb; c0 = {-1: .5, 1: .32}[side]; g = c - c0; h = th - c0
+        for k in range(3): s.q[f'f{k}a{t}'] = qm(ax(a, g * 78), ax(N, spread * (k - 1) * 14 * (1 if (np.cross(N, D) @ F) > 0 else -1))); s.q[f'f{k}b{t}'] = ax(a, g * 92)
+        if side < 0: s.q['tha' + t] = ax(a, -45 * h); s.q['thb' + t] = ax(a, -50 * h)
+        else: s.q['tha' + t] = qm(ax(D, 40 * h * (1 if np.cross(D, F) @ N > 0 else -1)), ax(a, 34 * h)); s.q['thb' + t] = ax(np.cross(F, N), 50 * h)
     def copy(s): p = Pose(); p.q = dict(s.q); p.o = dict(s.o); p.s = dict(s.s); return p
 
 class Skin:
@@ -97,21 +102,22 @@ FPS = 30
 def bake(f, seconds, loop=False, hang=True, stretch=1):
     n = max(2, round(seconds * FPS)); Pose.wound.clear(); Pose.most.clear(); [f(0) for _ in range(1)]; return [f(i / n) for i in range(n + (0 if loop else 1))]
 
+GIRTH = {'bell': (.29, .09), 'rag0': (.17, .03), 'rag1': (.22, .02), 'flap': (.2, .02)}  # how long and how thick
 def swing(ps, loop, dt=1 / FPS, own=None):
     """Belfry, chains, bells and riders follow what the body does. Runs a loop three times so that it closes."""
-    n = len(ps); laps = 4 if loop else 1; base = [p.copy() for p in ps]; pend = [('charm', .12, A(0, -1, 0), 5), ('toll', .16, A(0, -1, 0), 7)] + [(f'link{k}{s}', .37, A(0, -1, .3), 9) for s in SIDES for k in range(3)]
-    st = {}; sway = {}; sub = 6; h = dt / sub; prev = None; out = [None] * n
+    n = len(ps); laps = 4 if loop else 1; base = [p.copy() for p in ps]; pend = [('bell', .12, A(0, -1, 0), 5), ('toll', .16, A(0, -1, 0), 7), ('rag0', .17, A(0, -.16, -.06), 7), ('rag1', .2, A(0, -.2, -.05), 6), ('flap', .15, A(0, -.15, .04), 8)]
+    st = {}; sway = {}; held = {}; sub = 6; h = dt / sub; prev = None; out = [None] * n
     for lap in range(laps):
         for i in range(n):
             p = base[i].copy(); nxt = base[(i + 1) % n] if loop or i + 1 < n else base[i]
             # belfry: a stiff mast on the back, thrown by the chest's speeding and slowing
-            c = p.at('chest', (0, 2.3, -.35)); key = 'b'
+            c = p.at('chest', (.12, 2.2, .2)); key = 'b'
             if key not in sway: sway[key] = [c.copy(), np.zeros(3), c.copy()]
             X, V, last = sway[key]
             for u in range(sub):
-                g = last + (c - last) * (u + 1) / sub; V += (-(X - g) * 210 - V * 9) * h; X += V * h
-            sway[key][2] = c.copy(); d = qr(inv(p.turn('chest')), X - c); d = np.clip(d, -.12, .12)
-            B0, O = p.turn('basket'), p.at('basket'); p.q['basket'] = qm(p.q['basket'], eu(np.degrees(d[2] / .75), 0, -np.degrees(d[0] / .75))); B1 = inv(p.turn('basket'))
+                g = last + (c - last) * (u + 1) / sub; V += (-(X - g) * 420 - V * 13) * h; X += V * h
+            sway[key][2] = c.copy(); d = qr(inv(p.turn('chest')), X - c); d = np.clip(d, -.045, .045)
+            B0, O = p.turn('basket'), p.at('basket'); p.q['basket'] = qm(p.q['basket'], eu(np.degrees(d[2] / .6), 0, -np.degrees(d[0] / .6))); B1 = inv(p.turn('basket'))
             for k, w in p.s.get('free', {}).items():  # one that has left its tub does not sway with it
                 X = O + qr(B0, REST[k] - REST['basket'] + p.o[k]); o = qr(B1, X - O) + REST['basket'] - REST[k]; p.o[k] = p.o[k] * (1 - w) + o * w; p.q[k] = slerp(p.q[k], qm(B1, qm(B0, p.q[k])), w)
             for r in range(3):
@@ -121,22 +127,28 @@ def swing(ps, loop, dt=1 / FPS, own=None):
                 if k not in sway: sway[k] = [c.copy(), np.zeros(3), c.copy()]
                 X, V, last = sway[k]; w = 130 + 30 * r
                 for u in range(sub): g = last + (c - last) * (u + 1) / sub; V += (-(X - g) * w - V * 8) * h; X += V * h
-                sway[k][2] = c.copy(); d = np.clip(qr(inv(p.turn('basket')), X - c), -.09, .09)
-                p.q[k] = qm(eu(np.degrees(d[2] / .3), 0, -np.degrees(d[0] / .3)), p.q[k]); p.q[k + 'head'] = qm(eu(-np.degrees(d[2] / .3) * .7, 0, np.degrees(d[0] / .3) * .7), p.q[k + 'head'])
+                sway[k][2] = c.copy(); d = np.clip(qr(inv(p.turn('basket')), X - c), -.06, .06)
+                p.q[k] = qm(eu(np.degrees(d[2] / .3), 0, -np.degrees(d[0] / .3)), p.q[k])
             for k, L, rest, damp in pend:
                 Q = p.turn(PAR[k]); o = p.at(k)
                 if k not in st: st[k] = [o + qr(Q, unit(rest)) * L, np.zeros(3), o.copy()]
                 X, V, last = st[k]
                 for u in range(sub):
                     g = last + (o - last) * (u + 1) / sub; V += (A(0, -9.81 / 2.35, 0) - V * damp) * h; Y = X + V * h; Y = g + unit(Y - g) * L; V = (Y - X) / h; X = Y
-                    if k[:4] in ('link', 'char') and X[1] < .06: X[1] = .06; V *= .6
+                    if k != 'toll' and X[1] < .06: X[1] = .06; V *= .6
                 V = np.clip(V, -6, 6); st[k] = [X, V, o.copy()]; d = qr(inv(Q), unit(X - o))
-                if k == 'charm': d = unit(A(d[0] * .8, d[1], max(d[2], .12)))
-                if k[:4] == 'link': s = int(k[5:]); d = unit(A(d[0] if d[0] * s > 0 else 0, d[1], d[2]))
-                lim = {'charm': .75, 'toll': .36}.get(k, .8 if k[:5] == 'link0' else 1.0); down = qr(inv(Q), A(0, -1, 0)); a = np.arccos(np.clip(d @ down, -1, 1))
-                if k[:4] in ('link', 'char') and qr(p.turn('base'), A(0, 1, 0))[1] < .6: lim = 2.2
+                if k in ('bell', 'flap'): d = unit(A(d[0] * .8, d[1], max(d[2], .02)))
+                if k[:3] == 'rag': d = unit(A(d[0] * .6, d[1], min(d[2], -.05)))
+                lim = {'bell': .75, 'toll': .36, 'rag0': .5, 'rag1': .6, 'flap': .6}[k]; down = qr(inv(Q), A(0, -1, 0)); a = np.arccos(np.clip(d @ down, -1, 1))
+                if k != 'toll' and qr(p.turn('base'), A(0, 1, 0))[1] < .6: lim = 1.5
                 if a > lim: d = unit(np.sin(a - lim) * down + np.sin(lim) * d) if a < 3.1 else down; st[k][0] = o + qr(Q, d) * L; st[k][1] *= .5
-                p.q[k] = between(unit(rest) if k != 'charm' else A(0, -1, .12), d)
+                fast = 20
+                if k != 'toll':  # lies on the ground, never in it
+                    w = qr(Q, d); need = (GIRTH[k][1] - o[1]) / GIRTH[k][0]
+                    if w[1] < need:
+                        fast = 45
+                        side = A(w[0], 0, w[2]) * .3 + qr(p.turn('base'), A(0, -.6, -.5) if k[0] == 'r' else A(0, .7, .4)) * A(1, 0, 1); need = min(need, .95); d = qr(inv(Q), unit(side) * (1 - need * need) ** .5 + A(0, need, 0))
+                q = between(unit(rest), d); was = held.get(k, q); g = 2 * np.degrees(np.arccos(min(1, abs(was @ q)))); held[k] = p.q[k] = slerp(was, q, min(1, fast / max(g, 1e-6)))
             p.q['toll'] = qm(p.q['toll'], base[i].q['toll']); out[i] = p
     return out
 
@@ -167,7 +179,7 @@ def write(path, clips, texture=None, material='Host'):
             track(i, 'rotation', q, 'VEC4'); o = np.array([p.o[k] for p in ps])
             if np.abs(o).max() > 1e-6 or k in MOVED: track(i, 'translation', o + np.array(nodes[i]['translation']), 'VEC3')
         anims.append({'name': name, 'samplers': sm, 'channels': ch})
-    doc = {'asset': {'version': '2.0', 'generator': 'art/infernal/golem'}, 'scene': 0, 'scenes': [{'nodes': [0, len(ORDER)]}], 'nodes': nodes, 'skins': [skin], 'animations': anims, 'materials': [{'name': 'Host', 'doubleSided': True, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': .78, 'baseColorFactor': [1, 1, 1, 1]}}],
+    doc = {'asset': {'version': '2.0', 'generator': 'art/infernal/infernalGolem'}, 'scene': 0, 'scenes': [{'nodes': [0, len(ORDER)]}], 'nodes': nodes, 'skins': [skin], 'animations': anims, 'materials': [{'name': 'Host', 'doubleSided': True, 'pbrMetallicRoughness': {'metallicFactor': 0, 'roughnessFactor': .78, 'baseColorFactor': [1, 1, 1, 1]}}],
            'meshes': [{'name': 'InfernalGolem', 'primitives': [{'attributes': at, 'indices': ix, 'material': 0}]}]}
     if texture:
         while len(blob) % 4: blob.append(0)

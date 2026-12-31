@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { ANIM, HZ } from '../../../sim/tune.ts';
 import { INFERNAL_RIDERS } from '../../../sim/model.ts';
-import { RISING, stand, yaw, type ClipRig, type Joint, type Look, type Unit } from '../infernalPlay.ts';
+import { flinch, RISING, stand, yaw, type ClipRig, type Joint, type Look, type Unit } from '../infernalPlay.ts';
 
 const { atan2, cos, sin, min, max, PI } = Math, ease = T.MathUtils.smoothstep, Y = new T.Vector3(0, 1, 0);
 /** Metres in one loop of the walk: 1.09 model units. */
@@ -11,7 +11,7 @@ export const STRIDE = 2.56;
 export const THROWS = ['Throw_Middle', 'Throw_Left', 'Throw_Right'] as const;
 /** What is left of the get-up once the battle has the body on its feet, of a throw after the release, in seconds. */
 const STRAIGHTEN = .9, FOLLOW = 1.3;
-const lower = (j: string) => /^(base|hip|knee|foot|toe)/.test(j), upper = (j: string) => !lower(j);
+const lower = (j: string) => /^(base|hip|knee|foot|toe|bell|rag|flap)/.test(j), upper = (j: string) => !lower(j);
 
 /** The tick on which this blow began. The same for every picture of it, so that a blow stays the blow it is. */
 export function began(l: Look) {
@@ -46,6 +46,12 @@ function going(rig: ClipRig, l: Look) {
   rig.play('Idle', l.time, 1, true); rig.play('Idle_Empty', l.time, bare, true);
   rig.play('Walk', at, w, true); rig.play('Walk_Empty', at, w * bare, true);
 }
+/** The battle ends a blow as it lands if it kills. The fist still goes all the way. */
+function through(rig: ClipRig, l: Look) {
+  const was = l.code === ANIM.move ? l.previous(60) : undefined; if (was?.code !== ANIM.strike) return;
+  const from = Math.round(was.at), end = l.before(from - 1); if (!end || end.phase < .5 || end.state === 'fallen') return;
+  const at = end.phase + (l.tick - from + 1) / 102; if (at < 1) rig.phase(blow(end), at, 1 - ease(at, .75, 1));
+}
 function move(rig: ClipRig, l: Look) {
   const s = (l.tick - l.since) / HZ;
   if (l.dead) {
@@ -72,21 +78,22 @@ function move(rig: ClipRig, l: Look) {
   if (l.code === ANIM.throw && l.seats > 0) rig.phase(THROWS[min(l.seats, INFERNAL_RIDERS) - 1], l.phase);
   else if (l.code === ANIM.capture) rig.play('Bell', l.time, 1, true);
   else if (l.code === ANIM.strike || l.code === ANIM.repair || l.code === ANIM.sweep || l.code === ANIM.work) rig.phase(blow(l), l.phase);
-  const hit = l.ago('hurt'), lost = l.ago('spill');
-  if (hit < rig.seconds('Hit') && lost > .5) rig.add('Hit', hit, l.code === ANIM.throw ? .35 : 1);
+  through(rig, l);
+  const lost = l.ago('spill');
+  if (l.code === ANIM.throw) rig.add('Hit', l.ago('hurt'), .35); else if (lost > .5) flinch(rig, l);
   if (lost < rig.seconds('Belfry_Breaks')) rig.add('Belfry_Breaks', lost);
 }
 
 // ---- the belfry comes apart. Each piece flies from where it was when the wood gave, and lies there for a while.
 const PIECES: Record<string, { v: [number, number, number]; spin: [number, number, number]; turns: number; lies: [number, number, number]; high: number; arm: [number, number, number] }> = {
   // m/s in the golem's own axes, the axis and turns until it lies, how it lies at the end (Euler), how high its middle then is and where that middle is on the resting model
-  basket:  { v: [.2, .8, -1.5],  spin: [1, .1, .1], turns: -.5,  lies: [PI, .3, .06],      high: .22, arm: [0, 1.63, -.327] },
-  tub0:    { v: [.1, 2.4, -.7],  spin: [1, 0, .3],  turns: -1.2, lies: [PI / 2, .4, 0],     high: .47, arm: [0, 1.85, -.14] },
-  tub1:    { v: [1.7, 1.9, -.4], spin: [.3, 0, 1],  turns: -1.1, lies: [PI / 2, 1.2, 0],    high: .47, arm: [.433, 1.85, -.249] },
-  tub2:    { v: [-1.6, 2.1, -.2], spin: [.3, 0, 1], turns: 1.2,  lies: [-PI / 2, -.9, 0],   high: .47, arm: [-.433, 1.85, -.249] },
-  post1:   { v: [1.1, 1.2, -1.9], spin: [1, 0, .5], turns: -.8,  lies: [PI / 2, .7, 0],     high: .1,  arm: [.371, 2.11, -.474] },
-  'post-1': { v: [-1.3, 1.5, -1.6], spin: [1, 0, -.4], turns: -.8, lies: [PI / 2, -1.1, 0], high: .1,  arm: [-.371, 2.11, -.474] },
-  roof:    { v: [.5, 1.7, -2.5], spin: [1, .2, .2], turns: -.45, lies: [-2.2, .5, .1],      high: .5,  arm: [0, 2.72, -.466] },
+  tub0:     { v: [1.7, 1.9, .9],   spin: [.6, 0, 1],   turns: -1.1, lies: [PI / 2, 1.2, 0],    high: .47, arm: [.46, 1.819, .35] },
+  tub1:     { v: [.2, 2.4, 1.6],   spin: [1, 0, .3],   turns: 1.2,  lies: [PI / 2, .4, 0],     high: .47, arm: [.103, 1.862, .363] },
+  tub2:     { v: [-1.6, 2.1, 1.1], spin: [.3, 0, 1],   turns: 1.2,  lies: [-PI / 2, -.9, 0],   high: .47, arm: [-.257, 1.923, .367] },
+  post1:    { v: [1.3, 1.2, -1.7], spin: [1, 0, .5],   turns: -.7,  lies: [-PI / 2, .1, .7],   high: .42, arm: [.404, 1.999, .164] },
+  'post-1': { v: [-1.2, 1.6, -1.9], spin: [1, 0, -.4], turns: -.8,  lies: [-PI / 2, .1, -1.1], high: .4,  arm: [-.08, 2.102, .178] },
+  roof:     { v: [.3, 1.9, -2.7],  spin: [1, .2, .2],  turns: -.9,  lies: [.25, .5, .3],       high: .4,  arm: [.215, 2.501, .232] },
+  toll:     { v: [-.5, 2.6, 2.3],  spin: [1, .3, .2],  turns: 1.4,  lies: [1.45, .8, 0],       high: .34, arm: [.203, 2.248, .189] },
 };
 const LIES = 9, SINKS = 1.5, G = 9.81;
 const start = new T.Matrix4(), here = new T.Matrix4(), M = new T.Matrix4(), P = new T.Vector3(), Q = new T.Quaternion(), R = new T.Quaternion(), S = new T.Vector3(), E = new T.Euler();
@@ -109,7 +116,6 @@ function wreck(rig: ClipRig, l: Look) {
 const here2 = new T.Matrix4(), up3 = new T.Vector3();
 
 function finish(rig: ClipRig, l: Look) {
-  for (let i = 0; i < INFERNAL_RIDERS; i++) if (l.broken || i >= l.seats) rig.joints['rider' + i].s.setScalar(.001);
   if (l.broken) wreck(rig, l);
 }
-export default { gaits: [{ clip: 'Walk', stride: STRIDE }], blend: .2, move, finish } satisfies Unit as Unit;
+export default { follow: false, gaits: [{ clip: 'Walk', stride: STRIDE }], blend: .2, move, finish } satisfies Unit as Unit;

@@ -12,7 +12,8 @@ const gltf = await loader.parseAsync(Uint8Array.from(await readFile(new URL('../
 const { mesh, rig } = skinned(gltf.scene, gltf.animations)!, { r, hh } = bodyShape('infernalGolem'), size = (r + hh);
 const body = { id: 'infernalGolem-1', slot: 0, kind: 'unit', type: 'infernalGolem', dims: [r, hh, r], born: 0, died: Infinity } as never;
 const look = (code: number, phase: number, seats = 3, broken = false) => new Look({ kind: 'infernalGolem', body, rec: null, tick: 90, time: 1.5, speed: 0, walked: 0, seats, souls: 0, broken }, [], [0, size, 0, 0, 0, 0, 1, 0, code + phase]);
-const riders = () => [0, 1, 2].map(i => rig.joints['rider' + i].matrix.determinant() > .1);
+/** Where an Imp stands, in the model. The game draws the Imp itself there. */
+const feet = (i: number) => { const j = rig.joints['rider' + i]; return j.origin.clone().applyMatrix4(j.matrix); };
 /** The lowest corner of what the given joints carry most of, in model units. */
 function low(pick: (name: string) => boolean) {
   const { position, _bones, _blend } = mesh.geometry.attributes, v = new T.Vector3(), s = new T.Vector3(); let least = Infinity;
@@ -26,22 +27,27 @@ function low(pick: (name: string) => boolean) {
 
 test('the hand lets go of each Imp where the battle puts it, and upright', () => {
   // throwImp: .8 m to its right, 3.6 m up and 1.1 m ahead, on a body 2.35 m to the unit
-  const want = new T.Vector3(-.8, 3.6, 1.1).divideScalar(2.35);
+  const want = new T.Vector3(-.8, 3.6 - .55, 1.1).divideScalar(2.35);  // the feet of an Imp whose middle is .55 m up
   for (const seats of [3, 2, 1]) {
     animate(rig, look(ANIM.throw, .9985, seats), golem);
-    const imp = rig.joints['rider' + (seats - 1)], at = new T.Vector3(imp.origin.x, 1.98, imp.origin.z).applyMatrix4(imp.matrix), up = new T.Vector3(0, 1, 0).transformDirection(imp.matrix);
+    const at = feet(seats - 1), imp = rig.joints['rider' + (seats - 1)], up = new T.Vector3(0, 1, 0).transformDirection(imp.matrix);
     assert.ok(at.distanceTo(want) * 2.35 < .06, `seat ${seats}: ${(at.distanceTo(want) * 100 * 2.35).toFixed(1)} cm off`);
     assert.ok(up.y > .99, 'not upright');
     // and the palm is under it, not somewhere else
-    const palm = rig.joints['hand-1'].origin.clone().applyMatrix4(rig.joints['hand-1'].matrix); assert.ok(palm.distanceTo(at) * 2.35 < .75, 'the hand is not at the Imp');
+    const palm = rig.joints['hand-1'].origin.clone().applyMatrix4(rig.joints['hand-1'].matrix); assert.ok(palm.distanceTo(at) * 2.35 < .5, 'the hand is not at the Imp');
   }
 });
 
-test('each throw empties its own seat, and a broken belfry empties all of them', () => {
+test('each throw takes the Imp from its own seat, and the others stay in theirs', () => {
   assert.equal(THROWS.length, 3);
-  for (const seats of [3, 2, 1, 0, 3]) for (const code of [ANIM.move, ANIM.throw, ANIM.strike]) { animate(rig, look(code, .5, seats), golem); assert.deepEqual(riders(), [0, 1, 2].map(i => i < seats)); }
-  animate(rig, look(ANIM.move, 0, 3, true), golem); assert.deepEqual(riders(), [false, false, false]); assert.ok(rig.joints.basket.matrix.determinant() < .001);
-  animate(rig, look(ANIM.move, 0, 3), golem); assert.deepEqual(riders(), [true, true, true]); assert.ok(rig.joints.basket.matrix.determinant() > .1);
+  for (const seats of [3, 2, 1]) {
+    animate(rig, look(ANIM.throw, .75, seats), golem);
+    for (let i = 0; i < seats; i++) { const tub = rig.joints['tub' + i], home = rig.joints['rider' + i].origin.clone().applyMatrix4(tub.matrix), off = feet(i).distanceTo(home) * 2.35; assert.ok(i === seats - 1 ? off > 1 : off < .3, `seat ${i} of ${seats}: ${off.toFixed(2)} m`); }
+  }
+});
+
+test('the belfry is there until it breaks', () => {
+  for (const [broken, there] of [[false, true], [true, false], [false, true]] as const) { animate(rig, look(ANIM.move, 0, 3, broken), golem); assert.equal(rig.joints.basket.matrix.determinant() > .1, there); }
 });
 
 test('nothing it stands or strikes with goes into the ground', () => {
