@@ -80,7 +80,7 @@ def Chop():
     head(c,K(t,(0,.12),(.3,.02),(.45,.1),(.55,.3),(.6,.22),(.8,.2),**w),K(t,(0,.05),(.3,.22),(.5,.1),(.6,-.02),**w),K(t,(0,0),(.33,-.28),(.5,-.12),(.58,.1),(.8,.05),**w));c.mul('jaw',ax(X,K(t,(0,.05),(.3,.05),(.42,.12),(.52,.4),(.62,.3),(.8,.05),**w)))
     hl=K(t,(.3,0),(.40,.06),(.5,.0),(.98,0),**w);feet(c,1,np.stack([.25+0*t,.15+hl,.30+F+0*t],-1),pitch=-hl*3,yaw=.25);hr=K(t,(0,.02),(.3,0),(.46,.03),(.56,.09),(.66,.08),(.85,.02),**w);feet(c,-1,np.stack([-.25+0*t,.15+hr,-.22+F+hr*.3],-1),pitch=hr*5.2,yaw=-.55,toe=-hr*4)
     # where the grip goes, in the world, and which way the shaft points
-    gp=K(t,(0,-.14,.90,.40),(.12,-.36,1.12,.18),(.24,-.52,1.42,-.05),(.34,-.52,1.50,-.12),(.42,-.44,1.56,.06),(.49,-.22,1.32,.42),(.55,-.03,.86,.56),(.60,-.03,.84,.56),(.70,-.03,.88,.52),(.78,-.06,.94,.40),(.88,-.08,.9,.36),**w);gp[:,2]+=F+K(t,(0,0),(.42,0),(.55,.13),(.63,.13),(.8,0),**w)
+    gp=K(t,(0,-.14,.90,.40),(.12,-.36,1.12,.18),(.24,-.50,1.56,-.02),(.34,-.46,1.74,-.04),(.42,-.38,1.78,.14),(.49,-.20,1.44,.48),(.55,-.03,.86,.56),(.60,-.03,.84,.56),(.70,-.03,.88,.52),(.78,-.06,.94,.40),(.88,-.08,.9,.36),**w);gp[:,2]+=F+K(t,(0,0),(.42,0),(.55,.13),(.63,.13),(.8,0),**w)
     pt=K(t,(0,.55),(.12,.1),(.24,-.75),(.34,-1.15),(.42,-.95),(.49,.25),(.55,1.28),(.60,1.32),(.68,1.12),(.74,1.38),(.80,1.0),(.9,.75),**w);ya=K(t,(0,.0),(.3,.35),(.42,.3),(.55,.02),(.8,0),**w);ro=K(t,(0,.1),(.28,.55),(.40,.45),(.55,.0),(.8,.05),**w)
     wield(c,gp,eu(pt,ya,ro),pole=(-.8,-.75,-.4),left=K(t,(0,-.13),(.3,-.13),(.99,-.13),**w),twist=.5)
     curl(c,K(t,(0,.1),(.3,.6),(.55,-.4),(.8,.2),**w),K(t,(0,0),(.3,-.4),(.6,.4),**w),0);return soft(c)
@@ -95,10 +95,13 @@ def Slash():
     feet(c,1,np.stack([.27+0*t,.15+ju+lh,lz],-1),pitch=K(t,(0,0),(.26,.1),(.36,.6),(.5,-.25),(.57,0),(.72,0),(.83,.3),(.95,0),(1,0)),yaw=.42-.25*sm(t,.3,.5)*sm(t,1,.85),toe=-K(t,(0,0),(.27,.5),(.36,0),(1,0)))
     rh=K(t,(0,0),(.27,.03),(.36,.18),(.46,.34),(.56,.12),(.62,.05),(.74,.06),(.84,.05),(.95,0),(1,0));feet(c,-1,np.stack([-.26+0*t,.15+rh,K(t,(0,-.10),(.27,-.10),(.42,-.22),(.56,-.16),(.8,-.14),(1,-.1))],-1),pitch=K(t,(0,0),(.27,.3),(.4,1.1),(.52,.75),(.62,.4),(.8,.3),(.95,0),(1,0)),yaw=-.5,toe=-K(t,(0,0),(.27,.3),(.36,0),(.56,.3),(.8,.25),(.95,0),(1,0)))
     G=c.world()[0][:,I['chest']];A=c.world()[1][:,I['chest']]
-    gp=K(t,(0,-.36,1.13,.25),(.12,-.46,1.12,.12),(.26,-.60,1.42,-.12),(.38,-.56,1.68,-.08),(.45,-.54,1.72,.10),(.51,-.40,1.52,.40),(.55,-.26,1.36,.60),(.62,.0,1.0,.52),(.72,.06,.92,.34),(.86,-.2,1.05,.3),(1,-.36,1.13,.25))
-    g=eu(K(t,(0,-1.05),(.14,-.9),(.26,-1.1),(.38,-1.3),(.45,-.9),(.51,-.25),(.55,.32),(.63,1.55),(.72,1.65),(.86,.2),(1,-1.05)),K(t,(0,.25),(.4,.15),(.55,.1),(.66,.5),(1,.25)),K(t,(0,.25),(.4,.45),(.55,.05),(.66,-.3),(1,.25)))
+    tt=t-.020*np.exp(-((t-.55)/.07)**2);gp=K(tt,(0,-.36,1.13,.25),(.12,-.46,1.12,.12),(.26,-.60,1.42,-.12),(.38,-.56,1.68,-.08),(.45,-.54,1.72,.10),(.51,-.40,1.52,.40),(.55,-.26,1.36,.60),(.62,.0,1.0,.52),(.72,.06,.92,.34),(.86,-.2,1.05,.3),(1,-.36,1.13,.25))
+    g=eu(K(tt,(0,-1.05),(.14,-.9),(.26,-1.1),(.38,-1.3),(.45,-.9),(.51,-.25),(.55,.32),(.63,1.55),(.72,1.65),(.86,.2),(1,-1.05)),K(tt,(0,.25),(.4,.15),(.55,.1),(.66,.5),(1,.25)),K(tt,(0,.25),(.4,.45),(.55,.05),(.66,-.3),(1,.25)))
     wield(c,A+qr(G,gp-REST[I['chest']]),qm(G,g),pole=(-.9,-.5,-.35))
-    q=K(t,(0,.40,.93,.30),(.24,.5,1.05,.35),(.38,.52,1.42,.42),(.46,.46,1.36,.46),(.56,.56,1.02,-.12),(.68,.58,.98,-.16),(1,.40,.93,.30));reach(c,1,A+qr(G,q-REST[I['chest']]),pole=(.9,-.5,-.4));c.mul('hand1',eu(-.3,0,K(t,(0,-.25),(.4,.6),(.6,.2),(1,-.25))));fist(c,1,K(t,(0,.45),(.35,.15),(.5,.9),(1,.45)));curl(c,K(t,(0,.15),(.25,.7),(.45,-.3),(.7,.3),(1,.15)),tw*-.8,.2);return soft(c)
+    q=K(t,(0,.40,.93,.30),(.24,.5,1.05,.35),(.38,.52,1.42,.42),(.46,.46,1.36,.46),(.56,.56,1.02,-.12),(.68,.58,.98,-.16),(1,.40,.93,.30));reach(c,1,A+qr(G,q-REST[I['chest']]),pole=(.9,-.5,-.4));c.mul('hand1',eu(-.3,0,K(t,(0,-.25),(.4,.6),(.6,.2),(1,-.25))));fist(c,1,K(t,(0,.45),(.35,.15),(.5,.9),(1,.45)));curl(c,K(t,(0,.15),(.25,.7),(.45,-.3),(.7,.3),(1,.15)),tw*-.8,.2);clear(c,MESH);return soft(c)
+def along(y,z):
+    """the turn that lays the shaft along y and its point towards z"""
+    y=unit(y);z=unit(np.asarray(z)-y*(np.asarray(z)@y));return R.from_matrix(np.stack([np.cross(y,z),y,z],1)).as_quat()
 # ---- the next one: from low on the left, backhand and up. Lands at .55
 @clip
 def Rake():
@@ -108,14 +111,14 @@ def Rake():
     st=K(t,(0,0),(.36,0),(.45,.1),(.54,0),(.76,0),(.86,.07),(.97,0),(1,0));feet(c,1,np.stack([.27+0*t,.15+st,K(t,(0,.12),(.36,.12),(.54,.36),(.76,.36),(.97,.12),(1,.12))],-1),pitch=st*3,yaw=.35)
     hh=K(t,(0,0),(.4,0),(.55,.08),(.7,.08),(.95,0),(1,0));feet(c,-1,np.stack([-.26+0*t,.15+hh,-.1+0*t],-1),pitch=hh*5,yaw=-.5,toe=-hh*4)
     G=c.world()[0][:,I['chest']];A=c.world()[1][:,I['chest']]
-    gp=K(t,(0,-.36,1.13,.25),(.14,-.12,1.0,.42),(.28,.03,.92,.47),(.40,.05,.90,.46),(.48,-.08,1.02,.58),(.55,-.34,1.26,.60),(.62,-.60,1.52,.30),(.70,-.66,1.60,.12),(.86,-.5,1.3,.2),(1,-.36,1.13,.25))
-    # the point leads: the pick lies on its side, its edge to his right
-    a=[(0,eu(-1.05,.25,.25)),(.14,eu(.6,-.5,.2)),(.30,eu(1.5,-1.3,.2)),(.42,eu(1.6,-1.4,.1)),(.50,eu(1.35,-1.2,-.25)),(.56,eu(1.0,-1.25,-.7)),(.63,eu(.2,-1.2,-.9)),(.72,eu(-.3,-.9,-.6)),(.87,eu(-.8,-.1,.1)),(1,eu(-1.05,.25,.25))]
+    tt=t-.034*np.exp(-((t-.55)/.09)**2);gp=K(tt,(0,-.36,1.13,.25),(.14,-.12,1.0,.42),(.30,.06,.95,.44),(.42,.10,.96,.50),(.49,.04,1.06,.66),(.55,-.12,1.18,.76),(.62,-.52,1.42,.44),(.70,-.66,1.60,.12),(.86,-.5,1.3,.2),(1,-.36,1.13,.25))
+    # the point leads: the pick lies on its side, its edge to his right. Which way the shaft goes and which way the point
+    a=[(0,eu(-1.05,.25,.25)),(.14,along((.5,.1,.9),(-.5,-.5,.7))),(.30,along((.95,-.15,.15),(-.1,-.1,1))),(.42,along((.9,-.1,.4),(-.4,.0,.9))),(.49,along((.55,.05,.85),(-.85,.05,.5))),(.55,along((.02,.12,1),(-1,.05,.05))),(.62,along((-.75,.35,.5),(-.6,.0,-.8))),(.71,along((-.7,.75,-.1),(-.3,-.1,-.95))),(.87,eu(-.8,-.1,.1)),(1,eu(-1.05,.25,.25))]
     x=[k[0] for k in a];Q=np.array([k[1] for k in a])
     for i in range(1,len(Q)):
         if (Q[i]*Q[i-1]).sum()<0:Q[i]*=-1
-    g=PchipInterpolator(x,Q)(t);g/=np.linalg.norm(g,axis=1,keepdims=True);wield(c,A+qr(G,gp-REST[I['chest']]),qm(G,g),pole=(-.9,-.5,-.35))
-    q=K(t,(0,.40,.93,.30),(.3,.52,1.1,.05),(.5,.5,1.05,.3),(.62,.5,1.12,.42),(1,.40,.93,.30));reach(c,1,A+qr(G,q-REST[I['chest']]),pole=(.9,-.5,-.4));c.mul('hand1',eu(-.3,0,-.1));fist(c,1,.5);curl(c,K(t,(0,.15),(.35,-.3),(.6,.6),(1,.15)),-tw*.7,.2);return soft(c)
+    g=PchipInterpolator(x,Q)(tt);g/=np.linalg.norm(g,axis=1,keepdims=True);wield(c,A+qr(G,gp-REST[I['chest']]),qm(G,g),pole=(-.9,-.5,-.35))
+    q=K(t,(0,.40,.93,.30),(.3,.52,1.1,.05),(.5,.5,1.05,.3),(.62,.5,1.12,.42),(1,.40,.93,.30));reach(c,1,A+qr(G,q-REST[I['chest']]),pole=(.9,-.5,-.4));c.mul('hand1',eu(-.3,0,-.1));fist(c,1,.5);curl(c,K(t,(0,.15),(.35,-.3),(.6,.6),(1,.15)),-tw*.7,.2);clear(c,MESH);return soft(c)
 # ---- thrown from the belfry: head first off the hand, arms and legs going, once over, then feet out for the floor. By phase
 @clip
 def Flight():
@@ -153,7 +156,7 @@ def Vault():
     for s in(-1,1):
         d=0 if s>0 else .05;q=np.sin(pi*np.clip((t-.12-d)/.72,0,1));c.q[:,I[f'hip{s}']]=eu(-.75-1.15*q,0,-.45*q+s*.12);c.q[:,I[f'knee{s}']]=eu(1.05+.75*q);c.q[:,I[f'foot{s}']]=eu(-.4+.9*q)
     G=c.world()[0][:,I['chest']];wield(c,rel(c,'chest',[-.46,1.2,.12]),qm(G,eu(-1.1,.25,.35)),pole=(-.8,-.6,-.4));m=sm(t,.02,.2)*sm(t,.8,.6)
-    reach(c,1,rel(c,'chest',[.42,1.0,.3])*(1-m[:,None])+m[:,None]*np.stack([.42+0*t,.62-.0*t,.25-.75*(t-.15)],-1),pole=(.9,.2,-.6));c.mul('hand1',eu(-.8*m,0,-.2));fist(c,1,.4);curl(c,.3*h,.5*h,.2);return soft(c)
+    reach(c,1,rel(c,'chest',[.42,1.0,.3])*(1-m[:,None])+m[:,None]*np.stack([.42+0*t,.62-.0*t,.25-.75*(t-.15)],-1),pole=(.9,.2,-.6));c.mul('hand1',eu(-.8*m,0,-.2));fist(c,1,.4);curl(c,.3*h,.5*h,.2);clear(c,MESH);return soft(c)
 # ---- up a ladder, hand over hand, the pick hooked on the rungs. One rung for each half
 @clip
 def Climb():
@@ -191,12 +194,12 @@ def Cower():
 def Crawl():
     n=32;c=Clip(n,30,True);t=c.t;a=np.sin(S2*t);body(c,.04*a,-.52+.015*np.cos(2*S2*t),-.22,1.22,.10*a,.06*a);tors(c,(.08,-.08*a,-.06*a),(.02,-.12*a,-.05*a));head(c,-.02+.05*np.sin(2*S2*t),.1*np.sin(S2*t+1),.06*a);c.mul('jaw',ax(X,.12))
     for s,o in((1,0),(-1,.5)):
-        z,_,st,u=step(t+o,.62,.18,-.32,0,0,s);y=np.where(st,0,.09*np.sin(pi*u));G,A=c.world();kn=np.stack([s*.2+0*t,.12+y,z-.10],-1);hp=A[:,I[f'hip{s}']];d=kn-hp;c.setg(f'hip{s}',between(np.broadcast_to(REST[I[f'knee{s}']]-REST[I[f'hip{s}']],d.shape),d))
-        G=c.world()[0];c.setg(f'knee{s}',eu(1.50-.15*np.sin(pi*u)*(~st),s*-.05,0));c.setg(f'foot{s}',eu(1.25,0,0)*np.ones((n,1)))
+        z,_,st,u=step(t+o,.62,.18,-.32,0,0,s);y=np.where(st,0,.09*np.sin(pi*u));G,A=c.world();kn=np.stack([s*.2+0*t,.14+y,z-.10],-1);hp=A[:,I[f'hip{s}']];d=kn-hp;c.setg(f'hip{s}',between(np.broadcast_to(REST[I[f'knee{s}']]-REST[I[f'hip{s}']],d.shape),d))
+        G=c.world()[0];c.setg(f'knee{s}',eu(1.85-.15*np.sin(pi*u)*(~st),s*-.05,0));c.setg(f'foot{s}',eu(2.35,s*.15,0)*np.ones((n,1)));c.q[:,I[f'toe{s}']]=eu(-.35)
         z,_,st,u=step(t+o+.5,.62,.34,-.16,0,0,s);y=np.where(st,0,.11*np.sin(pi*u));h=np.stack([s*.27+0*t,.10+y,z+.52],-1)
         if s>0:reach(c,1,h+[0,.05,0],pole=(.9,.1,-.7));c.setg('hand1',eu(-1.15,0,0)*np.ones((n,1)));fist(c,1,-.15)
-        else:wield(c,h+[0,.02,.03],eu(1.35,.25,1.25),pole=(-.9,.1,-.7))
-    curl(c,.9,.4*np.sin(S2*t+.4),.3);return soft(c)
+        else:wield(c,h+[0,.07,.03],eu(1.35,.25,1.25),pole=(-.9,.1,-.7))
+    curl(c,.9,.4*np.sin(S2*t+.4),.3);clear(c,MESH);return soft(c)
 # ---- a sack of loot hugged to him, waddling: laid over the gait for the upper body
 @clip
 def Haul():
@@ -216,6 +219,18 @@ def drop(c,t0,t1,at,g):
     for f in range(k0,c.n):
         u=min(1,(f-k0)/(k1-k0));p=p0*(1-u)+at*u;p=p+np.array([0,.75*u*(1-u)*1.6,0]);q=slerp(q0,qm(g,ax(X,(1-u)*4.5)),min(1,u*1.3)) if u<1 else g
         c.q[f,i]=qm(qi(G[f,h]),q);c.o[f,i]=qr(qi(G[f,h]),p-A[f,h])-(REST[i]-REST[h])
+# ---- sits in the Golem's tub or hand, his seat on the floor of it (height 0): hangs on, is shaken by every step, leans out to see who is below
+@clip
+def Ride():
+    n=150;c=Clip(n,30,True);t=c.t;w=dict(loop=True);jolt=np.abs(np.sin(S2*t*2))**.6;late=np.abs(np.sin(S2*t*2-.45))**.6;sway=np.sin(S2*t*2+.4);out=K(t,(0,0),(.30,0),(.40,1),(.56,1),(.66,0),**w);glee=K(t,(0,0),(.70,0),(.76,1),(.90,1),(.97,0),**w);sh=np.sin(S2*t*25)*glee
+    body(c,.02*sway+.05*out,-.70+.05*jolt,-.12,-.20+.05*sway+.20*out,.10*out,.07*sway-.12*out);tors(c,(.30-.10*late-.06*glee,.12*out,-.05*sway-.10*out),(.32-.12*late+.05*out-.14*glee+.02*sh,.22*out,-.04*sway-.12*out))
+    head(c,K(t,(0,.02),(.14,-.12),(.28,.04),(.40,.42),(.55,.46),(.66,.05),(.78,-.28),(.9,-.24),**w)+.06*(jolt-.5)+.05*sh,K(t,(0,0),(.08,-.5),(.20,-.55),(.29,.1),(.40,.62),(.55,.5),(.68,0),(.8,.1),**w),K(t,(0,0),(.15,.16),(.45,-.22),(.7,.05),(.85,.16),**w));c.mul('jaw',ax(X,.05+.30*glee+.09*sh))
+    kick=.05*np.maximum(0,np.sin(S2*t*4+1))
+    feet(c,1,np.stack([.27+0*t,.16+.03*jolt+kick*(1-out),.36+0*t],-1),pitch=-.12-kick*2,yaw=.35);feet(c,-1,np.stack([-.26+0*t,.16+.03*jolt,.30+0*t],-1),pitch=-.08,yaw=-.45)
+    # the left hand on the rim, the pick over his shoulder; crowing, he shakes it
+    reach(c,1,np.stack([.56+0*t,.60+.02*jolt,.26+.06*out],-1),pole=(.9,.1,-.7));c.setg('hand1',eu(-1.0,0,.25)*np.ones((n,1)));fist(c,1,.75)
+    p=(1-glee)[:,None]*[-.40,1.06,.30]+glee[:,None]*np.stack([-.56+0*t,1.50+.05*np.sin(S2*t*10),.22+0*t],-1);g=slerp(np.tile(eu(-.75,.25,.25),(n,1)),eu(-.15+.4*np.sin(S2*t*10),0,.3),glee);wield(c,rel(c,'chest',[0,1.17,-.025])+qr(c.world()[0][:,I['chest']],p-REST[I['chest']]),qm(c.world()[0][:,I['chest']],g),pole=(-.9,-.6,-.3))
+    y=skin(c.mats(),solid(MESH),2)[...,1].min(1);c.o[:,0,1]-=gaussian_filter1d(y,2,mode='wrap')-.035*jolt**2;curl(c,.5,.4*np.sin(S2*t),.3);return soft(c)
 # ---- knocked flat on his back: heels go up, arms fly out, bounces once (after a CMU rug pull)
 @clip
 def Fall_Back():
@@ -226,7 +241,7 @@ def Fall_Back():
         c.q[:,I[f'hip{s}']]=eu(K(t-a,(0,-.75),(.14,-.62),(.30,-1.12),(.42,-1.15),(.52,-.45),(.62,-.05 if s>0 else -.5),(.70,-.12 if s>0 else -.56),(1,-.06 if s>0 else -.5)),0,s*K(t,(0,.1),(.4,.25),(1,.32)));c.q[:,I[f'knee{s}']]=eu(K(t-a,(0,1.05),(.16,.4),(.32,.8),(.45,.75),(.62,.2 if s>0 else 1.0),(1,.12 if s>0 else .98)));c.q[:,I[f'foot{s}']]=eu(K(t,(0,-.3),(.3,.5),(1,.55)),s*K(t,(0,0),(.6,.3),(1,.5)))
     c.q[:,I['arm1']]=eu(K(t,(0,-.45),(.15,-1.5),(.32,-1.9),(.45,-.3),(.56,-.1),(.72,.85),(1,.9)),0,K(t,(0,.2),(.2,.9),(.45,1.35),(.55,1.15),(.72,1.05),(1,1.05)));c.q[:,I['elbow1']]=eu(K(t,(0,-.5),(.3,-.5),(.45,-.15),(1,-.45)));fist(c,1,K(t,(0,.4),(.3,.0),(.7,.3),(1,.55)))
     c.q[:,I['arm-1']]=eu(K(t,(0,-.9),(.15,-1.7),(.32,-2.0),(.45,-.6),(.58,-.3),(.78,1.1),(1,1.2)),0,-K(t,(0,.2),(.2,.8),(.45,1.5),(.55,1.3),(.78,1.0),(1,1.0)));c.q[:,I['elbow-1']]=eu(K(t,(0,-1.0),(.3,-.4),(.45,-.2),(.6,-.6),(.78,-.3),(1,-.3)))
-    c.q[0]=Idle().q[0]*0+c.q[0];lie(c,MESH,.36);drop(c,.22,.60,[-.95,.065,-.75],qm(ax(Y,.9),ax(Z,pi/2)));curl(c,K(t,(0,.1),(.3,.8),(.6,-.1),(1,-.2)),K(t,(0,0),(.5,.6),(1,.7)),0);return soft(c,g=9,grav=26)
+    c.q[0]=Idle().q[0]*0+c.q[0];lie(c,MESH,.36);drop(c,.22,.60,[-.95,.07,-.75],qm(ax(Y,.9),ax(Z,pi/2)));curl(c,K(t,(0,.1),(.3,.8),(.6,-.1),(1,-.2)),K(t,(0,0),(.5,.6),(1,.7)),0);return soft(c,g=9,grav=26)
 # ---- down on his knees, then on his face; the hat rings on the ground and his heels kick up
 @clip
 def Fall_Front():
@@ -236,7 +251,7 @@ def Fall_Front():
         d=.02*s;c.q[:,I[f'hip{s}']]=eu(K(t-d,(0,-.75),(.1,-.35),(.26,-.35),(.38,-.2),(.48,.22),(.56,.30),(.68,.0),(1,.02)),0,s*K(t,(0,.1),(.5,.2),(1,.26)));c.q[:,I[f'knee{s}']]=eu(K(t-d,(0,1.05),(.1,.6),(.26,1.75),(.38,1.5),(.48,1.0),(.56,1.35),(.70,.10),(.76,.2),(1,.08+.12*(s>0))));c.q[:,I[f'foot{s}']]=eu(K(t,(0,-.3),(.24,.6),(.5,.9),(.72,1.15),(1,1.2)),s*K(t,(0,0),(.6,.2),(1,.5)))
     c.q[:,I['arm1']]=eu(K(t,(0,-.45),(.1,-.2),(.28,-.7),(.44,-2.0),(.5,-2.45),(1,-2.35)),0,K(t,(0,.2),(.1,.8),(.28,.4),(.5,.55),(1,.75)));c.q[:,I['elbow1']]=eu(K(t,(0,-.5),(.28,-.9),(.44,-.5),(1,-.75)));fist(c,1,K(t,(0,.4),(.3,.2),(1,.5)))
     c.q[:,I['arm-1']]=eu(K(t,(0,-.9),(.1,-.5),(.28,-.5),(.46,-.2),(1,.15)),0,-K(t,(0,.2),(.1,.8),(.3,.5),(.5,.55),(1,.45)));c.q[:,I['elbow-1']]=eu(K(t,(0,-1.0),(.28,-.6),(1,-.35)))
-    lie(c,MESH,.2);drop(c,.12,.5,[-.8,.065,.75],qm(ax(Y,-.6),ax(Z,pi/2)));curl(c,K(t,(0,.1),(.3,.4),(.55,.9),(1,.0)),K(t,(0,0),(.6,-.4),(1,-.6)),0);return soft(c,g=9,grav=26)
+    lie(c,MESH,.2);drop(c,.12,.5,[-.8,.07,.75],qm(ax(Y,-.6),ax(Z,pi/2)));curl(c,K(t,(0,.1),(.3,.4),(.55,.9),(1,.0)),K(t,(0,0),(.6,-.4),(1,-.6)),0);return soft(c,g=9,grav=26)
 # ---- up again. By phase. From the back he throws his legs over and springs; from the front he pushes off with both hands
 def stand_end(c,a,b):
     t=c.t;d=Idle();e=Clip(c.n,c.fps);e.q[:]=d.q[0];e.o[:]=d.o[0];w=sm(t,a,b);c.q=slerp(c.q,e.q,np.broadcast_to(w[:,None],(c.n,len(J))));c.o=c.o*(1-w[:,None,None])+e.o*w[:,None,None]
@@ -247,7 +262,7 @@ def Up_Back():
     for s in(-1,1):c.q[:,I[f'hip{s}']]=eu(K(t,(0,-.2),(.2,-1.6),(.36,-2.2),(.46,-1.6),(.56,-1.0),(.68,-1.35),(.8,-1.5),(1,-.75)),0,s*.2);c.q[:,I[f'knee{s}']]=eu(K(t,(0,.4),(.2,1.8),(.36,1.9),(.46,.5),(.56,1.0),(.68,1.4),(.8,1.65),(1,1.05)));c.q[:,I[f'foot{s}']]=eu(K(t,(0,.5),(.5,.4),(.68,-.35),(1,-.3)))
     for s in(-1,1):c.q[:,I[f'arm{s}']]=eu(K(t,(0,-.2),(.24,-1.2),(.38,-2.9),(.46,-2.7),(.58,-1.0),(.72,-.4),(1,-.6)),0,s*K(t,(0,1.2),(.24,.5),(.4,.3),(.6,.7),(1,.25)));c.q[:,I[f'elbow{s}']]=eu(K(t,(0,-.5),(.24,-1.2),(.4,-1.4),(.5,-.3),(1,-.7)))
     w=sm(t,.18,.0);c.q=slerp(c.q,np.tile(q0,(n,1,1)),np.broadcast_to(w[:,None],(n,len(J))));c.o=c.o*(1-w[:,None,None])+o0*w[:,None,None];stand_end(c,.78,1.)
-    lie(c,MESH,0,1.);y=.10*np.sin(pi*np.clip((t-.48)/.16,0,1));c.o[:,0,1]+=y;pickup(c,f,.0,.3);curl(c,.2,.2,0);return soft(c)
+    lie(c,MESH,0,1.);y=.10*np.sin(pi*np.clip((t-.48)/.16,0,1));c.o[:,0,1]+=y;pickup(c,f,.0,.3);curl(c,.2,.2,0);clear(c,MESH);return soft(c)
 def pickup(c,f,a,b):
     """his pick, from where it fell back into his hand"""
     G,A=c.world();i=I['pick'];h=I['hand-1'];Gf,Af=f.world();w=sm(c.t,a,b)
@@ -259,7 +274,7 @@ def Up_Front():
     for s in(-1,1):feet(c,s,np.stack([s*.24+0*t,K(t-.05*(s<0),(0,.12),(.22,.12),(.38,.32),(.5,.15),(1,.15)),K(t-.05*(s<0),(0,-.55),(.2,-.55),(.5,.02+.1*s),(1,.02+.1*s))],-1),pitch=K(t,(0,1.4),(.2,1.3),(.5,.45),(.75,0),(1,0)),yaw=s*.4,toe=-K(t,(0,0),(.2,.7),(.5,.4),(.75,0),(1,0)))
     reach(c,1,K(t,(0,.42,.12,.95),(.18,.34,.10,.72),(.45,.34,.10,.62),(.62,.4,.45,.5),(1,.38,.75,.32)),pole=(.9,.3,-.6));c.setg('hand1',slerp(eu(-1.1*np.ones(n)),c.world()[0][:,I['hand1']],sm(t,.45,.65)));fist(c,1,.1+.4*t)
     wield(c,K(t,(0,-.45,.12,.35),(.18,-.36,.12,.62),(.45,-.36,.12,.6),(.62,-.42,.5,.5),(1,-.36,.95,.45)),eu(K(t,(0,1.4),(.45,1.4),(.65,.4),(1,-.7)),.25,.25),pole=(-.9,.3,-.6));w=sm(t,.2,.02);c.q=slerp(c.q,np.tile(q0,(n,1,1)),np.broadcast_to(w[:,None],(n,len(J))));c.o=c.o*(1-w[:,None,None])+o0*w[:,None,None];stand_end(c,.76,1.)
-    lie(c,MESH,0,1.);pickup(c,f,.02,.3);curl(c,.3,.0,0);return soft(c)
+    lie(c,MESH,0,1.);pickup(c,f,.02,.3);curl(c,.3,.0,0);clear(c,MESH);return soft(c)
 def dying(f):
     """the same fall, and then what is left in him: a kick or two, the tail falls, the jaw drops"""
     c=Clip(f.n+54,60);m=f.n;c.q[:m]=f.q;c.o[:m]=f.o;c.q[m:]=f.q[-1];c.o[m:]=f.o[-1];u=np.maximum(0,np.arange(c.n)-m+14)/60;k=np.exp(-u*3.2)*np.sin(S2*u*5.5)*(u>0)

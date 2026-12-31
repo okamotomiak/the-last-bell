@@ -17,9 +17,10 @@ def slerp(a,b,t):
 def between(a,b):
     a=a/np.linalg.norm(a,axis=-1,keepdims=True);b=b/np.linalg.norm(b,axis=-1,keepdims=True);c=np.cross(a,b);w=1+(a*b).sum(-1,keepdims=True)
     q=np.concatenate([c,np.maximum(w,1e-6)],-1);return q/np.linalg.norm(q,axis=-1,keepdims=True)
+C0=R.from_matrix(TURN).as_quat();PICK0=qm(C0[I['hand-1']],qi(C0[I['pick']]))   # how the pick lies in his hand
 class Clip:
     """n frames; q local turn of each joint about its pivot, o its offset."""
-    def __init__(s,n,fps=30,loop=False):s.n=n;s.fps=fps;s.loop=loop;s.q=np.zeros((n,len(J),4));s.q[...,3]=1;s.o=np.zeros((n,len(J),3));s.t=np.arange(n)/(n if loop else max(1,n-1))
+    def __init__(s,n,fps=30,loop=False):s.n=n;s.fps=fps;s.loop=loop;s.q=np.zeros((n,len(J),4));s.q[...,3]=1;s.q[:,I['pick']]=PICK0;s.o=np.zeros((n,len(J),3));s.t=np.arange(n)/(n if loop else max(1,n-1))
     def copy(s):
         c=Clip(s.n,s.fps,s.loop);c.q=s.q.copy();c.o=s.o.copy();return c
     def mul(s,j,q):s.q[:,I[j]]=qm(s.q[:,I[j]],q)   # in its own frame after what it does
@@ -43,14 +44,16 @@ class Clip:
         # frames: the bone along its rest direction, the bend plane kept for the twist
         def fr(dr,bend):
             z=dr/np.linalg.norm(dr,axis=-1,keepdims=True);x=np.cross(bend,z);x/=np.maximum(np.linalg.norm(x,axis=-1,keepdims=True),1e-9);return np.stack([x,np.cross(z,x),z],-1)
-        from scipy.spatial.transform import Rotation as R
         hinge=Z if a.startswith('hip') else -Z   # knees bend forward, elbows back
         r1=REST[ib]-REST[ia];r2=REST[ic]-REST[ib]
         g1=R.from_matrix(fr(k-p0,v)@fr(r1,hinge).T).as_quat();g2=R.from_matrix(fr(e-k,v)@fr(r2,hinge).T).as_quat()
         gc=G[:,ic].copy();s.q[:,ia]=qm(qi(G[:,PAR[ia]]),g1);s.q[:,ib]=qm(qi(g1),g2);s.q[:,ic]=qm(qi(g2),gc);return s
+    def own(s):
+        """the same turns and offsets from the rest he is modelled in"""
+        p=np.maximum(PAR,0);q=qm(qm(np.where(PAR[:,None]<0,[0,0,0,1.],qi(C0)[p]),s.q),C0);o=qr(np.where(PAR[:,None]<0,[0,0,0,1.],qi(C0)[p])[None]*np.ones(s.q.shape),s.o);o[:,0]+=REST[0]-BIND[0];return q,o
     def mats(s):
-        G,A=s.world();x,y,z,w=np.moveaxis(G,-1,0);M=np.zeros(G.shape[:2]+(4,4));M[...,0,0]=1-2*(y*y+z*z);M[...,0,1]=2*(x*y-z*w);M[...,0,2]=2*(x*z+y*w);M[...,1,0]=2*(x*y+z*w);M[...,1,1]=1-2*(x*x+z*z);M[...,1,2]=2*(y*z-x*w);M[...,2,0]=2*(x*z-y*w);M[...,2,1]=2*(y*z+x*w);M[...,2,2]=1-2*(x*x+y*y);M[...,3,3]=1
-        M[...,:3,3]=A-np.einsum('...ij,...j->...i',M[...,:3,:3],np.broadcast_to(REST,A.shape));return M
+        G,A=s.world();M=np.zeros(G.shape[:2]+(4,4));M[...,:3,:3]=R.from_quat(qm(G,C0).reshape(-1,4)).as_matrix().reshape(G.shape[:2]+(3,3));M[...,3,3]=1
+        M[...,:3,3]=A-np.einsum('...ij,...j->...i',M[...,:3,:3],np.broadcast_to(BIND,A.shape));return M
 def skin(M,mesh,step=1):
     P=mesh['P'][::step];B=mesh['B'][::step];W=mesh['W'][::step];out=np.zeros((len(M),len(P),3))
     for k in range(4):

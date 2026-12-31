@@ -1,5 +1,6 @@
 import re;from fk import *;from scipy.interpolate import PchipInterpolator,CubicSpline
 from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import gaussian_filter1d
 pi=np.pi
 def K(t,*ks,loop=False,smooth=False):
     """keys (time,value...) read at t; eased, no overshoot unless smooth"""
@@ -30,28 +31,43 @@ def reach(c,s,pos,pole=None,g=None,w=1):
     c.ik(f'arm{s}',f'elbow{s}',f'hand{s}',pos,pl,w)
     if g is not None:c.setg(f'hand{s}',g*np.ones((c.n,1)))
     else:c.q[:,I[f'hand{s}']]=[0,0,0,1]
-GRIP=REST[I['pick']]-REST[I['hand-1']]
+HOLD={s:TURN[I[f'hand{s}']]@((at('pick')-at('hand-1'))*[-s,1,1]) for s in(-1,1)}      # from the wrist to the shaft
+AXIS={s:unit(TURN[I[f'hand{s}']]@(HAFT*[-s,1,1])) for s in(-1,1)}                      # the way a shaft runs through the fist
+def hold(c,s,grip,g,pole=None,w=1,bend=1.25):
+    """a fist round a shaft that points along g's Y: first the forearm rolls over, then the wrist bends, no more than they must"""
+    d=qr(g,Y)*np.ones((c.n,1));grip=np.asarray(grip,float)*np.ones((c.n,3));ww=np.asarray(w,float)*np.ones(c.n);u=unit(REST[I[f'hand{s}']]-REST[I[f'elbow{s}']]);x=unit(AXIS[s]-u*(AXIS[s]@u));y=np.cross(u,x);one=np.tile([0,0,0,1.],(c.n,1))
+    tgt=grip
+    for _ in range(6):
+        reach(c,s,tgt,pole,None,w);G,A=c.world();F=G[:,I[f'elbow{s}']];l=qr(qi(F),d);p,q=l@x,l@y;r=np.arctan2(q,p)*sm(np.hypot(p,q),.1,.45);r=np.unwrap(r);r-=2*pi*np.round(r.mean()/2/pi)
+        r=np.clip(gaussian_filter1d(r,1.2,mode='wrap' if c.loop else 'nearest'),-1.9,1.9)*ww
+        E=qm(F,np.concatenate([u*np.sin(r*.10)[:,None],np.cos(r*.10)[:,None]],1));T=qm(F,np.concatenate([u*np.sin(r/2)[:,None],np.cos(r/2)[:,None]],1))
+        a=qr(T,AXIS[s]);an=np.arccos(np.clip((a*d).sum(1),-1,1));H=qm(slerp(one,between(a,d),np.minimum(1,bend/np.maximum(an,1e-3))),T);tgt=grip-qr(H,HOLD[s])
+    c.setg(f'elbow{s}',E);c.setg(f'hand{s}',slerp(F,H,ww))
 def wield(c,grip,g,pole=None,left=None,twist=0,w=1,lw=1):
     """the pick's grip at a point in the world, turned by g; left: how far down the shaft (minus) the other hand holds"""
-    g=g*np.ones((c.n,1));grip=np.asarray(grip,float)
-    reach(c,-1,grip-qr(g,GRIP),pole,g)
+    g=g*np.ones((c.n,1));grip=np.asarray(grip,float)*np.ones((c.n,3));hold(c,-1,grip,g,pole);fist(c,-1,FIST)
+    G,A=c.world();i=I['pick'];h=I['hand-1'];grip=A[:,h]+qr(G[:,h],HOLD[-1])      # no further than his arm goes
+    c.q[:,i]=qm(qi(G[:,h]),g);c.o[:,i]=qr(qi(G[:,h]),grip-A[:,h])-(REST[i]-REST[h])
     if left is not None:
-        ig=REST[I['pick']]*[-1,1,1]-REST[I['hand1']];gl=qm(g,ax(Y,np.asarray(twist,float)*np.ones(c.n)))
-        h=grip+qr(g,np.array([0,1.,0]))*np.asarray(left,float).reshape(-1,1)*np.ones((c.n,1))
-        reach(c,1,h-qr(gl,ig),None if pole is None else np.asarray(pole)*[-1,1,1],None,lw);G,_=c.world();c.setg('hand1',slerp(G[:,I['hand1']],gl,lw));fist(c,1,1.45*np.asarray(lw,float))
-def fist(c,s,a):c.q[:,I[f'fing{s}']]=ax(Z,-s*np.asarray(a,float)*np.ones(c.n))
+        hold(c,1,grip+qr(g,np.array([0,1.,0]))*np.asarray(left,float).reshape(-1,1)*np.ones((c.n,1)),g,None if pole is None else np.asarray(pole)*[-1,1,1],lw);fist(c,1,1.45*np.asarray(lw,float))
+FIST=1.35
+def fist(c,s,a):
+    """fingers round the shaft: 0 open, .75 a loose hand, 1.4 shut on the pick"""
+    a=np.asarray(a,float)*np.ones(c.n);x=AXIS[s]*(1 if AXIS[s][2]>0 else -1)
+    c.q[:,I[f'fing{s}']]=ax(x,-s*a*.75);c.q[:,I[f'tip{s}']]=ax(x,-s*a*(.55+.35*np.clip(a-.75,0,1)));c.q[:,I[f'thumb{s}']]=ax(x,s*a*.25)
 def soft(c,wind=0.,grav=2.,stiff=(75,42),tail=True,reps=3,g=9.8,floor=True,motion=None):
     """what hangs loose: tail, clappers, ear. Stepped along the clip; a loop runs until it repeats"""
     n=c.n;dt=1/c.fps;sub=6;h=dt/sub;R=c.world;G,A=R()
     rootv=np.zeros((n,3)) if motion is None else motion
     tn=['tail'+(str(i) if i else '') for i in range(7)];ti=[I[x] for x in tn];rl=[TAIL[i+1]-TAIL[i] for i in range(7)]
     T=np.stack([A[:,ti[0]]]+[A[:,ti[i]]+qr(G[:,ti[i]],rl[i]) for i in range(7)],1)
-    ci=[I[f'clap{k}'] for k in range(5)];CA=A[:,ci];cl=.22
-    ei=I['eartip'];e0=REST[I['ear']];ev=np.array([-.65,2.07,-.04])
+    ci=[I[f'clap{k}'] for k in range(3)];CA=A[:,ci];cl=CL
+    ei=I['eartip'];e0=REST[I['ear']];ev=np.array([-.56,1.90,.08])
+    mi=I['mane'];c.q[:,mi]=slerp(np.tile([0,0,0,1.],(n,1)),qm(qi(G[:,I['chest']]),G[:,I['head']]),.35);G,A=R();mr=np.array([0,-.42,-.22]);MT=A[:,mi]+qr(G[:,mi],mr);mx=MT[0].copy();mv=np.zeros(3);outM=np.zeros((n,3))
     ET=A[:,ei]+qr(G[:,ei],ev-REST[ei]);EA=A[:,I['ear']]
     seq=list(range(n))*(reps if c.loop else 1);last=seq[-n:] if c.loop else seq
     x=T[0].copy();v=np.zeros_like(x);cx=CA[0]+[0,-cl,0];cv=np.zeros_like(cx);ex=ET[0].copy();evv=np.zeros(3)
-    outT=np.zeros((n,8,3));outC=np.zeros((n,5,3));outE=np.zeros((n,3));m=len(seq)
+    outT=np.zeros((n,8,3));outC=np.zeros((n,3,3));outE=np.zeros((n,3));m=len(seq)
     if not c.loop:seq=[0]*20+seq;m=len(seq)
     for q,f in enumerate(seq):
         p=seq[q-1] if q else f
@@ -62,40 +78,46 @@ def soft(c,wind=0.,grav=2.,stiff=(75,42),tail=True,reps=3,g=9.8,floor=True,motio
             v+=a*h;x+=v*h;x[0]=tt[0]
             for i in range(7):
                 d=x[i+1]-x[i];L=np.linalg.norm(rl[i]);dn=np.linalg.norm(d);nx=x[i]+d*L/max(dn,1e-6);v[i+1]+=(nx-x[i+1])/h*.5;x[i+1]=nx
-                if floor and x[i+1,1]<.06:x[i+1,1]=.06;v[i+1]*=[.8,0,.8]
+                if floor and x[i+1,1]<.10:x[i+1,1]=.10;v[i+1]*=[.8,0,.8]
             v=np.clip(v,-14,14)
             ac=-2.2*cv;ac[:,1]-=g*1.5;ac+=qr(G[f,0],np.array([0,-6.,0]));ac[:,2]-=wind*.5;cv+=ac*h;cx+=cv*h;d=cx-ca;d*=cl/np.linalg.norm(d,axis=1,keepdims=True);nx=ca+d
             # the thigh behind them pushes them out
-            for j in range(5):
-                gb=G[f,0];l=qr(qi(gb),d[j]);b=.0;lim=-.12
-                for s,wt in((-1,np.clip(.75-CX[j]*4,0,1)),(1,np.clip(.75+CX[j]*4,0,1))):
-                    kd=qr(qi(gb),A[f,I[f'knee{s}']]-A[f,I[f'hip{s}']]);th=np.arctan2(kd[2],-kd[1]) if -kd[1]>0 else np.pi/2;lim=max(lim,wt*(th-.12)-(1-wt)*.12)
-                lim=min(lim,1.75);an=np.arctan2(l[2],-l[1]);lx=np.clip(l[0],-.07,.07)
-                if an<lim or an>2.2:
-                    an=np.clip(an,lim,2.2);r=np.sqrt(cl*cl-lx*lx);l=np.array([lx,-np.cos(an)*r,np.sin(an)*r])
+            for j in range(3):
+                gb=G[f,0];l=qr(qi(gb),d[j]);b=.0;lim=0.
+                for s,wt in((-1,np.clip(.75-CLAP[j,0]*4,0,1)),(1,np.clip(.75+CLAP[j,0]*4,0,1))):
+                    kd=qr(qi(gb),A[f,I[f'knee{s}']]-A[f,I[f'hip{s}']]);th=np.arctan2(kd[2],-kd[1]) if -kd[1]>0 else np.pi/2;lim=max(lim,wt*(th-.12))
+                kd=qr(qi(gb),A[f,I['knee-1']]-A[f,I['hip-1']]);top=max(np.arctan2(kd[2],-kd[1]),-1.2)+(.42,.6,.95)[j] if -kd[1]>0 else 2.2;lim=min(lim,1.75,top-.1);top=min(top,2.2);an=np.arctan2(l[2],-l[1]);lx=np.clip(l[0],-.07,.07)
+                if an<lim or an>top:
+                    an=np.clip(an,lim,top);r=np.sqrt(cl*cl-lx*lx);l=np.array([lx,-np.cos(an)*r,np.sin(an)*r])
                 elif abs(l[0])>.07:
                     r=np.sqrt(cl*cl-lx*lx);l=np.array([lx,-np.cos(an)*r,np.sin(an)*r])
                 nx[j]=ca[j]+qr(gb,l)
                 if floor and nx[j,1]<.05 and ca[j,1]<.4:nx[j,1]=.05;e=nx[j]-ca[j];r=np.sqrt(max(cl*cl-e[1]**2,1e-4));f2=max(np.hypot(e[0],e[2]),1e-4);nx[j,0]=ca[j,0]+e[0]*r/f2;nx[j,2]=ca[j,2]+e[2]*r/f2
             cv+=(nx-cx)/h*.6;cv=np.clip(cv,-6,6);cx=nx
-            ae=260*(et-ex)-2*.3*16*evv;ae[2]-=wind*.8;evv+=ae*h;ex=ex+evv*h
-        if q>=m-n:outT[f]=x;outC[f]=cx;outE[f]=ex
+            ae=260*(et-ex)-2*.3*16*evv;ae[2]-=wind*.8;evv+=ae*h;ex=ex+evv*h;mt=MT[p]*(1-u)+MT[f]*u;mv+=(300*(mt-mx)-2*.35*17.3*mv-np.array([0,grav*.5,wind*.8]))*h;mx=mx+mv*h
+        if q>=m-n:outT[f]=x;outC[f]=cx;outE[f]=ex;outM[f]=mx
     G,A=R();g=G[:,0]
     for i in range(7):
         d=outT[:,i+1]-outT[:,i];cur=qr(qm(g,c.q[:,ti[i]]),rl[i]);w=qm(between(cur,d),qm(g,c.q[:,ti[i]]));c.q[:,ti[i]]=qm(qi(g),w);g=w
-    for k in range(5):
-        d=outC[:,k]-CA[:,k];c.q[:,ci[k]]=between(np.broadcast_to([0,-1.,.12],d.shape),qr(qi(G[:,0]),d))
+    for k in range(3):
+        d=outC[:,k]-CA[:,k];c.q[:,ci[k]]=between(np.broadcast_to([0,-1.,.09],d.shape),qr(qi(G[:,0]),d))
     G,A=R();ea=A[:,I['ear']];cur=ET-ea;w=between(cur,outE-ea);half=slerp(np.tile([0,0,0,1.],(n,1)),w,.45);c.setg('ear',qm(half,G[:,I['ear']]));c.setg('eartip',qm(w,G[:,ei]))
+    w=between(qr(G[:,mi],mr),outM-A[:,mi]);an=2*np.arccos(np.clip(w[:,3],-1,1));w=slerp(np.tile([0,0,0,1.],(n,1)),w,np.minimum(1,.38/np.maximum(an,1e-3)));c.setg('mane',qm(w,G[:,mi]))
     return c
 def curl(c,lift=0,side=0,tip=0):
     """how he carries the tail: lift at the root, sideways, and the curl of the end"""
     for i in range(7):
         k='tail'+(str(i) if i else '');c.q[:,I[k]]=qm(eu(np.asarray(lift,float)*(.6 if i==0 else .12)+np.asarray(tip,float)*(i>3)*.3,np.asarray(side,float)*(.35 if i==0 else .22)+0),np.array([0,0,0,1.]))*np.ones((c.n,1))
 def solid(mesh):
-    """the corners he can lie on: not the tail, the clappers or the pick"""
+    """the corners he can lie on: not the tail, the clappers or the pick, and the hair pressed in by a hand's breadth"""
     if '_s' not in mesh:
-        loose=np.array([bool(re.match('tail|clap|pick|ear',k)) for k in N]);d=mesh['B'][np.arange(len(mesh['B'])),mesh['W'].argmax(1)];k=~loose[d];mesh['_s']={a:mesh[a][k] for a in('P','B','W')}
+        W=np.zeros((len(mesh['B']),len(J)));np.put_along_axis(W,mesh['B'].astype(int),mesh['W'],1);loose=W[:,[i for i,k in enumerate(N) if re.match('tail|clap|pick|ear',k)]].sum(1)>.3;h=W[:,I['mane']]>.3
+        P=np.array(mesh['P'],float);P[h,2]+=.10;k=~loose;mesh['_s']=dict(P=P[k],B=mesh['B'][k],W=mesh['W'][k])
     return mesh['_s']
+def clear(c,mesh,pick=.01):
+    """no foot and no pick through the ground"""
+    ground(c,solid(mesh),0,True);W=mesh['W'];m=mesh['B'][np.arange(len(W)),W.argmax(1)]==I['pick'];y=skin(c.mats(),{k:mesh[k][m] for k in('P','B','W')},1)[...,1].min(1)
+    up=gaussian_filter1d(np.maximum(pick-y,0),1.2,mode='wrap' if c.loop else 'nearest')+np.zeros(c.n);G=c.world()[0][:,I['hand-1']];c.o[:,I['pick']]+=qr(qi(G),np.outer(up,[0,1.,0]));return c
 def ground(c,mesh,off=0.,keep=False):
     """the lowest point of him on the ground"""
     y=skin(c.mats(),mesh,3)[...,1].min(1);c.o[:,0,1]+=off-(np.minimum(y,0) if keep else y);return y

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { ANIM, HZ } from '../../../sim/tune.ts';
-import { RISING, usual, yaw, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
+import { flinch, RISING, usual, yaw, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
 
 const { atan2, cos, floor, min, PI, sin } = Math, ease = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1), up = new T.Vector3(), q = new T.Quaternion();
@@ -21,8 +21,15 @@ function began(l: Look) {
 }
 /** Both hands and all his weight for timber, two sorts of blow for people. */
 function blow(rig: ClipRig, l: Look) {
-  const clip = l.state === 'breach' ? 'Chop' : l.rec && (floor(began(l) / 7 + .5) * 7919 >> 2) % 5 < 2 ? 'Strike2' : 'Strike';
-  rig.phase(clip, l.phase);
+  rig.phase(which(l), l.phase);
+}
+const which = (l: Look) => l.state === 'breach' ? 'Chop' : l.rec && (floor(began(l) / 7 + .5) * 7919 >> 2) % 5 < 2 ? 'Strike2' : 'Strike';
+/** Whoever dies of it is gone for the simulation as the pick lands. The pick still swings through, out of the wood or round him. */
+function through(rig: ClipRig, l: Look, was: { code: number; at: number }): boolean {
+  const from = Math.round(was.at), end = l.before(from - 1), a = l.then(from - 13), b = l.then(from - 5);
+  if (!end || !a || !b || end.code !== ANIM.strike || end.phase < .5 || end.dead || end.state === 'fallen') return false;
+  const at = end.phase + (l.tick - from + 1) * clamp((b[8] - a[8]) / 8, .01, .03);
+  return at < 1 && rig.phase(which(end), at, 1 - ease(at, .75, 1));
 }
 /** How far over the body is at a tick, and which way, from the way he faced: 0 is on his face. */
 function tips(l: Look, tick: number, face: number) {
@@ -47,15 +54,18 @@ function felled(rig: ClipRig, l: Look) {
 const unit: Unit = {
   gaits: [{ clip: 'Walk', stride: .55, upTo: 1.15 }, { clip: 'Run', stride: 1.155 }],
   blend: .13,
+  follow: false, // his own, below: it has to be the same blow of the three
   move(rig, l) {
     if ((l.dead || l.state === 'fallen' || l.state === 'recovering') && felled(rig, l)) return;
     const { code } = l, before = code === ANIM.vault || code === ANIM.move ? l.previous(60) : undefined;
     usual(rig, l, unit);
+    let over = code !== ANIM.move; // these lie over the flinch that `usual` gave him
     if (code === ANIM.strike) blow(rig, l);
     else if (code === ANIM.vault) { if (before?.code === ANIM.leap) rig.play('Roll', (l.tick - before.at) / HZ); else rig.phase('Vault', l.phase); }
     else if (code === ANIM.climb) rig.phase('Climb', l.phase * 2 % 1); // two hands up the ladder for each turn of the act
     else if (code === ANIM.repair || code === ANIM.crank || code === ANIM.work || code === ANIM.pull || code === ANIM.push) rig.play('Repair', l.time, 1, true);
     else if (code === ANIM.move) {
+      if (before?.code === ANIM.strike) over = through(rig, l, before);
       const since = before ? (l.tick - before.at) / HZ : Infinity;
       if (before?.code === ANIM.vault && since < .35) { // still coming out of the roll as the battle lets him go
         const a = l.then(before.at - ROLL * HZ - 4); if (a && floor(a[8] + .001) === ANIM.leap) rig.play('Roll', ROLL + since, 1 - ease(since, .12, .35));
@@ -63,7 +73,8 @@ const unit: Unit = {
       const t = T.MathUtils.euclideanModulo(l.time, 11), long = rig.seconds('Cackle'); // when nobody is near he cannot keep still
       if (t < long && l.state !== 'fight') rig.play('Cackle', t, 1 - ease(l.speed, .05, .2));
     }
-    const hit = l.ago('hurt'); if (code !== ANIM.move && hit < rig.seconds('Hit') && !(code === ANIM.leap || code === ANIM.shoot)) rig.add('Hit', hit, .5);
+    else over = false;
+    if (over) flinch(rig, l);
     // into a bend he leans, and the tail swings out after him
     if (code === ANIM.move && l.speed > .5) {
       const w = clamp(l.turning(14), -5, 5) * ease(l.speed, .5, 2); if (Math.abs(w) > .02) {
