@@ -58,6 +58,8 @@ float lbNear = 0.;
 float lbSkin = -1., lbHair = 0., lbEdge = 0.;
 /** How far the surface rises from this pixel to the next one across and down, in metres. */
 vec2 lbRise = vec2(0.);
+/** Which size of a picture the relief is read from. Read by its size alone it costs a fraction of what the colour does, which is filtered along the slant as well, and nobody sees the difference in a bump. */
+float lbLevel(vec2 x, vec2 y, vec2 size) { x *= size; y *= size; return .5 * log2(max(max(dot(x, x), dot(y, y)), 1e-8)); }
 `;
 /** What it is, how rough, and which way its relief leans. After the roughness and metalness maps. */
 export const SURFACE_FINISH = /* glsl */ `
@@ -68,6 +70,7 @@ if (vS.x < .5) {
   float steel = max(0.,-vS.y)*neutral*smoothstep(.021,.12,high);
   float leather = clamp(vS.y,0.,1.)*(1.-step(1.5,vS.y))*smoothstep(.009,.07,pigment.r-pigment.b);
   float wood = step(1.5,vS.y);
+  if (uSort == 3) leather *= 1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]},pigment.r/(pigment.g+.003)); // his model calls the red wool leather in patches, which made it look wet
   if (lbSkin < 0.) lbSkin = uSort == 0 ? 0. : uSort == 3 ? .8 * smoothstep(${HULK_SKIN[0]},${HULK_SKIN[1]},pigment.r/(pigment.g+.003)) * (1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]},pigment.r/(pigment.g+.003))) : smoothstep(1.05,1.42,pigment.r/(pigment.g+.003)) * (1.-smoothstep(2.1,2.9,pigment.r/(pigment.g+.002))) * max(smoothstep(.8,.86,P.y)*smoothstep(-.013,.02,P.z), smoothstep(.17,.237,abs(P.x)));
   lbSkin *= 1. - max(steel, leather); lbHair *= 1. - lbSkin;
   metalnessFactor = mix(metalnessFactor,.78,steel);
@@ -99,7 +102,7 @@ if (vS.x < .5) {
     else if (leather > .3) { layer = 3.; per = 7.; strong = .95; }
     else if (lbSkin > .5) { layer = 3.; per = uSort == 1 ? 13. : uSort == 3 ? 3.4 : 8.; strong = uSort == 1 ? .2 : uSort == 3 ? .34 : .3; }
     else if (lbHair > .4) { layer = 10.; per = 6.5; strong = .8; }
-    vec2 to = vec2(per, -per); vec3 r = textureGrad(fieldDetail, vec3(q * to + fract(seed * vec2(7.31, 13.7)), layer), qx * to, qy * to).rgb;
+    vec2 to = vec2(per, -per); vec3 r = textureLod(fieldDetail, vec3(q * to + fract(seed * vec2(7.31, 13.7)), layer), lbLevel(qx * to, qy * to, vec2(textureSize(fieldDetail, 0).xy))).rgb;
     vec2 l = (r.rg - .502) * 1.7 * strong; float tone = 1. + (r.b - .65) * -.5 * strong;
     roughnessFactor = clamp(roughnessFactor + (r.b - .65) * .4 * strong * lbNear, .2, 1.);
     lbRise = -vec2(dot(l, qx), dot(l, qy)) * lbNear;
@@ -107,8 +110,8 @@ if (vS.x < .5) {
       // folds, seams, scales and rivets are painted light on dark, so the picture says how high they stand
       vec2 mx = dFdx(vMapUv), my = dFdy(vMapUv); const vec3 luma = vec3(.3, .59, .11); // the .04 keeps the grain of nearly black fur and mail from standing up as peaks
       if (uRelief > 1.5) {
-      float h = sqrt(dot(textureGrad(map, vMapUv, mx, my).rgb, luma) + .04), deep = (lbSkin > .5 ? uSort == 3 ? .014 : .008 : wood > .5 ? .008 : uSort == 3 ? .011 : .02) * lbNear;
-      lbRise += clamp(vec2(sqrt(dot(textureGrad(map, vMapUv + mx, mx, my).rgb, luma) + .04), sqrt(dot(textureGrad(map, vMapUv + my, mx, my).rgb, luma) + .04)) - h, -.12, .12) * deep;
+      float at = lbLevel(mx, my, vec2(textureSize(map, 0))), h = sqrt(dot(textureLod(map, vMapUv, at).rgb, luma) + .04), deep = (lbSkin > .5 ? uSort == 3 ? .014 : .008 : wood > .5 ? .008 : uSort == 3 ? .011 : .02) * lbNear;
+      lbRise += clamp(vec2(sqrt(dot(textureLod(map, vMapUv + mx, at).rgb, luma) + .04), sqrt(dot(textureLod(map, vMapUv + my, at).rgb, luma) + .04)) - h, -.12, .12) * deep;
       }
     #endif
     diffuseColor.rgb *= mix(1., tone, lbNear);
