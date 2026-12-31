@@ -198,19 +198,19 @@ const pose = (r: Recording, slot: number, tick: number, fi: number, out: Float32
 const stooped = (f: Fate, p: number[]) => { if (f.swung && !f.flung && f.at && !f.seat) { p[0] += Math.sin(f.at[3]) * .24; p[1] -= .14; p[2] += Math.cos(f.at[3]) * .24; } return p; };
 const PATH = new Float32Array(POSE);
 export class Particles {
-  mesh: THREE.InstancedMesh; /** all that does not shine, drawn apart so that warm ground seen through it is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
+  mesh: THREE.InstancedMesh; /** all that does not shine, drawn apart so that warm ground seen through it is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private hn = 0; private sa: THREE.InstancedBufferAttribute[]; /** blood, chips and all that is hard among what does not shine: the dust is drawn over it */ private b: Float32Array[]; private sb: Float32Array[]; private ha = [0, 1, 2, 3].map(() => new Float32Array(4 * 6000)); arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), sg = g.clone(), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    this.a = [mk(), mk(), mk(), mk()]; this.sa = [mk(), mk(), mk(), mk()]; ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => { g.setAttribute(k, this.a[i]); sg.setAttribute(k, this.sa[i]); });
+    this.a = [mk(), mk(), mk(), mk()]; this.sa = [mk(), mk(), mk(), mk()]; this.b = this.a.map(a => a.array as Float32Array); this.sb = this.sa.map(a => a.array as Float32Array); ['iP', 'iV', 'iC', 'iT'].forEach((k, i) => { g.setAttribute(k, this.a[i]); sg.setAttribute(k, this.sa[i]); });
     const look: THREE.ShaderMaterialParameters = { vertexShader: VERT, fragmentShader: FRAG, uniforms: { ...bloodMaps, uTex: { value: blob() }, uFire: { value: sheet() }, uSmoke: { value: billows() }, ...air, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 100 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor /* over 1 tells the last pass where fire is */ }, mat = new THREE.ShaderMaterial(look), smat = new THREE.ShaderMaterial({ ...look, blendDstAlpha: THREE.OneMinusSrcAlphaFactor }); smat.uniforms = mat.uniforms;
     this.mesh = new THREE.InstancedMesh(g, mat, this.cap); this.mesh.frustumCulled = false; this.mesh.raycast = () => {}; this.mesh.renderOrder = 5; this.mesh.count = 0;
     this.soft = new THREE.InstancedMesh(sg, smat, this.cap); this.soft.frustumCulled = false; this.soft.raycast = () => {}; this.soft.renderOrder = 5; this.soft.count = 0; this.mesh.add(this.soft);
     this.soft.onBeforeRender = gl => { smat.blendSrcAlpha = gl.getRenderTarget()?.depthTexture ? THREE.ZeroFactor : THREE.OneFactor; }; // tells the last pass how much it hides, but never makes a hole in the page
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
-    const soft = !glow /* a drop of blood or a chip over something red would be taken for fire as well */; if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
-    P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
+    const soft = !glow /* a drop of blood or a chip over something red would be taken for fire as well */, hard = soft && type !== PUFF && type < BILLOW; if ((soft ? this.sn + this.hn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (hard ? this.hn++ : soft ? this.sn++ : this.n++) * 4, B = hard ? this.ha : soft ? this.sb : this.b, P = B[0], V = B[1], C = B[2], T = B[3];
+    P[o] = x; P[o + 1] = y; P[o + 2] = z; P[o + 3] = size; V[o] = vx; V[o + 1] = vy; V[o + 2] = vz; V[o + 3] = stretch; C[o] = c.r; C[o + 1] = c.g; C[o + 2] = c.b; C[o + 3] = alpha; T[o] = type; T[o + 1] = rot; T[o + 2] = glow; T[o + 3] = seed;
   }
   // Share four recent impacts with the water normal pass. Rebuilt by play()
   // on every seek, including when moving backwards or stepping a single frame.
@@ -220,8 +220,9 @@ export class Particles {
   readonly eye = new THREE.Vector3(); /** the way to the sun */ readonly sun = new THREE.Vector3(-11, 16, 8).normalize();
   /** Tells the glow what shines among all this. */
   shine(glow: Glow) { glow.sparks(this.a[0].array, this.a[1].array, this.a[2].array, this.a[3].array, this.n); }
-  begin() { this.rippleCount = this.fragments = this.n = this.sn = 0; this.arrows.begin(); }
-  end() { this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
+  begin() { this.rippleCount = this.fragments = this.n = this.sn = this.hn = 0; this.arrows.begin(); }
+  end() { if (this.hn) { const h = this.hn * 4; this.sa.forEach((a, i) => { const to = a.array as Float32Array; to.copyWithin(h, 0, this.sn * 4); to.set(this.ha[i].subarray(0, h)); }); this.sn += this.hn; this.hn = 0; }
+    this.mesh.count = this.n; this.soft.count = this.sn; this.mesh.visible = this.n + this.sn > 0; for (const [n, set] of [[this.n, this.a], [this.sn, this.sa]] as const) if (n) for (const a of set) { a.clearUpdateRanges(); a.addUpdateRange(0, n * 4); a.needsUpdate = true; } this.arrows.end(); }
 
   // ---- bursts: s is seconds since the burst ----
   /** Blood off the edge of a blade: fine drops drawn out along the way they fly. */ private fine = false;

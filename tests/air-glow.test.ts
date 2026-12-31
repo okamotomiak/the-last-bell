@@ -52,8 +52,10 @@ test('runes keep a thin halo however near they are', () => {
   const shown = (l: number) => l * most / (l + most); assert.ok(shown(.005) > .0045, 'far off they still shine'); let last = 0; for (const l of [.02, .1, 1, 100]) { assert.ok(shown(l) > last && shown(l) < most); last = shown(l); }
 });
 
-test('blood and chips over a red mark are not taken for fire: only what shines is drawn where the glow looks', () => {
-  const mk = () => Array.from({ length: 4 }, () => ({ array: new Float32Array(40) })), fx = Object.assign(Object.create(Particles.prototype), { n: 0, sn: 0, cap: 10, a: mk(), sa: mk() }) as { n: number; sn: number; put: Particles['put'] }, red = new THREE.Color('#a01010');
-  for (const type of [0, 1.8, 2, 3, 5]) fx.put(type, 0, 1, 0, .1, red, 1); assert.deepEqual([fx.n, fx.sn], [0, 5]);
-  fx.put(1, 0, 1, 0, .3, red, 1, 1); fx.put(3, 0, 1, 0, .05, red, 1, .8); assert.deepEqual([fx.n, fx.sn], [2, 5]);
+test('blood and chips over a red mark are not taken for fire, and the dust is drawn over them', () => {
+  const mk = () => Array.from({ length: 4 }, () => ({ array: new Float32Array(48), itemSize: 4, clearUpdateRanges() {}, addUpdateRange() {} })), a = mk(), sa = mk(), mesh = () => ({ count: 0, visible: false });
+  const fx = Object.assign(Object.create(Particles.prototype), { n: 0, sn: 0, hn: 0, cap: 12, a, sa, b: a.map(x => x.array), sb: sa.map(x => x.array), ha: mk().map(x => x.array), mesh: mesh(), soft: mesh(), arrows: { end() {} } }) as { put: Particles['put']; end(): void; mesh: { count: number }; soft: { count: number } }, red = new THREE.Color('#a01010');
+  for (const type of [0, 1.8, 9.5, 2, 3, 0, 5]) fx.put(type, type, 1, 0, .1, red, 1); fx.put(1, 0, 1, 0, .3, red, 1, 1); fx.put(3, 0, 1, 0, .05, red, 1, .8); fx.end();
+  assert.deepEqual([fx.mesh.count, fx.soft.count], [2, 7], 'only what shines is drawn where the glow looks');
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(i => +sa[3].array[i * 4].toFixed(2)), [1.8, 2, 3, 5, 0, 9.5, 0]); assert.equal(sa[0].array[5 * 4], 9.5, 'each keeps its own place');
 });

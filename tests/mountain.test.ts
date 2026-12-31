@@ -114,3 +114,14 @@ test('a stone that bursts in the same moment as it strikes somebody does not sto
     const o = g.us.recruit('footman', 0, 9), b = g.s.boulder([0, 1, 8], [0, 0, 6], 30, 'home'); assert.ok(g.us.struck(o.b, { by: b.id, J: 900, at: [0, 1, 8.6] } as never)); g.s.remove(b); g.step(5); assert.ok(['fallen', 'down'].includes(o.state));
   } finally { g.free(); }
 });
+
+test('mages shoulder to shoulder on a wall with battlements throw from their rock piles, and not at one another', () => {
+  const puts: Put[] = []; for (let k = 0; k < 4; k++) for (let i = 0; i < 7; i++) for (const z of [1.5, 2.01, 2.52, 3.03, 3.54]) puts.push(['stone', -3 + i, z, k]); for (let i = 0; i < 6; i++) puts.push(['rocks', -2.5 + i * .9, 2.85, 4]);
+  const bp = D('timber', puts, 'iron') as Blueprint; for (const z of [1.4, 3.6]) for (let i = 0; i < 6; i++) bp.pieces.push({ id: `slab${z}-${i}`, kind: 'stone', x: -2.7 + i * 1.05, y: 2.45, z, yaw: 0, cut: [.5, .9, .25] } as never);
+  // raiders before the wall, and then in the yard behind it, where the rock comes past him from the pile
+  for (const z of [15, -9]) { const g = stage(bp, Array.from({ length: 6 }, (_, i): Man => [KIND, -1.8 + i * .6, 2.05, 2])); try {
+    assert.ok(g.of(KIND).every(u => g.us.feet(u) > 1.5), g.told()); for (let i = 0; i < 3; i++) g.us.recruit('orc', -2 + i * 2, z); g.step(6 * HZ);
+    assert.ok(g.said(/took a rock from the pile/) >= 4 && g.said(/threw a rock/) >= 4, `${z}: ${g.said(/took a rock from the pile/)} taken, ${g.said(/threw a rock/)} thrown\n${g.told()}`);
+    assert.equal(g.log.filter(e => e.type === 'hurt' && e.id.startsWith(KIND) && String((e as { other?: string }).other).startsWith(KIND)).length, 0, `${z}: hurt by their own`);
+  } finally { g.free(); } }
+});

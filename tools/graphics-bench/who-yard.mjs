@@ -10,7 +10,7 @@ for (const name of names.split(',')) {
   await p.addInitScript(() => { const W = WebGL2RenderingContext.prototype; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) W[k] = () => {}; });
   await p.addInitScript({ path: here('probe.js') }); await p.goto(`${url}/?bench&play&q=${arg('q', 'high')}&t=${S.from}`); await p.evaluate(t => __probe.give(t), fs.readFileSync(`${CACHE}/${S.play}.json`, 'utf8')); await p.waitForFunction(() => __probe.gl);
   await p.addStyleTag({ content: 'main{position:fixed!important;inset:0!important} main *:has(canvas),main canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' });
-  await p.evaluate(v => { if (v) __probe.view = v; }, S.cam); if (S.build) await p.evaluate(BUILD); const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && (open > 0 || Date.now() - last < 1500)) await p.waitForTimeout(200); }; await quiet();
+  await p.evaluate(v => { if (v) __probe.view = v; }, S.cam); if (S.build) await p.evaluate(BUILD); const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && Date.now() - last < (open > 0 ? 6000 : 1500)) await p.waitForTimeout(200); }; await quiet();
   all[name] = await p.evaluate(S => {
     // the battle goes on meanwhile, up to the moment looked at: what stands still in it is a different matter from a picture that stands still
     let at = S.from; Object.defineProperty(lb.player, 'cursor', { get: () => at, set: () => {}, configurable: true }); const N = 60;

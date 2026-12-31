@@ -22,7 +22,7 @@ export const arrivals = {
     m.itemStart = url => { open++; still = 0; itemStart(url); }; m.itemEnd = url => { open = Math.max(0, open - 1); still = 0; itemEnd(url); };
   },
   /** A new yard is being put up. */
-  begin() { ready = false; still = 0; after = []; from = performance.now(); },
+  begin() { ready = false; still = 0; after = []; from = performance.now(); performance.mark?.('yard-begun'); performance.clearMarks?.('yard-ready'); },
   /** Whether a picture would only show half of what belongs there. Drawing it all the same would hold up what is still being unpacked. */
   get early() { return !ready && open > 0 && performance.now() - from < PATIENCE; },
   /** Whether the yard has taken so long that it is shown whatever is still missing. */

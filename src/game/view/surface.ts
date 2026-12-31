@@ -81,7 +81,7 @@ if (vS.x < .5) {
     roughnessFactor = mix(roughnessFactor,.72,lbHair);
     roughnessFactor = mix(roughnessFactor,(vS.y > -.8 ? .45 : .33)+.12*low,steel);
     roughnessFactor = mix(roughnessFactor,.58+.1*low,leather);
-    lbEdge = max(max(steel*.5, lbHair*.75), max(cloth*.42, lbSkin*.24)) + .2*leather + .16*wood;
+    lbEdge = max(max(steel*.5, lbHair*.75), max(cloth*(uSort == 3 ? .1 : .42) /* on cloth as wide as a giant's it lay over whole folds and looked wet */, lbSkin*.24)) + .2*leather + .16*wood;
   #else
     float cloth = 0.;
   #endif
@@ -197,8 +197,8 @@ if (abs(vS.x - 9.) < .5 && uSkin > .5) reflectedLight.directDiffuse += directLig
 `;
 /** (It goes by the shape of the body and not by the relief, or every pore would have an edge.) The sky along the edges of cloth, hair and steel, where one looks across them: as bright as the sky itself there, so nothing glows in the dark. After all light is in. */
 export const SURFACE_EDGE = /* glsl */ `
-if (lbEdge > .01) {
+if (lbEdge > .01 && dot(nonPerturbedNormal, geometryViewDir) < .7) {
   float across = 1. - saturate(dot(nonPerturbedNormal, geometryViewDir)); across *= across;
-  reflectedLight.indirectSpecular += (irradiance + iblIrradiance) * RECIPROCAL_PI * lbEdge * across * across * smoothstep(-.7, .5, dot(geometryNormal, viewMatrix[1].xyz)) * mix(vec3(1.), sqrt(diffuseColor.rgb), .5 + .4 * max(lbHair, 0.));
+  reflectedLight.indirectSpecular += (irradiance + iblIrradiance) * RECIPROCAL_PI * lbEdge * across * across * smoothstep(-.7, .5, dot(geometryNormal, viewMatrix[1].xyz)) * mix(vec3(1.), sqrt(diffuseColor.rgb), .5 + .4 * max(max(lbHair, 0.), uSort == 3 ? 1. - lbSkin : 0.));
 }
 `;
