@@ -125,3 +125,46 @@ test('mages shoulder to shoulder on a wall with battlements throw from their roc
     assert.equal(g.log.filter(e => e.type === 'hurt' && e.id.startsWith(KIND) && String((e as { other?: string }).other).startsWith(KIND)).length, 0, `${z}: hurt by their own`);
   } finally { g.free(); } }
 });
+
+/** Runs until a mage of theirs is in that step of his work. */
+const until = (g: ReturnType<typeof stage>, step: string, secs = 8) => g.step(secs * HZ, () => strength(g).some(u => u.mem.step === step));
+/** Somebody who takes any blow and stays where he is. */
+const target = (g: ReturnType<typeof stage>, z: number, kind = 'troll') => { const o = g.us.recruit(kind as never, 0, z); o.hp = o.maxHp = 9999; o.mem.stunned = 1e9; o.b.rb.setLinearDamping(99); return o; };
+
+test('a mage who has died does not stop the game when a heavy stone lies near', () => {
+  const g = littered(3, 300); try { const [, u] = strength(g); g.us.hurt(u, 99, 'x', '', 'cut'); g.s.remove(u.b); assert.ok(g.step(6 * HZ, () => g.said(/threw .*boulder/i)), g.told()); } finally { g.free(); }
+});
+
+test('a second row throws over the heads of the first and does not hit it', () => {
+  const g = stage(null, [-4, -4.8].flatMap(z => [-1.5, -.75, 0, .75, 1.5].map((x): Man => [KIND, x, z]))); try {
+    target(g, 10); g.step(12 * HZ); for (const u of strength(g)) { assert.ok(g.log.some(e => e.id === u.id && /threw a rock/.test(e.observed)), `${u.id} never throws`); assert.equal(u.hp, u.maxHp, `${u.id} was hurt`); }
+  } finally { g.free(); }
+});
+
+test('without money he does not act out throws from a pile, and with it he pays for each', () => {
+  const bp = () => D('timber', [...Array.from({ length: 4 }, (_, k) => [-1.1, 0, 1.1].flatMap(x => [2.2, 2.75, 3.3].map(z => ['stone', x, z, k] as Put))).flat(), ['rocks', 0, 3.2, 4] as Put], 'iron') as Blueprint;
+  for (const [credits, rocks] of [[0, 0], [1, 4]]) { const g = stage(bp(), [[KIND, 0, 2.3, 2]], { supply: { credits, rounds: {}, spent: 0 } }); try {
+    target(g, 12); let began = 0, was: unknown; g.step(20 * HZ, () => { const s = strength(g)[0].mem.step; if (s === 'heave' && was !== s) began++; was = s; }); assert.equal(began, rocks, g.told()); assert.equal(g.said(/took a rock from the pile/), rocks); assert.match(strength(g)[0].reason, /No money left/);
+  } finally { g.free(); } }
+});
+
+test('two hold a stone and the one who leads falls: the other does not stand there for ever', () => {
+  for (const step of ['hold', 'hurl', 'lower']) { const g = littered(2, 473, 'troll', 9); try {
+    if (step === 'lower') assert.ok(g.step(9 * HZ, () => { const all = strength(g); if (all.every(u => u.mem.step === 'hold')) for (const u of all) { u.mem.step = 'lower'; u.mem.from = g.s.tick; } return all.every(u => u.mem.step === 'lower'); }), g.told()); else assert.ok(until(g, step, 9), g.told());
+    const boss = strength(g).find(u => u.mem.lead)!, mate = strength(g).find(u => u !== boss)!; assert.equal(mate.mem.stone, g.b.id); g.us.hurt(boss, 99, 'x', '', 'cut'); const from = g.s.tick; assert.ok(g.step(7 * HZ, () => mate.mem.stone !== g.b.id), `${step}: he still has it after ${g.s.tick - from} ticks\n${g.told()}`);
+  } finally { g.free(); } }
+});
+
+test('somebody steps in the way of a heavy stone: it is not thrown at him', () => {
+  const g = stage(null, [...men(1), ['guard' as UnitKind, 4, -7]]); try {
+    const b = g.s.boulder([.6, .5, -1.4], [0, 0, 0], 200, 'raid'); g.step(40); target(g, 9); assert.ok(until(g, 'hurl'), g.told()); const [o] = g.of('guard');
+    g.step(12); o.b.rb.setTranslation({ x: g.s.pos(b)[0], y: o.y, z: g.s.pos(b)[2] + 1.2 }, true); g.step(6 * HZ); assert.equal(o.hp, o.maxHp, g.told());
+  } finally { g.free(); }
+});
+
+test('pieces that an earlier wave broke and that still sit in their course stay in the wall', () => {
+  const bp = D('timber', Array.from({ length: 3 }, (_, k) => [-.91, 0, .91].map(x => ['stone', x, -1.5, k] as Put)).flat()) as Blueprint, g = stage(bp, men(1)); try {
+    const all = g.s.bodies.filter(b => b.kind === 'stone'), mid = all.find(b => Math.abs(g.s.pos(b)[0]) < .3 && g.s.pos(b)[1] > 1.1)!; for (const b of all) b.shifted = true; mid.id = 'stone-99c'; mid.parent = 'stone-99'; mid.origin = undefined; const p = g.s.pos(mid);
+    for (const l of [...g.s.links]) g.s.release(l, 'x', 1, 'Test'); assert.ok(g.s.touching(mid).length > 1); assert.ok(!fallen(g.us, mid)); mid.rb.setTranslation({ x: 0, y: .3, z: -3 }, true); g.step(60); assert.ok(fallen(g.us, mid), `${g.s.pos(mid)} from ${p}`);
+  } finally { g.free(); }
+});

@@ -13,7 +13,7 @@ import { flyer } from './air.ts';
 import { claimed } from './irregulars.ts';
 import { isWooden, type Body } from './sim.ts';
 import { ROCKS, type Engine } from './engines.ts';
-import { spendShot } from './ammunition.ts';
+import { hasShot, spendShot } from './ammunition.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** The most he can push with, in newtons, and metres from him at which he gets hold of something that flies. */
@@ -32,7 +32,7 @@ const girth = (b: Body) => b.kind === 'boulder' ? b.dims[0] : Math.max(...b.dims
 
 export const isMage = (u: { type: string }) => u.type === 'mountainMage';
 /** Ticks into it at which he stamps and a fallen stone comes up, and how near to where it bursts none of his own may stand. */
-const STAMP = Math.round(CRAFTS.catch * HIT), BURSTS = 2.4;
+const /** how high over his feet he holds a rock that has to go over heads */ OVER = 2.15, STAMP = Math.round(CRAFTS.catch * HIT), BURSTS = 2.4;
 const G = 9.81, begin = (us: Units, u: Person, step: string | null) => { u.mem.step = step; u.mem.from = us.sim.tick; };
 export const mightLeft = (u: Person, tick: number) => rested(Number(u.mem.might ?? MIGHT.full), tick - Number(u.mem.mightTick ?? tick));
 function spend(us: Units, u: Person, cost: number, tell = true) {
@@ -107,10 +107,12 @@ export function earth(us: Units, x: number, y: number, z: number): boolean {
 }
 /** How far from him a rock pile may stand. */
 const PILE = 2.8;
+/** A pile beside him is no use without the money for its stones. */
+export const broke = (us: Units, u: Person) => !!source(us, u)?.pile && !hasShot(us.sim, 'stones');
 /** Where his next rock comes from: the ground before his feet, or on a wall a rock pile beside him. Null where there is neither. */
 export function source(us: Units, u: Person): { at: V3; pile?: Engine } | null {
   const S = us.sim, y = us.feet(u), r = Math.cbrt(ROCK.mass / 200) * .32;
-  if (earth(us, u.x, y, u.z)) for (const ahead of [.85, .5, .3]) { const q = before(us, u, 0, 0, ahead), f = S.floor(q[0], q[2], y + .3); if (Math.abs(f - y) < .5 && earth(us, q[0], f, q[2])) return { at: [q[0], f + r, q[2]] }; if (ahead === .3) return { at: [q[0], y + r, q[2]] }; }
+  if (earth(us, u.x, y, u.z)) for (const ahead of [.85, .5, .3]) { const q = before(us, u, 0, 0, ahead); if (ahead > .3 && us.home.some(o => o !== u && !o.b.gone && Math.hypot(o.x - q[0], o.z - q[2]) < o.r + r)) continue; const f = S.floor(q[0], q[2], y + .3); if (Math.abs(f - y) < .5 && earth(us, q[0], f, q[2])) return { at: [q[0], f + r, q[2]] }; if (ahead === .3) return { at: [q[0], y + r, q[2]] }; }
   const pile = S.engines.list.filter(e => e.type === 'rocks' && e.side === 'home' && e.alive && !e.b.gone && e.used < ROCKS.n).map(e => ({ e, p: S.pos(e.b) })).filter(({ p }) => Math.hypot(p[0] - u.x, p[2] - u.z) < PILE && Math.abs(p[1] - y) < 1.4).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z))[0];
   return pile ? { at: [pile.p[0], pile.p[1] + pile.e.b.dims[1] / 2 + r, pile.p[2]], pile: pile.e } : null;
 }
@@ -140,7 +142,7 @@ export function mountainBefore(us: Units) {
     if (!isMage(u)) continue; if (u.mem.step === 'ward' && able(u) && !u.b.gone && Number(u.mem.seen) >= t - 2) stops(us, u, done); if (!u.mem.stone) continue; const b = held(us, u), m = u.mem; if (!b || !able(u) || u.b.gone || Number(m.seen) < t - 2) { letDrop(us, u); if (!able(u)) m.step = null; continue; } if (done.has(b.id)) continue;
     const step = m.step as string, k = t - Number(m.from), p = S.pos(b), w = arr(b.rb.linvel());
     if (step === 'heave') { // up before him, and over his head if it comes from beside or behind him
-      const c = Math.sin(u.yaw) * (p[0] - u.x) + Math.cos(u.yaw) * (p[2] - u.z), y = us.feet(u); steer(us, b, c > .4 ? before(us, u, -.1, 1.05, .82) : p[1] < y + 1.75 ? [p[0], y + 2.2, p[2]] : before(us, u, 0, 2.1, .8), ROCK.mass * 90, c > .4 ? 5 : 7); continue;
+      const c = Math.sin(u.yaw) * (p[0] - u.x) + Math.cos(u.yaw) * (p[2] - u.z), y = us.feet(u); if (m.over) { steer(us, b, p[1] < y + 1.75 ? [p[0], y + 2.2, p[2]] : before(us, u, 0, OVER, .2), ROCK.mass * 90, 7); continue; } steer(us, b, c > .4 ? before(us, u, -.1, 1.05, .82) : p[1] < y + 1.75 ? [p[0], y + 2.2, p[2]] : before(us, u, 0, 2.1, .8), ROCK.mass * 90, c > .4 ? 5 : 7); continue;
     }
     const men = hands(us, b.id); if (men.some(o => o.mem.lead) && !m.lead) continue; done.add(b.id); const most = FORCE * men.length, far = dist(p, chest(us, u));
     if (step === 'aside') { if (far < GRIP && k >= 10) { const s = shoves(us, u, b); if (m.hx == null) [m.hx, m.hy, m.hz] = s; b.rb.applyImpulse(v(mul([+m.hx!, +m.hy!, +m.hz!], most / HZ)), true); } continue; }
@@ -161,7 +163,7 @@ export function mountainBefore(us: Units) {
 }
 
 // ---- what he throws at ----
-type Mark = { id: string; at: V3; w: V3; person?: Person; engine?: Engine };
+type Mark = { id: string; at: V3; w: V3; person?: Person; engine?: Engine; /** thrown over the heads of his own people */ over?: boolean };
 /** Does a stone that leaves p at w pass all his own people for so many seconds? It leaves his hands truly and strays on its way, so mages may stand shoulder to shoulder. `self`: him too. */
 function misses(us: Units, u: Person, p: V3, w: V3, T: number, r: number, self = false): boolean {
   const L2 = w[0] * w[0] + w[2] * w[2] || 1; for (const o of us.home) {
@@ -169,9 +171,15 @@ function misses(us: Units, u: Person, p: V3, w: V3, T: number, r: number, self =
     if (Math.hypot(p[0] + w[0] * s - o.x, p[2] + w[2] * s - o.z) < o.r + r + stray && Math.abs(y - o.y) < o.hh + o.r + r + stray * .6) return false;
   } return true;
 }
+/** Over the heads of those before him: a steep throw, no harder than it has to be. Null if that is more than he can. */
+const STEEP = 52 * Math.PI / 180;
+function arc(p: V3, to: V3): V3 | null {
+  const dx = to[0] - p[0], dz = to[2] - p[2], h = Math.hypot(dx, dz), c = Math.cos(STEEP), k = h * Math.tan(STEEP) - (to[1] - p[1]); if (h < 1 || k <= 0) return null;
+  const s = Math.sqrt(G * h * h / (2 * c * c * k)); return s > ROCK.speed ? null : [dx / h * s * c, s * Math.sin(STEEP), dz / h * s * c];
+}
 /** The speed that brings a stone from there to there, if his own people are not in its way and nothing solid is. */
-function line(us: Units, u: Person, p: V3, to: V3, speed: number, r: number, aim?: Body, own: Body = u.b): V3 | null {
-  const S = us.sim, w = S.shots.solve(p, to, speed); if (!w) return null; const T = Math.hypot(to[0] - p[0], to[2] - p[2]) / Math.max(.1, Math.hypot(w[0], w[2]));
+function line(us: Units, u: Person, p: V3, to: V3, speed: number, r: number, aim?: Body, own: Body = u.b, over = false): V3 | null {
+  const S = us.sim, w = over ? arc(p, to) : S.shots.solve(p, to, speed); if (!w) return null; const T = Math.hypot(to[0] - p[0], to[2] - p[2]) / Math.max(.1, Math.hypot(w[0], w[2]));
   if (!misses(us, u, p, w, T + .1, r)) return null;
   const hit = S.engines.throwing.obstacle(p, w, [0, 0, 0], T, r * .8, { b: own } as Engine); return !hit || (aim && hit.b === aim) || hit.t > T - .06 ? w : null;
 }
@@ -188,20 +196,25 @@ const threat: Readonly<Record<string, number>> = { shield: 5, captain: 6, blackK
 /** The raider or engine best worth a rock from where he stands. `reach` and `speed` for a stone he throws back. */
 function choose(us: Units, u: Person, reach: number, speed: number, r: number, p: V3, own?: Body): Mark | null {
   const S = us.sim, want = told(us, u), list: (Mark & { s: number })[] = [], far = (q: V3) => Math.hypot(q[0] - u.x, q[2] - u.z);
-  for (const o of us.list) { if (o.side !== 'raid' || !able(o) || o.state === 'retreat' || flyer(o) || unseen(o, u)) continue; const k = markOf(us, o.id); if (!k) continue; const d = far(k.at); if (d < ROCK.near || d > reach) continue; const near = us.list.filter(q => q.side === 'raid' && able(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.3).length; list.push({ ...k, s: d - (threat[o.type] ?? 0) - near * 1.2 - (o.state === 'climb' ? 9 : 0) - (o.id === want || (o.engine && o.engine === want) ? 200 : 0) }); }
+  for (const o of us.list) { if (o.side !== 'raid' || !able(o) || o.state === 'retreat' || flyer(o) || unseen(o, u)) continue; const k = markOf(us, o.id); if (!k) continue; const d = far(k.at); /* from a high wall also at its foot */ if (Math.hypot(d, us.feet(u) - us.feet(o)) < ROCK.near || d < 1.5 || d > reach) continue; const near = us.list.filter(q => q.side === 'raid' && able(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.3).length; list.push({ ...k, s: d - (threat[o.type] ?? 0) - near * 1.2 - (o.state === 'climb' ? 9 : 0) - (o.id === want || (o.engine && o.engine === want) ? 200 : 0) }); }
   for (const e of S.engines.list) { const k = markOf(us, e.id); if (!k) continue; const d = far(k.at); if (d >= ROCK.near && d <= reach) list.push({ ...k, s: d + (S.engines.lame(e) ? 60 : r > .2 ? -14 : 2) - (e.id === want ? 200 : 0) }); }
   /* a big stone bursts: not among his own people */ const clear = (k: Mark) => !own || !us.home.some(o => able(o) && Math.hypot(o.x - k.at[0], o.z - k.at[2]) < BURSTS);
-  return list.sort((a, b) => a.s - b.s).slice(0, 7).find(k => clear(k) && (k.engine || S.shots.visible(us.eye(u), k.at, [k.id])) && line(us, u, p, k.at, speed, r, k.engine?.b, own)) ?? null;
+  const best = list.sort((a, b) => a.s - b.s).slice(0, 7).filter(k => k.engine || S.shots.visible(us.eye(u), k.at, [k.id])), k = best.find(k => clear(k) && line(us, u, p, k.at, speed, r, k.engine?.b, own)); if (k || own) return k ?? null;
+  const top = before(us, u, 0, OVER, .2), far0 = best.find(k => !us.home.some(o => able(o) && Math.hypot(o.x - k.at[0], o.z - k.at[2]) < 1.6) && line(us, u, top, k.at, speed, r, k.engine?.b, u.b, true)); return far0 ? { ...far0, over: true } : null;
 }
 const stones = (us: Units) => us.list.some(o => o.type === 'siegeGiant' && o.side === 'raid' && able(o) && o.state !== 'retreat') || us.sim.engines.list.some(e => e.alive && e.side === 'raid' && (e.type === 'catapult' || e.type === 'trebuchet') && !us.sim.engines.lame(e) && !us.sim.engines.throwing.spent(e));
 /** The speed that so many of them give a stone. */
 export const pace = (kg: number, men: number) => Math.min(BACK, Math.sqrt(2 * FORCE * men * 1.2 / kg));
+/** 1 for a stone that lies square on one of its faces, less if it leans. */
+const level = (b: Body) => Math.max(...([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(a => Math.abs(rot(qa(b.rb.rotation()), a)[1])));
 /** A stone that has come down. One that is still where it was built, cracked or a hand's breadth out of line, is wall, and so is whatever carries something. */
 export function fallen(us: Units, b: Body): boolean {
   const S = us.sim; if (b.gone || b.frame || b.held || b.fire > .1 || (b.kind !== 'stone' && b.kind !== 'boulder') || (b.kind === 'stone' && !b.shifted) || len(arr(b.rb.linvel())) > .4 || S.rigged(b) || S.links.some(l => l.a === b || l.b === b)) return false;
   const p = S.pos(b); if (b.kind === 'stone') {
     const seat = S.bp.pieces.find(q => q.id === b.id || q.id === b.origin || (!!b.parent && b.id.startsWith(q.id) && /^[a-z.\d-]*$/.test(b.id.slice(q.id.length)) && !/^\d/.test(b.id.slice(q.id.length))));
-    if (seat) { const mine = S.bodies.find(o => o.id === seat.id), whole = b.id === seat.id, at: V3 = mine ? mine.home : [seat.x, seat.y, seat.z], tip = Math.max(...([[1, 0, 0], [0, 1, 0], [0, 0, 1]] as V3[]).map(a => Math.abs(rot(qa(b.rb.rotation()), a)[1]))); if (dist(p, at) < .5 + (whole || !mine ? 0 : Math.max(...mine.dims) / 2) && tip > .94) return false; }
+    if (seat) { const mine = S.bodies.find(o => o.id === seat.id), whole = b.id === seat.id, at: V3 = mine ? mine.home : [seat.x, seat.y, seat.z], tip = level(b); if (dist(p, at) < .5 + (whole || !mine ? 0 : Math.max(...mine.dims) / 2) && (tip > .94 || dist(p, at) < .3)) return false; }
+    // the wave before broke it, and it still sits in its course between others
+    else if (level(b) > .94 && S.touching(b).map(id => S.body(id)).filter(o => o?.kind === 'stone' && o !== b && Math.abs(S.pos(o)[1] - p[1]) < .16 && level(o) > .94).length > 1) return false;
   }
   return !S.touching(b).some(id => { const o = S.body(id); return !!o && o.kind !== 'unit' && S.pos(o)[1] > p[1] + .12; }) && !us.list.some(o => !o.b.gone && Math.hypot(o.x - p[0], o.z - p[2]) < girth(b) + .1 && us.feet(o) > p[1]);
 }
@@ -212,7 +225,7 @@ function raises(us: Units, u: Person): boolean {
   for (const b of S.bodies) {
     if (b.gone || (b.kind !== 'stone' && b.kind !== 'boulder') || b.id === spare) continue; const p = S.pos(b); if (Math.hypot(p[0] - u.x, p[2] - u.z) > FALLEN.reach || Math.abs(p[1] - y) > 1.6) continue; const kg = b.rb.mass();
     if (kg < FALLEN.least || kg > FALLEN.two || hands(us, b.id).length || claimed(us, u, b.id) || !fallen(us, b)) continue;
-    const mate = kg < FALLEN.heavy ? null : us.home.filter(o => o !== u && isMage(o) && !o.mem.step && !o.goal && !o.mem.march && Math.hypot(o.x - p[0], o.z - p[2]) < GRIP && Math.abs(us.feet(o) - y) < 2 && ready(us, o, toRaise(kg) / 2 + MIGHT.hurl)).sort((a, c) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(c.x - p[0], c.z - p[2]))[0] ?? null;
+    const mate = kg < FALLEN.heavy ? null : us.home.filter(o => o !== u && isMage(o) && !o.b.gone && !o.mem.step && !o.goal && !o.mem.march && Math.hypot(o.x - p[0], o.z - p[2]) < GRIP && Math.abs(us.feet(o) - y) < 2 && ready(us, o, toRaise(kg) / 2 + MIGHT.hurl)).sort((a, c) => Math.hypot(a.x - p[0], a.z - p[2]) - Math.hypot(c.x - p[0], c.z - p[2]))[0] ?? null;
     if (!mate && kg > FALLEN.one || toRaise(kg) / (mate ? 2 : 1) > left) continue; list.push({ b, p, kg, mate });
   }
   if (!list.length) return false; const near = choose(us, u, ROCK.reach, ROCK.speed, .17, before(us, u, 0, 1.05, .1)), big = !near || !!near.engine || vast(near.person!) || near.person!.mass > 160 || us.list.filter(o => o.side === 'raid' && able(o) && Math.hypot(o.x - near.at[0], o.z - near.at[2]) < 2.2).length > 1;
@@ -226,9 +239,9 @@ function raises(us: Units, u: Person): boolean {
 /** Begins a throw if there is somebody to throw at. False when there is not, or he cannot. */
 export function heaves(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem; if (m.step || t < Number(m.nextRock ?? 0) || (t + u.i) % 6 || m.worn || S.orders.holdFire || !ready(us, u, MIGHT.heave + (stones(us) ? MIGHT.keep : 0))) return false;
-  if (raises(us, u)) return true; if (!source(us, u)) { m.nextRock = t + 18; return false; }
+  if (raises(us, u)) return true; const from = source(us, u); if (!from || (from.pile && !hasShot(S, 'stones'))) { if (from) spendShot(S, 'stones', u.id); /* says that there is no money left */ m.nextRock = t + 18; return false; }
   const k = choose(us, u, ROCK.reach, ROCK.speed, .17, before(us, u, 0, 1.05, .1)); if (!k) { m.nextRock = t + 18; return false; }
-  us.go(u, null); m.mark = k.id; m.seen = t; m.job = 'own'; begin(us, u, 'heave'); spend(us, u, MIGHT.heave); return true;
+  us.go(u, null); m.mark = k.id; m.over = k.over ? 1 : 0; m.seen = t; m.job = 'own'; begin(us, u, 'heave'); spend(us, u, MIGHT.heave); return true;
 }
 const named = (us: Units, k: Mark) => k.person ? us.name(k.person) : label(k.id);
 
@@ -246,13 +259,14 @@ export function mountain(us: Units, u: Person): boolean {
       if (pile) { pile.used++; pile.b.aux = pile.used / ROCKS.n; } S.emit('heave', u.id, `${label(u.id)} ${pile ? 'took a rock from the pile' : 'broke a rock out of the ground'}`, at, { other: n.id });
     });
     if (k === PUNCH && b) {
-      const p = S.pos(b), g = f && line(us, u, p, f.at, ROCK.speed, .17, f.engine?.b, b) ? f : choose(us, u, ROCK.reach, ROCK.speed, .17, p, b) ?? f, at = g ? aims(us, u, g, p, ROCK.speed) : before(us, u, 0, 0, 12), w = S.shots.solve(p, at, ROCK.speed) ?? mul(rot(yawQ(u.yaw), [0, .34, .94]), ROCK.speed); if (!misses(us, u, p, w, .6, .17, true)) { letDrop(us, u); return true; } /* somebody has stepped in the way */ m.stone = null; b.rb.setLinvel(v(w), true); b.rb.setAngvel({ x: w[2] * .4, y: 1, z: -w[0] * .4 }, true); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} threw a rock${g ? ` at ${named(us, g)}` : ''}`, p, { other: b.id, power: ROCK.mass });
+      const p = S.pos(b), flat = m.over && f ? arc(p, f.at) : null, g = m.over ? f : f && line(us, u, p, f.at, ROCK.speed, .17, f.engine?.b, b) ? f : choose(us, u, ROCK.reach, ROCK.speed, .17, p, b) ?? f, at = g ? aims(us, u, g, p, flat ? Math.hypot(flat[0], flat[2]) : ROCK.speed) : before(us, u, 0, 0, 12), w = (m.over ? arc(p, at) : null) ?? S.shots.solve(p, at, ROCK.speed) ?? mul(rot(yawQ(u.yaw), [0, .34, .94]), ROCK.speed); if (!misses(us, u, p, w, m.over ? Math.hypot(at[0] - p[0], at[2] - p[2]) / Math.hypot(w[0], w[2]) : .6, .17, true)) { letDrop(us, u); return true; } /* somebody has stepped in the way */ m.stone = null; b.rb.setLinvel(v(w), true); b.rb.setAngvel({ x: w[2] * .4, y: 1, z: -w[0] * .4 }, true); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} threw a rock${g ? ` at ${named(us, g)}` : ''}`, p, { other: b.id, power: ROCK.mass });
     }
     return k < CRAFTS.heave ? true : ends(ROCK.rest * HZ);
   }
   if (step === 'aside') { show(CRAFT.aside, CRAFTS.aside); us.note(u, 'shoot', 'Turning a stone aside'); if (b && k < 34) turn(u, S.pos(b), .2); if (k === 33 && b) S.emit('swerve', u.id, `${label(u.id)} pushed ${label(b.id)} aside`, S.pos(b), { other: b.id }); if (k >= 36) m.stone = null; return k < CRAFTS.aside ? true : ends(20); }
   if (step === 'ward') { const g = us.find(m.mark as string); if (g && k < 40) turn(u, [g.x, g.y, g.z], .25); us.note(u, 'shoot', k < 50 ? 'Stopping broken stone in the air' : 'Letting broken stone down'); if (k < CRAFTS.catch) show(CRAFT.catch, CRAFTS.catch); else { u.pose = CRAFT.hold; u.poseT = (k - CRAFTS.catch) % CRAFTS.hold / CRAFTS.hold; } if (k < CRAFTS.ward) return true; m.bits = null; return ends(20); }
   if (!b) { const all = step === 'hurl' ? CRAFTS.hurl : step === 'lower' ? CRAFTS.lower : 0; if (!m.gone || k >= all) { m.gone = 0; return ends(30); } show(CRAFT[step as 'hurl'], all); return true; } // it is on its way, or it burst, or fell
+  if ((step === 'hurl' || step === 'lower') && !m.lead && !hands(us, b.id).some(o => o.mem.lead)) { m.lead = 1; if (m.hx == null) [m.hx, m.hy, m.hz] = S.pos(b); if (step === 'hurl') { begin(us, u, 'lower'); return true; } } // whoever led is gone: down with it
   const p = S.pos(b), lead = !!m.lead; turn(u, p, step === 'hurl' ? .3 : .2);
   if (step === 'catch') { show(CRAFT.catch, CRAFTS.catch); us.note(u, 'shoot', 'Stopping a stone in the air'); if (k < CRAFTS.catch) return true; if (hands(us, b.id).every(o => o.mem.hx == null)) { letDrop(us, u); return ends(20); } /* it got past him */ begin(us, u, 'hold'); return true; }
   if (step === 'raise') {
@@ -268,13 +282,20 @@ export function mountain(us: Units, u: Person): boolean {
   }
   if (step === 'hurl') {
     show(CRAFT.hurl, CRAFTS.hurl); us.note(u, 'shoot', m.own ? 'Throwing a fallen stone' : 'Throwing the stone back'); const goes = Math.round(CRAFTS.hurl * HIT); if (!lead) return k < CRAFTS.hurl ? true : ends(30);
-    const f = markOf(us, m.mark as string), V = Number(m.pace); if (k === goes - 11) { const at = f ? aims(us, u, f, p, V) : before(us, u, 0, 0, 14), w = S.shots.solve(p, at, V) ?? mul(rot(yawQ(u.yaw), [0, .5, .86]), V); [m.vx, m.vy, m.vz] = w; [m.kx, m.ky, m.kz] = at; }
+    const f = markOf(us, m.mark as string), V = Number(m.pace); if (k === goes - 11) {
+      const goal = (f: Mark | null) => f ? aims(us, u, f, p, V) : before(us, u, 0, 0, 14), way = (at: V3) => S.shots.solve(p, at, V) ?? mul(rot(yawQ(u.yaw), [0, .5, .86]), V), free = (w: V3, k: Mark | null) => misses(us, u, p, w, .9, girth(b) + .08, true) && (!k || !!line(us, u, p, k.at, V, girth(b), k.engine?.b, b)); let at = goal(f), w = way(at);
+      if (!free(w, f)) { // somebody has stepped in the way since: at another one, or down with it
+        const g = choose(us, u, Math.min(30, V * V / G - 1), V, girth(b), p, b); if (g) { at = goal(g); w = way(at); } if (!g || !free(w, g)) { for (const o of hands(us, b.id)) { o.mem.spurn = b.id; o.mem.spurnAt = t + 8 * HZ; begin(us, o, 'lower'); } return true; } m.mark = g.id;
+      }
+      [m.vx, m.vy, m.vz] = w; [m.kx, m.ky, m.kz] = at;
+    }
     if (k >= goes - 11 && m.vx != null) { const w = S.shots.solve(p, [+m.kx!, +m.ky!, +m.kz!], V); if (w) [m.vx, m.vy, m.vz] = w; }
     if (k === goes) { const men = hands(us, b.id).length; leave(us, u, b); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} ${m.own ? men > 1 ? 'and another mage threw' : 'threw' : 'threw'} ${label(b.id)}${m.own ? '' : ' back'}${f ? ` at ${named(us, f)}` : ''}`, p, { other: b.id, power: b.rb.mass() }); }
     return true;
   }
   show(CRAFT.lower, CRAFTS.lower); us.note(u, 'shoot', 'Letting the stone down'); const drops = Math.round(CRAFTS.lower * HIT), deep = under(us, b, us.feet(u)) < us.feet(u) - .8;
-  if (k === (deep ? 12 : drops) && lead) { leave(us, u, b); if (deep) S.engines.throwing.track(b, u.id, [0, 0, 0]); else { b.rb.setLinearDamping(.5); b.rb.setAngularDamping(3); } S.emit('settle', u.id, `${label(u.id)} let ${label(b.id)} ${deep ? 'fall outside' : 'down'}`, p, { other: b.id }); }
+  if (k >= 12 && deep && lead && Number(m.waits ?? 0) < 4 * HZ && us.home.some(o => !o.b.gone && o.mem.stone !== b.id && us.feet(o) < p[1] && Math.hypot(o.x - p[0], o.z - p[2]) < girth(b) + .8)) { m.waits = Number(m.waits ?? 0) + 1; for (const o of hands(us, b.id)) o.mem.from = Number(o.mem.from) + 1; return true; } // not on somebody at the foot of the wall
+  if (k >= (deep ? 12 : drops) && lead) { m.waits = 0; leave(us, u, b); if (deep) S.engines.throwing.track(b, u.id, [0, 0, 0]); else { b.rb.setLinearDamping(.5); b.rb.setAngularDamping(3); } S.emit('settle', u.id, `${label(u.id)} let ${label(b.id)} ${deep ? 'fall outside' : 'down'}`, p, { other: b.id }); }
   return true;
 }
 /** The stone is out of everybody's hands, and from now on it is the castle's. */
