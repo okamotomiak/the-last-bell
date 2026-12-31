@@ -217,7 +217,7 @@ const floored = (l: Look) => l.dead ? 'down' : l.state === 'fallen' || l.state =
 const upright = (l: Look) => V.set(0, 1, 0).applyQuaternion(l.turned).y > .8;
 /** The tick at which what it does last changed, if that was within `within` ticks. */
 function changed(l: Look, within: number) {
-  const now = floored(l), same = (t: number) => { const o = l.before(t); return !o || floored(o) === now && (now !== '' || o.code === l.code); };
+  const now = floored(l), same = (t: number) => { const o = l.before(t); return !o || floored(o) === now && (now !== '' || o.code === l.code && o.phase < l.phase + .05); }; // the same blow again counts as a new one
   // step by step: it may have done something else in between for less than `within`
   const least = max(l.body.born, l.tick - within); let b = l.tick, a = b - 1;
   for (;;) { if (a < least) return undefined; if (!same(a)) break; b = a--; }

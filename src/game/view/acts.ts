@@ -23,7 +23,7 @@ const ACTS: Record<string, Record<number, readonly Cue[]>> = {
   chainFiend: { [ANIM.pull]: [[.02,'hookshot',.64,.75],[.44,'hookbite',.58,.95],[.64,'winch',.65,1.08]] },
   gargoyle: { [ANIM.roof]: [[.29,'wingbeat',.51,.73]], [ANIM.strike]: [[.33,'crack',.55,1.4]] },
   succubus: { [ANIM.shoot]: [[.21,'knell',.48,1.48]] },
-  hellsmith: { [ANIM.strike]: HAMMER, [ANIM.repair]: HAMMER },
+  hellsmith: { [ANIM.strike]: [[.5,'whoosh',.45,.7],[.55,'hammer',.83,.71]], [ANIM.repair]: HAMMER },
   infernalGolem: { [ANIM.throw]: [[.02,'knell',.78,.88],[.65,'heft',.65,.71],[.9,'whoosh',.8,.72]], [ANIM.strike]: [[.55,'golem-slam',.74,.81,.24]] },
   soulReaper: { [ANIM.strike]: [[.41,'swing',.61,.56]] },
   pitLord: { [ANIM.strike]: [[.35,'whoosh',.78,.61],[.55,'thud',.7,.65,.17]] },

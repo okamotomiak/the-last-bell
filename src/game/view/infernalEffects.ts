@@ -7,6 +7,7 @@ import { BELFRY, CALL, HOOK } from '../../sim/infernalStats.ts';
 import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { Batch } from './batch.ts';
 import { linkShape } from './chainArt.ts';
+import { HOOK_AWAY } from './infernal/chainFiend.ts';
 import type { HostRig } from './infernal.ts';
 import { ClipRig } from './infernalPlay.ts';
 import { castHook } from './hostMotion.ts';
@@ -15,6 +16,9 @@ const { sin, cos, PI, min, max } = Math;
 const ease = T.MathUtils.smoothstep;
 const Y = new T.Vector3(0,1,0), quarter = new T.Quaternion().setFromAxisAngle(Y,PI/2);
 const M = new T.Matrix4(), Q = new T.Quaternion(), R = new T.Quaternion(), scale = new T.Vector3();
+const side = new T.Vector3(), next = new T.Vector3(), DOWN = new T.Vector3(0,-1,0);
+/** from the hook's shackle to its bend, in the model */
+const HOOK_LONG = .6;
 const start = new T.Vector3(), end = new T.Vector3(), dir = new T.Vector3(), p = new T.Vector3();
 const sampled = new Float32Array(POSE);
 const ttl = 5 * HZ;
@@ -141,25 +145,39 @@ export class InfernalEffects {
   aim(r:Recording,tick:number,rig:HostRig|ClipRig,world:T.Matrix4,e?:SimEvent) {
     if(e?.infernal!=='hook' || !e.other || tick-e.tick>=HOOK.ticks || !bodyAt(r,e.other,tick))return;
     if(rig instanceof ClipRig){
-      // Out in the first third, home in the last eighth, a hand short of the one it holds.
-      const k=(tick-e.tick)/HOOK.ticks, out=ease(k,0,1/3)*(1-ease(k,.88,1)), hook=rig.joints.tooth;
-      if(!hook || !out)return;
+      // Off his hand at .14, in the mark at a third, point first; home in the last eighth.
+      const k=(tick-e.tick)/HOOK.ticks, flight=min(1,(k-HOOK_AWAY)/(1/3-HOOK_AWAY)), hook=rig.joints.tooth;
+      if(!hook || flight<=0)return;
+      const home=ease(k,.88,1), out=(1-(1-flight)**1.6)*(1-home);
       end.fromArray(sampled).applyMatrix4(M.copy(world).invert());
       start.setFromMatrixPosition(hook.world);
       const gap=dir.subVectors(end,start).length();
-      if(gap>.001)rig.place('tooth',start.addScaledVector(dir,max(0,1-.25/gap)*out).setY(start.y+.32*sin(PI*out)));
+      if(gap<.001)return;
+      dir.divideScalar(gap); side.copy(dir).setY(dir.y+.9*(1-flight)*(1-out)).normalize();
+      rig.place('tooth',p.copy(start).addScaledVector(dir,max(0,gap-HOOK_LONG)*out).setY(start.y+dir.y*max(0,gap-HOOK_LONG)*out+.3*sin(PI*out)*(1-home)));
+      // its parent's turn undone, then from hanging down to lying along the throw
+      Q.setFromRotationMatrix(M.extractRotation(hook.parent!.world)).invert().multiply(R.setFromUnitVectors(DOWN,side));
+      hook.q.slerp(Q,ease(flight,0,.3)*(1-home));
       return rig.solve();
     }
     castHook(rig,(tick-e.tick)/HOOK.ticks,end.fromArray(sampled).applyMatrix4(M.copy(world).invert()));
   }
-  private chain() {
+  private chain(k:number) {
+    // In flight the chain snakes out behind the hook. Then it comes up taut, hums with the bite, and
+    // gives a little between his two hauls.
     const length=dir.subVectors(end,start).length();
     if(length<.04)return;
-    Q.setFromUnitVectors(Y,dir.divideScalar(length));
-    const n=Math.ceil(length/.111);
+    dir.divideScalar(length); side.crossVectors(Y,dir).normalize();
+    const flight=min(1,max(0,(k-HOOK_AWAY)/(1/3-HOOK_AWAY))), jerk=max(0,k-1/3), n=min(90,Math.ceil(length/.111));
+    const loose=flight<1 ? .16*(1-.6*flight)*min(1,length) : 0;
+    const sag=flight<1 ? .1*length*flight : length*(.012+.05*(k>.64 && k<.76 ? sin((k-.64)*PI/.12) : 0));
+    const hum=.035*sin(jerk*150)*Math.exp(-jerk*22);
+    const along=(t:number,out:T.Vector3)=>out.copy(start).addScaledVector(dir,length*t)
+      .addScaledVector(side,loose*sin(t*9-k*46)*sin(PI*t)).addScaledVector(Y,-sag*4*t*(1-t)+hum*sin(PI*t));
     scale.set(1.72,1.72,1.72);
     for(let i=0;i<n;i++){
-      p.copy(start).addScaledVector(dir,length*i/n);
+      along(i/n,p); along((i+1)/n,next); next.sub(p).normalize();
+      Q.setFromUnitVectors(Y,next);
       this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
     }
   }
@@ -187,7 +205,7 @@ export class InfernalEffects {
       const foot=fallen?fy-fallen.dims[0]-fallen.dims[1]:ground(r,fx,fz,fy);
       this.mark(0,x+(fx-x)*k-.5, max(0,y+(foot-y)*k)+.05,z+(fz-z)*k,0,k*1.7);
       if(age<HZ && rig.joints.chapel) {
-        end.copy(rig.joints.chapel.origin);end.y-=.397;end.applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
+        end.copy(rig.joints.chapel.origin);end.y-=.195;end.applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
         for(let i=0;i<6;i++) {
           const t=ease(age-i*2,0,HZ-10);
           stamp(this.sparks,fx+(end.x-fx)*t,fy+(end.y-fy)*t+.6*sin(t*PI),fz+(end.z-fz)*t,0,.061*sin(t*PI));
@@ -197,7 +215,7 @@ export class InfernalEffects {
       start.copy(rig.joints.grip.origin).applyMatrix4(rig.joints.grip.matrix).applyMatrix4(world);
       const hook=rig.joints.tooth;
       end.copy(hook.origin).applyMatrix4(hook.matrix).applyMatrix4(world);
-      this.chain();
+      this.chain(e?.infernal==='hook' ? age/HOOK.ticks : 1);
     } else if(e?.infernal==='call' && code===ANIM.shoot && age<CALL.ticks && e.other && bodyAt(r,e.other,tick)) {
       const k=age/CALL.ticks;
       for(let i=0;i<3;i++) {
