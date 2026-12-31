@@ -1,284 +1,215 @@
-"""The Succubus: skeleton and skin. Game axes, +Y up, +Z forward, so her right hand is at -X.
-Every joint rests unturned; the pose is a rotation (and maybe an offset) about its pivot, in its parent's frame.
-Material tiles are those of art/infernal/materials.jpg."""
+"""The Succubus: a skeleton that can bend for the sculpt in sculpt.npz, and which joint moves which corner of it.
+Game axes, +Y up, +Z forward, so her right hand (the needles) is at -X and her left (the goblet) at +X. Every joint rests unturned."""
 import numpy as np
-from math import pi,sin,cos
-skin,wing,horn,fur,gold,bronze,silver,iron,stone,rock,oak,hide,velvet,cloth,fire,ice=range(16)
-singer,mirror,trim,mail,plate,quilt=18,23,28,29,30,31
+from pathlib import Path
+from scipy.sparse import coo_matrix,diags
+from scipy.sparse.csgraph import connected_components,dijkstra
 A=lambda *p:np.array(p,float)
 lerp=lambda a,b,t:a+(b-a)*t
+unit=lambda v:v/(np.linalg.norm(v,axis=-1,keepdims=True)+1e-12)
+Z=np.load(Path(__file__).with_name('sculpt.npz'))
+P,N,UV,F=Z['P'].astype(float),unit(Z['N'].astype(float)),Z['UV'].astype(float),Z['F'].astype(int)
+# some pieces of the plate on her left upper arm point at a black and a gold patch of the texture: they get the steel beside them
+_c=P[F].mean(1);_u=UV[F].mean(1);_n=N[F].mean(1);_k=np.flatnonzero((_c[:,0]>.24)&(_c[:,0]<.34)&(abs(_c[:,1]-1.55)<.065)&(_c[:,2]>-.09)&(_c[:,2]<.05)&(_n[:,0]>.4)&((abs(_u-(.225,.02)).max(1)<.02)|(abs(_u-(.507,.035)).max(1)<.02)))
+_s=UV[F[17906]];_o=F[_k].ravel();_m=len(P);_r=[np.linalg.lstsq(np.c_[P[F[17906]][:,1:],np.ones(3)],_s,rcond=None)[0]][0]
+_q=np.c_[P[_o][:,1:],np.ones(len(_o))]@_r;_q=_s.mean(0)+np.clip(_q-_s.mean(0),-.012,.012)
+P=np.concatenate([P,P[_o]]);N=np.concatenate([N,N[_o]]);UV=np.concatenate([UV,_q]);F=F.copy();F[_k]=np.arange(len(_o)).reshape(-1,3)+_m;_C=np.concatenate([Z['C'],Z['C'][_o]])
+# corners at the same place are one point to the skeleton
+_,rep,weld=np.unique(P.round(4),axis=0,return_index=True,return_inverse=True);weld=weld.ravel();V=P[rep].copy();T=weld[F];n=len(V)
+C=np.zeros((n,3));np.add.at(C,weld,_C/255.);C/=np.bincount(weld)[:,None];red=C[:,0]-C[:,1]
+E=np.concatenate([T[:,[0,1]],T[:,[1,2]],T[:,[2,0]]]);E=np.unique(np.sort(E,1),axis=0);E=E[E[:,0]!=E[:,1]];EL=np.linalg.norm(V[E[:,0]]-V[E[:,1]],axis=1)
+X,Y,ZZ=V.T
+def near(q,mask=None):
+    d=np.linalg.norm(V-np.array(q,float),axis=1);return int(np.argmin(d if mask is None else np.where(mask,d,9)))
+def grow(mask,q):
+    k=mask[E].all(1);g=coo_matrix((EL[k],(E[k,0],E[k,1])),(n,n)).tocsr();return dijkstra(g,False,indices=near(q,mask))
+part=lambda mask,q:np.isfinite(grow(mask,q))
+def trail(tip,step,count,radius,mask=None,head=None):
+    """Centre line of something thin, from its tip inwards, and the corners along it."""
+    d=grow(np.ones(n,bool) if mask is None else mask,tip);line=[V[near(tip)]];have=np.zeros(n,bool);dirn=head
+    for i in range(1,count+1):
+        ahead=line[-1]+(dirn*step if dirn is not None else 0);k=(abs(d-i*step)<step*.75)&(np.linalg.norm(V-ahead,axis=1)<radius)
+        if not k.any():break
+        c=(V[k].min(0)+V[k].max(0))/2;have|=k;nd=unit(c-line[-1]);dirn=nd if dirn is None else unit(dirn+nd);line.append(c)
+    return np.array(line),have|(np.linalg.norm(V-line[0],axis=1)<step)
+def along(pts,q):
+    """nearest place on a line of points: how far along (in points) and how far off"""
+    best=np.full(len(q),9.);at=np.zeros(len(q))
+    for i,(a,b) in enumerate(zip(pts,pts[1:])):
+        ab=b-a;t=np.clip((q-a)@ab/(ab@ab),0,1);d=np.linalg.norm(q-a-t[:,None]*ab,axis=1);k=d<best;best[k]=d[k];at[k]=i+t[k]
+    return at,best
+def even(pts,m):
+    pts=np.array(pts,float);s=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(pts,axis=0),axis=1))]);x=np.linspace(0,s[-1],m);return np.stack([np.interp(x,s,pts[:,i]) for i in range(3)],1)
 RIG={}
 def joint(k,p,parent=''):RIG[k]=(parent,A(*p))
+# ---- parts
+CUP=[(X>.53)&(X<.80)&(ZZ>.24)&((Y>1.565)&(Y<1.75)|(Y>1.487)&(Y<=1.565)&(np.hypot(X-.637,ZZ-.358)<.055)&(ZZ>.30))]
+low=Y<.92
+legR,legL=part(low,(-.17,.66,.17)),part(low,(.11,.6,.09))
+panel=part(Y<1.02,(.05,.6,.27))
+rib={s:part((Y>.485)&(Y<1.33)&(abs(X)>.4),(s*.88,.78,z)) for s,z in((-1,.05),(1,.1))}
+gown=part(low&~rib[-1]&~rib[1],(0,.4,-.25))
+wing={}
+for s,q in((-1,(-.5,1.7,-.14)),(1,(.5,1.7,-.2))):wing[s]=part((X*s>.05)&(ZZ<.02)&(Y>1.2)&(red>.10),q)|part((X*s>.34)&(Y>1.2)&(ZZ<.05),q)
+gown|=(Y<.9)&~legR&~legL&~panel&~rib[-1]&~rib[1]
+NC,NR=11,6                                  # lines of the gown, points on each (the last is the hem)
+TH=np.radians(np.linspace(-126,126,NC))     # round behind her: 0 is straight back, and the front stays open
+main=part(gown,(0,.4,-.25))
+def gownlines():
+    k=gown;th=np.arctan2(X,-ZZ+.02);r=np.hypot(X,ZZ-.02);out=[]
+    for t in TH:
+        w=k&main&(abs(th-t)<np.radians(17));prof=[]
+        for y in(.93,.80,.66,.52,.40,.28,.17,.09):
+            q=w&(abs(Y-y)<.05);prof.append((np.median(r[q]),y))
+        f=w&(Y<.045);rh=np.percentile(r[f],96);prof=[p for p in prof if p[0]<rh-.03]+[(lerp(prof[-1][0],rh,.35),.05),(rh,.012)]
+        rr=[p[0] for p in prof];rr=np.maximum.accumulate(rr);pts=A(*[(a*np.sin(t),p[1],.02-a*np.cos(t)) for a,p in zip(rr,prof)]);out.append(even(pts,NR))
+    return np.array(out)
+GOWN=gownlines()
+bri=C.mean(1)
+def strand(tip,count,radius,head,mask):
+    l,h=trail(tip,.045,count,radius,mask,A(*head));return l[::-1],h
+notwing=~(wing[-1]|wing[1])
+HAIR={'mane':strand((.02,1.285,-.13),12,.075,(0,1,0),notwing),'tail':strand((-.167,1.294,-.03),8,.075,(0,1,0),notwing),'braid':strand((-.196,1.131,.226),13,.06,(0,1,0),notwing)}
+FING={-1:[(-.808,2.062,.275),(-.920,2.069,.238),(-.991,2.027,.188),(-1.026,1.962,.109)],1:[(.688,1.52,.455),(.738,1.527,.441),(.767,1.524,.421),(.778,1.521,.385)]}
+THUMB={-1:(-.731,1.865,.202),1:(.689,1.557,.257)}
+RIBBON={};RD={}
+for s in(-1,1):
+    d=grow(rib[s],(s*.55,1.32,.2));RD[s]=d=np.where(np.isfinite(d),d,0);line=[(-.557,1.36,.13) if s<0 else (.545,1.37,.24)]
+    for a in np.arange(0,1.21,.1):
+        q=rib[s]&(abs(d-a)<.05)&((s<0)|(X>.56)|(d<.2)|(d>.75));line.append((V[q].min(0)+V[q].max(0))/2)
+    RIBBON[s]=even(line,7)
+# ---- joints
+PIV={'pad':{-1:(-.20,1.605,.07),1:(.205,1.58,.055)},'arm':{-1:(-.20,1.605,.07),1:(.205,1.58,.055)},'bicep':{-1:(-.31,1.572,.092),1:(.283,1.503,.09)},'elbow':{-1:(-.447,1.533,.118),1:(.385,1.402,.135)},'hand':{-1:(-.725,1.690,.155),1:(.535,1.425,.312)},
+     'hip':{-1:(-.10,1.0,.060),1:(.10,1.0,.042)},'knee':{-1:(-.150,.645,.140),1:(.127,.625,.025)},'foot':{-1:(-.217,.140,.170),1:(.143,.140,.002)},'toe':{-1:(-.232,.035,.310),1:(.225,.035,.108)}}
+YAW={-1:-6.6,1:33.6}                        # where her boots point in the sculpt
+WR={s:A(s*.30,2.02,-.055) for s in(-1,1)}   # the wing's wrist, at the claw
+TIP={-1:[A(-.722,1.381,-.131),A(-.527,1.379,-.161),A(-.321,1.23,-.225)],1:[A(.778,1.595,-.286),A(.595,1.494,-.272),A(.38,1.245,-.243)]}
 def skeleton():
-    joint('base',(0,1.0,0));joint('spine',(0,1.09,-.005),'base');joint('chest',(0,1.26,-.012),'spine')
-    joint('neck',(0,1.50,-.015),'chest');joint('head',(0,1.60,.01),'neck')
+    joint('base',(0,1.06,.05));joint('spine',(0,1.14,.05),'base');joint('chest',(0,1.27,.045),'spine');joint('neck',(0,1.63,.03),'chest');joint('head',(0,1.72,.05),'neck')
     for s in(-1,1):
-        t=str(s)
-        joint('clav'+t,(s*.035,1.455,-.01),'chest');joint('arm'+t,(s*.178,1.445,-.015),'clav'+t)
-        joint('elbow'+t,(s*.232,1.165,-.025),'arm'+t);joint('hand'+t,(s*.262,.915,.03),'elbow'+t)
-        joint('hip'+t,(s*.092,.965,0),'base');joint('knee'+t,(s*.102,.525,.015),'hip'+t)
-        joint('foot'+t,(s*.105,.095,-.02),'knee'+t);joint('toe'+t,(s*.11,.035,.10),'foot'+t)
-        # The hand hangs with its palm to the thigh: fingers in a row along Z, thumb in front.
-        for i in range(4):
-            z=.062-.026*i
-            joint(f'fin{i}_0{t}',(s*.272,.825,z+.012),'hand'+t);joint(f'fin{i}_1{t}',(s*.274,.783,z+.014),f'fin{i}_0{t}')
-        joint('thumb0'+t,(s*.255,.885,.068),'hand'+t);joint('thumb1'+t,(s*.250,.85,.093),'thumb0'+t)
-        W=WING(s)
-        joint('wing'+t,W['root'],'chest');joint('wingE'+t,W['elbow'],'wing'+t);joint('wingW'+t,W['wrist'],'wingE'+t)
-        for i in range(4):
-            joint(f'wf{i}_0{t}',W['wrist'],'wingW'+t);joint(f'wf{i}_1{t}',lerp(W['wrist'],W['tips'][i],.48)+W['bow'][i],f'wf{i}_0{t}')
-        R=RIBBON(s)
-        for i in range(4):joint(f'propRibbon{i}{t}',R[i],'elbow'+t if i==0 else f'propRibbon{i-1}{t}')
-        for i in range(3):joint(f'lock{i}{t}',LOCK(s)[i],'head' if i==0 else f'lock{i-1}{t}')
-    joint('propBell',(.240,.822,.040),'hand1');joint('propClapper',(.240,.722,.040),'propBell')
-    for i in range(4):joint(f'mane{i}',MANE[i],'head' if i==0 else f'mane{i-1}')
-    for c in range(8):
-        for r in range(3):joint(f'gown{c}_{r}',GOWN(c,r),'base' if r==0 else f'gown{c}_{r-1}')
-def WING(s):
-    f=lambda x,y,z:A(s*x,y,z)
-    return dict(root=f(.065,1.40,-.115),elbow=f(.27,1.55,-.25),wrist=f(.47,1.90,-.27),
-        tips=[f(1.40,1.80,-.44),f(1.33,1.24,-.50),f(1.02,.88,-.48),f(.62,.74,-.42)],
-        bow=[f(.02,.10,.03),f(.05,.05,.03),f(.05,.02,.02),f(.02,0,.01)],side=[f(.27,1.02,-.24),f(.07,1.14,-.14)])
-RIBBON=lambda s:[A(s*.245,1.06,-.03),A(s*.285,.86,-.07),A(s*.31,.64,-.12),A(s*.325,.42,-.17),A(s*.33,.22,-.22)]
-LOCK=lambda s:[A(s*.108,1.80,-.005),A(s*.137,1.58,.035),A(s*.14,1.38,.09),A(s*.125,1.21,.125)]
-MANE=[A(0,1.74,-.09),A(0,1.55,-.135),A(0,1.37,-.17),A(0,1.19,-.19),A(0,1.0,-.20)]
-GY=[1.0,.68,.36,.05]
-def GOWN(c,r):
-    a=c*pi/4;f=.5+.5*cos(a) # 1 in front, 0 behind
-    y=GY[r]+([0,0,.01,.06][r]*f);rad=[.158,.215,.275,lerp(.43,.335,f)][r]
-    return A(rad*sin(a),y,rad*cos(a)*[.84,.92,.97,1][r]-[0,.005,.015,.03][r])
-P=[];UV=[];W=[];F=[];S=[] # points, tile coordinates, {joint:weight}, faces, smoothing group
-def vert(m,p,u,v,w):
-    P.append(A(*p));UV.append(((m%4+.045+.91*u)/8,(m//4+.045+.91*v)/8))
-    W.append({w:1.} if isinstance(w,str) else dict(w));return len(P)-1
-def mix(a,b,t):
-    t=min(1,max(0,t));o={}
-    for d,k in((a,1-t),(b,t)):
-        for j,x in(({d:1.} if isinstance(d,str) else d).items()):
-            if x*k>1e-4:o[j]=o.get(j,0)+x*k
-    return o
-def tube(m,rings,n=8,face=False,caps=True,ax=(1,0,0),u0=0,u1=1):
-    """rings: (centre, half width, half depth, weights). A first axis that never flips keeps the seam behind."""
-    pts=[A(*r[0]) for r in rings];axis=A(*ax);rows=[]
-    for j,(c,w,d,wt) in enumerate(rings):
-        t=pts[min(len(pts)-1,j+1)]-pts[max(0,j-1)];t/=np.linalg.norm(t)
-        if abs(axis@t)>.97:axis=A(0,0,1)
-        z=np.cross(axis,t);z/=np.linalg.norm(z);axis=np.cross(t,z)
-        row=[]
-        for i in range(n+1):
-            a=2*pi*(i/n-.5);u=max(0,min(1,(.5+(.40 if m==singer else .5)*sin(a) if cos(a)*(pts[-1]-pts[0])[1]>0 else .5+(.5-.1*abs(sin(a)))*np.sign(sin(a))))) if face else lerp(u0,u1,i/n)
-            row.append(vert(m,pts[j]+axis*(sin(a)*w)+z*(cos(a)*d),u,j/(len(rings)-1),wt))
-        rows.append(row)
-    if face:
-        top=P[rows[0][0]][1];low=P[rows[-1][0]][1]
-        for row in rows:
-            for k in row:
-                x=(top-P[k][1])/(top-low);x=min(1,max(0,(x-face)/(1.02-face)));UV[k]=(UV[k][0],(m//4+.045+.91*x)/8)
-    elif (pts[-1]-pts[0])[1]>0: # the pictures stand the right way up
-        for row in rows:
-            for k in row:
-                u,v=UV[k];q=v*8;f=np.floor(q);UV[k]=(u,(f+1-(q-f))/8)
-    for a,b in zip(rows,rows[1:]):
-        for i in range(n):F.append((a[i],a[i+1],b[i+1],b[i]))
-    if caps:
-        for row,flip in((rows[0],1),(rows[-1],0)):
-            c=vert(m,np.mean([P[k] for k in row[:-1]],0),.5,.5,W[row[0]])
-            for i in range(n):F.append((c,row[i+1],row[i]) if flip else (c,row[i],row[i+1]))
-    return rows
-def ball(m,c,w,h,d,wt,n=9,face=False):
-    tube(m,[((c[0],c[1]+h*t,c[2]),w*r,d*r,wt) for t,r in[(-1,.07),(-.8,.6),(-.42,.91),(0,1),(.42,.91),(.8,.6),(1,.07)]],n,face)
-def line(m,pts,radii,wts,n=6,flat=1,**k):tube(m,[(p,r,r*flat,w) for p,r,w in zip(pts,radii,wts)],n,**k)
-def ring(m,c,w,h,r,wt,axis='z',n=12):
-    path=[]
-    for i in range(n+1):
-        a=2*pi*i/n;q=A(cos(a)*w,sin(a)*h,0);path.append(A(*c)+(q if axis=='z' else A(0,q[1],q[0])))
-    tube(m,[(p,r,r,wt) for p in path],5,caps=False,ax=(0,0,1) if axis=='z' else (1,0,0))
-def spline(pts,n):
-    pts=[A(*p) for p in pts];q=[2*pts[0]-pts[1]]+pts+[2*pts[-1]-pts[-2]];o=[]
-    for i in range(n):
-        x=i/(n-1)*(len(pts)-1);k=min(int(x),len(pts)-2);t=x-k;a,b,c,d=q[k:k+4]
-        o.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
-    return o
-def chain(names,x):
-    """Weights along a chain of joints, x in joints: a bend is shared by the two either side of it."""
-    k=int(np.floor(x));t=x-k;n=len(names)
-    here=names[min(n-1,max(0,k))]
-    if t<.3:return mix(names[min(n-1,max(0,k-1))],here,.5+t/.6)
-    if t>.7:return mix(here,names[min(n-1,k+1)],(t-.7)/.6)
-    return {here:1.}
-
-def torso():
-    # A plate bodice up to the throat, closed at the neck.
-    w=lambda y:mix('base','spine',(y-1.0)/.12) if y<1.16 else mix('spine','chest',(y-1.16)/.14)
-    rings=[(.93,.150,.120,0),(1.0,.146,.118,0),(1.06,.130,.105,0),(1.12,.122,.100,0),(1.19,.130,.106,0),(1.27,.150,.120,.006),(1.35,.166,.124,.006),(1.42,.166,.108,-.004),(1.465,.135,.088,-.012),(1.50,.080,.066,-.014),(1.515,.055,.052,-.012)]
-    tube(plate,[((0,y,z),a,b,w(y)) for y,a,b,z in rings],20)
-    tube(hide,[((0,y,0),a,a*.80,mix('base','spine',.25)) for y,a in[(.955,.158),(.97,.166),(1.03,.158),(1.045,.148)]],20,caps=False)
-    ball(gold,(0,.995,.128),.046,.046,.018,mix('base','spine',.25),12)
-    # The silver face on her breastplate, watching: a shield boss, set in a gold rim.
-    tube(mirror,[((0,1.335-.092*t,.121+.006*(1-t*t)),.064*r,.022*r,'chest') for t,r in[(-1,.1),(-.75,.66),(-.4,.92),(0,1),(.4,.9),(.75,.62),(1,.1)]],14,face=.03)
-    ring(gold,(0,1.335,.130),.069,.098,.0085,'chest',n=18)
-    tube(skin,[((0,y,z),r,r,mix('chest','neck',(y-1.46)/.08) if y<1.56 else mix('neck','head',(y-1.56)/.07)) for y,r,z in[(1.47,.060,-.012),(1.52,.048,-.010),(1.57,.045,0),(1.63,.050,.012)]],12)
-    tube(gold,[((0,y,z),r,r*.94,mix('chest','neck',.5)) for y,r,z in[(1.485,.082,-.013),(1.497,.074,-.013),(1.540,.061,-.010),(1.552,.066,-.010)]],14,caps=False)
-def head():
-    h='head';y0,z0=1.735,.045
-    prof=[(-1,.22,.30),(-.88,.50,.62),(-.70,.68,.80),(-.55,.77,.86),(-.41,.84,.90),(-.29,.90,.92),(-.15,.95,.95),(-.02,.97,.96),(.08,.98,.95),(.17,.985,.94),(.26,.99,.94),(.44,.98,.93),(.66,.88,.86),(.85,.64,.66),(1,.13,.21)]
-    first=len(P);tube(singer,[((0,y0+.150*t,z0+.016*float(np.interp(t,[-.75,-.15,.1],[1,.45,0]))),.112*a,.118*b,h) for t,a,b in prof][::-1],20,face=.2)
-    for k in range(first,len(P)): # a nose, or the painted face is flat from the side
-        x,y,z=P[k]
-        if z>z0+.05:P[k][2]+=.013*np.exp(-(x/.016)**2)*np.interp(y,[1.655,1.690,1.735,1.80],[0,1,.45,0])
-    for s in(-1,1): # ears
-        tube(skin,[((s*.112,y0-.01,z0-.02),.012,.022,h),((s*.140,y0+.035,z0-.045),.010,.016,h),((s*.185,y0+.075,z0-.085),.002,.003,h)],6)
-    # Hair: a cap over the skull, then the mane down her back and a lock on either side.
-    tube(fur,[((0,y,z),a,b,h) for y,a,b,z in[(1.60,.075,.045,-.055),(1.66,.108,.082,-.045),(1.74,.122,.105,-.030),(1.82,.121,.112,-.014),(1.875,.098,.100,-.004),(1.905,.055,.060,0),(1.915,.008,.008,0)]],16)
-    names=[f'mane{i}' for i in range(4)];q=spline(MANE,13)
-    tube(fur,[(p,r,r*.42,chain(names,i/12*4-.0) if i else mix('head','mane0',.5)) for i,(p,r) in enumerate(zip(q,[.085,.112,.122,.128,.130,.130,.127,.121,.112,.100,.082,.055,.012]))],10)
+        t=str(s);joint('clav'+t,(s*.04,1.58,.05),'chest')
+        for a,b in(('pad','clav'),('arm','clav'),('bicep','arm'),('elbow','bicep'),('hand','elbow'),('hip',''),('knee','hip'),('foot','knee'),('toe','foot')):joint(a+t,PIV[a][s],b+t if b else 'base')
+        for i,q in enumerate(FING[s]):
+            l,_=trail(q,.03 if s<0 else .02,11 if s<0 else 5,.045);k=l[9 if s<0 else 4];joint(f'fin{i}_0{t}',k,'hand'+t);joint(f'fin{i}_1{t}',l[7 if s<0 else 2],f'fin{i}_0{t}')
+        a,b=((-.762,1.765,.19),(-.745,1.815,.20)) if s<0 else ((.655,1.485,.30),(.665,1.52,.272));joint('thumb0'+t,a,'hand'+t);joint('thumb1'+t,b,'thumb0'+t)
+        joint('wing'+t,(s*.11,1.52,-.10),'chest');joint('wingW'+t,WR[s],'wing'+t)
+        for i in range(3):joint(f'wf{i}_0{t}',WR[s],'wingW'+t);joint(f'wf{i}_1{t}',lerp(WR[s],TIP[s][i],.5)+A(s*[.10,.05,.02][i],0,0),f'wf{i}_0{t}')
+        for i in range(6):joint(f'propRibbon{i}{t}',RIBBON[s][i],'elbow'+t if i==0 else f'propRibbon{i-1}{t}')
+    joint('propCup',(.640,1.487,.372),'hand1')
+    for k,m in(('mane',4),('tail',3),('braid',4)):
+        l=even(HAIR[k][0],m+1);LINE[k]=l
+        for i in range(m):joint(f'{k}{i}',l[i],('head' if k!='tail' else 'head') if i==0 else f'{k}{i-1}')
+    LINE['panel']=A((.03,1.0,.27),(.035,.78,.285),(.04,.56,.285),(.045,.34,.27))
+    for i in range(3):joint(f'panel{i}',LINE['panel'][i],'base' if i==0 else f'panel{i-1}')
+    for c in range(NC):
+        for r in range(NR-1):joint(f'gown{c}_{r}',GOWN[c,r],'base' if r==0 else f'gown{c}_{r-1}')
+LINE={}
+sm=lambda a,b,x:np.clip((x-a)/(b-a),0,1)**2*(3-2*np.clip((x-a)/(b-a),0,1))
+def weights():
+    names=list(RIG);ix={k:i for i,k in enumerate(names)};W=np.zeros((n,len(names)))
+    def put(mask,name,w=1.):W[np.flatnonzero(mask),ix[name]]+=np.broadcast_to(np.asarray(w,float),(n,))[mask]
+    def give(mask,parts): # these corners belong to these joints and to no other
+        W[mask]=0
+        for k,w in parts:put(mask,k,w)
+    def chain(mask,js,x,scale=1.): # x in joints; a bend is shared by the two either side of it
+        x=np.clip(x,0,len(js)-1e-6);k=np.floor(x).astype(int);t=x-k;m=len(js)
+        a=np.where(t<.3,np.maximum(k-1,0),k);b=np.where(t<.3,k,np.minimum(k+1,m-1));w=np.where(t<.3,.5+t/.6,np.where(t>.7,(t-.7)/.6,0))
+        i=np.flatnonzero(mask);J=np.array([ix[j] for j in js]);sc=np.broadcast_to(scale,(n,));np.add.at(W,(i,J[a[i]]),(1-w[i])*sc[i]);np.add.at(W,(i,J[b[i]]),w[i]*sc[i])
+    every=np.ones(n,bool)
+    b=1-sm(1.10,1.18,Y);c=sm(1.21,1.32,Y);give(every,[('base',b),('spine',(1-b)*(1-c)),('chest',(1-b)*c)])
+    skin=(red>.22)&(abs(X)<.12)&(Y>1.55)&(ZZ>-.05)
+    h=(Y>1.70)&(abs(X)<.33)&~wing[-1]&~wing[1]&((X>-.30))|skin&(Y>1.64)
+    rc=np.hypot(X/1.05,(ZZ-.035)/1.2);col=(Y>1.55)&(Y<1.775)&(rc<.135)&(red<.22)&(bri>.17)&((ZZ>0)|(rc>.06))&~HAIR['mane'][1]&~HAIR['braid'][1]&((Y<1.70)|(ZZ<.17)&(Y<1.72));h=h&~col;COL[:]=[col]
+    give(h,[('head',1)]);give(skin&(Y<=1.70),[('neck',1-sm(1.66,1.70,Y)),('head',sm(1.66,1.70,Y))])
     for s in(-1,1):
-        names=[f'lock{i}{s}' for i in range(3)];q=spline(LOCK(s),9)
-        line(fur,q,[.014,.034,.041,.041,.038,.034,.027,.017,.003],[mix('head',names[0],.4) if i==0 else chain(names,i/8*3) for i in range(9)],7,.62)
-        c=[(s*.070,1.845,.055),(s*.098,1.900,.050),(s*.142,1.965,.010),(s*.158,2.040,-.055),(s*.132,2.105,-.085),(s*.108,2.135,-.080)]
-        line(horn,spline(c,11),[.030,.029,.0275,.025,.0225,.020,.0165,.013,.009,.005,.001],['head']*11,8)
-        line(gold,[c[0],lerp(A(*c[0]),A(*c[1]),.45)],[.036,.034],['head']*2,9)
-def arms():
+        t=str(s);a,e,w=(PIV[k][s] for k in('arm','elbow','hand'));a,e,w=A(*a),A(*e),A(*w)
+        at,off=along([a,e,w,w+(w-e)],V);m=(X*s>.13)&(Y>1.2)&(Y<2.2)&(off<.20)&~wing[s]&~h&(Y<np.where(X*s<.3,1.76,9))
+        u=(V-a)@unit(e-a);sh=sm(-.05,.09,u);el=sm(.90,1.10,at);wr=sm(1.90,2.04,at);tw=np.where(at>.95,1,sm(.12,.80,u/np.linalg.norm(e-a)));sh=np.where(at>.45,1,sh)
+        over=sm(-.02,.05,((V-a)-u[:,None]*unit(e-a))@unit(A(s*.35,1,0)));plate=(X*s>.145)&(X*s<.40)&(Y>a[1]-.03)&(at<.6)&(over>.5)&(u<.13)&(np.linalg.norm((V-a)-u[:,None]*unit(e-a),axis=1)>.065);pd=1-sm(.03,.13,u)*(1-over)-sm(.15,.24,u)*over;pd=np.where(plate,1,np.clip(pd,0,1))*(at<.7);sh=np.where(plate,np.maximum(sh,.95),sh);m&=sh>.0;cl=1-sh
+        give(m,[('chest',cl*.45),('clav'+t,cl*.55),('pad'+t,sh*pd),('arm'+t,sh*(1-pd)*(1-el)*(1-tw)),('bicep'+t,sh*(1-pd)*(1-el)*tw),('elbow'+t,sh*el*(1-wr)),('hand'+t,sh*el*wr)])
+        arm[s]=m
+        for i,q in enumerate(FING[s]+[THUMB[s]]):
+            l,hv=trail(q,.03 if s<0 else .02,(10 if i<4 else 5) if s<0 else 5,.040 if s<0 else .022)
+            j0,j1=(f'fin{i}_0{t}',f'fin{i}_1{t}') if i<4 else ('thumb0'+t,'thumb1'+t);p0,p1=RIG[j0][1],RIG[j1][1];d=unit(p1-p0);L=np.linalg.norm(p1-p0);u=(V-p0)@d
+            hv&=u>-.012;k0=sm(-.014,.016,u);k1=sm(L-.013,L+.013,u);give(hv,[('hand'+t,1-k0),(j0,k0*(1-k1)),(j1,k0*k1)])
+        d=RD[s];top=(abs(X-s*.55)<.10)&(Y>1.27)&(Y<1.42)&(red>.15);js=[f'propRibbon{i}{t}' for i in range(6)]
+        S=np.concatenate([[0],np.cumsum(np.linalg.norm(np.diff(RIBBON[s],axis=0),axis=1))]);x=np.interp(d+S[-1]-1.22,S,np.arange(7));W[rib[s]]=0;chain(rib[s],js,x)
+        # legs
+        hp,k,f,to=(A(*PIV[j][s]) for j in('hip','knee','foot','toe'));m=legR if s<0 else legL
+        lo=sm(k[1]+.045,k[1]-.045,Y);an=sm(f[1]+.055,f[1]-.02,Y);fw=unit((to-f)*A(1,0,1));q=(V-to)@fw;tw=sm(-.03,.03,q)*sm(.13,.08,Y);up=sm(1.02,.93,Y)
+        m=m|((Y>=.9)&(Y<1.0)&(X*s>.02)&(abs(X)<.17)&(ZZ<.20)&(ZZ>-.1)&(bri<.2)&(red<.08));an=an*(lo>.99)
+        give(m,[('base',1-up),('hip'+t,up*(1-lo)),('knee'+t,up*lo*(1-an)),('foot'+t,an*(1-tw)),('toe'+t,an*tw)]);leg[s]=m
+        # wing: the arm of it to the wrist, then the skin shared between the fingers by where it lies in the fan
+        m=wing[s];W0=WR[s];ex=unit(A(s*1.,0,-.18));ey=A(0,1,0);uv=lambda p:np.stack([(p-W0)@ex,(p-W0)@ey],-1);q=uv(V);ph=np.degrees(np.arctan2(q[:,0],-q[:,1])) # 0 straight down, more is further out
+        ft=[np.degrees(np.arctan2(*(uv(p)*A(1,-1)))) for p in TIP[s]];ro=uv(A(s*.11,1.52,-.10));fr=np.degrees(np.arctan2(ro[0],-ro[1]));ln=np.linalg.norm(q,axis=1)
+        xs=[fr]+ft[::-1];ws=[np.clip(np.interp(ph,xs,np.eye(4)[i]),0,1) for i in range(4)];ws=[v/sum(ws) for v in ws];nearw=sm(.03,.16,ln)*(1-sm(150,170,abs(ph)))
+        root=sm(.05,.17,X*s);inner=ws[0]
+        parts=[('chest',(1-root)),('wing'+t,root*inner*nearw+0*ln),('wingW'+t,root*(1-nearw))]
+        for i in range(3):
+            v=ws[3-i]*nearw*root;L=np.linalg.norm(TIP[s][i]-W0);o=sm(.36,.64,ln/L);parts+=[(f'wf{i}_0{t}',v*(1-o)),(f'wf{i}_1{t}',v*o)]
+        give(m,parts)
+    # goblet
+    cup=CUP[0];give(cup,[('propCup',1)])
+    for k in HAIR:
+        l,hv=HAIR[k];js=[j for j in names if j.startswith(k)];x,off=along(LINE[k],V);hv=hv&(off<.085)&((bri<.30)|(C[:,0]-C[:,2]>.16));W[hv]=0;chain(hv,js,x)
+        if k!='tail':
+            r=hv&(x<.35);W[r]*=(.5+x[r]*1.4)[:,None].clip(0,1);put(r,'head',1-(.5+x*1.4).clip(0,1))
+    x,_=along(LINE['panel'],V);pm=panel&(Y<1.0);W[pm]=0;chain(pm,[f'panel{i}' for i in range(3)],x);r=pm&(x<.4);W[r]*=(x[r]/.4)[:,None];put(r,'base',1-x/.4)
+    # gown: between two lines, and along them
+    k=np.flatnonzero(gown|((Y>=.92)&(Y<.99)&(red>.15)&~panel&(np.hypot(X,ZZ)>.12)&~leg[-1]&~leg[1]&(abs(X)<.4)))
+    th=np.arctan2(X,-ZZ+.02);r=np.hypot(X,ZZ-.02);c=np.clip(np.interp(th,TH,np.arange(NC)),0,NC-1);GR[:]=0
+    for v in k:
+        c0=min(int(c[v]),NC-2);t=c[v]-c0;pl=lerp(GOWN[c0],GOWN[c0+1],t);pr=np.stack([lerp(np.hypot(GOWN[c0][:,0],GOWN[c0][:,2]-.02),np.hypot(GOWN[c0+1][:,0],GOWN[c0+1][:,2]-.02),t),pl[:,1],0*pl[:,1]],1)
+        x_,_=along(pr,A((r[v],Y[v],0)));W[v]=0;one=np.zeros(n,bool);one[v]=True
+        for q,w in((c0,1-t),(c0+1,t)):
+            if w>1e-3:chain(one,[f'gown{q}_{i}' for i in range(NR-1)],np.full(n,x_[0]),w)
+        if x_[0]<.4:W[v]*=x_[0]/.4;W[v,ix['base']]+=1-x_[0]/.4
+    W/=W.sum(1,keepdims=True)
+    # soften the borders between parts that are one piece in the sculpt
+    incup=CUP[0][T];keep=T[~cut&(incup.all(1)|~incup.any(1))];e=np.concatenate([keep[:,[0,1]],keep[:,[1,2]],keep[:,[2,0]]]);e=np.concatenate([e,e[:,::-1]]);M=coo_matrix((np.ones(len(e)),(e[:,0],e[:,1])),(n,n)).tocsr();M.data[:]=1
+    M=diags(1/np.maximum(np.asarray(M.sum(1)).ravel(),1))@M;hard=cup|(Y<.02)&(leg[-1]|leg[1])
+    for _ in range(3):
+        W2=.5*W+.5*(M@W);W2[hard]=W[hard];W=W2
+    return names,W
+arm={};leg={};COL=[None];GR=np.zeros(n)
+# ---- the ribbons were cast in one piece with the gown: they are cut free where they touch it, and both ends drawn to a point
+inrib=rib[-1]|rib[1];cut=inrib[T].any(1)&(~inrib&(Y<.6))[T].any(1)
+def free():
+    G=V.copy()
     for s in(-1,1):
-        t=str(s);J=lambda k:RIG[k+t][1];a,e,h=J('arm'),J('elbow'),J('hand')
-        # shoulder to elbow in her own red skin, then a plate vambrace to the wrist
-        up=[(-.10,.030,.034),(-.02,.050,.055),(.08,.053,.056),(.25,.047,.049),(.5,.042,.043),(.75,.038,.039),(.92,.037,.039),(1.0,.037,.040),(1.08,.036,.038)]
-        def wa(x):
-            if x<.2:return mix('clav'+t,'arm'+t,.45+x*2.7)
-            return mix('arm'+t,'elbow'+t,.5+(x-1)/.24) if x>.88 else {'arm'+t:1.}
-        tube(skin,[(lerp(a,e,x) if x<=1 else lerp(e,h,(x-1)*1.1),w,d,wa(x)) for x,w,d in up],12)
-        fo=[(.06,.036,.038),(.14,.043,.046),(.30,.045,.047),(.6,.037,.038),(.86,.031,.030),(.95,.033,.031)]
-        tube(plate,[(lerp(e,h,x),w,d,mix('elbow'+t,'hand'+t,(x-.86)/.3)) for x,w,d in fo],12)
-        for x in(.13,.90):tube(gold,[(lerp(e,h,x+k),(.047 if x<.5 else .035),(.050 if x<.5 else .034),'elbow'+t) for k in(-.02,.02)],12)
-        # small pauldron: three lames
-        for i,(dy,w,x) in enumerate([(.018,.070,-.004),(-.022,.066,.014),(-.058,.058,.024)]):
-            c=a+A(s*x,dy,0);wt=mix('clav'+t,'arm'+t,[.35,.65,.9][i])
-            tube(plate if i<2 else iron,[(c+A(0,-.028,0),w,w*.98,wt),(c,w*.96,w*.94,wt),(c+A(0,.024,0),w*.72,w*.72,wt),(c+A(0,.036,0),w*.22,w*.24,wt)],12)
-            if i==0:tube(gold,[(c+A(0,-.031,0),w*1.02,w*1.0,wt),(c+A(0,-.024,0),w*1.02,w*1.0,wt)],12)
-        hand(s)
-        R=RIBBON(s);q=spline(R,13);names=[f'propRibbon{i}{t}' for i in range(4)]
-        tube(trim,[(p,.010+.030*min(1,i/7),.0045,mix('elbow'+t,names[0],.5) if i==0 else chain(names,i/12*4)) for i,p in enumerate(q)],6,ax=(0,0,1))
-def hand(s):
-    t=str(s);m=skin if s>0 else hide;g=RIG['hand'+t][1]
-    tube(m,[(g+A(0,.02,0),.022,.026,mix('elbow'+t,'hand'+t,.5)),(g+A(s*.002,-.015,.004),.019,.031,'hand'+t),(g+A(s*.006,-.055,.008),.018,.044,'hand'+t),(g+A(s*.010,-.092,.006),.0145,.045,'hand'+t),(g+A(s*.010,-.100,.006),.008,.038,'hand'+t)],10)
-    for i in range(4):
-        a,b=RIG[f'fin{i}_0{t}'][1],RIG[f'fin{i}_1{t}'][1];d=(b-a);L=[1,1.08,1.02,.85][i];r=.0098
-        if s<0: # the glove: a gold talon as long again as the finger
-            line(m,[a+A(0,.012,0),a,lerp(a,b,.5),b,b+d*.55],[r*1.1,r*1.15,r*1.05,r*1.1,r],[mix('hand'+t,f'fin{i}_0{t}',.4),mix('hand'+t,f'fin{i}_0{t}',.7),f'fin{i}_0{t}',mix(f'fin{i}_0{t}',f'fin{i}_1{t}',.5),f'fin{i}_1{t}'],6)
-            tip=b+d*.4;line(gold,[tip,tip+A(0,-.05*L,.002),tip+A(-s*.006,-.115*L,.004),tip+A(-s*.028,-.185*L,.006)],[r*1.45,r*1.15,r*.75,.0008],[f'fin{i}_1{t}']*4,6)
-            line(gold,[lerp(a,b,.25),lerp(a,b,.75)],[r*1.35,r*1.3],[f'fin{i}_0{t}']*2,6)
-        else:
-            line(m,[a+A(0,.012,0),a,lerp(a,b,.5),b,b+d*.6,b+d*L],[r*1.1,r*1.1,r,r,r*.9,r*.55],[mix('hand'+t,f'fin{i}_0{t}',.4),mix('hand'+t,f'fin{i}_0{t}',.7),f'fin{i}_0{t}',mix(f'fin{i}_0{t}',f'fin{i}_1{t}',.5),f'fin{i}_1{t}',f'fin{i}_1{t}'],6)
-            q=b+d*L*.9;line(iron,[q,q+A(0,-.022,.002)],[r*.7,.0008],[f'fin{i}_1{t}']*2,5)
-    a,b=RIG['thumb0'+t][1],RIG['thumb1'+t][1];d=b-a
-    line(m,[a-d*.3,a,b,b+d*.8],[.013,.0135,.0115,.008],['hand'+t,mix('hand'+t,'thumb0'+t,.6),mix('thumb0'+t,'thumb1'+t,.5),'thumb1'+t],6)
-    if s<0:line(gold,[b+d*.5,b+d*1.4,b+d*2.3+A(0,-.02,0)],[.013,.009,.0008],['thumb1'+t]*3,6)
-def bell():
-    c=RIG['propBell'][1];x,y,z=c
-    ring(gold,(x,y-.012,z),.030,.022,.0065,'propBell','x',10) # the ring through her fist
-    prof=[(-.040,.012),(-.052,.026),(-.066,.036),(-.095,.041),(-.125,.049),(-.146,.063),(-.156,.069)]
-    tube(gold,[((x,y+t,z),r,r,'propBell') for t,r in prof],16,caps=False)
-    tube(gold,[((x,y+t,z),r*.93,r*.93,'propBell') for t,r in prof][::-1],16,caps=False)
-    tube(bronze,[((x,y+t,z),r,r,'propBell') for t,r in[(-.118,.050),(-.127,.053)]],16,caps=False)
-    line(iron,[(x,y-.06,z),(x,y-.135,z)],[.004,.004],['propClapper']*2,5);ball(silver,(x,y-.150,z),.0155,.018,.0155,'propClapper',8)
-def legs():
-    for s in(-1,1):
-        t=str(s);h,k,f=RIG['hip'+t][1],RIG['knee'+t][1],RIG['foot'+t][1]
-        th=[(-.02,.050,.070),(.1,.066,.078),(.35,.068,.078),(.7,.058,.063),(.93,.050,.054),(1.05,.049,.053)]
-        tube(cloth,[(lerp(h,k,x),w,d,mix('base','hip'+t,.5+x*3) if x<.2 else mix('hip'+t,'knee'+t,.5+(x-1)/.3)) for x,w,d in th],10)
-        sh=[(-.04,.053,.058),(.08,.055,.062),(.3,.054,.064),(.6,.044,.050),(.9,.037,.043),(1.0,.038,.046)]
-        tube(plate,[(lerp(k,f,x)+A(0,0,-.010*sin(pi*min(1,max(0,x)))),w,d,mix('hip'+t,'knee'+t,.5+(x+.0)/.2) if x<.1 else mix('knee'+t,'foot'+t,(x-.85)/.3)) for x,w,d in sh],10)
-        ball(iron,k+A(0,.005,.045),.040,.052,.026,mix('hip'+t,'knee'+t,.5),9)
-        x=f[0]
-        tube(iron,[((x,.070,-.075),.022,.030,'foot'+t),((x,.055,-.050),.036,.048,'foot'+t),((x,.060,0),.039,.052,'foot'+t),((x+s*.002,.045,.055),.041,.038,'foot'+t),((x+s*.004,.034,.105),.040,.028,mix('foot'+t,'toe'+t,.5)),((x+s*.004,.027,.150),.031,.021,'toe'+t),((x+s*.002,.022,.195),.010,.012,'toe'+t)],10,ax=(1,0,0))
-SLIT=(.36,.27) # radians from straight ahead: how far the front panel reaches, and where the skirts begin under it
-def skirt(m,a0,a1,N,columns,out=0.,fold=1.,turns=3.,hem=True):
-    """Cloth hung from some of the eight lines. It is one open sheet: nothing is sewn across the slits."""
-    M=14;rows=[];line_=lambda k:spline([GOWN(k%8,r) for r in range(4)],M+1)
-    for j in range(M+1):
-        g=j/M*3;row=[]
-        for i in range(N+1):
-            x=i/N;a=lerp(a0,a1,x);c=a/(pi/4);c0=int(np.floor(c));tc=c-c0;p0,p1=line_(c0)[j],line_(c0+1)[j]
-            p=lerp(p0,p1,tc);want=lerp(np.hypot(p0[0],p0[2]),np.hypot(p1[0],p1[2]),tc);n=np.hypot(p[0],p[2]);p=p*A(want/n,1,want/n)
-            q=1+fold*((.050*(j/M)**1.3)*cos(a*10)+.012*(j/M)*cos(a*20));p=p*A(q,1,q);n=np.hypot(p[0],p[2]);p=p*A(1+out/n,1,1+out/n)
-            wt={};lo,hi=columns;e=min(max(c,lo),hi);e0=int(np.floor(e));te=e-e0
-            for q_,y_ in((e0%8,1-te),((e0+1)%8,te)):
-                if y_<1e-6:continue
-                for n_,y in chain([f'gown{q_}_{r}' for r in range(3)],g).items():wt[n_]=wt.get(n_,0)+y_*y
-            if j==0:wt={'base':1.}
-            elif g<.5:wt=mix('base',wt,g/.5)
-            row.append((p,wt))
-        rows.append(row)
-    T_=int(turns)
-    for t in range(T_):
-        lo,hi=N*t//T_,N*(t+1)//T_;g=[[vert(m,*[row[i][0]],(i-lo)/(hi-lo),j/M,row[i][1]) for i in range(lo,hi+1)] for j,row in enumerate(rows)]
-        for a,b in zip(g,g[1:]):
-            for i in range(hi-lo):F.append((a[i],a[i+1],b[i+1],b[i]))
-    if hem:
-        for grow in(1,-1):
-            top=[];bot=[]
-            for i in range(N+1):
-                p,w=rows[-1][i];q=rows[-2][i][0];n=p*A(1,0,1);n/=np.linalg.norm(n)*grow
-                top.append(vert(gold,lerp(p,q,.45)+n*.004,(i%8)/8,.35,w));bot.append(vert(gold,p+n*.004-A(0,.004,0),(i%8)/8,.6,w))
-            for i in range(N):F.append((top[i],top[i+1],bot[i+1],bot[i]))
-    return rows
-def gown():
-    skirt(quilt,SLIT[1],2*pi-SLIT[1],36,(1,7))          # the skirts, from one slit round behind her to the other
-    skirt(trim,-SLIT[0],SLIT[0],6,(0,0),out=.014,fold=0,turns=1,hem=False) # the panel in front, in red and gold
-def vert_like(k,u):
-    UV.append(((quilt%4+.045+.91*u)/8,UV[k][1]));P.append(P[k]);W.append(W[k]);return len(P)-1
-def wings():
-    for s in(-1,1):
-        t=str(s);D=WING(s);r,e,w=D['root'],D['elbow'],D['wrist']
-        line(skin,spline([r+A(-s*.03,-.02,.03),r,lerp(r,e,.5)+A(0,.012,0),e],7),[.030,.040,.042,.037,.032,.030,.030],['chest',mix('chest','wing'+t,.6),'wing'+t,'wing'+t,'wing'+t,mix('wing'+t,'wingE'+t,.3),mix('wing'+t,'wingE'+t,.5)],8)
-        line(skin,spline([e,lerp(e,w,.5)+A(s*.012,0,.012),w],6),[.030,.028,.025,.022,.021,.023],[mix('wing'+t,'wingE'+t,.5),mix('wing'+t,'wingE'+t,.8),'wingE'+t,'wingE'+t,'wingE'+t,mix('wingE'+t,'wingW'+t,.5)],8)
-        line(horn,[w+A(0,0,.004),w+A(s*.004,.055,.022),w+A(s*.030,.115,.055)],[.017,.012,.001],['wingW'+t]*3,7) # the thumb claw
-        fing=[]
-        for i in range(4):
-            a,b=f'wf{i}_0{t}',f'wf{i}_1{t}';mid=RIG[b][1];q=spline([w,mid,D['tips'][i]],9);wt=[]
-            for k in range(9):
-                x=k/8*2;wt.append({a:1.} if x<.6 else mix(a,b,(x-.6)/.8))
-            wt[0]=mix('wingW'+t,a,.5);fing.append((q,wt))
-            line(skin,q,[.017,.0145,.0125,.011,.0115,.0095,.0075,.005,.001],wt,6)
-        # the skin between: two sheets a hair apart would fight, so one sheet drawn from both sides
-        sd=D['side'];body=spline([lerp(e,w,.0),lerp(e,sd[0],.5)+A(s*.02,0,0),sd[0]],9);bw=[mix('wing'+t,'wingE'+t,.5-.35*k/8) for k in range(9)]
-        root=spline([r,lerp(r,sd[1],.5),sd[1]],9);rw=[mix('chest','wing'+t,.5-.4*k/8) for k in range(9)]
-        cols=fing+[(body,bw),(root,rw)];C=7;prev=None
-        for g,((qa,wa_),(qb,wb)) in enumerate(zip(cols,cols[1:])):
-            grid=[]
-            for k in range(9):
-                row=[]
-                for c in range(C):
-                    x=c/(C-1);p=lerp(qa[k],qb[k],x);sag=4*x*(1-x);v=k/8
-                    top=w if g<3 else lerp(w,e,x) if g==3 else lerp(e,r,x)
-                    p=lerp(p,lerp(top,p,1-.13*v),sag*v)+A(0,0,-.045*sag*v*(1-.3*v)) # scalloped edge, belly between the fingers
-                    row.append(vert(wing,p,.04+.92*(x if g%2==0 else 1-x),.06+.9*v,mix(wa_[k],wb[k],x)))
-                grid.append(row)
-            for a,b in zip(grid,grid[1:]):
-                for c in range(C-1):F.append((a[c],a[c+1],b[c+1],b[c]))
+        d=RD[s];x=sm(d[rib[s]].max()-.22,d[rib[s]].max(),d);l=RIBBON[s];at,_=along(l,V);i=np.minimum(at.astype(int),5);c=l[i]+(l[i+1]-l[i])*(at-i)[:,None];k=rib[s];G[k]=(V+(c-V)*(x*.92)[:,None])[k]
+        nv=np.zeros((n,3));np.add.at(nv,weld,N);G[k]+=(unit(nv)*.007*(1-x)[:,None])[k] # a little thicker, or front and back cut through each other in a sharp bend
+    th=np.arctan2(X,-ZZ+.02);r=np.hypot(X,ZZ-.02);R=np.hypot(GOWN[...,0],GOWN[...,2]-.02)
+    k=np.flatnonzero(gown&(Y>.30)&(abs(X)>.35))
+    for v in k:
+        want=np.interp(th[v],TH,[np.interp(Y[v],GOWN[c,::-1,1],R[c,::-1]) for c in range(NC)]);ex=r[v]-want-.05
+        if ex>0:f=(want+.05+ex*(1-.9*sm(.30,.42,Y[v])))/r[v];G[v]=A(X[v]*f,Y[v],.02+(ZZ[v]-.02)*f)
+    return G
+def thickness():
+    """how far the folds stand off each point of the gown's lines, for when she lies on them"""
+    k=np.flatnonzero(gown);d=np.linalg.norm(V[k,None]-GOWN.reshape(1,-1,3),axis=2);at=d.argmin(1);return np.array([np.percentile(d[at==i,i],80) if (at==i).any() else .05 for i in range(NC*NR)])
 def build():
-    for l in(P,UV,W,F):l.clear()
-    RIG.clear();skeleton();torso();head();arms();bell();legs();gown();wings()
-    order=list(RIG);pos=np.array(P);uv=np.array(UV);tri=[]
-    for f in F:
-        for i in range(1,len(f)-1):
-            t=(f[0],f[i],f[i+1]);a,b,c=pos[list(t)]
-            if np.linalg.norm(np.cross(b-a,c-a))>1e-10:tri.append(t)
-    tri=np.array(tri);B=np.zeros((len(P),4),int);Wt=np.zeros((len(P),4))
-    for i,w in enumerate(W):
-        top=sorted(w.items(),key=lambda kv:-kv[1])[:4];s=sum(x for _,x in top)
-        for k,(n,x) in enumerate(top):B[i,k]=order.index(n);Wt[i,k]=x/s
-    # normals shared by every vertex at the same place whose faces lie within 75 degrees
-    fn=np.cross(pos[tri[:,1]]-pos[tri[:,0]],pos[tri[:,2]]-pos[tri[:,0]]);nor=np.zeros_like(pos)
-    for k in range(3):np.add.at(nor,tri[:,k],fn)
-    nor/=np.linalg.norm(nor,axis=1,keepdims=True)+1e-12
-    key={}
-    for i,p in enumerate(np.round(pos,5)):key.setdefault((*p,int(uv[i,0]*8),int(uv[i,1]*8)),[]).append(i)
-    out=nor.copy()
-    for g in key.values():
-        if len(g)>1:
-            for i in g:
-                m=sum((nor[j] for j in g if nor[j]@nor[i]>.25),nor[i]*1e-6);out[i]=m/(np.linalg.norm(m)+1e-12)
-    return dict(rig={k:(p,q.copy()) for k,(p,q) in RIG.items()},pos=pos,nor=out,uv=uv,tri=tri,bones=B,blend=Wt)
+    RIG.clear();skeleton();names,W=weights();G=free();pos=P+(G-V)[weld];w=W[weld]
+    # where the goblet's foot meets her palm each keeps its own copy of the skin between, so that it can leave her hand whole
+    k=CUP[0][T];both=k.any(1)&~k.all(1);tri=F[~cut&~both];src=F[both].ravel();m=len(P);q=np.arange(len(src)).reshape(-1,3);e=np.eye(len(names));cu,ha=e[names.index('propCup')],e[names.index('hand1')]
+    pos=np.concatenate([pos,pos[src],pos[src]]);nor=np.concatenate([N,N[src],N[src]]);uv=np.concatenate([UV,UV[src],UV[src]]);w=np.concatenate([w,np.tile(cu,(len(src),1)),np.tile(ha,(len(src),1))]);tri=np.concatenate([tri,q+m,q+m+len(src)])
+    # the shoulder plates are hollow shells: a dark sleeve under the right one, so that nobody sees through it when that arm crosses her chest
+    for s in(-1,):
+        t=str(s);a=A(*PIV['arm'][s]);d=unit(A(*PIV['elbow'][s])-a);x=unit(np.cross(d,A(0,0,1)));z=np.cross(x,d);nu,nv=12,8
+        th,ph=np.meshgrid(np.arange(nu)/nu*2*np.pi,np.linspace(0,np.pi,nv));q=np.stack([np.sin(ph)*np.cos(th),-np.cos(ph),np.sin(ph)*np.sin(th)],-1).reshape(-1,3);o=q@np.stack([x,d,z])
+        i=np.arange(nu*(nv-1)).reshape(nv-1,nu);j=np.roll(i,-1,1);f=np.stack([np.stack([i,i+nu,j],-1),np.stack([j,i+nu,j+nu],-1)]).reshape(-1,3)
+        near_=np.linalg.norm(V-a,axis=1)<.2;k=np.flatnonzero(near_&(red<.05));k=k[np.argsort(abs(C[k].mean(1)-.10))[0]];u=UV[np.flatnonzero(weld==k)[0]]
+        l=q[:,1];g=np.zeros((len(o),len(names)));m0=len(pos);y=np.clip(l*.5+.5,0,1);g[:,names.index('clav'+t)]=(1-y)*.5;g[:,names.index('pad'+t)]=.5;g[:,names.index('arm'+t)]=y*.5
+        pt=a+q[:,:1]*.048*x+l[:,None]*(.062*d)+q[:,2:]*.046*z+d*.012-A(0,0,.018)
+        if np.einsum('ij,ij->i',np.cross(pt[f[:,1]]-pt[f[:,0]],pt[f[:,2]]-pt[f[:,0]]),pt[f].mean(1)-pt.mean(0)).sum()<0:f=f[:,::-1]
+        pos=np.concatenate([pos,pt]);nor=np.concatenate([nor,o]);uv=np.concatenate([uv,np.tile(u,(len(o),1))]);w=np.concatenate([w,g]);tri=np.concatenate([tri,f+m0])
+    top=np.argsort(-w,1)[:,:4];tw=np.take_along_axis(w,top,1);tw[tw<.004]=0;tw/=tw.sum(1,keepdims=True)
+    return dict(rig={k:(p,q.copy()) for k,(p,q) in RIG.items()},pos=pos,nor=nor,uv=uv,tri=tri,bones=top,blend=tw)
 if __name__=='__main__':
-    m=build();print(len(m['pos']),'vertices',len(m['tri']),'triangles',len(m['rig']),'joints')
+    from show import *
+    m=build();print(len(m['pos']),len(m['tri']),len(RIG),'cut',cut.sum(),'cup',CUP[0].sum())
+    np.set_printoptions(precision=2,suppress=True)
+    for c in range(NC):print(c,round(np.degrees(TH[c])),np.stack([np.hypot(GOWN[c,:,0],GOWN[c,:,2]-.02),GOWN[c,:,1]],1).ravel())
+    rng=np.random.default_rng(4);pal=rng.uniform(.1,1,(len(RIG),3));m['col']=np.einsum('vk,vkc->vc',m['blend'],pal[m['bones']])
+    I=np.eye(4)[None].repeat(len(RIG),0)
+    sheet(m,[I],[orbit(0,a,4.6,1.3,(0,1.05,0)) for a in(0,60,180,-60)]+[orbit(0,0,1.3,1.9,(-.85,1.85,.18)),orbit(0,20,1.2,1.7,(.62,1.5,.35)),orbit(0,150,2.6,1.5,(0,1.5,0)),orbit(0,-20,2.4,1.5,(0,1.5,0))],'/tmp/a.png',4,480,560)

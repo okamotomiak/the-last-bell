@@ -1,4 +1,4 @@
-"""python3 art/infernal/succubus/build.py: the whole Succubus, about a minute on four cores. See README.md."""
+"""python3 art/infernal/succubus/build.py: the whole Succubus, about two minutes on four cores. See README.md."""
 import sys
 from pathlib import Path
 from concurrent.futures import ProcessPoolExecutor
@@ -8,11 +8,11 @@ import numpy as np
 import clips,kin
 SLOW={'Idle','Hold','Crouch','Death'} # every other picture will do
 def bake(name):
-    T=clips.ALL[name]();each=2 if name in SLOW else 1;pick=np.arange(0,T.n,each) if (T.n-1)%each==0 else np.arange(T.n);out={}
+    T=clips.ALL[name]();each=2 if name in SLOW and T.n%2 else 1;pick=np.arange(0,T.n,each);out={}
     for k in kin.NAMES:
         q=T.rot[k].as_quat()[pick];o=T.off[k][pick];t={}
         q=q*np.where(np.sum(q*q[:1],1)<0,-1,1)[:,None]
-        t['q']=q[[0,-1]] if np.abs(q-q[0]).max()<2e-4 else q
+        t['q']=q[[0,-1]] if np.abs(q-q[0]).max()<1e-3 else q
         if np.abs(o).max()>1e-5:t['p']=o
         out[k]=t
     sec=(T.n-1)/kin.FPS
