@@ -125,7 +125,7 @@ export class Mounts {
   }
   private once = new Duels();
   /** True once it is drawn. Until the model is there the painter puts something plain in its place. */
-  draw(b: BodyMeta, a: Float32Array, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, blood: BloodHistory, gore: boolean, /** a dwarf: whom he fights */ duel?: Duel, fitting?: (kind:string, at:T.Matrix4)=>void): boolean {
+  draw(b: BodyMeta, a: Float32Array, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, blood: BloodHistory, gore: boolean, /** a dwarf: whom he fights */ duel?: Duel, fitting?: (kind:string, at:T.Matrix4, name:string)=>void): boolean {
     const k = b.type as Creature, pack = this.request(k); if (!pack.base || !pack.rig) return false;
     let it = pack.pool[pack.used++]; if (!it) { const mesh = animalModel(pack.base); mesh.castShadow = mesh.receiveShadow = true; mesh.boundingSphere = new T.Sphere(new T.Vector3(0, .8, 0), 5); it = { mesh, stamp: new T.Vector4() }; coat(mesh.material, k as unknown as Beast, it.stamp, ZONES[k] ?? BIRD); pack.pool.push(it); this.group.add(mesh); }
     it.mesh.geometry = pack.base.geometry; const { mesh, stamp } = it, { rig } = pack, live = !!r?.frames.length && b.slot >= 0, code = Math.floor(a[8] + 1e-3), tall = b.dims[0] + b.dims[1], sky = live && FIGHTS.has(k) ? skyAt(indexOf(r), b.slot, tick, indexOf(r).down.get(b.id)) : undefined;
@@ -150,7 +150,7 @@ export class Mounts {
       const names = k === 'demolitionist' ? ['barrel'] : k === 'vanguard' ? ['axeL','axeR'] : ['chest'];
       for (const name of names) {
         const bone = mesh.skeleton.bones[pack.base.userData.joints.indexOf(name)];
-        if (bone && bone.matrixWorld.determinant() > .001) fitting(k, new T.Matrix4().multiplyMatrices(mesh.matrix,bone.matrixWorld));
+        if (bone && bone.matrixWorld.determinant() > .001) fitting(k, new T.Matrix4().multiplyMatrices(mesh.matrix,bone.matrixWorld), name);
       }
     }
     if (rig instanceof VanguardRig && !(rig instanceof MageRig) && live) { const from: [T.Vector3, T.Vector3] = [rig.muzzle(0, new T.Vector3()), rig.muzzle(1, new T.Vector3())], p = rig.does.now.code === code ? rig.does.now.p : a[8] - code; this.riders.push({ mesh, b, tick, code, p, from, ghost }); }
