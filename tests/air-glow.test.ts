@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
+import { Particles } from '../src/game/view/particles.ts';
 import { Glow, burning, glow, lanterns, panes } from '../src/game/view/airGlow.ts';
 
 const eye = () => { const c = new THREE.PerspectiveCamera(45, 16 / 9, .15, 900); c.position.set(0, 2, 20); c.lookAt(0, 2, 0); c.updateMatrixWorld(); return c; };
@@ -49,4 +50,10 @@ test('runes keep a thin halo however near they are', () => {
   const grade = fs.readFileSync(new URL('../src/game/view/grade.js', import.meta.url), 'utf8'), most = +grade.match(/RUNES=([.\d]+)/)![1];
   assert.match(grade, /g\.g>g\.r\?vec3\([^)]*\)\*\(RUNES\/\(RUNES\+g\.g\)\)/);
   const shown = (l: number) => l * most / (l + most); assert.ok(shown(.005) > .0045, 'far off they still shine'); let last = 0; for (const l of [.02, .1, 1, 100]) { assert.ok(shown(l) > last && shown(l) < most); last = shown(l); }
+});
+
+test('blood and chips over a red mark are not taken for fire: only what shines is drawn where the glow looks', () => {
+  const mk = () => Array.from({ length: 4 }, () => ({ array: new Float32Array(40) })), fx = Object.assign(Object.create(Particles.prototype), { n: 0, sn: 0, cap: 10, a: mk(), sa: mk() }) as { n: number; sn: number; put: Particles['put'] }, red = new THREE.Color('#a01010');
+  for (const type of [0, 1.8, 2, 3, 5]) fx.put(type, 0, 1, 0, .1, red, 1); assert.deepEqual([fx.n, fx.sn], [0, 5]);
+  fx.put(1, 0, 1, 0, .3, red, 1, 1); fx.put(3, 0, 1, 0, .05, red, 1, .8); assert.deepEqual([fx.n, fx.sn], [2, 5]);
 });
