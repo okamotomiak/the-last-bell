@@ -353,7 +353,7 @@ export const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(po
 export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 560 || innerWidth < 700);
 const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
 /** Resolves once the browser has shown what was last set. A hidden tab draws nothing, so it does not wait for ever. */
-const painted = () => new Promise<void>(r => { if (typeof requestAnimationFrame === 'undefined') return r(); setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => r())); });
+export const painted = () => new Promise<void>(r => { if (typeof requestAnimationFrame === 'undefined') return r(); setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => r())); });
 // Keep the original key for existing Sandbox saves. A location owns the
 // defensive build, while its opposing army is shared across the three maps.
 const yardKey = (sid: string, siege: Siege) =>

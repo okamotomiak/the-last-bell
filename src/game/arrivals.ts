@@ -35,6 +35,10 @@ export const arrivals = {
   },
   /** Until the yard is drawn, complete or as far as it has come in good time, but never longer than `ms`. */
   until(ms: number) { return ready ? Promise.resolve() : Promise.race([new Promise<void>(r => { waiting.push(r); }), rest(ms)]); },
+  /** For a picture that may have a new yard in it once `soon` is over: says true while there is nothing to see of it, and false when there is. Returns what calls it off. */
+  veil(soon: Promise<unknown>, say: (on: boolean) => void, ms = 20000) {
+    let here = true; void (async () => { await soon; if (here && !ready) { say(true); await arrivals.until(ms); } if (here) say(false); })(); return () => { here = false; };
+  },
   /** Something to do once the yard is complete, one after the other and only while the page is idle. A new yard drops what has not begun. */
   later(job: () => unknown) { after.push(job); if (ready) void work(); },
 };

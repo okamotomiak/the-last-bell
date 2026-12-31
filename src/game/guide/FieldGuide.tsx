@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SETTLE, tickOf } from '../../sim/tune.ts';
 import type { FromWorker, ToWorker } from '../../sim/worker.ts';
 import { headTick, newRecording, type Recording } from '../recording.ts';
-import { coarse, player, useGame } from '../store.ts';
+import { arrivals } from '../arrivals.ts';
+import { coarse, painted, player, useGame } from '../store.ts';
 import { calm } from '../view/live.ts';
 import { meaning, typing } from '../keys.ts';
 import { B, Seg, usePick, useTick } from '../ui/bits.tsx';
@@ -63,6 +64,8 @@ function Progress() { useTick(); const r = useGame.getState().rec, p = r ? (play
 function IllustratedPage({ e, go: navigate, spot }: PageProps) {
   const { id, name } = e;
   const [want, setMode] = useState<Mode>('still'), has = MODELS.has(id), mode = want === 'model' && !has ? 'still' : want, { shown, bad } = useDemo(id, mode), { playing, rec, sel } = usePick('playing', 'rec', 'sel');
+  // the yard of a demo is not drawn before everything in it has come, and until then the picture would be empty, or still the one of the page before
+  const [veiled, veil] = useState(true); useEffect(() => { if (shown) return arrivals.veil(painted().then(painted).then(painted), veil); }, [shown]);
   // From Full model the active recording is a turntable. Wait for the
   // playable recording before resolving the chosen moment against its events.
   const pending = useRef<{ id: string; panel: StoryPanel } | null>(null);
@@ -82,7 +85,7 @@ function IllustratedPage({ e, go: navigate, spot }: PageProps) {
   const go = (m: Mode, cue?: number) => { setMode(m); if (shown === key(id, m)) { look(id, m); reset(); if (cue === undefined) start(id, m); else jump(cue, true); } }, over = () => !!rec && player.cursor >= headTick(rec) - 1;
   return (
     <><section className="g-view" aria-label={`${name} in the yard`}>
-      {(!shown || bad) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
+      {(!shown || bad || veiled) && <div className="g-cover" role="status">{bad ? 'This demo could not run here. The page below still tells you everything.' : 'Setting it up'}</div>}
       <div className="g-tools">
         <Seg label="What the picture shows" value={mode} of={[['still', 'Up close'], ...(has ? [['model', 'Full model'] as const] : []), ['play', <><Icon key="i" n="play" size={18} />See it work</>]]} go={go} />
         <div className="g-play-tools">
