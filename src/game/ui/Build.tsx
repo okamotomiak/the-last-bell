@@ -13,7 +13,7 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runIssue, type Blueprint, type RunIssue, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
+import { RISE, ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runIssue, type Blueprint, type Piece, type RunIssue, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
@@ -25,6 +25,7 @@ import { chosen, grouped } from '../groups.ts';
 import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
 import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, removePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
+import { refit, restep } from '../stairs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
 import { subjectPicture, woodcut } from '../portraits.ts';
@@ -92,6 +93,12 @@ const HOW: Partial<Record<Tool, [mouse: string, touch: string]>> = {
   roof: ['Click to set a roof on its own posts. Point at a post or a beam to lay it on what stands there. Drag for a row.', 'Aim at the ground for a roof on its own posts, or at a post to lay it on top.'], hoarding: ['Point at the top of a wall. It hangs out over the front. Turn it to change the side. Drag for a row.', 'Aim at the top of a wall. It hangs out over the front.'],
   fasten: ['Click a joint. Each click steps through rope, iron or mortar, and none.', 'Tap a joint. Each tap steps through rope, iron or mortar, and none.'], erase: ['Click anything to take it away for a full refund.', 'Tap anything to take it away for a full refund.'],
 };
+/** Steps of stairs that stand already, and a way to fit them again once the wall beside them has changed. */
+function StairSize({ p }: { p: Piece }) {
+  const { bp, edit, say } = usePick('bp', 'edit', 'say'), s = useScenario(), n = p.rise ?? 6;
+  const put = (g: ReturnType<typeof refit>) => !g ? say('No wall beside these stairs') : g.error ? say(g.error) : edit(movePiece(g.piece!, s));
+  return <div className="wall-size"><Count label={`Steps, ${(n * RISE.step).toFixed(1)} m`} n={n} min={RISE.min} max={RISE.max} go={v => put(restep(p, v, bp, s))} /><button type="button" className="btn" onClick={() => put(refit(p, bp, s))}>Fit the wall</button></div>;
+}
 const COVER = [[false, 'Wet hides'], [true, 'Slate']] as const, SPANS = [[2, 1], [2, 2], [3, 2], [4, 3]] as const;
 const FAST: Record<FastenKind, string> = { rope: 'Rope', iron: 'Iron', mortar: 'Mortar' };
 
@@ -312,6 +319,7 @@ export function Inspector() {
       {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
       {p?.kind === 'roof' && <p className="figures">Size <b>{spanOf(p).join(' × ')} m</b></p>}
+      {p?.kind === 'stairs' && !p.cut && !p.fixed && <StairSize p={p} />}
       {p?.kind === 'roof' && !p.fixed && <Seg label="Covering" value={!!p.slate} of={COVER} go={slate => edit(b => ({ ...b, pieces: b.pieces.map(q => q.id === p.id ? reroof(q, slate) : q) }))} />}
       {fitting && !animal(fitting.kind) && <p className="joints">{connections?.length ? (triggers(fitting.kind) ? 'Pulls ' : fitting.drop ? 'Held by ' : 'Linked to ') + connections.join(', ') : fitting.kind === 'slide' ? (fitting.follow ? 'Responds to gate orders' : 'Individual control') : fitting.drop ? 'Rolls downhill automatically' : 'No trigger cord'}</p>}
       {!fitting && !p?.tree && !p?.sling && !p?.cargo && !(p?.kind === 'beam' && p.cut) && <About id={kind==='ladder'?'ladderman':kind} />}

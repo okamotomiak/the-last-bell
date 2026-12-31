@@ -268,20 +268,12 @@ piece('gates', 'bridge', [['Moves in', '2.8 s']], {
   know: { text: 'At Caerlaverock Castle in Scotland the oak from the moat bridges survived because it stayed wet. Its tree rings told historians when the castle was built, around 1270, and dated an older castle nearby.', source: 'Dendrochronicle', url: 'https://dendrochronicle.co.uk/castle-wood-at-caerlaverock/' },
 });
 
-piece('gates', 'steps', [['Reaches', '0.8 to 1.6 m']], {
-  what: 'Three steps up to a low wall. Soldiers use them when you send them up, and raiders do when they get the chance.',
-  how: ['They stand on the ground with their high end against the wall. Anybody on foot can walk up them.', 'In the Long Siege and in Survival you can send a soldier up while the siege runs. Without steps they can only get up where you placed them.'],
-  steps: ['Build a low wall of stone, one or two courses of block high.', 'Pick Short stairs and point at the side of the wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then [right click|tap] the top of the wall.'],
-  good: ['Getting archers on to a low wall and off again', 'A quick way back to the bell', 'Walls too low for a full flight'],
-  bad: ['The outside of a wall. Raiders walk straight up', 'Axes and fire', 'Walls of more than 1.6 metres'], also: ['stairs', 'block', 'archer'],
-  know: { text: 'The wall walk of Lincoln Castle can be reached by a spiral stair of 64 steps. You would need 22 sets of these.', source: 'Lincoln Castle', url: 'https://lincolncastle.com/explore/medieval-wall-walk' },
-});
-piece('gates', 'stairs', [['Reaches', '2 to 2.8 m']], {
+piece('gates', 'stairs', [['Reaches', '0.8 to 4 m']], {
   what: 'A wooden flight up to a deck or a high wall. With it your soldiers are no longer stuck where you put them.',
   how: ['In the Long Siege and in Survival soldiers can be sent about while the siege runs. They find the stairs themselves and walk round to them.', 'Raiders climb them as well. In the demo the archer goes up and has the better view.'],
-  steps: ['Pick Stairs and point at the edge of a deck or the side of a wall. They turn to face it by themselves.', '[Click|Tap] a soldier during the siege, then [right click|tap] the deck. A green ring shows where they will stand.', 'A red cross tells you why they cannot go, for example when there is no way up.'],
+  steps: ['Pick Stairs and point at a wall or the edge of a deck, or at the ground beside it. They turn to face it and take as many steps as it needs.', 'Choose Set steps for a height of your own. On stairs that stand already you can change the steps, or fit them again after the wall has grown.', '[Click|Tap] a soldier during the siege, then [right click|tap] the deck. A green ring shows where they will stand.', 'A red cross tells you why they cannot go, for example when there is no way up.'],
   good: ['Moving archers to the side that is under attack', 'Bringing wounded people down', 'The inner side of your wall'],
-  bad: ['The outside, where raiders can use them', 'Axes and fire, which cut off whoever is up there'], also: ['steps', 'plank', 'ladder'],
+  bad: ['The outside, where raiders can use them', 'Axes and fire, which cut off whoever is up there'], also: ['block', 'plank', 'ladder'],
   know: { text: 'People often say castle stairs turn clockwise so that defenders had room to swing a sword. Historians have traced the story to writers of the last century or so, and plenty of castles have stairs that turn the other way.', source: 'Newcastle Castle', url: 'https://www.newcastlecastle.co.uk/castle-blog/spiral-stairs' },
 });
 
@@ -1153,7 +1145,7 @@ add('nerve', 'tiring', 'Tiring', 'hold', [['Pikeman', `${LASTS.pikeman} s with o
 
 export const ENTRIES: readonly Entry[] = all;
 /** The fasten tool opens the first kind of joint. */
-export const entryOf = (id: string) => all.find(e => e.id === (id === 'fasten' ? 'rope' : id)) ?? all[0];
+export const entryOf = (id: string) => all.find(e => e.id === (id === 'fasten' ? 'rope' : /* the short stairs of older castles */ id === 'steps' ? 'stairs' : id)) ?? all[0];
 /** Picks the words for a mouse or for a finger. */
 export const words = (t: string, touch: boolean, own: Own = {}) => t.replace(/\[([^\]|]*)\|([^\]]*)\]/g, (_, a: string, b: string) => (touch ? b : a))
   .replace(/\(\{(\w+)\}\)|with \{(\w+)\}/g, (all, a?: string, b?: string) => { const k = hint(a ?? b, own); return k ? all.replace(/\{\w+\}/, k) : ''; }).replace(/ {2,}/g, ' ').replace(/ ([,.])/g, '$1');

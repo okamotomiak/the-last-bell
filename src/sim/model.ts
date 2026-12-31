@@ -233,8 +233,9 @@ export const SPEC: Record<Kind, Spec> = {
   wedge: { size: [0.57, 0.5, 0.5], cost: 5, name: 'Arch stone', pitch: 1, mat: 'stone', shape: 'wedge', blurb: 'Seven of these make an arch that holds itself up.' },
   gate: { size: [2.4, 2.2, 0.24], cost: 16, name: 'Gate', pitch: 2.42, mat: 'wood', shape: 'gate', blurb: 'Slides up and down on your order.' },
   bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
+  // Only in castles from before the stairs could be set to any height. Not in the build bar any more.
   steps: { size: [1.2, 1.2, 1.2], cost: 5, name: 'Short stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a low wall, 0.8 to 1.6 m. Raiders can use them too.' },
-  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck they are aimed at, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
+  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck beside them, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
   roof: { size: [2, 0.7, 2], cost: 8, name: 'Roof', pitch: 2.02, mat: 'wood', shape: 'board', blurb: 'Keeps arrows and flying raiders off whoever stands under it. Heavy stones break it. Nobody can walk on it.', mass: 140 }, // boards and rafters, not a solid block
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
   mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },

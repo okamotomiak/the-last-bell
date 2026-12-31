@@ -1,4 +1,4 @@
-import { buildPicture, subjectPicture } from '../portraits.ts';
+import { buildPicture, categoryPicture, subjectPicture } from '../portraits.ts';
 import type { CSSProperties } from 'react';
 
 // Rows in the shared woodcut sheet. Percentage offsets measure the distance
@@ -75,7 +75,7 @@ export function UnitIcon({ n, size }: { n: string; size: number }) {
 export const BuildIcon = ({ n, size = 48 }: { n: string; size?: number }) =>
   <img className="build-icon" src={buildPicture(n)} alt="" width={size} height={size} draggable={false} />;
 export const CategorySymbol = ({ name }: { name: string }) =>
-  <img className="category-symbol" src={`/ui/categories/${name}.webp`} alt="" width={36} height={36} draggable={false} />;
+  <img className="category-symbol" src={categoryPicture(name)} alt="" width={36} height={36} draggable={false} />;
 export function DifficultyIcon({ level }: { level: 'easy' | 'normal' | 'hard' }) {
   return <Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[level]} size={34} />;
 }
