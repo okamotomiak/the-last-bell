@@ -190,9 +190,9 @@ export const LATE: Record<string, Scenario> = {
     ],
     impacts: [],
     engines: [
-      { id: 'catapult-1', type: 'catapult', x: -3.5, z: 16, t: 24, aim: 'high', hp: 0.6 },
-      { id: 'catapult-2', type: 'catapult', x: 3, z: 17, t: 42, aim: 'bell', hp: 0.6 },
-      { id: 'trebuchet-1', type: 'trebuchet', x: 0, z: 19, t: 18, aim: 'bell', hp: 0.5 },
+      { id: 'catapult-1', type: 'catapult', x: -3.5, z: 16, t: 16, aim: 'high', hp: 0.6 },
+      { id: 'catapult-2', type: 'catapult', x: 3, z: 17, t: 34, aim: 'bell', hp: 1 }, // it stands straight ahead of the starter's mangonel, whose one stone must not settle it
+      { id: 'trebuchet-1', type: 'trebuchet', x: 0, z: 19, t: 10, aim: 'bell', hp: 0.5 },
     ],
     weather: { rain: 0, wind: [0, 0], sky: 'night' },
     starter: null!,
@@ -238,7 +238,7 @@ export const LATE: Record<string, Scenario> = {
     engines: [
       { id: 'ram-1', type: 'ram', x: -2.3, z: 13, yaw: 180, t: 8 },
       { id: 'tower-1', type: 'tower', x: 2.3, z: 13, yaw: 180, t: 30 },
-      { id: 'trebuchet-1', type: 'trebuchet', x: 7.5, z: 24, t: 34, aim: 'bell' },
+      { id: 'trebuchet-1', type: 'trebuchet', x: 7.5, z: 24, t: 28, aim: 'bell' },
     ],
     weather: { rain: 0.8, wind: [2, -3], sky: 'storm' },
     starter: null!,
