@@ -1,7 +1,9 @@
 import sys,json,numpy as np
 from core import *
 from take import *
-from model import P,NAMES
+from model import P,NAMES,rest
+HEAD,FACE_=.445,.272                   # from the middle of the right fist to the middle of the hammer, and from there to its face
+ANVIL=rest('knee-1',(-.43,.595,.38))
 C={}
 def clip(fn):C[fn.__name__]=fn;return fn
 def bend(R,yaw=0,pitch=0,roll=0):
@@ -13,7 +15,7 @@ _g={}
 def low(s,joints):
     """Lowest corner of these parts in every frame, by the joint each corner mostly follows."""
     if not _g:
-        import model;V,_,_,J,W,_=model.cached();_g['x']=[(n,V[J[:,0]==i]-P[n][1]) for i,n in enumerate(NAMES)]
+        import model;V,_,_,J,W,_=model.cached();_g['x']=[(n,(V[J[:,0]==i]-model.S[n])@model.A[n].T) for i,n in enumerate(NAMES)]
     return np.min([np.min(s.R[n][:,1]@v.T,1)+s.p[n][:,1] for n,v in _g['x'] if n in joints and len(v)],0)
 def ground(t,loop):
     """Lifts ankles, knees and trunk to where the ground holds them."""
@@ -23,7 +25,8 @@ def ground(t,loop):
     for i in range(5):
         s=solve(t)
         for k in('-1','1'):t['f'+k][:,1]+=soft(-.004-low(s,('foot'+k,'toe'+k)))
-        t['pel'][:,1]+=soft(-.012-low(s,('pelvis','spine','chest','hip1','hip-1','knee1','knee-1','head','neck')))
+        if 'lpos' in t:t['lpos']=np.broadcast_to(t['lpos'],(t['N'],3)).copy();t['lpos'][:,1]+=soft(-.012-low(s,('hand1',)))*(1-t['left'])
+        t['pel'][:,1]+=soft(-.012-np.minimum(low(s,('pelvis','spine','chest','hip1','hip-1','head','neck')),low(s,('knee1','knee-1'))+.11*np.clip((.6-s.R['spine'][:,1,1])/.4,0,1)))   # flat on his face the anvil at his knee digs in
 def finish(t,loop):
     if 'floor' in t:ground(t,loop)
     s=solve(t);trail(s,t,loop);return s
@@ -55,7 +58,7 @@ def onshoulder(t,N,bob=0.,k=1.):
     """Hammer over the right shoulder, the head behind it, the fist before his chest."""
     s=solve({k:v for k,v in t.items() if k in('N','pel','Rpel','Rsp','Rch','Rnk','Rhd','f1','f-1','Rf1','Rf-1')});Rc=s.R['chest'];pc=s.p['chest'];ch=P['chest'][1]
     g=np.array([-.49,1.17,.42])-ch+np.outer(np.broadcast_to(bob,(N,)),[0,.05,.02]);t['grip']=pc+np.einsum('nij,nj->ni',Rc,g)
-    D=nrm(np.array([-.085,.47,-.50])-np.outer(np.broadcast_to(bob,(N,)),[0,.10,.0]));t['D']=np.einsum('nij,nj->ni',Rc,D);t['slip']=np.full(N,.22)
+    D=nrm(np.array([-.085,.47,-.50])-np.outer(np.broadcast_to(bob,(N,)),[0,.10,.0]));t['D']=np.einsum('nij,nj->ni',Rc,D);t['slip']=np.full(N,.08)
     t['F']=np.einsum('nij,j->ni',Rc,np.array([.38,-.8,-.42]));t['el-1']=np.einsum('nij,j->ni',Rc,np.array([-.9,-.75,-.1]));return s
 def swingarm(t,N,s,amp=1.,out=.12,mid=None):
     a=smooth(t['h1']*t['al'],1,True);m=a.mean(0);a=(m if mid is None else mid)+(a-m)*amp;sh=s.p['arm1'];t['lpos']=sh+a+[out,-.10,.02]
@@ -87,7 +90,7 @@ def idle():
     """Hammer on the shoulder, slow heavy breath, weight from foot to foot, a look round."""
     N=180;L=6.;T=np.arange(N)/FPS;h=T/L*2*np.pi;br=np.sin(3*h);t=stance(N,.255,(.05,16),(-.08,-22));sw=loops(T,L,[(.3,-1),(1.8,-.9),(3.1,1),(4.7,.85)]);yw=loops(T,L,[(.2,0),(.9,18),(1.9,16),(2.8,-4),(3.9,-20),(4.8,-16),(5.6,0)]);nod=loops(T,L,[(0,0),(.9,-3),(2.3,3),(3.9,-3),(5,4)])
     t['pel']=np.stack([.07*sw,-.055-.008*br-.012*np.abs(sw),0*T],-1);t['Rpel']=eul(-6+0*T,4,-3.5*sw);t['Rsp']=eul(-6+yw*.08,8+.8*br,1*sw);t['Rch']=eul(-6+yw*.18,10-2.2*br,4*sw);t['Rnk']=eul(yw*.55,11-1*br,2*sw);t['Rhd']=eul(yw,7+nod,1.5*sw)
-    s=onshoulder(t,N,.25*br);lp=s.p['arm1']+np.stack([.13+.015*br,-.62+.01*br,.06+.02*sw],-1);t['lpos']=lp;t['lR']=eul(8+0*T,-14,10);t['shut']=.55+.1*br;t['left']=0*T;t['el1']=np.array([.9,0,-.6]);t['puff']=-.05+.055*br;return t,dict(loop=True)
+    s=onshoulder(t,N,.25*br);lp=s.p['arm1']+np.stack([.19+.015*br,-.62+.01*br,.06+.02*sw],-1);t['lpos']=lp;t['lR']=eul(8+0*T,-14,10);t['shut']=.55+.1*br;t['left']=0*T;t['el1']=np.array([.9,0,-.6]);t['puff']=-.05+.055*br;return t,dict(loop=True)
 @clip
 def rest():
     """Waiting: the hammer's head on the ground, both hands on the end of the haft, his weight on it."""
@@ -162,17 +165,17 @@ def mend():
     """The smith at work: two taps on the anvil at his knee to bring the rivet round, then up and home with one good blow. Taps .13 and .37 s, the blow .825."""
     N=46;T=np.arange(N)/FPS;hit=.825;t={'N':N}
     kn=keys(T,[(0,.94),(.40,1),(.70,.45),(hit,.35),(1.05,.35),(1.42,.94),(1.5,.94)])
-    t['f1']=np.array([.28,.115,.40]);t['f-1']=np.array([-.27,.115,-.24]);t['Rf1']=eul(6+0*T);t['Rf-1']=eul(-24+0*T,14-6*(1-kn));t['toe-1']=14-6*(1-kn);t['f-1']=np.array([-.27,.15,-.24]);t['kn1']=np.array([.02,0,1.])
-    t['pel']=np.stack([.02+0*T,-.09-.13*kn,.02+.05*(1-kn)],-1);tap=sum(np.exp(-((T-q)/.05)**2) for q in(.13,.37));y=keys(T,[(0,14),(.40,16),(.62,-14),(hit,4),(1.05,4),(1.42,14),(1.5,14)]);p=keys(T,[(0,38),(.40,40),(.62,8),(hit,14),(1.0,16),(1.42,38),(1.5,38)])+2*tap
-    body(t,T,y,p,keys(T,[(0,-6),(.4,-6),(.62,6),(hit,0),(1.5,-6)]),keys(T,[(0,34),(.40,34),(.62,-6),(hit,-2),(1.0,0),(1.42,34),(1.5,34)]),hy=.7)
-    s=solve(t);A=np.einsum('nij,j->ni',s.R['knee1'],np.array([.29,.545,.20])-P['knee1'][1])+s.p['knee1'];up=np.einsum('nij,j->ni',s.R['knee1'],Y);rise=keys(T,[(0,.20),(.13,0),(.24,.24),(.37,0),(.50,.35),(1.4,.30),(1.5,.20)])
-    tilt=rise*1.9;Fa=nrm(-Y-.25*Z+0*A);Da=nrm(np.stack([.80+0*T,.10+tilt,.42+0*T],-1));Fa=nrm(Fa-(Fa*Da).sum(-1,keepdims=True)*Da);ga=A-Da*.53-Fa*.15+np.outer(rise,Y)*.35
-    w=np.array([-.02,1.40,.86]);Dh=nrm(np.array([0.,.90,.43]));Fh=nrm(np.array([0,-.43,.90]));gh=w-Dh*.53-Fh*.15
+    t['f-1']=np.array([-.28,.115,.40]);t['Rf-1']=eul(-8+0*T);t['Rf1']=eul(24+0*T,14-6*(1-kn));t['toe1']=14-6*(1-kn);t['f1']=np.array([.27,.15,-.24]);t['kn-1']=np.array([-.02,0,1.])
+    t['pel']=np.stack([-.02+0*T,-.09-.13*kn,.02+.05*(1-kn)],-1);tap=sum(np.exp(-((T-q)/.05)**2) for q in(.13,.37));y=keys(T,[(0,-4),(.40,-2),(.62,-22),(hit,4),(1.05,4),(1.42,-4),(1.5,-4)]);p=keys(T,[(0,38),(.40,40),(.62,8),(hit,14),(1.0,16),(1.42,38),(1.5,38)])+2*tap
+    body(t,T,y,p,keys(T,[(0,3),(.4,3),(.62,6),(hit,0),(1.5,3)]),keys(T,[(0,34),(.40,34),(.62,-6),(hit,-2),(1.0,0),(1.42,34),(1.5,34)]),hy=.7)
+    s=solve(t);A=np.einsum('nij,j->ni',s.R['knee-1'],ANVIL-P['knee-1'][1])+s.p['knee-1'];up=np.einsum('nij,j->ni',s.R['knee-1'],Y);rise=keys(T,[(0,.20),(.13,0),(.24,.24),(.37,0),(.50,.35),(1.4,.30),(1.5,.20)])
+    tilt=rise*1.9;Fa=nrm(-Y-.25*Z+0*A);Da=nrm(np.stack([.50+0*T,.05+tilt,.85+0*T],-1));Fa=nrm(Fa-(Fa*Da).sum(-1,keepdims=True)*Da);ga=A-Da*HEAD-Fa*FACE_+np.outer(rise,Y)*.35
+    w=np.array([-.02,1.40,.86]);Dh=nrm(np.array([0.,.90,.43]));Fh=nrm(np.array([0,-.43,.90]));gh=w-Dh*HEAD-Fh*FACE_
     ks=[(.44,(-.30,1.02,.42)),(.58,(-.60,1.34,.02)),(.70,(-.46,1.36,.22)),(hit,gh),(.90,gh+[0,-.01,-.02]),(1.0,gh+[-.05,.02,-.14]),(1.15,(-.24,1.04,.42))];gk=keys(T,ks);Dk=nrm(keys(T,[(.44,(.2,.85,.2)),(.58,(-.25,.45,-.85)),(.70,(-.20,.95,-.25)),(hit,Dh),(.90,Dh),(1.0,(-.05,.95,.12)),(1.15,(.25,.85,.35))]));Fk=nrm(keys(T,[(.44,(0,-.3,.9)),(.58,(0,.85,.4)),(.70,(0,.2,.95)),(hit,Fh),(1.15,(0,-.6,.8))]))
     ss=lambda a,b:np.clip((T-a)/(b-a),0,1)**2*(3-2*np.clip((T-a)/(b-a),0,1));m=ss(.39,.54)*(1-ss(1.12,1.42));m=m[:,None]
     t['grip']=smooth(ga*(1-m)+gk*m,.4);t['D']=nrm(smooth(Da*(1-m)+Dk*m,.35));t['F']=nrm(Fa*(1-m)+Fk*m)
     # the left hand holds the rivet on the anvil, then sets it and clears
-    la=A+[.16,.075,-.02];lh=np.array([.30,1.30,.62]);q=(ss(.42,.66)*(1-ss(1.05,1.40)))[:,None];t['lpos']=la*(1-q)+lh*q+np.outer(np.sin(np.pi*q[:,0]),[.05,0,.05]);t['lR']=slerp(eul(-50+0*T,-10,-28),eul(-30+0*T,-80,-20),q[:,0]);t['shut']=.95+0*T;t['left']=0*T;t['el1']=np.array([1.,.1,-.4]);t['el-1']=np.array([-1.,-.25,-.35]);t['shrug']=.9+0*T
+    la=A+[.21,.07,-.03];lh=np.array([.30,1.30,.62]);q=(ss(.42,.66)*(1-ss(1.05,1.40)))[:,None];t['lpos']=la*(1-q)+lh*q+np.outer(np.sin(np.pi*q[:,0]),[.05,0,.05]);t['lR']=slerp(eul(-50+0*T,-10,-28),eul(-30+0*T,-80,-20),q[:,0]);t['shut']=.95+0*T;t['left']=0*T;t['el1']=np.array([1.,.1,-.4]);t['el-1']=np.array([-1.,-.25,-.35]);t['shrug']=.9+0*T
     t['puff']=keys(T,[(0,.03),(.24,-.13),(.42,.04),(.62,-.13),(hit,.02),(1.2,-.1),(1.5,.03)]);return t,dict(loop=False,hit=hit)
 
 
@@ -183,8 +186,8 @@ def tilt(t,T,pel,sp,ch,nk,hd,yaw=None,turn=None,roll=None):
     y=0*T if yaw is None else keys(T,yaw);r=0*T if roll is None else keys(T,roll);u=0*T if turn is None else keys(T,turn);k=lambda q:keys(T,q)
     t['Rpel']=eul(y,k(pel))@eul(0,0,r*.4);t['Rsp']=eul(y,k(sp))@eul(0,0,r*.7);t['Rch']=eul(y,k(ch))@eul(0,0,r);t['Rnk']=eul(y,k(nk))@eul(u*.45);t['Rhd']=eul(y,k(hd))@eul(u)
     for s,x in((-1,-.22),(1,.22)):t['kn'+str(s)]=np.einsum('nij,j->ni',t['Rpel'],np.array([x,0,1.]))
-PALM=np.array([[0,0,-1.],[1,0,0],[0,-1,0]]) # left hand flat on the ground, fingers ahead
-LIE=dict(pel=(0,-.555,.77),g=(-.66,.125,1.40),d=(-.16,.02,1.),f=(1.,0,.16),l=(.70,.075,1.52),f1=(.30,.125,.03),r1=(18,128),f2=(-.25,.12,.02),r2=(-14,126))
+PALM=eul(0.,-90,0) # left fist on the ground, thumb up
+LIE=dict(pel=(0,-.54,.77),g=(-.66,.125,1.40),d=(-.16,.02,1.),f=(1.,0,.16),l=(.70,.075,1.52),f1=(.30,.125,-.05),r1=(18,128),f2=(-.27,.12,-.06),r2=(-14,126))
 def feet(t,T,a,b,ra,rb):
     N=len(T);t['f1']=keys(T,a);t['f-1']=keys(T,b);t['Rf1']=eul(keys(T,[(q[0],q[1][0]) for q in ra]),keys(T,[(q[0],q[1][1]) for q in ra]));t['Rf-1']=eul(keys(T,[(q[0],q[1][0]) for q in rb]),keys(T,[(q[0],q[1][1]) for q in rb]))
 def hold(t,T,g,d,f,left,l,lR,s=.5):
@@ -207,7 +210,7 @@ def fall():
     N=34;T=np.arange(N)/FPS;t={'N':N,'floor':.03};L=LIE;E=T[-1]
     t['pel']=keys(T,[(0,(0,-.07,0)),(.10,(0,-.09,.03)),(.38,(.02,-.41,.33)),(.47,(.02,-.425,.38)),(.74,(.01,-.565,.75)),(.83,(0,-.545,.765)),(.95,L['pel']),(E,L['pel'])])
     tilt(t,T,[(0,6),(.10,3),(.38,22),(.50,38),(.76,90),(.86,87),(E,88)],[(0,9),(.10,0),(.38,28),(.50,48),(.77,88),(.87,84),(E,86)],[(0,12),(.10,-4),(.38,34),(.50,57),(.78,89),(.88,83),(E,86)],[(0,9),(.12,-12),(.38,42),(.52,56),(.79,72),(.89,80),(E,78)],[(0,6),(.13,-22),(.40,46),(.55,40),(.80,66),(.90,78),(E,76)],yaw=[(0,-5),(.12,8),(.40,6),(E,0)],turn=[(0,0),(.5,0),(.85,48),(E,52)],roll=[(0,0),(.12,-6),(.5,4),(E,0)])
-    feet(t,T,[(0,(.27,.115,.10)),(.14,(.27,.115,.10)),(.38,(.28,.16,.05)),(.74,(.30,.135,.03)),(E,L['f1'])],[(0,(-.29,.115,-.10)),(.10,(-.29,.12,-.10)),(.38,(-.27,.16,-.02)),(.74,(-.25,.14,.02)),(E,L['f2'])],[(0,(12,0)),(.12,(12,8)),(.38,(14,82)),(.74,(17,122)),(E,L['r1'])],[(0,(-26,0)),(.10,(-26,10)),(.38,(-18,84)),(.74,(-14,120)),(E,L['r2'])])
+    feet(t,T,[(0,(.27,.115,.10)),(.14,(.27,.115,.10)),(.38,(.28,.16,.05)),(.74,(.30,.135,-.05)),(E,L['f1'])],[(0,(-.29,.115,-.10)),(.10,(-.29,.12,-.10)),(.38,(-.27,.16,-.02)),(.74,(-.27,.14,-.06)),(E,L['f2'])],[(0,(12,0)),(.12,(12,8)),(.38,(14,82)),(.74,(17,122)),(E,L['r1'])],[(0,(-26,0)),(.10,(-26,10)),(.38,(-18,84)),(.74,(-14,120)),(E,L['r2'])])
     hold(t,T,[(0,GUARD['g']),(.12,(-.28,1.0,.44)),(.38,(-.58,.72,.62)),(.55,(-.66,.42,.98)),(.72,(-.67,.15,1.36)),(.80,(-.665,.15,1.40)),(.92,L['g']),(E,L['g'])],[(0,GUARD['d']),(.12,(-.32,.80,.42)),(.38,(-.42,.25,.86)),(.55,(-.28,-.10,.95)),(.70,(-.18,0.,1.)),(.78,(-.16,.06,1.)),(.90,L['d']),(E,L['d'])],[(0,GUARD['f']),(.38,(.3,-.8,.4)),(.60,(.9,-.45,.2)),(.74,L['f']),(E,L['f'])],[(0,1),(.10,1),(.24,0),(E,0)],[(0,(.30,1.0,.50)),(.24,(.55,1.02,.52)),(.40,(.60,.70,.86)),(.58,(.60,.20,1.24)),(.66,(.61,.085,1.32)),(.80,(.67,.075,1.47)),(E,L['l'])],[(0,HANG),(.24,eul(0.,-60,8)),(.60,eul(0.,-88,0)@eul(0,0,0)),(.601,PALM),(E,PALM)])
     t['shut']=keys(T,[(0,.9),(.3,.2),(.6,.0),(E,.25)]);t['puff']=keys(T,[(0,-.02),(.12,-.16),(.4,.03),(.80,-.20),(E,-.10)]);return t,dict(loop=False)
 @clip
@@ -226,7 +229,7 @@ def death():
     N=74;T=np.arange(N)/FPS;t={'N':N,'floor':.03};L=LIE;E=T[-1]
     t['pel']=keys(T,[(0,(0,-.07,0)),(.12,(-.02,-.09,-.04)),(.32,(.0,-.17,.06)),(.62,(.02,-.415,.32)),(.72,(.02,-.40,.33)),(1.10,(.02,-.425,.36)),(1.36,(.02,-.44,.41)),(1.72,(.01,-.565,.755)),(1.82,(0,-.54,.77)),(1.96,L['pel']),(E,L['pel'])])
     tilt(t,T,[(0,6),(.12,-3),(.34,14),(.64,16),(1.1,24),(1.36,36),(1.74,90),(1.84,87),(E,88)],[(0,9),(.12,-9),(.34,20),(.64,24),(1.1,34),(1.36,48),(1.75,88),(1.86,83),(E,86)],[(0,12),(.12,-15),(.34,24),(.66,30),(.85,27),(1.15,42),(1.38,58),(1.76,90),(1.87,82),(2.0,86),(E,86)],[(0,9),(.15,-26),(.36,18),(.66,44),(.86,30),(1.2,58),(1.42,66),(1.77,72),(1.88,80),(E,78)],[(0,6),(.16,-38),(.38,14),(.68,50),(.88,28),(1.22,66),(1.45,70),(1.78,66),(1.89,79),(E,76)],yaw=[(0,-5),(.14,12),(.6,2),(1.2,-3),(E,0)],turn=[(0,0),(1.3,0),(1.8,48),(E,52)],roll=[(0,0),(.14,-9),(.6,2),(1.2,5),(1.5,3),(E,0)])
-    feet(t,T,[(0,(.27,.115,.10)),(.34,(.27,.115,.10)),(.62,(.28,.16,.06)),(1.72,(.30,.135,.03)),(E,L['f1'])],[(0,(-.29,.115,-.10)),(.28,(-.29,.12,-.10)),(.60,(-.27,.16,-.02)),(1.72,(-.25,.14,.02)),(E,L['f2'])],[(0,(12,0)),(.32,(12,12)),(.62,(14,84)),(1.72,(17,122)),(E,L['r1'])],[(0,(-26,0)),(.26,(-26,12)),(.60,(-18,86)),(1.72,(-14,120)),(E,L['r2'])])
+    feet(t,T,[(0,(.27,.115,.10)),(.34,(.27,.115,.10)),(.62,(.28,.16,.06)),(1.72,(.30,.135,-.05)),(E,L['f1'])],[(0,(-.29,.115,-.10)),(.28,(-.29,.12,-.10)),(.60,(-.27,.16,-.02)),(1.72,(-.27,.14,-.06)),(E,L['f2'])],[(0,(12,0)),(.32,(12,12)),(.62,(14,84)),(1.72,(17,122)),(E,L['r1'])],[(0,(-26,0)),(.26,(-26,12)),(.60,(-18,86)),(1.72,(-14,120)),(E,L['r2'])])
     top=(-.03,.80,.80);dn=(.0,-1.,.10)
     hold(t,T,[(0,GUARD['g']),(.12,(-.24,1.02,.42)),(.36,(-.24,1.08,.56)),(.56,(-.06,.88,.76)),(.66,top),(1.12,(-.03,.79,.82)),(1.32,(-.10,.74,.92)),(1.52,(-.40,.40,1.16)),(1.70,(-.64,.15,1.37)),(1.82,L['g']),(E,L['g'])],[(0,GUARD['d']),(.14,(-.36,.80,.30)),(.32,(-.50,.10,.80)),(.50,(-.12,-.75,.60)),(.62,dn),(1.12,(.0,-1.,.12)),(1.32,(-.06,-.90,.42)),(1.52,(-.16,-.36,.92)),(1.68,(-.17,0.,1.)),(1.78,(-.16,.05,1.)),(1.92,L['d']),(E,L['d'])],[(0,GUARD['f']),(.36,(0,-.8,-.4)),(.62,(1.,0,0)),(1.3,(1.,0,0)),(1.6,L['f']),(E,L['f'])],[(0,1),(1.22,1),(1.42,0),(E,0)],[(0,(.3,1.,.5)),(1.22,(.10,.95,.80)),(1.44,(.46,.60,1.06)),(1.62,(.61,.10,1.32)),(1.78,(.67,.075,1.47)),(E,L['l'])],[(0,HANG),(1.22,eul(-20.,-70,0)),(1.56,PALM),(E,PALM)])
     t['shut']=keys(T,[(0,1),(1.2,.9),(1.5,.2),(1.8,.0),(E,.35)]);t['puff']=keys(T,[(0,-.02),(.12,-.15),(.5,.04),(.75,-.14),(1.0,.05),(1.35,-.10),(1.76,-.22),(2.0,-.16),(E,-.19)]);return t,dict(loop=False)

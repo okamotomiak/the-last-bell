@@ -1,13 +1,14 @@
 # The Hellsmith
 
-Work in progress: made for his first model, stopped before the last checks because a new model is on its way.
-
-    node --experimental-strip-types art/infernal/forms.mjs      # writes build/infernal/troll.json; put back public/actors/infernal/host.webp afterwards
-    python3 art/infernal/hellsmith/build.py                      # mesh, skeleton, clips -> public/actors/hellsmith.glb
+    python3 art/infernal/hellsmith/build.py                      # skeleton, weights, clips -> public/actors/hellsmith.glb
     node scripts/pack-models.mjs public/actors/hellsmith.glb
     node --experimental-strip-types art/conditions.mjs hellsmith
 
-- `mesh.py` the old mesh from `art/infernal/build.py`; `model.py` the 38 joints, weights, his shut right fist and the longer hammer. These two belong to the first model.
-- `core.py` turns tracks (torso, feet, both hands, the hammer) into poses, and lets skirt, braids and bellows trail. `clips.py` holds the 23 clips. Both only need the joint places in `model.P`.
+`build.py` reads the bare sculpt from `build/infernal/hellsmith.json`. To write that again, put the GLB of commit f318564a (still without a skin) in `public/actors` and run `node art/infernal/unpack.mjs hellsmith`.
+
+- `seams.py` repairs triangles whose corners lie on different pieces of the texture.
+- `model.py` the 32 joints and the weights. The sculpt has pack, bell, hammer, apron and left glove grown together; they are cut apart here, and what that lays open (arm, thighs, knees, apron) is closed. `S` are the joints in the sculpt, `P` in the upright stance the clips are made in.
+- `core.py` turns tracks (torso, feet, both hands, the hammer) into poses, and lets skirt, bell and bellows trail. `clips.py` holds the 23 clips.
 - `take.py`, `motion.npz` recorded walks and runs (mocap.cs.cmu.edu, free for any use); `bvh.py` reads others.
 - Which blow is used when, and how he takes his stand before a wall, is in `src/game/view/infernal/hellsmith.ts`. Its `MARK` table must follow the clips.
+- The joint `grate` glows: keep its name.

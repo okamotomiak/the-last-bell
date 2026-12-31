@@ -12,7 +12,7 @@ const RUNS: Gait[] = [{ clip: 'Walk', stride: 1.004, upTo: 1.1 }, { clip: 'Run',
 const CLIMB = 2;
 
 /** Where each blow lands, to his left and ahead, 1 being half his height. On a wall that is the face of the hammer, on a man its head. */
-const MARK: Record<string, readonly [number, number]> = { Strike: [-.09, 1.31], Swipe: [-.2, 1.2], Wall: [-.14, .95], WallTop: [-.14, .95], WallHigh: [-.12, .97], StrikeLow: [-.09, 1.21] };
+const MARK: Record<string, readonly [number, number]> = { Strike: [-.09, 1.25], Swipe: [-.16, 1.16], Wall: [-.06, .89], WallTop: [-.06, .89], WallHigh: [-.12, .97], StrikeLow: [-.09, 1.18] };
 const named = new WeakMap<Recording, Map<string, BodyMeta>>(), at = new Float32Array(POSE), C = new Vector3(), Q = new Quaternion(), D = new Vector3();
 /** The piece a note speaks of: "Chopping Post 03". */
 function piece(r: Recording, reason: string | undefined) {
@@ -40,6 +40,8 @@ export function swing(l: Look): Blow {
   const off = (x: number, z: number) => { const dx = (x - mx) / l.size, dz = (z - mz) / l.size, c = Math.cos(turn), k = Math.sin(turn); return [dx * c - dz * k, dx * k + dz * c] as const; };
   if (foe && foe.tick > began - 6 || l.state === 'fight') {
     const aim = foe && foe.tick > began - 6 && where(r, r.bodies[foe.to], began) ? off(at[0], at[2]) : undefined;
+    // on one who lies there the hammer goes all the way down
+    if (aim && 1 - 2 * (at[3] ** 2 + at[5] ** 2) < .6) return { clip: 'StrikeLow', at: aim };
     return { clip: foes % 2 ? 'Strike' : 'Swipe', at: aim };
   }
   // at a wall: the nearest of it to the middle of him, low on rubble, up at a beam, else from the side
@@ -62,16 +64,16 @@ function back(rig: ClipRig, { clip, at }: Blow, most: number, part: number) {
 function move(rig: ClipRig, l: Look) {
   const fallen = l.dead || l.state === 'fallen';
   const blow = l.code === ANIM.strike && !fallen ? swing(l) : undefined;
-  usual(rig, l, { gaits: l.state === 'retreat' ? RUNS : GAITS, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
+  // what he struck last: a blow that killed goes on to its end, and at a wall he steps up again after it
+  const was = !blow && !fallen && l.code === ANIM.move ? l.previous(60) : undefined, end = was?.code === ANIM.strike ? l.before(Math.floor(was.at) - 3) : undefined, last = end?.code === ANIM.strike ? swing(end) : undefined;
+  usual(rig, l, { gaits: l.state === 'retreat' ? RUNS : GAITS, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.strike]: last?.clip ?? 'Strike', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
 
   if (fallen || l.state === 'recovering') return;
   // He takes his stand so that the hammer ends at its mark. At a wall he steps back once and stays there from blow to blow.
   if (blow?.at) {
     if (!blow.wall) back(rig, blow, .32, smooth(l.phase / .35) * (1 - smooth((l.phase - .72) / .28)));
     else back(rig, blow, .5, blow.chained ? 1 : smooth(l.phase / .4));
-  } else if (!l.code) {
-    const was = l.previous(24); if (was?.code === ANIM.strike) { const w = l.before(Math.floor(was.at) - 3), b = w?.code === ANIM.strike ? swing(w) : undefined; if (b?.wall && b.at) back(rig, b, .5, 1 - smooth((l.tick - was.at) / 24)); }
-  }
+  } else if (last?.wall && last.at && l.tick - was!.at < 24) back(rig, last, .5, 1 - smooth((l.tick - was!.at) / 24));
   if (l.code === ANIM.climb) rig.play('Climb', l.phase * CLIMB * rig.seconds('Climb'), 1, true);
   else if (l.code === ANIM.crawl) rig.play('Crawl', l.walked / .9 * rig.seconds('Crawl'), smooth(l.phase / .9), true);
   // everybody at the rope pulls together: see heaveAt

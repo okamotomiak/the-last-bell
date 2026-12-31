@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HostRig, poseHost } from '../src/game/view/infernal.ts';
+import { HostRig, poseHost, hostSkin } from '../src/game/view/infernal.ts';
 import { skinned } from '../src/game/view/infernalPlay.ts';
 import { isInfernalKind } from '../src/sim/roster.ts';
 import { EngineArt } from '../src/game/view/engines.ts';
@@ -47,17 +47,16 @@ function beast(mesh, joints) {
   }
   return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
 }
-/** One of the Host with a skeleton. A joint counts as the nearest of these names above it: head, arm or shoulder, hip or thigh, with L or 1 on its left and R or -1 on its right. */
-function demon(gltf) {
+function demon(gltf, name) {
   const { mesh, rig } = skinned(gltf.scene, gltf.animations), { position, normal, _bones, _blend } = mesh.geometry.attributes;
-  const own = (k) => /^(rider|basket|toll|strip|light|chapel|prop)/i.test(k) ? 0 : /^head/i.test(k) ? 1 : /^(arm|upperarm|shoulder|scapula)/i.test(k) || /^hip.*F$/.test(k) ? (/(-1F?|R)$/.test(k) ? 4 : 3) : /^(hip|thigh)/i.test(k) ? (/(-1|R)$/.test(k) ? 6 : 5) : undefined;
+  const own = (k) => /^(rider|basket|toll|strip|light|chapel|prop)/i.test(k) ? 0 : /^(head|ear|jaw|fuse)/i.test(k) ? 1 : /^(arm|upperarm|shoulder|scapula|wing)/i.test(k) || /^hip.*F$/.test(k) ? (/(-1F?|R)$/.test(k) ? 4 : 3) : /^(hip|thigh)/i.test(k) ? (/(-1|R)$/.test(k) ? 6 : 5) : undefined;
   const slot = (j) => { for (; j; j = j.parent) { const s = own(j.name); if (s !== undefined) return s; } return 2; }, slots = rig.order.map(slot);
   rig.reset(); rig.play('Idle', 0); rig.solve();
   const m = new T.Matrix4(), p = new T.Vector3(), v = new T.Vector3(), sum = new T.Vector3(), turn = new T.Vector3(), regions = [];
   for (let i = 0; i < position.count; i++) {
     const weights = Array(7).fill(0); sum.set(0, 0, 0); turn.set(0, 0, 0);
     for (let k = 0; k < 4; k++) { const w = _blend.getComponent(i, k), j = _bones.getComponent(i, k); if (!w) continue; weights[slots[j]] += w; m.copy(rig.order[j].matrix); sum.addScaledVector(p.fromBufferAttribute(position, i).applyMatrix4(m), w); turn.addScaledVector(v.fromBufferAttribute(normal, i).transformDirection(m), w); }
-    regions.push(weights.indexOf(Math.max(...weights))); position.setXYZ(i, ...sum); normal.setXYZ(i, ...turn.normalize());
+    const slot = weights.indexOf(Math.max(...weights)); regions.push(name === 'soulReaper' && slot === 2 && position.getY(i) < .69 ? (position.getX(i) > 0 ? 5 : 6) : slot); position.setXYZ(i, ...sum); normal.setXYZ(i, ...turn.normalize());
   }
   return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
 }
@@ -66,29 +65,35 @@ function figure(mesh, name) {
     const joints = Object.keys(JSON.parse(mesh.userData.pivots));
     const slots = joints.map(k => {
       if (/^(rider|basket|toll|strip|light|chapel)/.test(k)) return 0;
-      if (/^(head|ear|fuse)$/.test(k)) return 1;
-      if (/^(arm|elbow)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
-      if (/^(hip|knee)/.test(k)) return k.includes('-') ? 6 : 5;
+      if (/^(head|ear|jaw|fuse)/.test(k)) return 1;
+      if (/^(arm|elbow|wrist|wing|tip)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
+      if (/^(hip|knee|ankle)/.test(k)) return k.includes('-') ? 6 : 5;
       return 2;
     });
     const pos = mesh.geometry.attributes.position;
-    const regions = Array.from(mesh.geometry.attributes._joint.array, (joint,i) =>
-      name === 'soulReaper' && pos.getY(i) < .69 && slots[joint] === 2 ? (pos.getX(i) > 0 ? 5 : 6) : slots[joint]);
+    const { bones, weights } = hostSkin(mesh.geometry);
+    const regions = Array.from({length: pos.count}, (_, i) => {
+      const slot = slots[bones.getX(i)];
+      return name === 'soulReaper' && pos.getY(i) < .69 && slot === 2 ? (pos.getX(i) > 0 ? 5 : 6) : slot;
+    });
     const rig = new HostRig(JSON.parse(mesh.userData.pivots));
     poseHost(rig, name, 0, 0, .61, .26, .12, 3, 3, false);
     rig.write(new Float32Array(16 * joints.length), 0);
-    const { normal, _joint, _second, _mix } = mesh.geometry.attributes;
-    const point = new T.Vector3(), other = new T.Vector3();
+    const { normal } = mesh.geometry.attributes;
+    const point = new T.Vector3(), face = new T.Vector3(), sample = new T.Vector3();
     for (let i = 0; i < pos.count; i++) {
-      const a = rig.order[_joint.getX(i)].matrix, b = rig.order[_second.getX(i)].matrix;
-      point.fromBufferAttribute(pos,i);
-      other.copy(point).applyMatrix4(b);
-      point.applyMatrix4(a).lerp(other, _mix.getX(i));
+      point.set(0,0,0);
+      face.set(0,0,0);
+      for (let k = 0; k < 4; k++) {
+        const weight = weights.getComponent(i,k);
+        if (!weight) continue;
+        const matrix = rig.order[bones.getComponent(i,k)].matrix;
+        point.addScaledVector(sample.fromBufferAttribute(pos,i).applyMatrix4(matrix), weight);
+        face.addScaledVector(sample.fromBufferAttribute(normal,i).transformDirection(matrix), weight);
+      }
       pos.setXYZ(i,point.x,point.y,point.z);
-      point.fromBufferAttribute(normal,i);
-      other.copy(point).transformDirection(b);
-      point.transformDirection(a).lerp(other, _mix.getX(i)).normalize();
-      normal.setXYZ(i,point.x,point.y,point.z);
+      face.normalize();
+      normal.setXYZ(i,face.x,face.y,face.z);
     }
     return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
   }
@@ -106,7 +111,7 @@ function figure(mesh, name) {
   for (let i = 0; i < position.count; i++) {
     const weights = Array(7).fill(0);
     for (let k = 0; k < 4; k++) weights[slots[_bones.getComponent(i, k)]] += _blend.getComponent(i, k);
-    regions.push(weights.indexOf(Math.max(...weights)));
+    const slot = weights.indexOf(Math.max(...weights)); regions.push(name === 'soulReaper' && slot === 2 && position.getY(i) < .69 ? (position.getX(i) > 0 ? 5 : 6) : slot);
     if (name === 'guard') {
       v.fromBufferAttribute(position, i);
       const s = v.x < 0 ? -1 : 1,
@@ -353,9 +358,9 @@ async function plate(name, meshes, count, w, h, yaw = 0, pitch = 0) {
 const only = process.argv.slice(2);
 for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb') && (!only.length || only.includes(f.slice(0, -4))))) {
   const name = file.slice(0, -4),
-    host = isInfernalKind(name) && await whole('actors/' + name), drawn = host && host.animations.length ? demon(host) : undefined,
+    host = isInfernalKind(name) && await whole('actors/' + name), drawn = host && host.animations.length ? demon(host, name) : undefined,
     mesh = drawn ? { material: drawn[0].mat, userData: {} } : (await load('actors/' + name)).children[0];
-  if (host && !mesh.material.map) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/host.webp')])) };
+  if (host) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/'+name+'.webp')])) };
   await plate(
     name,
     drawn ?? figure(mesh, name),

@@ -1,6 +1,6 @@
 """Turns tracks (torso rotations, foot and hammer paths) into joint matrices, with cloth, braids and bellows simulated."""
 import numpy as np
-from model import P,NAMES,IX,GRIP,SK,CURL
+from model import P,S as SC,A as AT,PAR,NAMES,IX,GRIP,SK
 FPS=30
 def nrm(a):return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-9)
 def axis(ax,a):
@@ -65,7 +65,7 @@ def aim(par,v0,v1,hint0,hint1):
 def L(n):return np.linalg.norm(P[n][1]-P[P[n][0]][1])
 class Pose:
     """N frames of joint world rotations R[j] and positions p[j]."""
-    def __init__(s,N):s.N=N;s.R={};s.p={};s.move={}
+    def __init__(s,N):s.N=N;s.R={};s.p={};s.move={};s.big={}   # big: scales, in the sculpt's directions
     def put(s,j,R=None,off=None):
         par,piv=P[j]
         if par:
@@ -75,7 +75,7 @@ class Pose:
         s.R[j]=s.R[par] if R is None else R
     def mats(s):
         M=np.tile(np.eye(4),(s.N,len(NAMES),1,1))
-        for i,n in enumerate(NAMES):M[:,i,:3,:3]=s.R[n];M[:,i,:3,3]=s.p[n]-np.einsum('nij,j->ni',s.R[n],P[n][1])
+        for i,n in enumerate(NAMES):T=s.R[n]@AT[n]*s.big.get(n,np.ones((1,1)))[:,None,:];M[:,i,:3,:3]=T;M[:,i,:3,3]=s.p[n]-np.einsum('nij,j->ni',T,SC[n])
         return M
 def solve(t):
     """t: dict of tracks, all optional but N.
@@ -90,10 +90,9 @@ def solve(t):
         kn,e=ik(s.p[hip],foot,L('knee'+S),L('foot'+S),nrm(g('kn'+S,np.array([k*.22,0,1.]))))
         s.R[hip]=aim(0,P['knee'+S][1]-P[hip][1],nrm(kn-s.p[hip]),Z,g('kn'+S,np.array([k*.22,0,1.])));s.put('knee'+S,None)
         s.R['knee'+S]=aim(0,A-P['knee'+S][1],nrm(e-s.p['knee'+S]),Z,s.R[hip]@Z);s.put('foot'+S,g('Rf'+S,I));s.put('toe'+S,s.R['foot'+S]@axis(X,np.radians(-g('toe'+S,0.))))
-    D=nrm(g('D',Z));F=g('F',-Y);grip=g('grip',GRIP*[-1,1,1]);left=g('left',0.);Rl=g('lR',I);lpos=g('lpos',GRIP);slide=g('lslide',-.26);relax=g('relax',1.)
-    fw=nrm(P['hand-1'][1]-P['elbow-1'][1])
+    D=nrm(g('D',Z));F=g('F',-Y);grip=g('grip',GRIP[-1]);left=g('left',0.);Rl=g('lR',I);lpos=g('lpos',GRIP[1]);slide=g('lslide',-.26);relax=g('relax',1.)
     for k in(-1,1):
-        S=str(k);palm=GRIP*[k,1,1];arm='arm'+S;w0=palm-P['hand'+S][1];la,lb=L('elbow'+S),L('hand'+S);pole=nrm(g('el'+S,np.array([k*.8,-.5,-.6])))
+        S=str(k);palm=GRIP[k];arm='arm'+S;w0=palm-P['hand'+S][1];la,lb=L('elbow'+S),L('hand'+S);pole=nrm(g('el'+S,np.array([k*.8,-.5,-.6])))
         f0=nrm(P['hand'+S][1]-P['elbow'+S][1])
         if k<0:tgt=grip;ax=D
         else:
@@ -112,10 +111,8 @@ def solve(t):
         s.R[arm]=aim(0,P['elbow'+S][1]-P[arm][1],nrm(e-s.p[arm]),np.array([k*1.,0,0]),_bend(e-s.p[arm],w2-e,s.R['chest']@np.array([k*1.,0,0]),k));s.put('elbow'+S,None)
         # the forearm takes half of the hand's twist
         base=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),s.R[arm]@np.array([k*1.,0,0]))
-        full=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),on@np.array([k*1.,0,0]));s.R['elbow'+S]=slerp(base,full,np.full(N,.6))
-        s.put('hand'+S,on);sh=g('shut'+S,0.) if k<0 else np.maximum(left,g('shut',0.35))
-        for j,a in zip(('fingers','tips'),CURL):s.put(j+S,s.R[P[j+S][0]]@axis(Z,-k*a*sh))
-        s.put('thumb'+S,s.R['hand'+S]@axis(Z,k*CURL[2]*sh))
+        full=aim(0,P['hand'+S][1]-P['elbow'+S][1],fd,np.array([k*1.,0,0]),on@AT['hand'+S]@AT['elbow'+S].T@np.array([k*1.,0,0]));s.R['elbow'+S]=slerp(base,full,np.full(N,.6))
+        s.put('hand'+S,on)
     # the hammer sits in the right fist and may turn in it
     hp=g('hgrip',np.zeros(3)) if 'hgrip' in t else grip+D*g('slip',0.)[:,None];HD=nrm(g('hD',Z)) if 'hD' in t else D;off=np.einsum('nji,nj->ni',s.R['hand-1'],hp-s.p['hand-1'])-(P['hammer'][1]-P['hand-1'][1]);s.put('hammer',frame(HD,F),off)
     return s
@@ -126,9 +123,8 @@ def trail(s,t,loop):
     """Skirt, braids, bellows and pack follow what the body does."""
     N=s.N;dt=1/FPS;sub=4;laps=3 if loop else 1;g=lambda k,d:np.broadcast_to(np.asarray(t.get(k,d),float),(N,)+np.shape(d));vel=g('vel',np.zeros(3));floor=t.get('floor')
     s.put('pack',s.R['chest']);
-    for q in('bellows','grate'):s.put(q)
+    for q in('bellows','grate','bell'):s.put(q)
     for n,_,_ in SK:s.put('skirt'+n)
-    for k in(-1,1):s.put('braid'+str(k));s.put('ring'+str(k))
     def chain(joints,root,tips,push,stiff,damp,grav=9.):
         """pendulums: joints in order, tips in rest space"""
         pts=[P[j][1] for j in joints]+[tips];ln=[np.linalg.norm(pts[i+1]-pts[i]) for i in range(len(joints))];par=P[joints[0]][0];Rp,pp=s.R[par],s.p[par]
@@ -149,20 +145,23 @@ def trail(s,t,loop):
             v0=nrm(pts[i+1]-pts[i]);h=X if abs(v0[0])<.5 else Z;s.put(j,aim(0,v0,nrm(out[i+1]-out[i]),h,s.R[par]@h) if i==0 else aim(0,v0,nrm(out[i+1]-out[i]),h,s.R[joints[i-1]]@h))
     thigh=[(s.p['hip'+k],s.p['knee'+k],s.p['foot'+k]) for k in('-1','1')]
     for n,x,z in SK:
-        root=np.array([x,.845,z]);tip=np.array([x*1.03,.47,z*(1.0)+.01]);cut=.19 if z>.2 else .2 if z<-.1 else .175
+        root=P['skirt'+n][1];tip=np.array([x*1.22,.50,z*1.12]);cut=.23 if z>.2 else .22 if z<-.1 else .235
         def push(y,f,i):
             for h,k,a in thigh:
                 for A,B,r in((h[f],k[f]+(k[f]-h[f])*.12,cut),(k[f],a[f],cut-.03)):
                     d=B-A;u=np.clip((y-A)@d/(d@d),0,1);c=A+d*u;o=y-c;m=np.linalg.norm(o)
                     if m<r:y=c+o/max(m,1e-6)*r
+            # leather this thick does not fly up: past 40 degrees it stiffens, 62 is the end of it
+            R_=s.R['pelvis'][f];o=s.p['pelvis'][f]+R_@(root-P['pelvis'][1]);w=nrm(y-o);d=R_@nrm(tip-root);g_=np.arccos(np.clip(w@d,-1,1));lim=np.radians(40)
+            if g_>lim:e=nrm(w-(w@d)*d);q=lim+np.radians(22)*(1-np.exp(-(g_-lim)/np.radians(22)));y=o+np.linalg.norm(y-o)*(np.cos(q)*d+np.sin(q)*e)
             return y
         chain(['skirt'+n],root,tip,push,46,3.2)
-    ch=(s.R['chest'],s.p['chest'])
-    def pushb(y,f,i):
-        q=ch[0][f].T@(y-ch[1][f])+P['chest'][1];m=.30-.35*max(0,1.38-q[1]) if q[1]>1.2 else .30;m=max(.30,.315 if q[1]<1.4 else .30)
-        if q[2]<m:q[2]=m;return ch[0][f]@(q-P['chest'][1])+ch[1][f]
+    hips=(s.R['pelvis'],s.p['pelvis'])
+    def pushc(y,f,i):
+        q=hips[0][f].T@(y-hips[1][f])+P['pelvis'][1];m=.36+.12*np.clip(.98-q[1],0,.4)
+        if q[2]<m:q[2]=m;return hips[0][f]@(q-P['pelvis'][1])+hips[1][f]
         return y
-    for k in('-1','1'):chain(['braid'+k,'ring'+k],None,np.array([int(k)*.159,1.393,.33]),pushb,30,3.)
+    chain(['bell'],None,P['bell'][1]+[0,-.30,.05],pushc,16,6.)
     # bellows: a sprung board; pack: rocks on its straps
     p=s.p['chest'];up=s.R['chest'][:,:,1];ac=np.zeros((N,3));v=(np.roll(p,-1,0)-np.roll(p,1,0))*FPS/2 if loop else np.gradient(p,axis=0)*FPS;ac=(np.roll(v,-1,0)-np.roll(v,1,0))*FPS/2 if loop else np.gradient(v,axis=0)*FPS
     load=(smooth(ac,1.2,loop)*up).sum(1);sq=np.zeros(N);x=u=0.;br=g('puff',0.)
@@ -170,5 +169,5 @@ def trail(s,t,loop):
         for f in range(N):
             for q in range(4):a=-260*(x-(br[f] if (lap or loop) else br[0]))-14*u-(1.1*np.clip(load[f],-14,14) if (lap or loop) else 0);u+=a*dt/4;x+=u*dt/4
             x=np.clip(x,-.24,.05);sq[f]=x
-    tilt=sq*np.radians(55);s.put('bellows',s.R['pack']@axis(X,tilt),np.stack([0*sq,sq,0*sq],1))
+    s.put('bellows',s.R['pack']@axis(X,sq*.5));s.big['bellows']=1+sq[:,None]*[.7,1.1,.9]
     return s
