@@ -63,7 +63,7 @@ def reel():
         handR={0: HR, .08: [-.48, 1.10, .36], .17: [-.60, 1.02, .08], .33: [-.40, 1.08, .40], .45: [-.36, 1.10, .42], .61: [-.44, 1.06, .32], .73: [-.36, 1.12, .43], .9: [-.45, 1.06, .30], 1: [-.52, .98, .22]}, poleR={0: PR, .3: [-1, -.5, -.4], .9: [-1, -.5, -.4], 1: PR},
         footL={0: FL, .06: FL, .11: [.26, .22, .15], .165: bL, .97: bL, 1: bL}, soleL={0: SL, .06: SL, .11: [-10, 6, 0], .16: [-14, 4, 0], .2: [0, 4, 0], .34: [0, 4, 0], .43: [-17, 4, 0], .95: [-15, 4, 0], 1: [-6, 6, 0]},
         footR={0: FR, .20: FR, .27: [-.29, .19, -.2], .35: bR, 1: bR}, soleR={0: SR, .14: [16, -14, 0], .22: [14, -18, 0], .34: [0, -46, 0], 1: [0, -46, 0]}, kpoleR={0: [-.42, 0, 1], .35: [-.8, 0, .8], 1: [-.8, 0, .8]})
-    c.drum = keys(t, {0: 0, .14: 0, .33: -9, .42: -9.2, .6: -5, .74: -4.8, .92: -.6, 1: 0}); return c
+    return c
 def hurt():
     c, t = put(15, base={0: B0, .2: [-.03, -.10, -.07], .5: [-.02, -.12, -.05], 1: B0}, pelvis={0: R0['base'], .2: [-4, 9, 2], .5: [2, 6, 1], 1: R0['base']}, spine={0: R0['spine'], .2: [-8, 7, 4], .5: [9, 5, 2], 1: R0['spine']}, chest={0: R0['chest'], .2: [-12, 14, 8], .5: [15, 7, 3], 1: R0['chest']},
         head={0: R0['head'], .13: [-24, -12, 9], .4: [16, -8, 4], 1: R0['head']}, handL={0: HL, .25: [.62, 1.05, .22], .5: [.50, 1.05, .27], 1: HL}, handR={0: HR, .25: [-.52, 1.12, .34], .5: [-.46, 1.12, .36], 1: HR})
@@ -100,13 +100,13 @@ def climb():
         c.hand[s], k = limb(ph, 1.80, .23 * s, .10, .05); c.space[s] = None; c.pole[s] = np.array([[1. * s, -.7, -.35]]).repeat(n, 0); c.wrist[s] = euler(np.stack([-25 + 20 * np.sin(np.pi * k), 0 * t, 0 * t], 1))
         f, k = limb(ph + .5, .66, .19 * s, .20, .06); f[:, 2] -= .10; c.foot[s] = f; c.sole[s] = euler(np.stack([-4 + 22 * np.sin(np.pi * k), 10 * s + 0 * t, 0 * t], 1)); c.kpole[s] = np.array([[.75 * s, 0, 1.]]).repeat(n, 0)
     return c
-LOW = .26; REACH = .66
+LOW = .17; REACH = .66
 def crawl():
     """On his belly under a beam, elbow and knee. The game lays the body down, so here forward is +Y and the ground is at +Z."""
     n = 40; t = np.arange(n) / n; c = still(n); w = 2 * np.pi * t; b = np.sin(w); hold = .6
     def limb(phase, top, x, wide):
         u = (t + phase) % 1; k = np.clip((u - hold) / (1 - hold), 0, 1); e = k * k * (3 - 2 * k); y = np.where(u < hold, top - REACH * u, top - REACH * hold * (1 - e)); return np.stack([np.sign(x) * (abs(x) + wide * np.sin(np.pi * k)), y, LOW - .085 - .07 * np.sin(np.pi * k)], 1), k
-    c.base = np.stack([.03 * b, -.02 + .015 * np.cos(2 * w), np.full(n, .0)], 1); c.R['base'] = euler(np.stack([4 + 0 * t, 6 * b, 7 * b], 1)); c.R['spine'] = euler(np.stack([-8 + 0 * t, -4 * b, -7 * b], 1)); c.R['chest'] = euler(np.stack([-9 + 2 * np.cos(2 * w), -7 * b, -9 * b], 1)); c.R['head'] = euler(np.stack([-46 + 4 * np.cos(2 * w), 8 * b, 6 * b], 1))
+    c.base = np.stack([.03 * b, -.02 + .015 * np.cos(2 * w), np.full(n, -.045)], 1); c.R['base'] = euler(np.stack([4 + 0 * t, 6 * b, 7 * b], 1)); c.R['spine'] = euler(np.stack([-8 + 0 * t, -4 * b, -7 * b], 1)); c.R['chest'] = euler(np.stack([-9 + 2 * np.cos(2 * w), -7 * b, -9 * b], 1)); c.R['head'] = euler(np.stack([-46 + 4 * np.cos(2 * w), 8 * b, 6 * b], 1))
     for s, ph in ((1, 0), (-1, .5)):
         c.hand[s], k = limb(ph, 1.86, .36 * s, .08); c.space[s] = None; c.pole[s] = np.array([[1. * s, -.25, -.1]]).repeat(n, 0); c.wrist[s] = euler(np.stack([-20 + 0 * t, 0 * t, 0 * t], 1))
         f, k = limb(ph + .5, .52, .36 * s, .05); f[:, 2] -= .02; c.foot[s] = f; c.kpole[s] = np.array([[1. * s, .1, .12]]).repeat(n, 0); c.sole[s] = euler(np.stack([62 + 0 * t, 30 * s + 0 * t, 0 * t], 1))
@@ -161,17 +161,17 @@ def death():
     for f, k in ((1, .8), (-1, 1.)): c.foot[f][:, 1] += k * keys(t, {0: 0, 1.18: 0, 1.31: .20, 1.41: .15, 1.55: 0, T1: 0})
     return c
 def run():
-    n = 32; m = W.cycle('35_17', 70, 162, n); LEG = .751; c = still(n); k = W.STRIDE / (m['travel'][0] * LEG); hip = m['hip'] - m['hip'].mean(0)
-    c.base[:, 0] = hip[:, 0] * LEG * .8; c.base[:, 1] = -.10 + hip[:, 1] * LEG * .55; c.base[:, 2] = .02
+    n = 32; m = W.cycle('35_17', 70, 162, n); LEG = .751; c = still(n); k = W.LOPE / (m['travel'][0] * LEG); hip = m['hip'] - m['hip'].mean(0)
+    c.base[:, 0] = hip[:, 0] * LEG * .8; c.base[:, 1] = -.052 + hip[:, 1] * LEG * .8; c.base[:, 2] = .02
     for s, side in ((-1, 'Right'), (1, 'Left')):
-        f = m[side + 'Foot'] - m['hip'] * [1, 0, 1]; c.foot[s][:, 0] = .19 * s + (f[:, 0] - f[:, 0].mean()) * LEG * .8; c.foot[s][:, 1] = .125 + (f[:, 1] - f[:, 1].min()) * LEG * .62; c.foot[s][:, 2] = (f[:, 2] - (m['LeftFoot'] + m['RightFoot'] - 2 * m['hip'])[:, 2].mean() / 2) * LEG * k - .04
-        c.sole[s] = euler([0, 10 * s, 0]) @ W.level(m['r' + side + 'Foot'], .85); c.kpole[s] = np.array([[.3 * s, 0, 1.]]).repeat(n, 0)
-        w = m[side + 'Hand'] - m[side + 'Arm']; w = w - w.mean(0); c.hand[s] = np.array([.56 * s, 1.0, .22]) + w * LEG * np.array([.3, .45, .45])
-    c.R['base'] = euler([11, 0, 0]) @ W.level(m['rHips'], .9); sp = T(m['rHips']) @ m['rSpine1']; c.R['spine'] = euler([5, 0, 0]) @ W.level(sp, .35); c.R['chest'] = euler([6, 0, 0]) @ W.level(sp, .4); c.R['head'] = T(c.R['base'] @ c.R['spine'] @ c.R['chest']) @ euler([2, 0, 0])[None]; return c
+        f = m[side + 'Foot'] - m['hip'] * [1, 0, 1]; c.foot[s][:, 0] = .19 * s + (f[:, 0] - f[:, 0].mean()) * LEG * .8; c.foot[s][:, 1] = .125 + (f[:, 1] - f[:, 1].min()) * LEG * .8; c.foot[s][:, 2] = (f[:, 2] - (m['LeftFoot'] + m['RightFoot'] - 2 * m['hip'])[:, 2].mean() / 2) * LEG * k - .085
+        c.sole[s] = W.flatter(euler([0, 10 * s, 0]) @ W.level(m['r' + side + 'Foot'], .85)); c.kpole[s] = np.array([[.3 * s, 0, 1.]]).repeat(n, 0)
+        w = m[side + 'Hand'] - m[side + 'Arm']; w = w - w.mean(0); c.hand[s] = np.array([.57 * s, 1.08, .28]) + w * LEG * np.array([.35, .55, .6])
+    c.R['base'] = euler([9, 0, 0]) @ W.level(m['rHips'], .9); sp = T(m['rHips']) @ m['rSpine1']; c.R['spine'] = euler([3, 0, 0]) @ W.level(sp, .35); c.R['chest'] = euler([2, 0, 0]) @ W.level(sp, .4); c.R['head'] = T(c.R['base'] @ c.R['spine'] @ c.R['chest']) @ euler([2, 0, 0])[None]; return c
 
 def make(add):
-    add('Run', run(), True, seconds=.72)
+    add('Run', run(), True, seconds=.92)
     add('Strike', overhand(), seconds=1.38, limit=62); add('Gaff', gaff(), seconds=1.38, limit=62); r = reel(); r.dig = keys(np.linspace(0, 1, r.n), {0: 0, .3: 0, .42: 1, .92: 1, 1: 0}); add('Hook', r, seconds=1., limit=62)
-    add('Hit', hurt(), seconds=.45, limit=30); add('Push', heave(), True, seconds=1.5); add('Throw', toss(), seconds=1., limit=55); add('Ring', ring(), True, seconds=1.43); add('Crouch', cower(), True, seconds=3.)
+    add('Hit', hurt(), seconds=.45, limit=30); add('Push', heave(), True, seconds=1.5); add('Throw', toss(), seconds=1., limit=55, damp=12.); add('Ring', ring(), True, seconds=1.43, damp=16.); add('Crouch', cower(), True, seconds=3.)
     add('Climb', climb(), True, seconds=1.2, flat=False, ground=None); add('Crawl', crawl(), True, seconds=.93, extra=np.array([[0, 0, G]]).repeat(40, 0), flat=False, ground=(np.array([0, 0, -1.]), -LOW))
     c = fall(); add('Fall', c, seconds=FALL, over=c.over, rests=True); c = rise(); add('Rise', c, seconds=RISE_S, over=c.over, rests=True); add('Death', death(), seconds=DEATH, flat=False, rests=True)

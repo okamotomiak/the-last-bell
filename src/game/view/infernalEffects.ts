@@ -7,16 +7,19 @@ import { BELFRY, CALL, HOOK } from '../../sim/infernalStats.ts';
 import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { Batch } from './batch.ts';
 import { linkShape } from './chainArt.ts';
-import type { HostRig } from './infernal.ts';
-import type { ClipRig } from './infernalPlay.ts';
 import { HOOK_AWAY } from './infernal/chainFiend.ts';
+import type { HostRig } from './infernal.ts';
+import { ClipRig } from './infernalPlay.ts';
+import { castHook } from './hostMotion.ts';
 
 const { sin, cos, PI, min, max } = Math;
 const ease = T.MathUtils.smoothstep;
 const Y = new T.Vector3(0,1,0), quarter = new T.Quaternion().setFromAxisAngle(Y,PI/2);
 const M = new T.Matrix4(), Q = new T.Quaternion(), R = new T.Quaternion(), scale = new T.Vector3();
+const side = new T.Vector3(), next = new T.Vector3(), DOWN = new T.Vector3(0,-1,0);
+/** from the hook's shackle to its bend, in the model */
+const HOOK_LONG = .6;
 const start = new T.Vector3(), end = new T.Vector3(), dir = new T.Vector3(), p = new T.Vector3();
-const side = new T.Vector3(), next = new T.Vector3();
 const sampled = new Float32Array(POSE);
 const ttl = 5 * HZ;
 function flat(color: number, opacity: number) {
@@ -73,7 +76,6 @@ export class InfernalEffects {
   private sparks=this.batch(new T.IcosahedronGeometry(1),flat(0xffb342,.94),32);
   private smoke=this.batch(new T.IcosahedronGeometry(1,1),flat(0x352925,.22),24);
   private links=this.batch(linkShape.clone(), new T.MeshStandardMaterial({color:0x74675a,metalness:.44,roughness:.48}),96);
-  private hook=this.batch(new T.TorusGeometry(.125,.035,5,12,1.53*PI),new T.MeshStandardMaterial({color:0xa29174,metalness:.4,roughness:.47}));
   private shoes=this.batch(boot(),new T.MeshStandardMaterial({color:0x382f2d,metalness:.3,roughness:.62}));
   private latch=this.batch(new T.TorusGeometry(.068,.02,5,8).scale(.8,1.4,1),new T.MeshStandardMaterial({color:0xb5762a,metalness:.44,roughness:.55}));
   constructor(group:T.Group, redraw:()=>void) {
@@ -139,38 +141,61 @@ export class InfernalEffects {
       if(k<.72)stamp(this.sparks,x+.4*k*cos(a),y+.12+1.6*k*(1-k),z+.4*k*sin(a),k,.027*(1-k));
     }
   }
+  // Position the hook before the skin and shadow palette is written.
+  aim(r:Recording,tick:number,rig:HostRig|ClipRig,world:T.Matrix4,e?:SimEvent) {
+    if(e?.infernal!=='hook' || !e.other || tick-e.tick>=HOOK.ticks || !bodyAt(r,e.other,tick))return;
+    if(rig instanceof ClipRig){
+      // Off his hand at .14, in the mark at a third, point first; home in the last eighth.
+      const k=(tick-e.tick)/HOOK.ticks, flight=min(1,(k-HOOK_AWAY)/(1/3-HOOK_AWAY)), hook=rig.joints.tooth;
+      if(!hook || flight<=0)return;
+      const home=ease(k,.88,1), out=(1-(1-flight)**1.6)*(1-home);
+      end.fromArray(sampled).applyMatrix4(M.copy(world).invert());
+      start.setFromMatrixPosition(hook.world);
+      const gap=dir.subVectors(end,start).length();
+      if(gap<.001)return;
+      dir.divideScalar(gap); side.copy(dir).setY(dir.y+.9*(1-flight)*(1-out)).normalize();
+      rig.place('tooth',p.copy(start).addScaledVector(dir,max(0,gap-HOOK_LONG)*out).setY(start.y+dir.y*max(0,gap-HOOK_LONG)*out+.3*sin(PI*out)*(1-home)));
+      // its parent's turn undone, then from hanging down to lying along the throw
+      Q.setFromRotationMatrix(M.extractRotation(hook.parent!.world)).invert().multiply(R.setFromUnitVectors(DOWN,side));
+      hook.q.slerp(Q,ease(flight,0,.3)*(1-home));
+      return rig.solve();
+    }
+    castHook(rig,(tick-e.tick)/HOOK.ticks,end.fromArray(sampled).applyMatrix4(M.copy(world).invert()));
+  }
   private chain(k:number) {
-    // The hook is off his hand at .14 and bites at a third. It flies in a low
-    // arc with the chain snaking out behind it. Then it comes up taut, and
-    // gives a little between his two hauls. The far end follows the victim's
-    // real position, even when a post or another fighter gets in the way.
-    if(k<HOOK_AWAY)return;
-    const flight=min(1,(k-HOOK_AWAY)/(1/3-HOOK_AWAY)), cast=1-(1-flight)**1.6, jerk=max(0,k-1/3);
-    end.lerpVectors(start,end,cast); end.y+=sin(PI*cast)*.34;
+    // In flight the chain snakes out behind the hook. Then it comes up taut, hums with the bite, and
+    // gives a little between his two hauls.
     const length=dir.subVectors(end,start).length();
     if(length<.04)return;
     dir.divideScalar(length); side.crossVectors(Y,dir).normalize();
-    const n=Math.ceil(length/.111), loose=flight<1 ? .16*(1-.6*flight) : 0;
-    const sag=flight<1 ? .1*length*flight : length*(.012+.05*max(0,sin((k-.64)*PI/.12))*(k>.64 && k<.76 ? 1 : 0));
+    const flight=min(1,max(0,(k-HOOK_AWAY)/(1/3-HOOK_AWAY))), jerk=max(0,k-1/3), n=min(90,Math.ceil(length/.111));
+    const loose=flight<1 ? .16*(1-.6*flight)*min(1,length) : 0;
+    const sag=flight<1 ? .1*length*flight : length*(.012+.05*(k>.64 && k<.76 ? sin((k-.64)*PI/.12) : 0));
     const hum=.035*sin(jerk*150)*Math.exp(-jerk*22);
     const along=(t:number,out:T.Vector3)=>out.copy(start).addScaledVector(dir,length*t)
       .addScaledVector(side,loose*sin(t*9-k*46)*sin(PI*t)).addScaledVector(Y,-sag*4*t*(1-t)+hum*sin(PI*t));
     scale.set(1.72,1.72,1.72);
     for(let i=0;i<n;i++){
-      along(i/n,p); along(min(1,(i+1)/n),next); next.sub(p).normalize();
+      along(i/n,p); along((i+1)/n,next); next.sub(p).normalize();
       Q.setFromUnitVectors(Y,next);
       this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
     }
-    this.hook.put(M.compose(end,Q.setFromUnitVectors(Y,dir),scale.setScalar(1)));
   }
   draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig|ClipRig, world:T.Matrix4, e?:SimEvent) {
     if(code===ANIM.down || tick>=b.died)return;
     const m=world.elements, x=m[12],y=m[13],z=m[14], yaw=Math.atan2(m[8],m[10]);
     const age=e ? tick-e.tick : Infinity;
-    if(b.type==='hellhound' && rig.joints.leash){
-      p.set(-.83,.1,-.64).applyMatrix4(rig.joints.leash.matrix).applyMatrix4(world);
+    if(b.type==='hellhound' && rig.joints.tailEnd){
+      p.copy(rig.joints.tailEnd.origin).applyMatrix4(rig.joints.tailEnd.matrix).applyMatrix4(world);
       const angle=yaw+PI;
       this.mark(1,p.x+.25*cos(angle)-.35*sin(angle),ground(r,x,z,y),p.z-.25*sin(angle)-.35*cos(angle),angle,1.34);
+    } else if(b.type==='cinderborn' && code===ANIM.wall && rig.joints.wick){
+      const wick=rig.joints.wick;
+      start.copy(wick.origin).applyMatrix4(wick.matrix).applyMatrix4(world);
+      for(let i=0;i<6;i++) {
+        const f=(tick*2+i*11)%31/31;
+        stamp(this.sparks,start.x+.14*f*sin(i*4),start.y+.32*f,start.z+.1*f*cos(i*4),i,.031*(1-f));
+      }
     } else if(b.type==='gargoyle' && (code===ANIM.wall || code===ANIM.roof || code===ANIM.strike)) {
       this.mark(3,x,ground(r,x,z,y),z,yaw,2.7+.42*cos(tick*8/HZ),1.95);
     } else if(e?.infernal==='soul' && age<2*HZ) {
@@ -180,16 +205,17 @@ export class InfernalEffects {
       const foot=fallen?fy-fallen.dims[0]-fallen.dims[1]:ground(r,fx,fz,fy);
       this.mark(0,x+(fx-x)*k-.5, max(0,y+(foot-y)*k)+.05,z+(fz-z)*k,0,k*1.7);
       if(age<HZ && rig.joints.chapel) {
-        end.set(-.38,.48,.16).applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
+        end.copy(rig.joints.chapel.origin);end.y-=.397;end.applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
         for(let i=0;i<6;i++) {
           const t=ease(age-i*2,0,HZ-10);
           stamp(this.sparks,fx+(end.x-fx)*t,fy+(end.y-fy)*t+.6*sin(t*PI),fz+(end.z-fz)*t,0,.061*sin(t*PI));
         }
       }
-    } else if(e?.infernal==='hook' && rig.joints.elbow1 && code===ANIM.pull && age<HOOK.ticks && e.other && bodyAt(r,e.other,tick)) {
-      start.set(.47,.77,.165).applyMatrix4((rig.joints.hand1??rig.joints.elbow1).matrix).applyMatrix4(world);
-      end.fromArray(sampled);
-      this.chain(age/HOOK.ticks);
+    } else if(b.type==='chainFiend' && code===ANIM.pull && rig.joints.tooth && rig.joints.grip && (rig instanceof ClipRig ? e?.infernal==='hook' && age<HOOK.ticks : (rig as HostRig).joints.tooth.offset.lengthSq()>.0001)) {
+      start.copy(rig.joints.grip.origin).applyMatrix4(rig.joints.grip.matrix).applyMatrix4(world);
+      const hook=rig.joints.tooth;
+      end.copy(hook.origin).applyMatrix4(hook.matrix).applyMatrix4(world);
+      this.chain(e?.infernal==='hook' ? age/HOOK.ticks : 1);
     } else if(e?.infernal==='call' && code===ANIM.shoot && age<CALL.ticks && e.other && bodyAt(r,e.other,tick)) {
       const k=age/CALL.ticks;
       for(let i=0;i<3;i++) {
