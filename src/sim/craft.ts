@@ -6,7 +6,7 @@ export const ROCK = { mass: 30, speed: 15, near: 3.8, reach: 18, /** metres it s
 /** His strength: what each move takes, and how it comes back once he has rested for `pause` seconds. */
 export const MIGHT = { full: 100, pause: 1.5, perSecond: 7, heave: 18, stop: 26, /** each second */ hold: 6, hurl: 12, aside: 22, /** kept for stones while an engine of theirs can still throw one */ keep: 44, /** all the pieces a siege giant throws at once */ ward: 22, /** at this he is worn out, and until that he rests */ worn: 14, again: 34 } as const;
 /** Fallen stones he picks up: from how far, how heavy at the most for one and for two, and from what weight on he calls another mage to help him. */
-export const FALLEN = { reach: 5, least: 25, one: 340, two: 680, heavy: 200 } as const;
+export const FALLEN = { /** up to so many kilos it is thrown like any rock of his, without raising it first, if it lies so near */ light: 45, small: 7, near: 2.8, reach: 5, least: 25, one: 340, two: 680, heavy: 200 } as const;
 /** What it takes out of them to raise a stone of so many kilos, all of them together. */
 export const toRaise = (kg: number) => Math.round(2 + kg / 14);
 /** What he shows, and how many ticks each move takes. The rock leaves, and the stone is caught, at `HIT` of the move, as in his clips. */
