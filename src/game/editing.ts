@@ -6,7 +6,7 @@ import {
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
 
 import type { BuildingSupplies } from '../sim/village.ts';
-import { previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
+import { footOf, previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { stoneFloors } from '../sim/village.ts';
@@ -150,7 +150,24 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
   const hit = a.id ? bp.pieces.find(p => p.id === a.id) : undefined, on = hit && Math.abs(a.n[1]) < 0.5 ? Math.max(a.y, hit.y + aabbHalf(obb(hit))[1]) : a.y;
   return within(bp.pieces, on).length < bp.pieces.length ? { ...s, on } : s;
 }
+/** A copied group lines up as one block with what is beside it. Over something it could stand on, its feet go square on that. */
+function copySpot(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, plan: YardCopy): Spot {
+  const c = Math.cos(rad(b.yaw)), s = Math.sin(rad(b.yaw)), hit = a.id ? bp.pieces.find(p => p.id === a.id) : undefined, side = Math.abs(a.n[1]) < 0.5, feet = footOf(plan.pieces), at = (x: number, z: number): Spot => ({ x: r3(x), z: r3(z), yaw: b.yaw, roll: 0 });
+  const all = plan.pieces.map(p => { const h = aabbHalf(obb(p)); return [p.x - h[0], p.x + h[0], p.z - h[2], p.z + h[2]]; }), size: V3 = [0, 1, 0]; for (const i of [0, 2]) size[i] = r3(Math.max(...all.map(v => v[i + 1])) - Math.min(...all.map(v => v[i])));
+  let { x, z } = a;
+  // timber that lies flat goes on top of a post aimed at anywhere, anything else in front of what it is aimed at
+  if (hit && side) { if (hit.kind === 'post' && feet.every(p => p.kind === 'beam' || p.kind === 'plank')) { x = hit.x; z = hit.z; } else { const h = aabbHalf(obb({ kind: 'plank', cut: size, x: 0, y: 0, z: 0, yaw: b.yaw })); x += a.n[0] * h[0]; z += a.n[2] * h[2]; } }
+  if (b.free) return at(x, z);
+  if (plan.pieces.every(p => isTrap(p.kind))) return at(grid(x, GRID), grid(z, GRID));
+  const [sx, sz] = snapped('plank', b.yaw, x, z, bp.pieces, sc, undefined, 0, false, { kind: 'plank', cut: size }), out = [sx, sz];
+  if (hit && b.lift >= 0) {
+    const under = bp.pieces.filter(p => !isTrap(p.kind) && p.kind !== 'roof' && p.kind !== 'brace' && Math.abs(p.y + aabbHalf(obb(p))[1] - (side ? hit.y + aabbHalf(obb(hit))[1] : a.y)) < 0.04).map(p => ({ c: [p.x, p.z], h: aabbHalf(obb(p)) })), near = [PULL, PULL], from = [x, z];
+    for (const p of feet) { const o = [p.x * c + p.z * s, p.z * c - p.x * s], h = aabbHalf(obb({ ...p, yaw: p.yaw + b.yaw })); for (const u of under) { const d = [0, 1].map(i => u.c[i] - o[i] - from[i]); if ([0, 1].some(i => Math.abs(d[i]) > u.h[i * 2] + h[i * 2])) continue; for (const i of [0, 1]) if (Math.abs(d[i]) < near[i]) { near[i] = Math.abs(d[i]); out[i] = from[i] + d[i]; } } }
+  }
+  return at(out[0], out[1]);
+}
 function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
+  if (b.tool === 'logroll' && b.wall?.plan instanceof YardCopy) return copySpot(b, a, bp, sc, b.wall.plan);
   if (b.tool === 'logroll' && (b.wall?.swing || b.wall?.plan || b.wall?.deadfall))
     return {x: b.free ? a.x : grid(a.x, GRID), z: b.free ? a.z : grid(a.z, GRID), yaw:b.yaw, roll:0};
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
@@ -200,7 +217,7 @@ export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']):
 }
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
   if (b.tool === 'logroll' && b.wall?.plan) {
-    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc, b.supplies);
+    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc, b.supplies, { on: to.on, lift: b.lift, kind: b.fastenWith });
     if (!ghosts.length) return [{error: error || 'Invalid trap blueprint'}];
     if (!error) ghosts[0].assembly = { base: bp, next, copied: b.wall.plan instanceof YardCopy };
     return ghosts;

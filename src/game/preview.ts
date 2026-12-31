@@ -43,7 +43,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const left = typeof remaining === 'number' ? Math.floor(remaining) : remaining;
   const change = delta < 0 ? `Refund ${-delta}` : delta === 0 && moving ? 'No charge' : `${delta} credits`;
   const balance = typeof left !== 'number' ? '' : left < 0 ? ` · ${-left} over` : ` · ${left} left`;
-  const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'} ${copied ? 'copied' : valid[0].assembly ? 'from plan' : 'added automatically'}` : '';
+  const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'}${copied ? '' : valid[0].assembly ? ' from plan' : ' added automatically'}` : '';
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
   const detail = [rack, joints, star].filter(Boolean).join(' · ');
   const supply = !moving && valid.some(g => isStone(g.piece?.kind)) &&
