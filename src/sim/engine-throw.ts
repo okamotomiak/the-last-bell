@@ -301,7 +301,10 @@ export class Throw {
     const put = (b: Body, s: number, low = false) => {
       // The crew guesses once, before it winds, where a target will be when the shot gets there. After that the aim is locked.
       let p = S.pos(b); const u = b.kind === 'unit' ? U.of(b) : undefined, lv = b.rb.linvel(), T = K.flat ? dist(p, at) / K.speed : 1.6, g = (n: number) => S.rand(e.i * 101 + 7, e.shots * 8 + n);
-      const lead = (T + this.toWind(e, K)) * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1); p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      let lead = (T + this.toWind(e, K)) * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1);
+      // somebody who comes on is met at the edge of its reach, not where he would be too close for it
+      const far = (t: number) => Math.hypot(p[0] + lv.x * t - at[0], p[2] + lv.z * t - at[2]), near = K.min + 0.5, full = lead; if (far(0) > near) for (let n = 9; n >= 0 && far(lead) < near; n--) lead = (full * n) / 10;
+      p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
       if (u && vast(u)) p = add(p, flank(u));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.flat ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
