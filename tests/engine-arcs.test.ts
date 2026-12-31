@@ -23,6 +23,25 @@ const wall = (n: number, z: number) => Array.from({ length: n }, () => row('ston
 const yard = (list: ReturnType<typeof wall>, more: Partial<Blueprint> = {}) => { const d = D('sandbox', list); return { ...d, ...more, pieces: [...d.pieces, ...(more.pieces ?? [])] }; };
 const guard = (x: number, z: number) => ({ id: 'guard-1', kind: 'guard' as const, x, y: 0, z, yaw: 0 });
 
+test('player ballista replay turns through the wider arc before winding and holds steady', () => {
+  const s = { ...box, engines: [spec('catapult', 9, 1)] };
+  const bp = yard([], { pieces: [P('ballista-1', 0, 0.45, -2)], units: [guard(0, -3.2)] });
+  const sim = new Simulation(RAPIER, bp, s), rec = newRecording(1, bp, s);
+  try {
+    for (let t = 0; t < 12 * HZ; t++) sim.step();
+    const { bodies, frames, aims } = sim.drain();
+    for (const b of bodies) rec.bodies[b.slot] = b;
+    Object.assign(rec, { frames, aims });
+    const idx = indexOf(rec), note = aims.find(a => a.id === 'ballista-1')!;
+    assert.ok(note);
+    const degrees = (t: number) => idx.turn(note.id, t, 0, -2, 0) * 180 / Math.PI;
+    const lock = degrees(note.tick + 5);
+    assert.ok(lock > 65 && lock < 80, String(lock));
+    assert.ok(Math.abs(lock - degrees(note.tick - HZ) - 30) < 2);
+    assert.equal(degrees(note.fireAt - 1), lock);
+    assert.equal(idx.tilt(note.id, note.tick + 40), idx.tilt(note.id, note.fireAt - 1));
+  } finally { sim.free(); }
+});
 test('a ballista shoots at what its crew can see, and never tips past its stand', () => {
   const s = { ...box, engines: [spec('catapult', 0, 14)] }, at = { pieces: [P('ballista-1', 0, 0.45, -2)], units: [guard(0, -3.2)] };
   const open = run(yard([], at), s), shut = run(yard(wall(4, 0.6), at), s);

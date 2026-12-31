@@ -20,9 +20,10 @@ test('the shape drawn is the one they shoot by', () => {
   assert.equal(bowFan('mountedArcher', false, [1, 0, 2], 1, 0)!.hi, SIGHT);
   assert.equal(bowFan('guard', false, [0, 0, 0], 0, 0), null);
   const home = engineFan('ballista', false, 0, 0, 0)!, raid = engineFan('ballista', true, 0, 0, 0)!;
+  assert.deepEqual([home.lo, home.hi, home.half, raid.hi], [2, 30, Math.PI / 2, 40]);
   assert.deepEqual([home.lo, home.hi], [HOME_BALLISTA.min, HOME_BALLISTA.max]);
   assert.ok(Math.abs(home.half - HOME_BALLISTA.arc * Math.PI / 180) < 1e-9);
-  assert.equal(raid.hi, KIT.ballista!.max); assert.equal(raid.half, Math.PI);
+  assert.equal(raid.hi, KIT.ballista!.max); assert.equal(raid.half, Math.PI / 2);
   for (const type of ['ram', 'tower', 'bastion', 'rocks', 'stone']) assert.equal(engineFan(type, true, 0, 0, 0), null);
 });
 test('every shot strays more the further it goes', () => {

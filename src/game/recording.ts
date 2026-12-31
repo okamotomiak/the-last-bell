@@ -656,6 +656,16 @@ export class Index {
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
   turn(id: string, tick: number, x: number, z: number, yaw: number): number {
+    // Use the actual crew motion, including pauses and reversals. Older recordings use aim notes.
+    const slot = this.slot.get(id), body = slot === undefined ? undefined : this.r.bodies[slot];
+    if (slot !== undefined && body?.type === 'ballista') {
+      const fi = frameAt(this.r, tick), a = this.r.frames[fi], b = this.r.frames[fi + 1];
+      const start = a?.traverse?.[slot], end = b?.traverse?.[slot];
+      if (start !== undefined || end !== undefined) {
+        const from = start ?? 0;
+        return end === undefined || b.tick <= a.tick ? from : from + (end - from) * (tick - a.tick) / (b.tick - a.tick);
+      }
+    }
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
     return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
@@ -664,8 +674,11 @@ export class Index {
   tilt(id: string, tick: number): number {
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
-    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, hypot2(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
-    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / 45);
+    // Finish tipping before the winch starts, then hold even if the crew is delayed.
+    const slot = this.slot.get(id), body = slot === undefined ? undefined : this.r.bodies[slot];
+    const locked = body?.type === 'ballista';
+    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, hypot2(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (locked ? 1 : 1 - ease((tick - n.fireAt - 60) / 60)) : 0);
+    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / (locked ? 30 : 45));
   }
   private lit = new Map<string, [number, [number, number, number]]>();
   /** Where on an engine its latest fire began, in the engine's own frame. */
