@@ -108,7 +108,8 @@ export function defense(s: Scenario) {
         units.push(['guard', side * 4.4, -1.9], ['archer', side * 3.7, 1.5], ['archer', side * 4.7, 1.5], ['archer', side * 5.7, 1.5]);
       }
       pieces.push(['gate', 0, -4.2]);
-      units.push(['knight', 0, -2.2], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]);
+      // crews turn before they wind, so fewer bolts fly and more of the big ones reach the gate: two more knights meet them there
+      units.push(['knight', 0, -2.2], ['knight', -1, -2.6], ['knight', 1, -2.6], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]);
       break;
     case 'Stair Village':
       // a post wall across the gap with a gate, everyone else on the terraces behind timber shields

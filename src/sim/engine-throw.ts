@@ -43,6 +43,10 @@ export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, speed: 34, max: 30
 export const TIP = 15;
 /** What an engine of this side throws, how far and how far round. Nothing for one that does not throw. */
 export const kitOf = (type: string, side?: 'raid' | 'home') => side !== 'raid' && type === 'ballista' ? HOME_BALLISTA : side === 'raid' && type === 'volley' ? RAID_VOLLEY : KIT[type as EngineType];
+/** Raiders step out of the way of a shot this many ticks before it goes, not for all the time the engine is wound. */
+const ASIDE = 100;
+/** A crew that loses its mark in smoke holds the shot this many ticks, then unlocks and starts again. */
+const PATIENCE = 4 * HZ;
 /** How many ticks of a trebuchet's swing the picture gets. */
 const KEEP = 220;
 /** Shots without effect before a crew tries something else. */
@@ -84,6 +88,8 @@ export class Throw {
     // Leave a quarter metre for the carriage to settle and recoil.
     return distance >= K.min && distance <= K.max - 0.25 && !!this.lay(e, K, bell);
   }
+  /** Seconds until it is wound. */
+  private toWind(e: Engine, K: Kit) { return e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0; }
   private wind(): V3 { const w = this.S.weather.wind; return [w[0] * WIND, 0, w[1] * WIND]; }
 
   // Turn before winding. Refresh the mark during a long swing and once
@@ -127,10 +133,19 @@ export class Throw {
     if (e.work < 1 || S.tick < e.next || !e.pick) return;
     // A stone crew can wait for friends to clear the lane, but cannot redirect a wound shot.
     if (e.side === 'raid' && !K.flat && this.crowded(e, K, e.pick.to) && e.held++ < 240) return;
-    e.held = 0;
+    if (this.veiled(e, K, e.pick)) { if (++e.veil > PATIENCE) { e.held = e.veil = 0; e.work = 0; e.pick = null; } return; }
+    e.held = e.veil = 0;
     this.loose(e, K, e.pick);
     // Keep the lock if payment for the shot failed.
     if (e.work < 1 || e.swinging || e.burst) e.pick = null;
+  }
+  /** Smoke hides the people it is locked on: from the bow of a flat engine, or for a thrower from everybody on its side. */
+  private veiled(e: Engine, K: Kit, k: Pick) {
+    const S = this.S, U = S.units, b = k.who ? S.body(k.who) : undefined; if (b && b.kind !== 'unit') return false;
+    if (K.flat) return S.shots.shrouded(add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]), k.to);
+    if (!b || (e.side === 'raid' && e.type === 'trebuchet')) return false; // the same exceptions as for choosing a mark
+    const eyes = U.list.filter(u => u.side === e.side && able(u) && u.state !== 'retreat'), mark: V3 = [k.to[0], k.to[1] + 0.3, k.to[2]];
+    return eyes.length > 0 && eyes.every(u => S.shots.shrouded(U.eye(u), mark));
   }
   /** Puzzle shots: exact target, exact moment, or not at all. */
   private scripted(e: Engine, K: Kit) {
@@ -147,7 +162,7 @@ export class Throw {
   spent(e: Engine) { const L = e.spec?.shots; return this.E.lame(e) || !!L?.length && L.every(s => tickOf(s.t) - Math.round(s.flight * HZ) < this.S.tick); }
   lanes(): Lane[] {
     const S = this.S, out = this.coming.filter(l => l.eta >= S.tick && this.E.find(l.id)); this.coming = out; const more: Lane[] = [];
-    for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.flat, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.way.T * HZ) }); }
+    for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); if (((1 - e.work) * K.cad * HZ) / e.rate > ASIDE) continue; more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.flat, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.way.T * HZ) }); }
     return more.length ? [...out, ...more] : out;
   }
 
@@ -284,9 +299,9 @@ export class Throw {
   private homeTargets(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body | null; p: V3; s: number }[] = [], own = K.flat ? [] : this.standing().map(b => S.pos(b));
     const put = (b: Body, s: number, low = false) => {
-      // Estimate flight lead once, before winding.
+      // The crew guesses once, before it winds, where a target will be when the shot gets there. After that the aim is locked.
       let p = S.pos(b); const u = b.kind === 'unit' ? U.of(b) : undefined, lv = b.rb.linvel(), T = K.flat ? dist(p, at) / K.speed : 1.6, g = (n: number) => S.rand(e.i * 101 + 7, e.shots * 8 + n);
-      const lead = T * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1); p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      const lead = (T + this.toWind(e, K)) * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1); p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
       if (u && vast(u)) p = add(p, flank(u));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.flat ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
@@ -303,7 +318,7 @@ export class Throw {
   private crowds(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, U = S.units, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), home = e.side === 'home', want = home ? toldCrew(U, e) : null, ramp = home ? null : this.craft.landing(), foes = this.people(home ? 'raid' : 'home').filter(u => !u.mem.hidden && u.pose !== ANIM.hide), out: { b: Body | null; p: V3; s: number }[] = [];
     for (const k of this.knots(foes)) {
-      const u = U.of(k.b!)!, lv = u.b.rb.linvel(), T = dist(k.p, at) / K.speed, lead = vast(u) ? T : T * judged(S.rand(e.i * 101 + 7, e.shots * 8 + 6), S.rand(e.i * 101 + 7, e.shots * 8 + 7), false);
+      const u = U.of(k.b!)!, lv = u.b.rb.linvel(), T = dist(k.p, at) / K.speed + this.toWind(e, K), lead = vast(u) ? T : T * judged(S.rand(e.i * 101 + 7, e.shots * 8 + 6), S.rand(e.i * 101 + 7, e.shots * 8 + 7), false);
       const p: V3 = [k.p[0] + lv.x * lead, lies(u) ? heart(u) : k.p[1], k.p[2] + lv.z * lead], D = Math.hypot(p[0] - at[0], p[2] - at[2]);
       if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad || (home && this.friends(p, .6)) || (home && u.id !== want && D > (k.n >= HOLD.many ? HOLD.near : HOLD.last))) continue;
       out.push({ b: u.b, p, s: home && u.id === want ? 100 : 10 + 1.6 * k.n + (ramp && Math.hypot(p[0] - ramp.to[0], p[2] - ramp.to[2]) < CLEAR ? 6 : 0) - (vast(u) ? 12 : 0) - (u.type === 'villager' ? 4 : 0) - D * .08 });
