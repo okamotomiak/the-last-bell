@@ -245,7 +245,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift, b.wall?.arch);
   if (isUnitTool(b.tool)) {
-    const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' ? 2 : b.tool==='troll' || b.tool==='zombear' || b.tool==='siegeGiant' || b.tool==='harpy' ? 1.3 : b.tool==='mountedArcher' || b.tool==='griffinKnight' || b.tool==='wyvern' ? 2 : .8;
+    const spacing = b.tool==='dornak' ? 3 : b.tool==='golem' || b.tool==='infernalGolem' ? 2 : b.tool==='troll' || b.tool==='pitLord' || b.tool==='zombear' || b.tool==='siegeGiant' || b.tool==='harpy' ? 1.3 : b.tool==='mountedArcher' || b.tool==='griffinKnight' || b.tool==='wyvern' ? 2 : .8;
     const units = [...(bp.units ?? [])], count = hireCount(b.tool);
     const spots = Math.min(13, 1 + Math.floor(L / spacing + 0.3));
     const orders = Math.max(1, Math.floor(spots / count));

@@ -16,6 +16,7 @@ import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
 import { chargesBefore, crack } from './fuse.ts';
 import { releaseSmoke } from './smoke.ts';
+import { infernal } from './infernal.ts';
 import { KNIVES } from './grapplerGear.ts';
 import { CELL, HEADROOM, STEP } from './nav.ts';
 
@@ -554,21 +555,38 @@ export function rush(us: Units, u: Person): boolean {
     if (k >= LEAPS && k < TAKES.fuse) { u.face = null; u.b.rb.setLinvel({ x: +m.ax!, y: u.b.rb.linvel().y, z: +m.az! }, true); } // walls and people still stop it
     if (k < TAKES.fuse) return true;
     m.blown = 1; m.step = null; const p: V3 = [u.x, us.feet(u) + .6, u.z]; S.emit('blast', u.id, `${label(u.id)} blew up`, p, { power: 1 });
-    for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; if (o.type !== 'powderGoblin' || o.side !== u.side) us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
+    for (const o of [...us.list]) { if (o === u || o.b.gone || o.state === 'down' || o.mem.hidden) continue; const d = Math.hypot(o.x - p[0], (o.y - p[1]) * .7, o.z - p[2]); if (d > BLAST || !S.shots.sees(p, [o.x, o.y, o.z])) continue; const n = 1 - d / BLAST; if (o.type !== u.type || o.side !== u.side) us.hurt(o, n > .45 ? 2 : 1, u.id, 'Caught in the blast', 'blow', undefined, [o.x - p[0], 0, o.z - p[2]]); if (o.hp > 0) { us.push(o, [o.x - p[0], 0, o.z - p[2]], 2 + 2.6 * n, u.id); if (n > .3) us.topple(o, 'Blown off their feet', u.id); } }
     burst(S, p, u.id); crack(S, p, u.id, MASONRY, BREACH);
-    us.hurt(u, 99, u.id, 'Blown up by its own keg', 'burn'); return true;
+    us.hurt(u, 99, u.id, u.type === 'cinderborn' ? 'Burst into cinders' : 'Blown up by its own keg', 'burn'); return true;
   }
   const reach = u.side === 'home' ? 9 : 40, crowd = (o: Person) => us.list.filter(k => k.side !== u.side && able(k) && !k.mem.ride && far(k, o) < 2).length;
   if ((t + u.i) % 12 === 0 || !m.mark) { let best = -1e9, f: Person | undefined; for (const o of us.list) { if (o.side === u.side || !able(o) || o.mem.ride || o.mem.hidden || unseen(o, u) || far(o, u) > reach || us.perched(o)) continue; const s = crowd(o) * 5 - far(o, u); if (s > best) { best = s; f = o; } } m.mark = f?.id ?? null; }
-  const f = m.mark ? us.find(m.mark as string) : undefined; if (!f || !able(f)) return false; busy(u);
+  const mark = m.mark ? us.find(m.mark as string) : undefined, f = mark && able(mark) ? mark : undefined;
+  // With no crowd on the ground, a Cinderborn can still blast a route
+  // through the weakest barrier on its way to the bell.
+  const n = S.nav, W = us.war, barred = u.side === 'raid' && !W.reach(u);
+  if (!f && (u.type !== 'cinderborn' || !barred)) return false;
+  busy(u);
   // nobody with a keg on its back runs into another's blast
-  const lit = us.list.find(o => o !== u && o.type === 'powderGoblin' && o.mem.step === 'fuse' && able(o) && far(o, u) < BLAST + 1.6);
+  const lit = us.list.find(o => o !== u && (o.type === 'powderGoblin' || o.type === 'cinderborn') && o.mem.step === 'fuse' && able(o) && far(o, u) < BLAST + 1.6);
   if (lit) { m.ax = undefined; us.root(u); u.face = us.at(lit); us.note(u, 'wait', 'Keeping clear of the blast'); return true; }
   // through what gives soonest: a gate before stone, and stone another has cracked before sound stone
   const weak = (id: string) => { const b = S.body(id); return !b || !breakable(b) ? Infinity : 2 + chopTime(b) * (b.kind === 'stone' || b.kind === 'wedge' ? 2 : 1); };
-  const n = S.nav, W = us.war; let x = f.x, z = f.z; if (!W.reach(u) && u.side === 'raid') { if ((t + u.i) % 45 === 0 || m.ax === undefined) { const c = n.path(u.x, u.z, f.x, f.z, .8, u.size, u.seed, { through: weak }), i = c.cells.findIndex(k => n.blocked[u.size][k]); const k = i > 0 ? c.cells[i - 1] : c.cells.at(-1); if (k !== undefined) { m.ax = n.x(k); m.az = n.z(k); } const w = c.cells[i]; m.wx = i > 0 ? n.x(w) : null; m.wz = i > 0 ? n.z(w) : null; } if (m.ax !== undefined) { x = +m.ax!; z = +m.az!; } }
-  us.go(u, { x, z, r: .5, why: 'Running at the crowd' }, { fear: 0 }); u.face = null; us.note(u, 'seek', `Running at ${us.name(f)}`);
-  const d = far(f, u), stuck = Math.hypot(u.x - x, u.z - z) < .7; if ((d < 1.7 && Math.abs(f.y - u.y) < 1.5) || (stuck && far({ x, z }, f) > .7)) { if (!stuck || d < 1.7) m.wx = null; us.go(u, null); step(us, u, 'fuse'); S.emit('smoulder', u.id, `${label(u.id)} lit its fuse`, us.at(u)); }
+  const bell = us.objective(u), goal = f ?? { x: bell[0], z: bell[2] };
+  let { x, z } = goal;
+  if (barred) {
+    if ((t + u.i) % 45 === 0 || m.ax === undefined) {
+      const c = n.path(u.x, u.z, x, z, .8, u.size, u.seed, { through: weak }), i = c.cells.findIndex(k => n.blocked[u.size][k]);
+      const k = i > 0 ? c.cells[i - 1] : c.cells.at(-1);
+      if (k !== undefined) { m.ax = n.x(k); m.az = n.z(k); }
+      const w = c.cells[i]; m.wx = i > 0 ? n.x(w) : null; m.wz = i > 0 ? n.z(w) : null;
+    }
+    if (!f && m.wx == null) return false;
+    if (m.ax !== undefined) { x = +m.ax!; z = +m.az!; }
+  }
+  us.go(u, { x, z, r: .5, why: f ? 'Running at the crowd' : 'Running at the wall' }, { fear: 0 });
+  u.face = null; us.note(u, 'seek', f ? `Running at ${us.name(f)}` : 'Running at the wall');
+  const d = far(goal, u), stuck = Math.hypot(u.x - x, u.z - z) < .7; if ((f && d < 1.7 && Math.abs(f.y - u.y) < 1.5) || (stuck && far({ x, z }, goal) > .7)) { if (!stuck || d < 1.7) m.wx = null; us.go(u, null); step(us, u, 'fuse'); S.emit('smoulder', u.id, `${label(u.id)} lit its fuse`, us.at(u)); }
   return true;
 }
 
@@ -761,7 +779,7 @@ export function irregularsBefore(us: Units) {
     if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
     if (u.type === 'siegeGiant') { if (m.dealt === undefined) brings(us, u); if ((m.stone || m.pieces) && (!able(u) || u.state === 'retreat')) unhand(us, u); const b = m.step === 'bear' ? S.body(m.stone as string) : undefined; if (b) { if (u.mem.hauls) unhand(us, u); else carry(us, u, b, 1); } bears(us, u); }
     if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
-    if (u.type === 'powderGoblin' && m.step === 'fuse' && !able(u)) m.step = null;
+    if ((u.type === 'powderGoblin' || u.type === 'cinderborn') && m.step === 'fuse' && !able(u)) m.step = null;
     if (u.type !== 'stealthGrappler') continue;
     if (m.inSmoke && (t >= Number(m.smokeEnd) || Math.hypot(u.x - Number(m.smokeX), u.y - Number(m.smokeY), u.z - Number(m.smokeZ)) > 2.2)) m.inSmoke = 0;
     if (!able(u)) { m.sly = 0; m.throwing = null; }
@@ -772,10 +790,10 @@ export function irregularsBefore(us: Units) {
 export function jarred(us: Units, u: Person) {
   const m = u.mem, t = us.sim.tick; if (u.type === 'siegeGiant' && (m.step === 'lift' || m.step === 'pitch' && m.holds && Number(m.sound) - u.hp >= PITCH.stops)) { unhand(us, u); m.scour = t + 90; us.note(u, 'breach', 'Lost its grip on the stone'); }
   else if (u.type === 'necromancer' && m.step === 'ring') { m.step = null; m.retry = t + 240; us.note(u, 'wait', 'The ring was broken off'); }
-  else if (u.type === 'powderGoblin' && m.step === 'fuse') { m.step = null; us.topple(u, 'Knocked down before the fuse ran out', null); }
+  else if ((u.type === 'powderGoblin' || u.type === 'cinderborn') && m.step === 'fuse') { m.step = null; us.topple(u, 'Knocked down before the fuse ran out', null); }
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'cinderborn': case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); default: return infernal(us, u); }
 }
 

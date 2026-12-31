@@ -1,13 +1,13 @@
 // Woodcut portraits of the raiders, for the wave list and the card that introduces each new one.
 import { isKind } from '../sim/model.ts';
-import { FIGHTERS } from '../sim/roster.ts';
+import { FIGHTERS, INFERNAL } from '../sim/roster.ts';
 import type { Army } from '../sim/armies.ts';
 import type { Style } from '../sim/commander.ts';
 import type { RaiderType } from '../sim/model.ts';
 // Commanders can be off the field. Their likeness follows the army and tactics, independent of which troops spawn.
 export const commanderPortrait = (army: Exclude<Army, 'zombies'>, style: Style) => `/ui/commanders/${army}-${style}.webp`;
 
-export const PORTRAITS: RaiderType[] = ['warg', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'dornak', 'zombear', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'blackKnight', 'crew', 'torch', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern', 'reliefCavalry', 'giantEagle'];
+export const PORTRAITS: RaiderType[] = [...INFERNAL, 'warg', 'zombie', 'orc', 'orcbow', 'troll', 'golem', 'dornak', 'zombear', 'footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'blackKnight', 'crew', 'torch', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern', 'reliefCavalry', 'giantEagle'];
 export const portrait = (type: string) => ((PORTRAITS as string[]).includes(type) ? `/ui/raiders/${type}.webp` : null);
 // Small portraits share the same crop across the dock, guide and inspectors.
 const toolbarUnits = new Set<string>([...FIGHTERS, 'reliefCavalry', 'giantEagle']);

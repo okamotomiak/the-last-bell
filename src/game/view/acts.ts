@@ -15,7 +15,18 @@ type Cue = readonly [number, SoundName, number, number, number?];
 const swings = (at: number, n: number): Cue => [at, 'knell', [.5, .6, .65, .9][n], n % 2 ? .66 : .72];
 /** Both boots of a dwarf come down, and his engine lets go of what steam is left. */
 const LANDS: readonly Cue[] = [[.01, 'land', .7, .8], [.01, 'dwarfstep', .9, .8], [.02, 'mail', .4, .9], [.25, 'vent', .35, .85]];
+const HAMMER: readonly Cue[] = [[.086,'hammer',.34,1.21],[.245,'hammer',.38,1.15],[.55,'hammer',.83,.71]];
 const ACTS: Record<string, Record<number, readonly Cue[]>> = {
+  imp: { [ANIM.vault]: [[.12,'land',.48,1.34]], [ANIM.strike]: [[.53,'axebite',.28,1.36]] },
+  hellhound: { [ANIM.cower]: [[.1,'beastbreath',.56,.82]], [ANIM.leap]: [[.09,'beast',.58,.94]] },
+  cinderborn: { [ANIM.wall]: [[.05,'fuse',.62,1],[.21,'vent',.48,.8],[.47,'vent',.53,1.14],[.69,'vent',.58,1.45]] },
+  chainFiend: { [ANIM.pull]: [[.02,'hookshot',.64,.75],[.44,'hookbite',.58,.95],[.64,'winch',.65,1.08]] },
+  gargoyle: { [ANIM.roof]: [[.29,'wingbeat',.51,.73]], [ANIM.strike]: [[.33,'crack',.55,1.4]] },
+  succubus: { [ANIM.shoot]: [[.21,'knell',.48,1.48]] },
+  hellsmith: { [ANIM.strike]: HAMMER, [ANIM.repair]: HAMMER },
+  infernalGolem: { [ANIM.throw]: [[.02,'knell',.78,.88],[.65,'heft',.65,.71],[.9,'whoosh',.8,.72]], [ANIM.strike]: [[.55,'golem-slam',.74,.81,.24]] },
+  soulReaper: { [ANIM.strike]: [[.41,'swing',.61,.56]] },
+  pitLord: { [ANIM.strike]: [[.35,'whoosh',.78,.61],[.55,'thud',.7,.65,.17]] },
   siegeGiant: { [ANIM.wall]: [[.24, 'heft', .7, .9], [.33, 'boulder', .35, 1.2], [.66, 'heft', .8, 1]], [ANIM.roof]: [[.14, 'heft', .7, 1.12], [.44, 'whoosh', .7, .55], [.6, 'golem-step', .7, .9, .2]], /** the stone groans and goes, and then a long step and the arm */ [ANIM.shield]: [[.05, 'heft', .6, .8], [.12, 'grunt', .6, .5], [.18, 'boulder', .35, .8], [.44, 'heft', .5, 1.05], [.65, 'golem-step', .8, .9, .22], [.7, 'whoosh', 1, .5], [.72, 'grunt', .7, .6], [.78, 'boulder', .4, 1.3]], [ANIM.strike]: [[.14, 'grunt', .5, .55], [.4, 'swing', .9, .85], [.56, 'thud', .7, .7, .25], [.56, 'boulder', .6, .8]],
     [CLUBS.grab]: [[.3, 'heft', .5, .95], [.44, 'effort', .4, .5]], [CLUBS.smash]: [[.16, 'grunt', .5, .55], [.45, 'whoosh', .9, .5], [.56, 'thud', .9, .6, .3]], [CLUBS.sweep]: [[.18, 'grunt', .55, .52], [.44, 'whoosh', 1, .48], [.56, 'thud', .8, .7, .3], [.6, 'whoosh', .4, .6]], [CLUBS.breach]: [[.2, 'grunt', .5, .55], [.44, 'whoosh', .9, .55], [.56, 'thud', .9, .6, .25], [.56, 'boulder', .4, .8]], [CLUBS.pound]: [[.3, 'grunt', .35, .6], [.56, 'thud', .8, .65, .2], [.56, 'boulder', .4, .85]] },
   stealthGrappler: { [ANIM.work]: [[.927, 'scuff', .3, 1]] /* the second boot on the top of the wall */, [ANIM.leap]: [[.04, 'effort', .25, 1.25], [.12, 'whoosh', .25, 1.3], [.53, 'land', .5, .95], [.56, 'scuff', .2, 1.1]], [ANIM.crank]: [[.46, 'effort', .16, 1.35], [.5, 'whoosh', .28, 1.7]] },
@@ -45,7 +56,11 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
     for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
   }
   for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i];
-    if (e.tick > a && (e.castTicks || e.steam?.swing?.linked)) {
+    if (e.tick > a && e.infernal === 'spill') {
+      const [x,y,z] = e.pos;
+      out.push({ name:'planks', vol:.88, rate:.87, shake:.1, x,y,z });
+    }
+    if (e.tick > a && !e.infernal && (e.castTicks || e.steam?.swing?.linked)) {
       // Recasting on the glide has no separate aiming clip.
       const [x, y, z] = e.pos;
       out.push({ name: e.castTicks ? 'hookshot' : 'hookbite', vol: .68, rate: 1.12, shake: 0, x, y, z });

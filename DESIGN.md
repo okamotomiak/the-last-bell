@@ -179,34 +179,45 @@ The vanguard's cables with a barrel of powder in place of the axes, one barrel a
 `tests/demolition.lab.ts` tries the barrel on anything: `tests/demolition.lab.ts troll 8 tell`.
 
 ### Who comes when (`ARRIVES` in `armies.ts`)
-Raiders are met one step at a time. Footmen come alone first; after that a wave brings at most one new kind of fighter and one new engine or beast beside it. One table holds the first wave of everybody for Survival and the Long Siege, and nothing else decides it: standard waves, the endless mix, specialists and commanders all read it.
+Classic and Fantasy start with footmen. The Infernal Host starts with Imps. Each later wave introduces at most one new kind of fighter and one new engine or beast beside it. Standard waves, the endless mix, specialists and commanders all use the same arrival table.
 
-| Wave | Classic, Survival | Classic, Long Siege | Fantasy, Survival | Fantasy, Long Siege |
-|---|---|---|---|---|
-| 1 | footmen | footmen | footmen | footmen |
-| 2 | shield bearers, catapult | axemen | orcs | orcs |
-| 3 | axemen | torchbearers | wargs | wargs |
-| 4 | ladder carriers | shield bearers | bowmen | bowmen |
-| 5 | bowmen, ballista | bowmen | shield bearers | shield bearers |
-| 6 | ram | ladder carriers | trolls | trolls |
-| 7 | captain | bats, catapult | powder goblins | powder goblins |
-| 8 | sappers | captain | harpies | golem |
-| 9 | Dornak | Dornak | golem | harpies |
-| 10 | trebuchet | sappers, ram | necromancer | necromancer |
-| 11 | grapplers, volley cart | grapplers, ballista | | |
-| 12 | mounted archers | mounted archers, volley cart | siege giant | siege giant |
-| 13 | bats | trebuchet | stone siege tower | |
-| 14 | siege tower | siege tower | wyvern | wyvern |
-| 15 | | | | stone siege tower |
+| Wave | Classic, Survival | Classic, Long Siege | Fantasy, Survival | Fantasy, Long Siege | Infernal Host, both modes |
+|---|---|---|---|---|---|
+| 1 | footmen | footmen | footmen | footmen | Imps |
+| 2 | shield bearers, catapult | axemen | orcs | orcs | Hellhounds |
+| 3 | axemen | torchbearers | wargs | wargs | Cinderborn |
+| 4 | ladder carriers | shield bearers | bowmen | bowmen | Chain Fiends |
+| 5 | bowmen, ballista | bowmen | shield bearers | shield bearers | Gargoyles |
+| 6 | ram | ladder carriers | trolls | trolls | Succubi |
+| 7 | captain | bats, catapult | powder goblins | powder goblins | Hellsmiths |
+| 8 | sappers | captain | harpies | golem |  |
+| 9 | Dornak | Dornak | golem | harpies | Infernal Golem |
+| 10 | trebuchet | sappers, ram | necromancer | necromancer |  |
+| 11 | grapplers, volley cart | grapplers, ballista | | | Soul Reaper |
+| 12 | mounted archers | mounted archers, volley cart | siege giant | siege giant |  |
+| 13 | bats | trebuchet | stone siege tower | |  |
+| 14 | siege tower | siege tower | wyvern | wyvern | Pit Lord |
+| 15 | | | | stone siege tower |  |
 
-Wave 15 is the finale of Survival: nobody new, everything at once. The two towers, the ram and both trebuchets (or the golem, a siege giant and a wyvern) always come, and no commander settles for two kinds of fighter there.
+Wave 15 is the Survival finale. Classic brings both towers, the ram and both trebuchets. Fantasy brings the golem, a siege giant and a wyvern. The Infernal Host reserves one of each of its ten units before the commander spends the remaining points. No commander settles for two kinds of fighter here.
 
 Whoever is new always comes on their wave, whoever leads and however poor the raid (`newcomers`), and the player is told (`joining`). From then on the commander may choose them. In Survival that means every rank met so far, not only those the wave is written with. Zombies stay as they were: walkers, and bears from wave four.
+
+### Infernal Host (`infernal`)
+
+The Host spends the regular wave budget on its own ten units. The Golem and its passengers fill the siege role. The scouts can answer archers with Gargoyles, melee troops with Chain Fiends, traps with Golems and walls with Hellsmiths. The two paired formations are Chain Fiends with Hellhounds and Cinderborn with Imps.
+
+- Imps pick at weak supports. Hellhounds sit briefly before springing at a visible target. Cinderborn light their fuse near enemies or a barrier. A knockdown can interrupt the blast.
+- Gargoyles dive at exposed archers. A Chain Fiend hooks a fighter within 7 m. A Succubus can call one from 10 m away, interrupting attacks for up to two seconds. Breaking line of sight cuts the call short.
+- A Soul Reaper's lantern holds six souls. A death on either side gives the nearest eligible Reaper within 8 m one soul and restores up to 1 HP. The Long Siege keeps the lantern count across saves. The Pit Lord rallies nearby troops and strikes with a heavy axe.
+- Each Infernal Golem costs 54 wave points including three Imps. All four count toward the limit from the start. The Golem throws them one at a time at targets 4–22 m away, favouring elevated fighters and archers. A roof can intercept a thrown Imp. A Hellsmith can mend a damaged, occupied belfry or hammer through a wall. Breaking the belfry spills the remaining riders. The Long Siege saves both `crew` and `carriage` so reloading preserves empty seats and damage.
+
+For timing and reach see `src/sim/infernalStats.ts`. The launch, spill and soul events in `src/sim/infernal.ts` also drive the replay. `tests/infernal-army.test.ts` covers roster, rewards, saves and test modes. `tests/infernal-combat.test.ts` exercises the abilities.
 
 ### Who leads them (`commander.ts`)
 Scouts look at the castle when a raid ends; the commander scores everything they could bring against it and spends the wave's allowance, never more. `styleOf` says who leads: engineer, rider and butcher lean towards their favourites. **pair** (about three in ten, never the first, never two in a row) puts nine tenths of the money on two kinds that make up for each other's weakness (`DUOS`: shield bearers and axemen, sappers and footmen, trolls and bowmen, wargs and harpies) from wave `DUO_FROM` on, without a Dornak or golems unless it is the first one. They choose the two that suit the castle, and after a clear loss (`Intel.sent.harm` under `POOR`) the other two. The player is told only that they trust two kinds of fighter. `fit` in `DUOS` is set from `tests/duo.lab.ts`.
 
-**wary** (from the second leader on, never two in a row) learns from places. After every raid `bury` looks for a spot where at least half of the raiders fell (`Intel.graves`). Survivors tell of it, so it outlives a captain, but only a wary commander acts on it, once it has happened `TWICE` running. Then `War.refuse` finds the narrowest way through near that spot (`Nav.narrows`) and closes it for this raid alone (`Nav.shun`): paths, waiting places, ladders and axes all treat it as wall, though it stands open. Defenders and giants take no notice. Where there is no narrow way they give the place a wide berth. They bring ladders, axemen or orcs to get in elsewhere. If nothing they have opens another way within 20 s, or it takes over a minute, they take the old way after all. Three raids that stay clear of a place wipe it out, so a player can quieten a gap and bait it again. The scouting report warns before the first such raid. `tests/wary.lab.ts` fights one with a spiked passage.
+**wary** (from the second leader on, never two in a row) learns from places. After every raid `bury` looks for a spot where at least half of the raiders fell (`Intel.graves`). Survivors tell of it, so it outlives a captain, but only a wary commander acts on it, once it has happened `TWICE` running. Then `War.refuse` finds the narrowest way through near that spot (`Nav.narrows`) and closes it for this raid alone (`Nav.shun`): paths, waiting places, ladders and axes all treat it as wall, though it stands open. Defenders and giants take no notice. Where there is no narrow way they give the place a wide berth. They bring ladders, axemen, orcs or Hellsmiths to get in elsewhere. If nothing they have opens another way within 20 s, or it takes over a minute, they take the old way after all. Three raids that stay clear of a place wipe it out, so a player can quieten a gap and bait it again. The scouting report warns before the first such raid. `tests/wary.lab.ts` fights one with a spiked passage.
 
 **trickster** (from the second leader on, never two in a row) attacks twice for the price of one. `decoys` picks about a third of the men, cheapest first and never the captain or people who open walls, to run in on the side where raids have gone before (`Scenario.feint`). The rest come from the other side `FEINT.wait` seconds later. At that moment `War.feint` closes every narrow way in on the loud side with the same `Nav.shun` the wary commander uses, so the real attack takes a way in on its own side or makes one, and goes back to the loud side only if it finds neither. The player hears that it was a feint when the second attack enters. `tests/trickster.lab.ts` fights it.
 
@@ -255,7 +266,7 @@ A Dornak needs none of that (`wade` in `sim/dornak.ts`). With no dry way to the 
 - **12 challenges**, each teaching one idea, each with a tested three star answer and a starter that loses.
 - **Survival**: 15 waves (`LAST_WAVE`) with a trebuchet and tower finale, then endless. Nine grounds to choose from (src/sim/survivalMaps.ts), each with its own best score and its own starting credits (`purse`): open ground costs more to close off, so it brings more. Hard never starts with less than its usual sum, or the first wave takes the bell. `tests/purse.lab.ts` plays whole sieges to measure it. Easy, Normal, Hard. Damage stays. Between waves: earn credits, clear rubble for half price, repair, rebuild, no timer. A lost siege can be tried again from wave 1 with the castle, people, credits and stone that went into the first wave (`survival:first`, written when that wave starts), or practiced from the wave that broke it (`survival:wave`). Practice keeps its mark and never counts for a best score.
 - **The Long Siege**: one village on one of five grounds (`src/sim/longMaps.ts`), with more goods to start on the hard ones and less on the easy one (`goods`), time runs unless paused, waves on a timer that grow without end. Only buildings with villagers in them bring in wood, stone and food; kills and enemy wrecks pay nothing. Goods are carried by hand to the nearest stockpile or storehouse and count only once they arrive; what you own is spread over those piles, so a burnt pile loses its share and a raider can run off with an armful. A short walk is a better yield. Houses make room for people, food brings them, soldiers are ordered at a barracks: a villager walks in, puts on gear and comes out as a soldier who walks to the barracks flag. A workshop unlocks ideas one at a time. Raiders burn and wreck. About 30 minutes before it gets really hard on Normal. Saved every ten seconds with raiders, engine crews and the bell as they stood. A lost siege can be tried again with the village as it was when the first raid set out (`long:first`, sent by the worker on `Realm.dawn`), paused and with 20 seconds to spare (`rewound`), or practiced from the wave that came last (`long:wave`, `practiced`), without whoever was left of the raid before it and without a best time.
-- **Sandbox** lets the player set the siege with everything unlocked. **Location** offers a custom yard, castles and every battlefield from Survival, The Long Siege, the campaign, challenges and trap trials. Each location remembers its defenses separately. Campaign and challenge sites include editable starter defenses. Survival and Long Siege grounds start empty. **Clear map** removes both armies and the player's construction, including custom rocks and moats. The location's terrain stays. Undo restores the build. **Save or load** keeps named maps with defenses, ground, armies and weather.
+- **Sandbox** lets the player set the siege with everything unlocked. **Location** offers a custom yard, castles and every battlefield from Survival, The Long Siege, the campaign, challenges and trap trials. Each location remembers its defenses separately. Choose **Location → Infernal Host** or **Attackers → Infernal Host → Load example battle** to try all ten units against a garrison with archers on a ledge. The Trap designer also offers all ten individually under **Test enemy → Infernal Host**. Campaign and challenge sites include editable starter defenses. Survival and Long Siege grounds start empty. **Clear map** removes both armies and the player's construction, including custom rocks and moats. The location's terrain stays. Undo restores the build. **Save or load** keeps named maps with defenses, ground, armies and weather.
 - **Simulator**: sliders for gravity, material strength, friction, crowd traits, wind, rain, fire, with A/B run comparison.
 
 ### Villagers in The Long Siege

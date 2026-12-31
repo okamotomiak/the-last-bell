@@ -9,9 +9,10 @@ import { SKIM } from '../../sim/air.ts';
 import { SMASH, SWEEPS } from '../../sim/clubs.ts';
 import { POWDER } from '../../sim/fuse.ts';
 import { ACT } from '../../sim/golem.ts';
-import { isBlade, isPlated, UNIT_SPEC, type FieldKind } from '../../sim/model.ts';
+import { INFERNAL_HIT, INFERNAL_MELEE } from '../../sim/infernalStats.ts';
+import { INFERNAL_RIDERS, isBlade, isPlated, UNIT_SPEC, type FieldKind } from '../../sim/model.ts';
 import { hardwareCost, type Animal } from '../../sim/fittings.ts';
-import { FLIGHT_SPEED, FOLK, bodyShape, isMount, isRaiderKind } from '../../sim/roster.ts';
+import { FLIGHT_SPEED, FOLK, bodyShape, isInfernalKind, isMount, isRaiderKind } from '../../sim/roster.ts';
 import { LONGBOW_REACH, REACH, SIGHT } from '../../sim/ranges.ts';
 import { SHIELDS } from '../../sim/shields.ts';
 import { RELOAD } from '../../sim/spanning.ts';
@@ -44,6 +45,9 @@ export const HIDES: Partial<Record<Scored, readonly [arrow: number, blade: numbe
 
 /** What no number shows, each worth a tenth. */
 export const SKILLS: Partial<Record<Scored, readonly string[]>> = {
+  imp: ['breaks timber'], hellhound: ['lunges'], cinderborn: ['blows up walls'], chainFiend: ['pulls foes in'], gargoyle: ['hunts archers'],
+  succubus: ['interrupts attacks'], hellsmith: ['repairs the belfry', 'breaks walls'], infernalGolem: ['throws Imps over walls', 'breaks walls'],
+  soulReaper: ['heals from the fallen'], pitLord: ['steadies raiders'],
   longbow: ['shoots over walls'], guard: ['shoves and topples'], mason: ['repairs joints', 'puts out fires'], knight: ['kicks foes back'], blackKnight: ['kicks foes back'], pikeman: ['stops charges'], griffinKnight: ['stuns on landing'],
   vanguard: ['hunts giants', 'climbs walls'], demolitionist: ['wrecks engines', 'climbs walls'], reliefCavalry: ['tramples'], giantEagle: ['rescues people from harpies'],
   axeman: ['breaks walls'], ladder: ['brings a ladder'], captain: ['steadies raiders'], torch: ['sets fires'], crew: ['works engines'], sapper: ['digs under walls'], stealthGrappler: ['hides', 'climbs walls'], mountedArcher: ['hard to hit'],
@@ -59,6 +63,11 @@ const shoots = (who: keyof typeof MEASURED.hits, secs: number, harm = 1) => harm
 /** Damage a second to one ordinary person in front of them with what they mostly fight with, or null when that is done only once. */
 function main(k: Scored): number | null {
   const B = BLOWS;
+  if (isInfernalKind(k)) {
+    if (k === 'cinderborn') return null;
+    const { damage, ticks } = INFERNAL_MELEE[k];
+    return dps({ harm: damage, every: ticks, hits: k === 'gargoyle' ? 1 : INFERNAL_HIT });
+  }
   switch (k) {
     case 'archer': return shoots('archer', B.bow.archer); case 'crossbow': return shoots('archer', RELOAD, B.bolt); case 'longbow': return shoots('longbow', B.bow.longbow);
     case 'bowman': case 'orcbow': return shoots('bowman', B.bow.raider); case 'mountedArcher': return shoots('mounted', B.bow.saddle);
@@ -82,6 +91,8 @@ function attack(k: Scored): number {
     // the lance until it breaks, over three charges, somebody else ridden down each time, and the sword half of the time between
     case 'reliefCavalry': { const whole = 1 - CHARGE.breaks, blows = [1, whole, whole * whole].map(p => p * CHARGE.lance + (1 - p) * CHARGE.sword); return (blows.reduce((a, b) => a + b) / 3 + 1) * HZ / CHARGE.every + one / 2; }
     case 'wyvern': return one + dps({ harm: SKIM.harm * SKIM.hurts, every: SKIM.rest });
+    case 'cinderborn': return INFERNAL_MELEE.cinderborn.damage * crowd(PI * INFERNAL_MELEE.cinderborn.reach ** 2) / W.once;
+    case 'infernalGolem': return one + INFERNAL_RIDERS * main('imp')!;
     case 'powderGoblin': return B.keg.harm * crowd(PI * B.keg.reach ** 2) / W.once;
     case 'demolitionist': { // the barrel, by how hard it is on average over the ground it reaches, then the hand axe
       const { reach: R, full: F, harm: [most, least] } = POWDER, near = (F * F + 2 / (R - F) * (R * (R * R - F * F) / 2 - (R ** 3 - F ** 3) / 3)) / (R * R); return one + (least + (most - least) * near) * crowd(PI * R * R) / W.once;
@@ -90,6 +101,7 @@ function attack(k: Scored): number {
   }
 }
 function reach(k: Scored): number {
+  if (isInfernalKind(k)) return INFERNAL_MELEE[k].reach;
   const B = BLOWS;
   switch (k) {
     case 'archer': case 'crossbow': return REACH; case 'longbow': return LONGBOW_REACH; case 'bowman': case 'orcbow': case 'mountedArcher': return SIGHT;
@@ -103,7 +115,7 @@ const BODY = [.796, 1.206];
 function toughness(k: Scored): number {
   const heavy = isRaiderKind(k) ? FOLK[k].big : +!!bodyShape(k).size, body = BODY[0] * (1 - heavy) + BODY[1] * heavy, m = MOUNT[k]; let [arrow, blade] = HIDES[k] ?? [1, 1];
   if (isPlated(k)) arrow = BLOWS.plate; if (SHIELDS[k]) { const [w, h] = SHIELDS[k].h; arrow *= 1 - Math.min(.9, 4 * w * h / body); } if (isBlade(k)) blade *= BLOWS.parried / BLOWS.raider.hits;
-  const hp = UNIT_SPEC[k].hp * (k === 'batSwarm' ? BLOWS.bat.swarm : 1) + (m ? FOLK[m].hp : 0) + (k === 'dornak' ? BLOWS.dornak.riders * FOLK.bowman.hp : 0);
+  const hp = UNIT_SPEC[k].hp * (k === 'batSwarm' ? BLOWS.bat.swarm : 1) + (m ? FOLK[m].hp : 0) + (k === 'dornak' ? BLOWS.dornak.riders * FOLK.bowman.hp : k === 'infernalGolem' ? INFERNAL_RIDERS * FOLK.imp.hp : 0);
   return hp / ((arrow + blade + 1) / 3);
 }
 /** Credits for one of them: the Sandbox price for raiders, which is on the castle's scale, and a share of the call for those who answer one. Null for villagers, who cost none. */

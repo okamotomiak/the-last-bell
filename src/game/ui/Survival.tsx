@@ -77,7 +77,7 @@ export function Between() {
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0;
   const calls = (Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]);
   // Give advice without claiming we measured the current gaps in the walls.
-  const warning = sv.wave === 1 && sv.army !== 'zombies' ? 'Watch both side paths.' : s.brief;
+  const warning = sv.wave === 1 && sv.army !== 'zombies' && sv.army !== 'infernal' ? 'Watch both side paths.' : s.brief;
   const weather = weatherWords(s);
   const best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]?.score ?? 0;
   const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;

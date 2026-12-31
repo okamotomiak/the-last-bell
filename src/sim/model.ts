@@ -1,5 +1,5 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
-import { bodyShape, reserves } from './roster.ts';
+import { bodyShape, reserves, isInfernalKind, type InfernalKind } from './roster.ts';
 import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, looseGear, ring, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
@@ -15,7 +15,7 @@ export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 's
 export type FastenKind = 'rope' | 'iron' | 'mortar';
 export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'blackKnight' | 'crew' | 'torch'
-  | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | Helper;
+  | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | InfernalKind | Helper;
 /** They come with somebody else or answer a call, and are never placed or hired by themselves. */
 export type Helper = 'reliefCavalry' | 'giantEagle' | 'warhorse' | 'bayHorse' | 'griffin';
 /** Sandbox allegiance belongs to the instance, not the species or profession. */
@@ -129,7 +129,8 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 export interface Group<T extends Fighter = RaiderType> { t: number; count: number; type?: T; /** the side of the yard they come in on */ from?: 'left' | 'right'; /** whose name the first of them carries */ nameId?: string }
 // A mounted group enters together. Saved mounts can have fewer riders.
 export const DORNAK_RIDERS = 3;
-export const raidBodies = (type?: FieldKind) => type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
+export const INFERNAL_RIDERS = 3;
+export const raidBodies = (type?: FieldKind) => type === 'infernalGolem' ? 1 + INFERNAL_RIDERS : type === 'dornak' ? 1 + DORNAK_RIDERS : type === 'batSwarm' ? 5 : type === 'mountedArcher' || type === 'griffinKnight' || type === 'reliefCavalry' ? 2 : 1;
 /** Default raider crews, shared by the simulation, briefing and headcount. */
 export const HANDS: Record<EngineType, number> = { catapult: 2, trebuchet: 3, ballista: 1, mangonel: 1, volley: 1, rocks: 0, ram: 4, tower: 4, bastion: 1 };
 /** Archers in the gallery of the stone siege tower. */
@@ -359,7 +360,7 @@ export function woundOrigin(by: string, body: Pick<import('./tune.ts').BodyMeta,
   return pieceLabel(by, piece);
 }
 
-export const kindName = (kind: string) => SPOKEN[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
+export const kindName = (kind: string) => isInfernalKind(kind) ? reserves[kind].name : SPOKEN[kind] ?? kind.charAt(0).toUpperCase() + kind.slice(1);
 
 export function label(id: string) {
   if (id === 'ground') return 'Ground';

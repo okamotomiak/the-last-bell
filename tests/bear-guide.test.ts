@@ -40,7 +40,7 @@ test('all comparison units use the same unclipped radar scales and axis order', 
       stats.damage / 5, power === undefined ? null : power / 1500,
     ], id);
     for (const { label, ratio } of axes) {
-      if (id === 'griffin' && label === 'Power' || id === 'powderGoblin' && label === 'Attack rate') assert.equal(ratio, null, id);
+      if (id === 'griffin' && label === 'Power' || ['powderGoblin', 'cinderborn'].includes(id) && label === 'Attack rate') assert.equal(ratio, null, id);
       else assert.ok(ratio !== null && ratio > 0 && ratio <= 1, id + ' ' + label);
     }
   }

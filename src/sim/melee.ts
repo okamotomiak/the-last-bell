@@ -1,4 +1,6 @@
 // A sword or club keeps the same cadence, reach and impact when its owner changes teams.
+import { isInfernalKind } from './roster.ts';
+import { INFERNAL_HIT, INFERNAL_MELEE } from './infernalStats.ts';
 import { spent, weary } from './wind.ts';
 import { flyer } from './air.ts';
 import { board, through } from './shields.ts';
@@ -69,6 +71,17 @@ export function strike(us: Units, u: Person, f: Person) {
 export function raiderStrike(us: Units, u: Person, f: Person) {
   const S = us.sim, t = S.tick;
   u.face = [f.x, f.y, f.z];
+  if (isInfernalKind(u.type)) {
+    const { damage, ticks } = INFERNAL_MELEE[u.type];
+    const blunt = u.type === 'infernalGolem' || u.type === 'hellsmith';
+    return us.swing(u, ticks, ANIM.strike, () => {
+      const vsBlade = damage >= 3 ? .62 : damage === 2 ? .51 : .36;
+      if (S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : INFERNAL_HIT) * us.combat(u).hit)
+        us.hurt(f, damage, u.id, 'Struck by ' + us.name(u), blunt ? 'blow' : 'cut');
+      if (u.type === 'pitLord') S.emit('infernal', u.id, 'A royal seal scorched the earth', [f.x, us.feet(f), f.z], { infernal: 'stamp' });
+      us.push(f, [f.x - u.x, 0, f.z - u.z], damage >= 3 ? 3.6 : .7, u.id);
+    }, f);
+  }
   const long = u.type === 'blackKnight', blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder';
   us.swing(u, u.type === 'warg' ? 49 : u.type === 'orc' ? 62 : long ? 56 : 72, ANIM.strike, () => {
     if (u.type === 'orc') u.mem.blows = Number(u.mem.blows ?? 0) + 1;

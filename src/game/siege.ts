@@ -12,7 +12,7 @@ import { MACHINE_COST } from '../sim/armies.ts';
 import { comingWith, handsOf, heightOf, isTower, LOWEST, towerBuild } from '../sim/belfry.ts';
 import { LOCATIONS, siteOf, type Location } from './sandboxMaps.ts';
 export { LOCATIONS, locationName, type Location } from './sandboxMaps.ts';
-import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
+import { FIGHTERS, INFERNAL, sandboxPrice } from '../sim/roster.ts';
 import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks } from './ground.ts';
 import { raiderCamp, shoulders } from '../sim/layout.ts';
@@ -178,6 +178,10 @@ export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.f
 const skyOf = (at?: Location) => siteOf(at)?.weather ?? SIEGE0.weather;
 /** The same siege somewhere else. The light and rain change with the place, unless the player has set their own. The wind stays, because it moves arrows. */
 export function moveTo(x: Siege, location: Location): Siege {
+  if (location === 'infernal') return readSiege({
+    location, people: Object.fromEntries(INFERNAL.map(kind => [kind, 1])),
+    waves: 1, engines: [], bell: true, duration: 90, weather: SIEGE0.weather,
+  });
   const was = skyOf(x.location), now = skyOf(location), w = x.weather;
   return readSiege({ ...x, location, weather: w.sky === was.sky && w.rain === was.rain ? { ...w, sky: now.sky, rain: now.rain } : w });
 }

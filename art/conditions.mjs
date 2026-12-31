@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { HostRig, poseHost } from '../src/game/view/infernal.ts';
 import { EngineArt } from '../src/game/view/engines.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
 import { prepareRetinue } from '../src/game/view/retinue.ts';
@@ -44,6 +45,36 @@ function beast(mesh, joints) {
   return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
 }
 function figure(mesh, name) {
+  if (mesh.userData.pivots) {
+    const joints = Object.keys(JSON.parse(mesh.userData.pivots));
+    const slots = joints.map(k => {
+      if (/^(rider|basket|toll|strip|light|chapel)/.test(k)) return 0;
+      if (/^(head|ear|fuse)$/.test(k)) return 1;
+      if (/^(arm|elbow)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
+      if (/^(hip|knee)/.test(k)) return k.includes('-') ? 6 : 5;
+      return 2;
+    });
+    const pos = mesh.geometry.attributes.position;
+    const regions = Array.from(mesh.geometry.attributes._joint.array, (joint,i) =>
+      name === 'soulReaper' && pos.getY(i) < .69 && slots[joint] === 2 ? (pos.getX(i) > 0 ? 5 : 6) : slots[joint]);
+    const rig = new HostRig(JSON.parse(mesh.userData.pivots));
+    poseHost(rig, name, 0, 0, .61, .26, .12, 3, 3, false);
+    rig.write(new Float32Array(16 * joints.length), 0);
+    const { normal, _joint, _second, _mix } = mesh.geometry.attributes;
+    const point = new T.Vector3(), other = new T.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      const a = rig.order[_joint.getX(i)].matrix, b = rig.order[_second.getX(i)].matrix;
+      point.fromBufferAttribute(pos,i);
+      other.copy(point).applyMatrix4(b);
+      point.applyMatrix4(a).lerp(other, _mix.getX(i));
+      pos.setXYZ(i,point.x,point.y,point.z);
+      point.fromBufferAttribute(normal,i);
+      other.copy(point).transformDirection(b);
+      point.transformDirection(a).lerp(other, _mix.getX(i)).normalize();
+      normal.setXYZ(i,point.x,point.y,point.z);
+    }
+    return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
+  }
   const joints = mesh.userData.joints ?? mesh.geometry.userData.joints;
   if (joints?.includes('padL') && mesh.geometry.attributes.skinIndex) return beast(mesh, joints);
   const { position, _bones, _blend } = mesh.geometry.attributes;
@@ -306,11 +337,12 @@ const only = process.argv.slice(2);
 for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb') && (!only.length || only.includes(f.slice(0, -4))))) {
   const name = file.slice(0, -4),
     mesh = (await load('actors/' + name)).children[0];
+  if (mesh.userData.pivots) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/host.webp')])) };
   await plate(
     name,
     figure(mesh, name),
     PARTS.length,
-    ...(['warg', 'griffin', 'warhorse', 'bayHorse'].includes(name) ? [384, 240, -0.96, 0.24] : ['batSwarm', 'giantEagle', 'harpy', 'wyvern'].includes(name) ? [384, 240, 0, 0.12] : [name === 'troll' || name === 'siegeGiant' ? 304 : 240, 384]),
+    ...(['warg', 'hellhound', 'griffin', 'warhorse', 'bayHorse'].includes(name) ? [384, 240, -0.96, 0.24] : ['batSwarm', 'giantEagle', 'harpy', 'wyvern', 'gargoyle', 'pitLord', 'succubus'].includes(name) ? [384, 240, 0, 0.12] : [name === 'troll' || name === 'siegeGiant' ? 304 : 240, 384]),
   );
 }
 const art = new EngineArt();

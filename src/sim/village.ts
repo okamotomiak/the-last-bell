@@ -1,6 +1,7 @@
 import { readLife, type VillageLife, type WorkRow } from './villagers.ts';
 import { spikeCost } from './spikes.ts';
-import { isRaiderKind } from './roster.ts';
+import { BELFRY, SOULS } from './infernalStats.ts';
+import { FOLK, isRaiderKind } from './roster.ts';
 import { readBills, type RaidPattern, type ResetBill } from './trapRestoration.ts';
 import { animal, buildKind, hardwareCost, contents, type Fitting } from './fittings.ts';
 import { ENGINE_LIMIT, MIXED_WAVE_LIMIT, RAID_LIMIT, RaidBudget, TROOP_COST, horde, dornaksIn, arrives, guests, specialists, readArmy, type Army } from './armies.ts';
@@ -9,7 +10,7 @@ import { hash } from './math.ts';
 import { ENGINE, HZ } from './tune.ts';
 import type { OilSpill } from './traps.ts';
 import {
-  DORNAK_RIDERS, raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
+  raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
   hireCount, suspensionError, priceShare, fasteningCost, spanOf } from './model.ts';
 import { readScars } from './wounds.ts';
@@ -212,7 +213,7 @@ export function forecast(seed: number, seconds: number) {
   const gust = (hash(seed, cycle + 58) > 0.5 ? 1 : -1) * rain;
   return { rain, dusk, wind: [1.5 + gust * 6, -1 - rain * 2] as [number, number], until: start - at };
 }
-export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** a Dornak's riders still on its back */ crew?: number; /** shared bell progress in solo seconds */ cap?: number }
+export interface Raider { type: RaiderType; x: number; z: number; hp: number; /** Riders still aboard a Dornak or Infernal Golem. */ crew?: number; /** Remaining belfry health. */ carriage?: number; /** Filled lantern windows. */ souls?: number; /** shared bell progress in solo seconds */ cap?: number }
 /** Seconds at the bell that lose a Long Siege. Longer than elsewhere, since help is often at work. */
 export const HOLD = 10;
 export interface Village extends VillageLife {
@@ -308,7 +309,6 @@ export const landOf = (map?: LongMap): Scenario => {
 export const longScenario = (v: Village): Scenario => ({ ...landOf(v.map), seed: v.seed, village: v });
 
 /** A saved siege. Throws when it cannot be used. One bad piece only costs that piece. */
-const RAID: Record<RaiderType, 1> = { warg: 1, zombie: 1, zombear: 1, orc: 1, orcbow: 1, troll: 1, golem: 1, dornak: 1, footman: 1, axeman: 1, shield: 1, ladder: 1, bowman: 1, captain: 1, blackKnight: 1, crew: 1, torch: 1, sapper: 1, stealthGrappler: 1, mountedArcher: 1, batSwarm: 1, powderGoblin: 1, siegeGiant: 1, necromancer: 1, harpy: 1, wyvern: 1, reliefCavalry: 1, giantEagle: 1, warhorse: 1, bayHorse: 1, griffin: 1 };
 export function readLong(raw: unknown): { village: Village; blueprint: Blueprint } {
   const r = raw as { village: Village; blueprint: Blueprint }, v = r?.village, b = r?.blueprint, num = (n: unknown, lo = 0, hi = 1e7): n is number => typeof n === 'number' && n >= lo && n <= hi;
   if (!v || v.v !== 1 || !b || !Array.isArray(b.pieces) || !Array.isArray(b.units) || !Array.isArray(b.fastenings) || !Array.isArray(b.rubble) || !['easy', 'normal', 'hard'].includes(v.level) || !num(v.wave, 0, 1e4) || !num(v.next, 0, 1e4) || !num(v.time) || !GOODS.every(g => num(v.stock?.[g])) || !Array.isArray(v.known) || !v.sites || !v.used) throw new Error('Not a Long Siege save');
@@ -362,15 +362,21 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   if (v.zombieReserve !== undefined && (v.army !== 'zombies' || !Number.isSafeInteger(v.zombieReserve) || v.zombieReserve < 0 || v.zombieReserve > 1e9))
     throw new Error('Invalid zombie reserve.');
   const called = Object.fromEntries((Object.keys(HELP) as Call[]).filter(k => num(v.called?.[k])).map(k => [k, Math.min(v.called![k]!, v.time + HELP[k].rest)]));
-  const raid = here(v.raid, RAID).slice(0, RAID_LIMIT);
-  let bodies = raid.reduce((n, r) => n + (r.type === 'dornak' ? 1 : raidBodies(r.type)), 0);
-  for (const r of raid) if (r.type === 'dornak') {
-    if (r.crew !== undefined && (!Number.isInteger(r.crew) || r.crew < 0 || r.crew > DORNAK_RIDERS))
+  const raid = here(v.raid, FOLK).slice(0, RAID_LIMIT);
+  let bodies = 0;
+  for (const r of raid) {
+    if (r.souls !== undefined && (r.type !== 'soulReaper' || !Number.isInteger(r.souls) || !num(r.souls, 0, SOULS.max)))
+      throw new Error('Invalid soul count.');
+    if (r.type !== 'dornak' && r.type !== 'infernalGolem') { bodies += raidBodies(r.type); continue; }
+    const capacity = raidBodies(r.type) - 1;
+    if (r.crew !== undefined && (!Number.isInteger(r.crew) || r.crew < 0 || r.crew > capacity))
       throw new Error('Invalid number of riders.');
-    bodies += r.crew ?? DORNAK_RIDERS;
+    if (r.type === 'infernalGolem' && r.carriage !== undefined && (!num(r.carriage, 0, BELFRY.hp) || (!r.carriage && r.crew !== 0)))
+      throw new Error('Invalid belfry health.');
+    bodies += 1 + (r.crew ?? capacity);
   }
   if (bodies > RAID_LIMIT) throw new Error('Too many active raiders.');
-  const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(RAID, w.type) && num(w.tough))
+  const waiting = Array.isArray(v.waiting) ? v.waiting.filter(w => w && Object.hasOwn(FOLK, w.type) && num(w.tough))
     .slice(0, Math.max(1200, MIXED_WAVE_LIMIT * v.wave)) : undefined;
   return { village: { ...v, ...readLife(v, land.build, units, seen), map, empty: undefined, rounds: cleanRounds(v.rounds), intel: readIntel(v.intel), ...(v.scouted && { scouted: readCastle(v.scouted) }), ...(v.merciless === true && { merciless: true as const }), practice: v.practice === true ? true : undefined, scouting: v.scouting && readObservations(v.scouting), ...(v.spills!==undefined&&{spills}), ...(v.raidPattern&&{raidPattern}),...(v.pending&&{pending}),...(v.waiting&&{waiting}), used, piles: true, called: Object.keys(called).length ? called : undefined, army: readArmy(v.army), repairs, scars, blocked, castle, known: v.known.filter(k => IDEAS.some(i => i.id === k)), study: v.study && IDEAS.some(i => i.id === v.study!.id) && num(v.study.left) ? v.study : null, sites, raid, machines: here(v.machines, ENGINE).slice(0, ENGINE_LIMIT) }, blueprint: { ...b, pieces, fastenings, units } };
 }

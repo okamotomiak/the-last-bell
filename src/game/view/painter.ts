@@ -1,3 +1,5 @@
+import { InfernalHost } from './infernal.ts';
+import { isInfernalKind } from '../../sim/roster.ts';
 import {dropped,pinned} from './bearPose.ts';
 import { Wildlife } from './wildlife.ts';
 import { WargDuels } from './wargDuel.ts';
@@ -293,6 +295,7 @@ const roofSkins = () => { const at = [1, 2, 3].flatMap(d => [...[false, true].ma
 export class Painter {
   group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
+  private infernals = new InfernalHost(this.group);
   golems = new Golems(this.group);
   dornaks = new Dornaks(this.group);
   mounts = new Mounts(this.group);
@@ -517,7 +520,7 @@ export class Painter {
     this.buildings.installKit(kit);
   }
   workshop(active:()=>boolean,redraw?:()=>void) {
-    this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
+    this.infernals.redraw=this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
     loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
@@ -567,7 +570,7 @@ export class Painter {
   paint(s: PaintState, column?: import('./column.ts').Column) {
     this.torn(s, column); this.shown = s.tick;
     this.wildlife.begin(); this.wargs.begin(); this.people.dogJaws.clear(); this.drawn.clear(); this.people.drawn = this.wildlife.drawn = this.mounts.drawn = this.drawn;
-    this.golems.begin(); this.dornaks.begin(); this.mounts.begin(); this.overWall.begin(); this.nGlows = 0;
+    this.infernals.begin(s.rec,s.tick); this.golems.begin(); this.dornaks.begin(); this.mounts.begin(); this.overWall.begin(); this.nGlows = 0;
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
@@ -659,7 +662,7 @@ export class Painter {
     if (s.rec) this.mounts.cables.stains(s.rec, s.tick);
     this.timber.end(); this.tears.end();
     column?.draw(this.people);
-    for (const b of this.list) b.end(); this.shards.end(); this.wargs.end();
+    for (const b of this.list) b.end(); this.shards.end(); this.wargs.end(); this.infernals.end();
   }
   // Thin courses peel off the core as it breaks. Only the large blocks
   // that can hit people or obstruct a path need live physics bodies.
@@ -1375,6 +1378,14 @@ export class Painter {
     if ((b.type === 'warhorse' || b.type === 'reliefCavalry') && this.s.rec && this.s.tick - b.born < 26) pen.ghost = Math.max(pen.ghost, 1 - (this.s.tick - b.born) / 26); // they come out of the brush
     if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
+    if (isInfernalKind(b.type)) {
+      const d = Math.hypot(a[0]-w.x, a[2]-w.z);
+      if (w.tick >= 0 && d < 1 && Math.abs(s.tick-w.tick) < 30) w.d += s.tick<w.tick ? -d : d;
+      w.tick=s.tick; w.x=a[0]; w.z=a[2];
+      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d)) return;
+      // Always show a placement and a hittable body while its mesh streams in.
+      b={...b,type:'footman'};
+    }
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     // A warg eases from one gait to the next, or it would drop out of a gallop into standing within a tick: its speed is that of the last two fifths of a second.
     if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = Math.hypot(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
@@ -1778,5 +1789,5 @@ export class Painter {
   dispose() {
     this.holes.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
-    this.wildlife.dispose(); this.wargs.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
+    this.wildlife.dispose(); this.wargs.dispose(); this.infernals.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
 }

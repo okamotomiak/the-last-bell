@@ -71,7 +71,7 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
-  | 'steam' | 'trip'
+  | 'infernal' | 'steam' | 'trip'
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
@@ -79,6 +79,8 @@ export type EvType =
 /** A winch holding a specific part, or the moving end of a trip line. */
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
+  /** Host replay cues. Throw position is the landing mark, power the occupied seats left or souls collected. */
+  infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'call' | 'stamp';
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */
   breakaway?: import('./breakaway.ts').Breakaway;

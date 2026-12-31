@@ -190,7 +190,7 @@ function mark(us: Units, u: Person) {
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (u.type === 'longbow' && d >= VOLLEY_DISTANCE) s -= formation(us, o) * 2;
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
-    if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
+    if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'infernalGolem' && o.mem.riders) { s -= 8; why = 'carrying Imps'; } else if (o.type === 'powderGoblin' || o.type === 'cinderborn') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (want === o.id || (o.engine && want === o.engine)) { s -= u.mem.attack ? 200 : 40; why = 'as ordered'; }
     list.push({ id: o.id, s, fallback: isPlated(o.type) && u.type !== 'crossbow' && u.mem.attack !== o.id, p: [o.x, heart(o) + 0.25, o.z], why });

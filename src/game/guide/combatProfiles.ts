@@ -1,7 +1,8 @@
 import { ACT } from '../../sim/golem.ts';
 import { UNIT_SPEC, type FieldKind } from '../../sim/model.ts';
 import { LONGBOW_REACH, REACH, SIGHT } from '../../sim/ranges.ts';
-import { FOLK, isRaiderKind, unitMass } from '../../sim/roster.ts';
+import { INFERNAL_MELEE } from '../../sim/infernalStats.ts';
+import { INFERNAL, FOLK, isRaiderKind, unitMass, type InfernalKind } from '../../sim/roster.ts';
 import { POINT } from '../../sim/pikes.ts';
 import { CHARGE, SLAM, SPEAR } from '../../sim/saddle.ts';
 import { SMASH } from '../../sim/clubs.ts';
@@ -43,7 +44,14 @@ function fighter(kind: FieldKind, range = 1.35, interval: number | null = B.raid
 // Plot the ordinary attack before armour. Power reflects the whole unit,
 // including its mount, an entire swarm or other attacks. A one-off blast
 // has no recurring attack rate and a mount has no separate score.
+const infernalProfiles = Object.fromEntries(INFERNAL.map(kind => {
+  const { reach, ticks, damage } = INFERNAL_MELEE[kind];
+  const stats = fighter(kind, reach, kind === 'cinderborn' ? null : ticks / HZ, damage);
+  if (kind === 'cinderborn') stats.minDamage = 1;
+  return [kind, stats];
+})) as Record<InfernalKind, CombatStats>;
 export const combatProfiles = {
+  ...infernalProfiles,
   archer: fighter('archer', REACH, B.bow.archer),
   longbow: fighter('longbow', LONGBOW_REACH, B.bow.longbow),
   crossbow: fighter('crossbow', REACH, RELOAD, B.bolt),
@@ -112,6 +120,11 @@ export function bodyStats(kind: FieldKind) {
 
 // Explain which attack the figures describe when a unit has several.
 export const attackNotes: Partial<Record<CombatId, string>> = {
+  cinderborn: 'One blast. The closer you stand, the harder it hits.',
+  chainFiend: 'A close strike. The hook can reach much farther.',
+  gargoyle: 'Flight speed and one diving strike.',
+  succubus: 'A close strike. Her call reaches beyond arm’s length.',
+  infernalGolem: 'The Golem’s fists. The Imps fight separately after landing.',
   bear: 'A running charge can pin a target for two bites.',
   powderGoblin: 'One blast. It deals 2 HP of damage near the centre and 1 HP at the edge.',
   dog: 'One dog’s bite. A pack can bring down much larger prey.',

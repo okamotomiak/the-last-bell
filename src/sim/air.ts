@@ -2,6 +2,7 @@
 // only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
 // Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
 import { isBow, isKnight, label, type V3 } from './model.ts';
+import { INFERNAL_MELEE } from './infernalStats.ts';
 import { FLIGHT_SPEED as SPEED } from './roster.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
@@ -15,7 +16,7 @@ import { able, type Person, type Units } from './units.ts';
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
 export const WING = { fly: ANIM.wall, dive: ANIM.roof, land: ANIM.work, clutch: ANIM.crank, shove: ANIM.sweep } as const;
 export const FLOCK = 5, BATS_STAY = 20 * HZ, DAZED = 55, LONELY = 2.4;
-const ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
+const ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, gargoyle: 1.8, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
 export const flyer = (u: { type: string }) => u.type in SPEED;
 export const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && !(u.mem.ride && sheltered(us, o)) && pick(o));
@@ -103,6 +104,37 @@ function rake(us: Units, u: Person, f: Person, harm: number, why: string): boole
   if (sheltered(us, f)) { m.mark = null; m.ready = t + HZ; return false; }
   const d = soar(us, u, [f.x + f.vx * .4, f.y + f.hh + f.r + u.hh, f.z + f.vz * .4], true, 1.25), k = Math.min(d, over(u, f)); u.pose = k < 1.6 ? ANIM.strike : WING.dive; u.poseT = k < 1.6 ? .55 : .5; us.note(u, 'fight', `Diving at ${us.name(f)}`); if (k > .75) return false;
   m.ready = t + 130; m.hits = Number(m.hits ?? 0) + 1; const l = u.b.rb.linvel(); us.hurt(f, harm, u.id, why, 'cut', undefined, [l.x, -1, l.z]); if (f.hp > 0 && !f.mem.ride && f.mass < 200) us.topple(f, why, u.id); return true;
+}
+// A stone ambusher dives at exposed bowmen. When all targets are under
+// cover, land near the objective and approach on foot.
+function gargoyle(us: Units, u: Person): boolean {
+  const m = u.mem, t = us.sim.tick;
+  if (u.state === 'capture') return true;
+  if (u.state === 'retreat') { leave(us, u, 'Flying off'); return true; }
+  m.sated ??= t;
+  if (!m.ride && m.landed && t < Number(m.landed) + 5 * HZ) return false;
+  if ((t + u.i) % 18 === 0 || m.mark === undefined) {
+    const targets = foes(us, u, o => !o.mem.ride && !sheltered(us, o) && (u.side === 'raid' || far(o, u) <= 20));
+    m.mark = targets.sort((a,b) => far(a,u) - far(b,u) + 60 * (+isBow(b.type) - +isBow(a.type)))[0]?.id ?? null;
+  }
+  const f = m.mark ? us.find(String(m.mark)) : undefined;
+  if (f && able(f) && !sheltered(us,f)) {
+    m.tx = null; m.landed = null;
+    rake(us, u, f, INFERNAL_MELEE.gargoyle.damage, 'Struck by a diving Gargoyle');
+    return true;
+  }
+  if (m.landed && !m.ride) return false;
+  const p = u.side === 'raid' ? us.objective(u) : u.home;
+  if (m.tx == null && (m.search === undefined || t >= Number(m.search))) {
+    const where = beside(us, u, p[0], p[2], p[1], 1.15, .32, .75, 4);
+    if (where) [m.tx,m.ty,m.tz] = where;
+    m.search = t + HZ;
+  }
+  if (m.tx == null) { soar(us, u, [p[0], p[1] + 4, p[2]]); return true; }
+  const landed = down(us, u, [Number(m.tx),Number(m.ty),Number(m.tz)], .32,.75);
+  if (landed === null) m.tx = null;
+  if (landed) { m.landed = t; m.sated = t - 20 * HZ; m.tx = null; }
+  return !landed;
 }
 function harpy(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; if (u.state === 'retreat' || (u.side === 'raid' && t - Number(m.born) > 70 * HZ)) return leave(us, u, 'Flying off');
@@ -292,5 +324,5 @@ function quarry(us: Units, u: Person): Spot | null {
 /** True while they are in the air, or carried through it. */
 export function airborne(us: Units, u: Person): boolean {
   if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .9; return true; } // past .8 they dangle
-  switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
+  switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'gargoyle': return gargoyle(us, u); case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
 }
