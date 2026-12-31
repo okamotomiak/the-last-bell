@@ -8,6 +8,7 @@ import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { Batch } from './batch.ts';
 import { linkShape } from './chainArt.ts';
 import type { HostRig } from './infernal.ts';
+import type { ClipRig } from './infernalPlay.ts';
 
 const { sin, cos, PI, min, max } = Math;
 const ease = T.MathUtils.smoothstep;
@@ -152,11 +153,11 @@ export class InfernalEffects {
     }
     this.hook.put(M.compose(end,Q,scale.setScalar(1)));
   }
-  draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig, world:T.Matrix4, e?:SimEvent) {
+  draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig|ClipRig, world:T.Matrix4, e?:SimEvent) {
     if(code===ANIM.down || tick>=b.died)return;
     const m=world.elements, x=m[12],y=m[13],z=m[14], yaw=Math.atan2(m[8],m[10]);
     const age=e ? tick-e.tick : Infinity;
-    if(b.type==='hellhound'){
+    if(b.type==='hellhound' && rig.joints.leash){
       p.set(-.83,.1,-.64).applyMatrix4(rig.joints.leash.matrix).applyMatrix4(world);
       const angle=yaw+PI;
       this.mark(1,p.x+.25*cos(angle)-.35*sin(angle),ground(r,x,z,y),p.z-.25*sin(angle)-.35*cos(angle),angle,1.34);
@@ -168,14 +169,14 @@ export class InfernalEffects {
       const fallen=e.other?bodyAt(r,e.other,e.tick):undefined;
       const foot=fallen?fy-fallen.dims[0]-fallen.dims[1]:ground(r,fx,fz,fy);
       this.mark(0,x+(fx-x)*k-.5, max(0,y+(foot-y)*k)+.05,z+(fz-z)*k,0,k*1.7);
-      if(age<HZ) {
+      if(age<HZ && rig.joints.chapel) {
         end.set(-.38,.48,.16).applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
         for(let i=0;i<6;i++) {
           const t=ease(age-i*2,0,HZ-10);
           stamp(this.sparks,fx+(end.x-fx)*t,fy+(end.y-fy)*t+.6*sin(t*PI),fz+(end.z-fz)*t,0,.061*sin(t*PI));
         }
       }
-    } else if(e?.infernal==='hook' && code===ANIM.pull && age<HOOK.ticks && e.other && bodyAt(r,e.other,tick)) {
+    } else if(e?.infernal==='hook' && rig.joints.elbow1 && code===ANIM.pull && age<HOOK.ticks && e.other && bodyAt(r,e.other,tick)) {
       start.set(.5,.72,.17).applyMatrix4(rig.joints.elbow1.matrix).applyMatrix4(world);
       end.fromArray(sampled);
       this.chain(age/HOOK.ticks);

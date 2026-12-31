@@ -10,6 +10,8 @@ import { InfernalEffects } from './infernalEffects.ts';
 import { animate } from './actors.ts';
 import { depth, modelMaterial } from './material.ts';
 import { loader, Retry } from './gltf.ts';
+import { animate as playUnit, ClipRig, Look, skinned, stand } from './infernalPlay.ts';
+import { UNITS } from './infernal/units.ts';
 
 const {sin,cos,PI,max,min} = Math;
 const ease = T.MathUtils.smoothstep;
@@ -180,30 +182,34 @@ export function poseHost(rig:HostRig, kind:InfernalKind, code:number, phase:numb
 }
 
 class Formation extends Batch {
-  rig:HostRig;
+  rig:HostRig|ClipRig;
   private surface:T.MeshStandardMaterial;
   private shadow = new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide});
   private poses:{value:T.DataTexture};
-  constructor(actor:T.Mesh,map:T.Texture) {
+  constructor(actor:T.Mesh,map:T.Texture,clips?:ClipRig) {
     const geo=actor.geometry, count=geo.attributes.position.count;
-    const bones=new T.BufferAttribute(new Float32Array(count*4),4),weights=bones.clone();
     const shade=new T.BufferAttribute(new Float32Array(count*3).fill(1),3);
+    if(!clips){
+      const bones=new T.BufferAttribute(new Float32Array(count*4),4),weights=bones.clone();
+      for(let i=0;i<count;i++){
+        const mix=geo.attributes._mix.getX(i);
+        bones.setXY(i,geo.attributes._joint.getX(i),geo.attributes._second.getX(i));
+        weights.setXY(i,1-mix,mix);
+      }
+      geo.setAttribute('_bones',bones);geo.setAttribute('_blend',weights);
+    }
     for(let i=0;i<count;i++){
-      const mix=geo.attributes._mix.getX(i);
-      bones.setXY(i,geo.attributes._joint.getX(i),geo.attributes._second.getX(i));
-      weights.setXY(i,1-mix,mix);
       if(geo.attributes.uv.getX(i)>=.5)continue;
       const tile=Math.floor(geo.attributes.uv.getX(i)*8)+4*Math.floor(geo.attributes.uv.getY(i)*8);
       if(tile===14 || tile===15)shade.setXYZ(i,2.4,2.4,2.4);
     }
-    geo.setAttribute('_bones',bones);geo.setAttribute('_blend',weights);
     geo.setAttribute('aCol',shade);geo.setAttribute('aS',new T.BufferAttribute(new Float32Array(count*4),4));
     geo.setAttribute('aOff',new T.BufferAttribute(new Float32Array(count*3),3));
     const surface=modelMaterial(new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.78}));
     surface.color.setScalar(1.42);
     super(geo,{mat:surface});
     this.surface=surface;
-    this.rig=new HostRig(JSON.parse(actor.userData.pivots));
+    this.rig=clips??new HostRig(JSON.parse(actor.userData.pivots));
     this.poses={value:palette(this.rig.order.length,16)};
     this.shadow.onBeforeCompile=depth.onBeforeCompile;
     animate(surface,this.poses,false);
@@ -232,6 +238,8 @@ export class InfernalHost {
   private gone=false;
   private rec?: Recording|null;
   private events=new Map<string,SimEvent[]>();
+  /** Everything that happened to each of them: hurt, fall, recover, down and the rest. */
+  private lives=new Map<string,SimEvent[]>();
   private seen=0;
   private log:SimEvent[]=[];
   private effects?:InfernalEffects;
@@ -244,11 +252,12 @@ export class InfernalHost {
     try {
       this.atlas??=new T.TextureLoader().loadAsync('/actors/infernal/host.webp').catch(e=>{this.atlas=undefined;throw e});
       const [map,asset]=await Promise.all([this.atlas,loader.loadAsync('/actors/'+type+'.glb')]);
-      const mesh=asset.scene.children[0] as T.Mesh<T.BufferGeometry,T.Material>;
+      const clips=skinned(asset.scene,asset.animations);
+      const mesh=(clips?.mesh ?? asset.scene.children[0]) as T.Mesh<T.BufferGeometry,T.Material>;
       mesh.material.dispose();
       if(this.gone){mesh.geometry.dispose();return}
       map.colorSpace=T.SRGBColorSpace; map.flipY=false;
-      const model=new Formation(mesh,map);
+      const model=new Formation(mesh,map,clips?.rig);
       this.models.set(type,model); this.group.add(model.mesh);
       this.redraw?.();
     }catch(e){
@@ -259,11 +268,15 @@ export class InfernalHost {
   }
   begin(r:Recording|null,tick:number) {
     if(this.rec!==r || (r && this.seen>r.events.length)){
-      this.rec=r;this.seen=0;this.events.clear();this.log.length=0;
+      this.rec=r;this.seen=0;this.events.clear();this.lives.clear();this.log.length=0;
       if(r)for(const g of r.scenario.groups)if(isInfernalKind(g.type))void this.request(g.type);
     }
     if(r)while(this.seen<r.events.length){
       const e=r.events[this.seen++];
+      if(isInfernalKind(e.id.slice(0,e.id.lastIndexOf('-')))){
+        const life=this.lives.get(e.id);
+        if(life)life.push(e);else this.lives.set(e.id,[e]);
+      }
       if(!e.infernal && (e.type!=='blast' || !r.bodies.some(b=>b.id===e.id && b.type==='cinderborn')))continue;
       this.log.push(e);
       let list=this.events.get(e.id);
@@ -287,6 +300,13 @@ export class InfernalHost {
       else if(e.infernal==='seats'||e.infernal==='throw'||e.infernal==='windup')seats=e.power??seats;
       else if(e.infernal==='soul')souls=e.power??0;
       else if(e.type==='blast'&&kind==='cinderborn')return true;
+    }
+    if(model.rig instanceof ClipRig){
+      const look=new Look({kind,body:b,rec:this.rec??null,tick,time:time+seed*5,speed,walked:distance,seats,souls,broken:missing},this.lives.get(b.id)??[],a);
+      playUnit(model.rig,look,UNITS[kind]);
+      model.stamp(stand(look,transform));
+      if(this.rec && !pen.ghost)this.effects?.draw(this.rec,tick,b,code,model.rig,transform,latest);
+      return true;
     }
     poseHost(model.rig,kind,code,max(0,a[8]-code),time+seed*5,seed*6+distance*4.18/size,speed,seats,souls,missing,tick>=b.died);
     q.fromArray(a,3).normalize();
