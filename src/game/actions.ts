@@ -2,11 +2,11 @@
 import { canSally, isRaiderKind } from '../sim/roster.ts';
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
-import { isBow, isTrap, spanOf, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, isTrap, type UnitKind, type V3 } from '../sim/model.ts';
 import { isBuild } from '../sim/fortifications.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 import { attached, applyGhost, isPieceTool, isPlacing, removePiece, type Tool } from './editing.ts';
-import { chosen, group, grouped, isPerson, pickedToo, removeAll, similar, turnedAll, ungroup } from './groups.ts';
+import { chosen, copyBrush, group, grouped, isPerson, pickedToo, removeAll, similar, turnedAll, ungroup } from './groups.ts';
 import { alive, frameAt, headTick, placeAt } from './recording.ts';
 import { FIXED, camOf, coarse, modeOf, open4work, order, player, useGame, type Cam } from './store.ts';
 import { highlights } from './view/director.ts';
@@ -49,8 +49,17 @@ export const regroup = () => {
 // Letting go of the selection lets go of all of it.
 useGame.subscribe((s, p) => { if (!s.sel && p.sel && (s.squad.length || s.adding)) s.set({ squad: [], adding: false }); });
 /** Takes another of this one in hand. */
-export const copy = (id: string | null) => { const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id); if (p?.fixed) g.say(FIXED); else if (p?.tree) g.say('Trees can’t be copied. Use a post.'); else if (p) g.set({ tool: p.sling ? 'logroll' : p.kind, yaw: p.yaw, roll: p.roll ?? null, lift: 0, sel: null,
-    wall: { ...g.wall, ...(p.kind === 'roof' && { span: spanOf(p), slate: p.slate, bare: false }), plan:undefined, round:p.round, postHeight:p.postHeight, deadfall:p.sling?.deadfall, stones:p.sling?.deadfall?g.bp.pieces.filter(q=>q.cargo===p.id).length:g.wall.stones, swing:p.sling && !p.sling.deadfall ? p.kind as 'beam'|'stone'|'plank' : undefined, wide: 1, high: 1, steps: p.kind === 'stairs' ? (p.rise ?? 6) : g.wall.steps } }); else if (u && g.ledger && !isRaiderKind(u.kind)) train(u.kind); else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null }); };
+export const copy = (id: string | null) => {
+  const g = G(), p = g.bp.pieces.find(x => x.id === id), u = g.bp.units?.find(x => x.id === id);
+  if (p?.fixed) return g.say(FIXED);
+  if (p?.tree) return g.say('Trees can’t be copied. Use a post.');
+  if (p) {
+    const brush = copyBrush(p, chosen({ ...g, sel: p.id }), g.bp, g.wall);
+    if (typeof brush === 'string') return g.say(brush);
+    g.set({ ...brush, lift: 0, sel: null });
+  } else if (u && g.ledger && !isRaiderKind(u.kind)) train(u.kind);
+  else if (u) g.set({ tool: u.kind, yaw: u.yaw, lift: 0, sel: null });
+};
 export const duplicate = () => copy(G().sel);
 let last: Tool | null = null;
 useGame.subscribe(g => {
@@ -61,7 +70,7 @@ export const lastUsed = () => last;
 export const pickTool = (tool: ReturnType<typeof G>['tool']) => {
   const g = G(), L = g.phase === 'run' && g.ledger; if (L && isUnit(tool)) return train(tool); // in the Long Siege they come from a barracks
   const closeBrief = isPlacing(tool) && modeOf(g.sid) === 'challenge';
-  g.set({ ...(g.wall.plan && { wall: { ...g.wall, plan: undefined } }), tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
+  g.set({ ...((g.wall.plan || g.wall.shape) && { wall: { ...g.wall, plan: undefined, shape: undefined } }), tool, sel: tool === 'select' ? g.sel : null, lift: 0, roll: null, panel: closeBrief ? false : g.panel });
   // Plans share a placement slot with the log rack. Show the plan’s own tip.
   if (tool === 'logroll') g.set({ news: null });
   else if (isPlacing(tool)) g.meet(tool);
