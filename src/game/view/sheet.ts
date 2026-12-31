@@ -31,7 +31,7 @@ export async function sheet(src: string | string[], layers: number, full = 512, 
   const map = new THREE.DataArrayTexture(pixels, side, side, pick.length);
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipMapLinearFilter;
   if (colour) map.colorSpace = THREE.SRGBColorSpace;
-  if (full > 512) map.anisotropy = 4;
+  if (full > 512 && colour) map.anisotropy = 4; // bumps are read by size alone: along the slant it costs as much again, and shows in the colour only
   map.generateMipmaps = map.needsUpdate = true;
   return map;
 }
