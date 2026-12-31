@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import * as T from 'three';
 import { loader } from '../src/game/view/gltf.ts';
 import { animate, Look, skinned } from '../src/game/view/infernalPlay.ts';
-import unit, { chops, cutBegan } from '../src/game/view/infernal/soulReaper.ts';
+import unit, { cut, cutBegan } from '../src/game/view/infernal/soulReaper.ts';
 import { Show } from '../src/game/view/show.ts';
 import { ANIM, HZ, tickOf } from '../src/sim/tune.ts';
 
@@ -21,27 +21,29 @@ function look(t: number, souls = 3) {
   const tick = tickOf(t), seed = new Look({ kind: 'soulReaper', body, rec, tick, time: tick / HZ, speed: 0, walked: 0, seats: 0, souls, broken: false }, rec.events.filter(e => e.id === body.id), [0, 0, 0, 0, 0, 0, 1, 0, 0]); return seed.before(tick)!;
 }
 const pose = (t: number, souls?: number) => { animate(rig, look(t, souls), unit); return rig; };
+const TIP: [number, number, number] = [-.7, 1.81, -.14];
 const at = (joint: string, p: [number, number, number]) => new T.Vector3(...p).applyMatrix4(rig.joints[joint].matrix);
 
 test('each soul lights one window and hangs one name, and a rewind takes both away', () => {
   for (const souls of [0, 1, 4, 6, 2, 0]) { pose(10.99, souls); for (let i = 0; i < 6; i++) for (const part of ['light', 'strip']) assert.equal(rig.joints[part + i].s.x === 1, i < souls, `${souls} ${part}${i}`); }
 });
 test('a soul lights its window only once it has come', () => {
-  pose(12.3); assert.ok(rig.joints.light2.s.x < .1 && rig.joints.light1.s.x === 1); pose(13); assert.ok(rig.joints.light2.s.x > 1.1); const up = at('chapel', [-.381, .335, .16]).y; pose(15); assert.equal(rig.joints.light2.s.x, 1); const down = at('chapel', [-.381, .335, .16]).y; assert.ok(up > down + .3, `${up} ${down}`);
+  pose(12.3); assert.ok(rig.joints.light2.s.x < .1 && rig.joints.light1.s.x === 1); pose(13); assert.ok(rig.joints.light2.s.x > 1.1); const up = at('chapel', [-.8, .835, .27]).y; pose(15); assert.equal(rig.joints.light2.s.x, 1); const down = at('chapel', [-.8, .835, .27]).y; assert.ok(up > down + .3, `${up} ${down}`);
 });
 test('the souls leave the lantern of a dead one', () => { pose(17); assert.ok(rig.joints.light0.s.x > .9); pose(19.9); for (let i = 0; i < 3; i++) assert.ok(rig.joints['light' + i].s.x < .01); });
-test('every cut keeps one kind from beginning to end, both kinds come, and the blade is out in front as it lands', () => {
-  const kinds = new Set<boolean>();
+test('every cut keeps one kind from beginning to end, all three come, and the blade is out in front as it lands', () => {
+  const kinds = new Set<string>();
   for (let n = 0; n < 7; n++) {
-    const from = 1 + n * EVERY, starts = [.06, .3, .55, .8, .97].map(k => cutBegan(look(from + k * EVERY))); assert.equal(new Set(starts).size, 1, starts.join()); kinds.add(chops(starts[0]));
-    pose(from + .55 * EVERY); const tip = at('propscythe', [-.2, 2.37, .16]); assert.ok(tip.z > 1.3, `cut ${n}: ${tip.toArray().map(v => v.toFixed(2))}`);
-    pose(from + .33 * EVERY); assert.ok(at('propscythe', [-.2, 2.37, .16]).z < 1, 'drawn back');
+    const from = 1 + n * EVERY, starts = [.06, .3, .55, .8, .97].map(k => cutBegan(look(from + k * EVERY))); assert.equal(new Set(starts).size, 1, starts.join()); kinds.add(cut(starts[0]));
+    pose(from + .55 * EVERY); const tip = at('propscythe', TIP); assert.ok(tip.z > 1.3, `cut ${n}: ${tip.toArray().map(v => v.toFixed(2))}`);
+    pose(from + .33 * EVERY); assert.ok(at('propscythe', TIP).z < 1, 'drawn back');
   }
-  assert.equal(kinds.size, 2);
+  assert.equal(kinds.size, 3);
 });
 test('a cut that kills swings on after the simulation is done with it', () => {
   const g = new Show({}), id = g.body('unit', 'soulReaper', 'raid', [.34, .76, .34], [0, 1.1, 0], 0, (t, a) => { a[8] = t >= 1 && t < 1 + .57 * EVERY ? ANIM.strike + (t - 1) / EVERY : 0; }), r = g.make(4), b = r.bodies.find(x => x?.id === id)!, tips: T.Vector3[] = [];
-  for (let tick = tickOf(1.4); tick < tickOf(2.6); tick++) { const seed = new Look({ kind: 'soulReaper', body: b, rec: r, tick, time: tick / HZ, speed: 0, walked: 0, seats: 0, souls: 0, broken: false }, [], [0, 1.1, 0, 0, 0, 0, 1, 0, 0]); animate(rig, seed.before(tick)!, unit); tips.push(at('propscythe', [-.2, 2.37, .16])); }
+  for (let tick = tickOf(1.4); tick < tickOf(2.6); tick++) { const seed = new Look({ kind: 'soulReaper', body: b, rec: r, tick, time: tick / HZ, speed: 0, walked: 0, seats: 0, souls: 0, broken: false }, [], [0, 1.1, 0, 0, 0, 0, 1, 0, 0]); animate(rig, seed.before(tick)!, unit); tips.push(at('propscythe', TIP)); }
+  if (process.env.SHOW) console.log(tips.map(p => p.toArray().map(v => v.toFixed(2)).join(' ')).join('\n'));
   const step = tips.map((p, i) => i ? p.distanceTo(tips[i - 1]) : 0), over = Math.round((1 + .57 * EVERY - 1.4) * HZ);
   // it bites, is dragged home over half a second, and comes to rest without a jerk
   assert.ok(step.slice(over + 5, over + 25).every(d => d > .005), 'it stops dead'); assert.ok(tips.at(-1)!.distanceTo(tips[over]) > .8, 'it comes home');

@@ -1,11 +1,11 @@
 // The Soul Reaper hangs in the air rather than walks. Its clips are made by art/infernal/soulReaper/.
 import * as T from 'three';
 import { ANIM, HZ } from '../../../sim/tune.ts';
-import { usual, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
+import { flinch, usual, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
 
 const { smoothstep, clamp } = T.MathUtils, Q = new T.Quaternion(), Z = new T.Vector3(0, 0, 1), P = new T.Vector3();
 /** The lantern's arm with all that hangs from it, and the head that looks into it. */
-const LAMP = /^(pad|arm|elbow|sleeve|hand)-1$|^proplink|^chapel$|^neck$|^head$/, lamp = (j: string) => LAMP.test(j);
+const LAMP = /^(arm|elbow|wrist|sleeve|sleevelow)-1$|^proplink|^chapel$|^neck$|^head$/, lamp = (j: string) => LAMP.test(j);
 /** Metres it glides while the robe beats once. */
 const STRIDE = 3;
 
@@ -16,33 +16,25 @@ export function cutBegan(l: Look) {
   for (let n = 0; n < 160; n++) { const q = wear(t - 1); if (q < 0 || q > k) return t; t--; k = q; }
   return t;
 }
-/** Most cuts are level. Two in five come down over the head. */
-export const chops = (began: number) => (Math.imul(Math.round(began) + 7, 0x9e3779b1) >>> 0) % 5 < 2;
+/** Most cuts are level. Some come down over the head, some rise from the ground. */
+export const cut = (began: number, slot = 0) => (['Strike', 'Fell', 'Rake', 'Strike', 'Fell'] as const)[(Math.round(began / 78) + slot * 2) % 5];
 /** A cut that kills is over for the simulation as it lands. The blade still has its way to go: which clip, where it is, how much of it is left. */
 function follow(l: Look) {
   const was = l.code === ANIM.move ? l.previous(75) : undefined; if (!was || was.code !== ANIM.strike && was.code !== ANIM.repair) return undefined;
   // `at` is found to half a tick, and must be the same from every picture
   const from = Math.round(was.at), end = l.before(from - 1), a = l.then(from - 13), b = l.then(from - 5); if (!end || !a || !b || end.code !== was.code || end.phase < .5) return undefined;
   const pace = clamp((b[8] - a[8]) / 8, .01, .03), at = end.phase + (l.tick - from + 1) * pace;
-  return at < 1 ? { clip: was.code === ANIM.repair || chops(cutBegan(end)) ? 'Fell' : 'Strike', at, left: 1 - smoothstep(at, .78, 1) } : undefined;
-}
-
-/** Two wounds within half a second: the first flinch goes on, and the next comes on top of it, so nothing starts over. */
-function flinch(rig: ClipRig, l: Look) {
-  const whole = rig.seconds('Hit'); let e = l.last('hurt');
-  for (let n = 0; e && n < 4 && l.tick - e.tick < whole * HZ; n++) {
-    const before = l.before(e.tick - 1)?.last('hurt'), gap = before ? (e.tick - before.tick) / HZ : whole;
-    rig.add('Hit', (l.tick - e.tick) / HZ, .3 + .7 * smoothstep(gap, 0, whole)); e = before;
-  }
+  return at < 1 ? { clip: was.code === ANIM.repair ? 'Fell' : cut(cutBegan(end), l.body.slot), at, left: 1 - smoothstep(at, .78, 1) } : undefined;
 }
 
 export default {
+  follow: false,
   move(rig: ClipRig, l: Look) {
     // the act of lying down can show a tick before the fall is told of
     if (l.code === ANIM.down && l.tick < l.body.died && l.state !== 'down' && !l.last('down')) { l.code = ANIM.move; l.phase = 0; }
     const going = !l.dead && l.state !== 'fallen' && l.state !== 'recovering';
     if (!going) return usual(rig, l);
-    if (l.code === ANIM.strike || l.code === ANIM.sweep || l.code === ANIM.repair) rig.phase(l.code === ANIM.repair || l.code === ANIM.strike && chops(cutBegan(l)) ? 'Fell' : 'Strike', l.phase);
+    if (l.code === ANIM.strike || l.code === ANIM.sweep || l.code === ANIM.repair) rig.phase(l.code === ANIM.repair ? 'Fell' : l.code === ANIM.sweep ? 'Strike' : cut(cutBegan(l), l.body.slot), l.phase);
     else {
       rig.play('Idle', l.time, 1, true);
       // it leans further into it the faster it goes
@@ -53,8 +45,10 @@ export default {
     }
     const on = follow(l), busy = on ? on.left : 0; if (on) rig.phase(on.clip, on.at, busy);
     // A soul comes in over a second. It lifts the lantern to it, unless both its hands are busy.
-    const s = l.ago('soul'), whole = rig.seconds('Soul');
-    if (s < whole) {
+    // When the next comes while it still holds the lantern up for the last, the one lift passes into the other.
+    const whole = rig.seconds('Soul'), came = l.last('soul'), before = came && l.before(came.tick - 1)?.last('soul');
+    for (const e of [before, came]) {
+      const s = e ? (l.tick - e.tick) / HZ : whole; if (s >= whole) continue;
       const w = smoothstep(s, 0, .3) * (1 - smoothstep(s, whole - .45, whole));
       if (l.code === ANIM.move) { const still = 1 - smoothstep(l.speed, .1, .7); rig.play('Soul', s, w * still * (1 - busy)); rig.play('Soul', s, w * (1 - .7 * busy), false, lamp); }
     }

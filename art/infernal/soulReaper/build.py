@@ -1,5 +1,5 @@
 """Builds public/actors/soulReaper.glb: the mesh and skeleton (mesh.py), the moves (clips.py) and what hangs (motion.py).
-    node art/infernal/forms.mjs && python3 art/infernal/soulReaper/build.py && node scripts/pack-models.mjs public/actors/soulReaper.glb
+    python3 art/infernal/soulReaper/build.py && node scripts/pack-models.mjs public/actors/soulReaper.glb
 Give a folder to write each clip as plain matrices there as well."""
 import sys,json
 from pathlib import Path
