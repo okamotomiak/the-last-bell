@@ -1,5 +1,6 @@
 import { hypot2, hypot3 } from '../hypot.ts';
 import {dropped,pinned} from './bearPose.ts';
+import { atLens } from './cinema.ts';
 import { Wildlife } from './wildlife.ts';
 import { WargDuels } from './wargDuel.ts';
 import { Golems, actAge, isAct } from './golem.ts';
@@ -130,7 +131,7 @@ export interface Flame { source?: string; stage?: number; x: number; y: number; 
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: ReadonlySet<string> | null; /** everything selected along with `sel` */ picked?: ReadonlySet<string>;
-  /** the film camera: people right in front of it fade */
+  /** the film camera: whoever it would go through fades, see atLens */
   lens: THREE.Vector3 | null;
   /** whose eyes the camera sits behind */
   eyes?: { id: string; m: THREE.Matrix4; on: boolean } | null;
@@ -728,7 +729,7 @@ export class Painter {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - hypot3(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? atLens(a, b.dims, s.lens) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
     this.source = ignition ? root : undefined;
