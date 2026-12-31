@@ -115,6 +115,8 @@ export function useDesignTest(error: (message: string) => void) {
   const [playing, play] = useState(false),
     [speed, rate] = useState(1),
     [busy, wait] = useState(false);
+  /** a line was cut or a mechanism worked by hand in this test */
+  const helped = useRef(false);
   const live = useRef<Film | undefined>(undefined),
     pending = useRef(false);
   // Keep a pause/seek or manual cut requested while a worker step is in flight.
@@ -141,6 +143,7 @@ export function useDesignTest(error: (message: string) => void) {
       preload();
       rate(1);
       let slow = false;
+      helped.current = false;
       const rec: Recording = newRecording(1, bp, sc);
       wait(true);
       pending.current = true;
@@ -159,7 +162,7 @@ export function useDesignTest(error: (message: string) => void) {
           const q = queued.current;
           queued.current = {};
           if (q.seek === undefined) listen(rec, live.current?.tick ?? -1, data.tick);
-          present({ rec, site, end: data.tick, tick: q.seek ?? data.tick, tension: data.tension });
+          present({ rec, site, end: data.tick, helped: helped.current, tick: q.seek ?? data.tick, tension: data.tension });
           if (data.message) error(data.message);
           pending.current = false;
           wait(false);
@@ -249,6 +252,7 @@ export function useDesignTest(error: (message: string) => void) {
       advance(SAMPLE);
     },
     cut(s: Snip) {
+      helped.current = true;
       advance(0, s);
     },
   };

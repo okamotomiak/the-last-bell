@@ -66,3 +66,10 @@ npm run build
 ```
 
 Use a fresh browser profile for an end-to-end check. Run the swinging-log lesson. Save and rotate a custom build. Compare a raid and its replay with stress hidden, Live and Peak. Compare an open rail to an obstructed one. Play two Survival waves with a save and reload between them. Verify a Long Siege save while a trap is spent and another wave is queued. Compare time, budget, device state and the first event after resuming. Check both a desktop and a small landscape touch viewport.
+
+## Comparing test runs
+
+Every test with raiders is scored: how many were put out of the fight, hurt or knocked down, how many wounds there were, and when the first one was out. The test panel sets the running test beside the last one and the best one. **All runs** lists them with what changed in the build, and any earlier build can be put back on the bench. Undo reverses that.
+
+- `src/game/testRuns.ts` does the scoring from the recording. Only runs with the same enemy, start, path and wind are compared.
+- Runs last as long as the plan stays open. Opening another plan, or leaving the designer, clears them.
