@@ -76,6 +76,9 @@ function sole(g: T.BufferGeometry, bone: number, inverse: T.Matrix4) {
   return [...rim];
 }
 
+/** Whose picture shows polished plate at the head, arms and shins. Anybody else's helmet is drawn as cloth, with a weave and every brush stroke raised. */
+export const PLATED: ReadonlySet<string> = new Set(['knight', 'captain', 'guard', 'shield', 'footman', 'reliefCavalry']);
+
 /** One mesh of somebody, with where its joints rest, the soles of its boots, its elbows and its picture. */
 type Wear = { geometry: T.BufferGeometry; binds: T.Matrix4[]; soles: T.Vector3[][]; hinges: T.Matrix4[]; map: T.Texture };
 export class ActorBatch extends Batch {
@@ -319,7 +322,7 @@ export class ActorBatch extends Batch {
     }
     // Mark plausible regions in bind space, then reject coloured pixels
     // in the fragment shader. Do not turn the white cross into steel.
-    const plate = ['knight','captain','guard','shield','footman'].includes(name);
+    const plate = PLATED.has(name);
     const mail = ['axeman','crossbow','orc','troll','ladder'].includes(name);
     const pos = g.attributes.position;
     for (let i=0;i<n;i++) {
