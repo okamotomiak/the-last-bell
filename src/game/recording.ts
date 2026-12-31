@@ -254,6 +254,8 @@ export interface Ride { by: string; on: string; from: number; to: number; how?: 
 export interface Tether { shot: SimEvent; tight: number; end: number; /** the giant tore it loose, see sim/breakaway.ts */ breakaway?: SimEvent['breakaway'] }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
+  // Equipment bought during a live Long Siege appears only from this tick.
+  equippedAt = new Map<string,number>();
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
   slot = new Map<string, number>();
   private priorSlot = new Map<number, number>();
@@ -432,6 +434,7 @@ export class Index {
     }
     for (; this.ne < r.events.length; this.ne++) {
       const e = r.events[this.ne];
+      if (e.equipped) this.equippedAt.set(e.id,e.tick);
       if(e.device){
         const list=this.devices.get(e.id);
         if(list)list.push(e);else this.devices.set(e.id,[e]);

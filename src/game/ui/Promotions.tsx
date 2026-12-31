@@ -1,4 +1,5 @@
 'use client';
+import { equipment } from '../../sim/equipment.ts';
 import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
 import { XP, depth, effect, grade, level, paths, pending, readCareer } from '../../sim/veterans.ts';
@@ -38,13 +39,28 @@ export function Scouts({ of, compact }: { of: CommandIntel | null; compact?: boo
   </details> : report;
 }
 
+export function Equipment({unit}:{unit:import('../../sim/model.ts').Unit}) {
+  const siege = useGame(s=>s.ledger), survival = useGame(s=>s.sv);
+  const locked = useGame(s=>s.locked), equip = useGame(s=>s.equip);
+  if ((!survival && !siege) || isRaiderKind(unit.kind)) return null;
+  const item = equipment[unit.kind], owned = unit.equipment === unit.kind;
+  const funds = siege?.stock.wood ?? survival?.credits ?? 0;
+  return <div className="outfit">
+    <div><strong>{item.name}</strong><small>{item.effect}</small></div>
+    {owned ? <b role="status">✓ Equipped</b> :
+      <button className="btn" type="button" disabled={(!siege && locked) || funds < item.cost}
+        title={funds < item.cost ? 'Not enough supplies' : 'One-time purchase for this unit'}
+        onClick={()=>equip(unit.id)}>Equip · {item.cost} {siege?'wood':'credits'}</button>}
+  </div>;
+}
+
 export function Company({initial}:{initial?:string}) {
   const units=useGame(s=>s.bp.units), sv=useGame(s=>s.sv), L=useGame(s=>s.ledger);
   const promote=useGame(s=>s.promote), locked=useGame(s=>s.locked);
   const ref=useRef<HTMLDialogElement>(null), resume=useRef(false);
   const [id,pick]=useState(initial), [message,say]=useState('');
   const [asked,ask]=useState<{id:string;at:number}>(), clicked=useRef('');
-  const rows=units.flatMap(u=>u.kind==='villager'||isRaiderKind(u.kind)?[]:[{u,role:u.kind,c:readCareer(u.career,u.held)}])
+  const rows=units.flatMap(u=>isRaiderKind(u.kind)?[]:[{u,role:u.kind,c:readCareer(u.career,u.held)}])
     .sort((a,b)=>pending(b.c)-pending(a.c)||b.c.xp-a.c.xp);
   const count=rows.reduce((n,r)=>n+pending(r.c),0);
   const active=rows.find(r=>r.u.id===id)??rows[0];
@@ -66,7 +82,7 @@ export function Company({initial}:{initial?:string}) {
     pick(initial??rows[0]?.u.id);say('');ask(undefined);ref.current?.showModal();
   };
   return <>
-    <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Defenders, promotions and ammunition">
+    <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Equipment, promotions and ammunition">
       <Icon n={count?'star':'people'} size={20}/>{count?'Promote · '+count:'Company'}</button>
     <dialog className="company panel vellum" aria-label="Your defenders" ref={ref}
       onKeyDown={e=>e.stopPropagation()} onClose={()=>{if(resume.current)useGame.getState().set({playing:true});}}>
@@ -77,10 +93,12 @@ export function Company({initial}:{initial?:string}) {
         return <>
           <div className="muster"><UnitIcon n={role} size={50}/>
             <select aria-label="Defender" value={u.id} onChange={e=>{pick(e.target.value);say('');}}>
-              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {kindName(r.role)} {pending(r.c)?'✦ '+pending(r.c):''}</option>)}
+              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {kindName(r.role)} {r.u.equipment?'✓ ':''}{pending(r.c)?'✦ '+pending(r.c):''}</option>)}
             </select>
             {ready && ready!==active && <button className="btn" onClick={()=>{pick(ready.u.id);say('');}}>Next ready</button>}
           </div>
+          <Equipment unit={u}/>
+          {role !== 'villager' && <>
           <div className="record"><b>Level {lv} · {grade(lv)}</b>
             <span>{c.kills} kills · {c.assists} assists{role==='mason'?' · '+c.repairs+' repairs':''}</span>
             <b>{c.xp}{lv<12?' / '+XP[lv]:''} XP</b>
@@ -101,7 +119,7 @@ export function Company({initial}:{initial?:string}) {
               <small>{n?'Rank '+n:'Untrained'}{avail?' → '+(n+1):''}</small>
             </button>;
           })}</div>
-          <p className="dim">Bonuses show the total after training. {sv && !L && role==='knight' && 'Only the strongest nearby knight helps each ally. '}At level 6, deeds earn a title.</p>
+          <p className="dim">Bonuses show the total after training. {sv && !L && role==='knight' && 'Only the strongest nearby knight helps each ally. '}At level 6, deeds earn a title.</p></>}
         </>;
       })()}
       <Scouts of={L??sv}/>

@@ -1,3 +1,4 @@
+import { canEquip, equipment } from './equipment.ts';
 import { assignWork, type Trade, type Worker, type Workplace } from './staffing.ts';
 import { affinity, JOBS, levelOf, paceOf, practise, REMEMBER, remember, RESERVE, TRADES, TRAINING, villager, withinArea, workArea, type Job, type VillageOrder, type WorkRow } from './villagers.ts';
 import { Rescue } from './rescue.ts';
@@ -244,6 +245,16 @@ export class Realm {
     const S = this.sim, s = this.s; this.dirty = true;
     if (c.type === 'priority' || c.type === 'autoWork' || c.type === 'area' || c.type === 'alarm' ||
         c.type === 'upkeep' || c.type === 'refugees' || c.type === 'admit') return this.villageOrder(c);
+    if (c.type === 'equip') {
+      const u = S.units.find(c.id);
+      if (!u || u.side !== 'home' || !canEquip(u.type) || u.equipment || u.state === 'down' || u.b.gone || S.result) return;
+      const item = equipment[u.type];
+      if (this.pay({wood:item.cost})) {
+        u.equipment = u.type;
+        S.emit('order',u.id,item.name + ' equipped',[u.x,u.y,u.z],{equipped:u.type});
+      }
+      return;
+    }
     if (c.type === 'promote') {
       const u = S.units.find(c.id);
       if (!u?.career || u.state === 'down' || u.b.gone) return;
@@ -1194,7 +1205,7 @@ export class Realm {
   private carry(u: Person) {
     const S = this.sim, U = S.units, due = (S.tick + u.i) % 30 === 0, good = u.mem.good as Good; let to = this.places.get(u.mem.drop as string); if (!to || due) { to = this.depot(u.x, u.z) ?? undefined; u.mem.drop = to?.b.id ?? null; }
     if (S.tick < Number(u.mem.lift)) { U.root(u); u.pose = ANIM.carry; u.face = null; U.note(u, 'work', `Picking up ${good}`); return; }
-    const B = S.s.bell, dest: V3 = to ? this.door(to.b, u.i) : [B[0], 0, B[2] + 1.4], why = `Carrying ${good} to ${to ? label(to.b.id) : 'the bell'}`, r = to ? 0.7 : 1.1; u.mem.at = null; u.mem.job = ''; u.face = null; u.pose = ANIM.carry; u.slow = 0.86;
+    const B = S.s.bell, dest: V3 = to ? this.door(to.b, u.i) : [B[0], 0, B[2] + 1.4], why = `Carrying ${good} to ${to ? label(to.b.id) : 'the bell'}`, r = to ? 0.7 : 1.1; u.mem.at = null; u.mem.job = ''; u.face = null; u.pose = ANIM.carry; u.slow = u.equipment === 'villager' ? .86 * 1.25 : .86;
     if (Math.hypot(u.x - dest[0], u.z - dest[2]) > r) { U.go(u, { x: dest[0], z: dest[2], r: r * 0.6, why }, { map: S.nav.homeDanger, fear: 1 }); U.note(u, 'return', why); return; }
     const n = Number(u.mem.load); U.go(u, null); this.gain({ [good]: n }); u.mem.load = 0; this.dirty = true; S.emit('delivered', u.id, `Set down ${Math.round(n)} ${good}`, dest, { other: to?.b.id ?? 'bell', power: n });
   }

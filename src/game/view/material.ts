@@ -9,7 +9,7 @@ import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORM
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21, forged: 22 } as const;
 export type Surf = keyof typeof S;
 /** Centres of the hemp lashings and their contact shadows, in metres. */
 export const MAT_TIE = .73;
@@ -151,7 +151,18 @@ if (vBuild < 0.) discard;
   bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
   if (ice) {${ICE}
   } else
-  if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
+  if (s == 22.) {
+    // Scratches follow the workpiece as the weapon turns. The mipmapped
+    // noise volume fades file marks and pits out at battlefield distance.
+    float scale = texture(uN, P * 1.65 + seed).r;
+    float grit = texture(uN, P * 9. + seed).r;
+    float file = texture(uN, vec3(P.x + .32 * P.y, P.y * 18., P.z * 4.) + seed).r;
+    float pits = smoothstep(.68, .88, grit + .25 * (scale - .5));
+    c *= (.46 + .63 * scale + .28 * grit + .17 * file) * (1. - .48 * pits);
+    c = mix(c, vec3(.087,.048,.022), .32 * smoothstep(.69,.86,scale));
+    fRough = .31 + .25 * scale + .19 * pits;
+    fMetal = .68 - .18 * pits;
+  } else if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
     vec3 along = vS.y < .5 ? P.yxz : P;
     float fibre = texture(uN, along * vec3(2.7, .23, 2.7) + seed).r;
     c *= .63 + .6 * fibre;

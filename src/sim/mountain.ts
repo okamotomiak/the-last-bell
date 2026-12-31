@@ -272,7 +272,7 @@ export function mountain(us: Units, u: Person): boolean {
     if (k === RISES) S.later(() => {
       const from = m.step === 'heave' ? source(us, u) : null; if (!from || (from.pile && !spendShot(S, 'stones', u.id))) return; const { at, pile, loose } = from; if (loose) { loose.shifted = true; loose.side = 'home'; loose.rb.setLinearDamping(.02); m.stone = loose.id;
         const all = [loose]; if (loose.rb.mass() <= FALLEN.handy) while (all.length < FALLEN.many) { const b = lying(us, u, FALLEN.handy, all); if (!b || tosses(b) + (stones(us) ? MIGHT.keep : 0) > mightLeft(u, S.tick)) break; spend(us, u, tosses(b)); b.shifted = true; b.side = 'home'; b.rb.setLinearDamping(.02); all.push(b); } m.more = all.slice(1).map(b => b.id).join(' ') || null;
-        S.emit('heave', u.id, `${label(u.id)} took up ${all.map(b => label(b.id)).join(' and ')}`, at, { other: loose.id }); return; } const n = S.boulder(at, [0, 2, 0], pile ? ROCKS.mass : ROCK.mass, 'home', pile ? pile.id : u.id); m.stone = n.id;
+        S.emit('heave', u.id, `${label(u.id)} took up ${all.map(b => label(b.id)).join(' and ')}`, at, { other: loose.id }); return; } const n = S.boulder(at, [0, 2, 0], pile ? ROCKS.mass : ROCK.mass * (u.equipment === 'mountainMage' ? 1.3 : 1), 'home', pile ? pile.id : u.id); m.stone = n.id;
       if (pile) { pile.used++; pile.b.aux = pile.used / ROCKS.n; } S.emit('heave', u.id, `${label(u.id)} ${pile ? 'took a rock from the pile' : 'broke a rock out of the ground'}`, at, { other: n.id });
     });
     if (k === PUNCH && b) {

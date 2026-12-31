@@ -60,7 +60,16 @@ export function strike(us: Units, u: Person, f: Person) {
   us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => {
     const n = (u.mem.blows = Number(u.mem.blows ?? 0) + 1);
     const hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * (u.type === 'demolitionist' ? AFTER.hits : 1) * us.combat(u).hit;
-    if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut');
+    const bash = u.equipment === 'guard' && n % 4 === 0;
+    if (bash) us.hurt(f, 2, u.id, 'Bashed with a spiked shield', 'blow');
+    else if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut');
+    if (hit && u.equipment === 'knight') {
+      const other = us.list.find(o => o !== f && o.side !== u.side && !o.b.gone && o.state !== 'down' &&
+        !o.mem.hidden && Math.abs(o.y-u.y)<1 && Math.hypot(o.x-u.x,o.z-u.z)<1.55 &&
+        Math.hypot(o.x-f.x,o.z-f.z)<1.25 && (o.x-u.x)*(f.x-u.x)+(o.z-u.z)*(f.z-u.z)>0 &&
+        S.shots.sees(us.eye(u), [o.x,o.y,o.z], [u.id,o.id,f.id]));
+      if (other) us.hurt(other, 1, u.id, 'Caught in a greatsword sweep', 'cut');
+    }
     const shove = n % 4 === 0 && (!big || recovered(S.tick, u, f));
     if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (shove ? 3.4 : 1.5) : 0.6, u.id);
   }, f);

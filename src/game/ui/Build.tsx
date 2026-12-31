@@ -6,7 +6,7 @@ import { dropTitle, dropHint } from '../deadfalls.ts';
 import { TrapPicker, PlansButton, SaveTrap, DesignerTile } from './TrapPlans.tsx';
 import { openRopes, exitRopes, useDrawing } from './RopeWorkshop.tsx';
 import { Ropes } from './Ropes.tsx';
-import { Company } from './Promotions.tsx';
+import { Company, Equipment } from './Promotions.tsx';
 import { Arrival } from '../campaign/Arrival.tsx';
 import { bonus } from '../campaign/journey.ts';
 import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
@@ -336,6 +336,7 @@ export function Inspector() {
       {u?.kind === 'mountainMage' && <MightGauge />}
       {u && <PersonCondition key={u.id} id={u.id} type={u.kind} hp={(u.hp ?? UNIT_SPEC[u.kind].hp) / UNIT_SPEC[u.kind].hp}
         list={(u.wounds ?? []).map(w => ({ ...w, old: true }))} bow={isBow(u.kind)} />}
+      {live && u && <Equipment unit={u}/>}
       {u && !isRaiderKind(u.kind) && (u.career ? <Company initial={u.id}/> : <Rank held={u.held} kind={u.kind} />)}
       {live && sv && u && healCost(sv, u.id) > 0 && <button type="button" className="btn" onClick={() => heal(u.id)}><Icon n="people" size={18} /> Heal for {healCost(sv, u.id)}</button>}
       {fix > 0 && <button type="button" className="btn" onClick={() => mend(sel)}><Icon n="repair" size={18} /> {p?.kind === 'sand' ? 'Top up' : p?.kind === 'moat' ? 'Dig out' : capacity ? 'Rearm' : 'Repair'} for {fix}</button>}

@@ -80,6 +80,7 @@ export type EvType =
 /** A winch holding a specific part, or the moving end of a trip line. */
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
+  equipped?: UnitKind;
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */
   breakaway?: import('./breakaway.ts').Breakaway;
@@ -160,6 +161,7 @@ export function ropeKey(f?: Fastening | null) {
 }
 export type Command =
   | { type: 'summon'; who: 'horn' | 'eagle' }
+  | {type:'equip'; id:string}
   | {type:'promote'; id:string; path:number; at:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
