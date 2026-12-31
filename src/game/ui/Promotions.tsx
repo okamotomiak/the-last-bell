@@ -49,7 +49,7 @@ function Ladder({role,c}:{role:Trade;c:Career}) {
 function Gains({role,c}:{role:Trade;c:Career}) {
   const all=gainsSoFar(role,c);
   return <div className="gains"><b>Gained so far</b>{all.length
-    ? <ul>{all.map(g=><li key={g.stat} data-worse={g.worse}>{g.text}</li>)}</ul>
+    ? <ul>{all.map(g=><li key={g.stat} className={g.worse?'bad':'good'}>{g.text}</li>)}</ul>
     : <span>Nothing yet. The first gain comes at level 2.</span>}</div>;
 }
 
