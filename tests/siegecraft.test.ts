@@ -49,8 +49,8 @@ test('all of them clear the place a siege tower makes for, and hold off once it 
   for (const m of wants(s, 'trebuchet-1')) if (/^post/.test(m.b!.id)) assert.ok(far(m.p, to) > SPARE, `${m.b!.id} is the wall the tower needs`);
   c!.left = 1; for (const n of [0, 1, 2, 3]) { cat.shots = n; assert.ok(far(wants(s, 'catapult-1')[0].p, to) >= DOCKED, 'not on their own heads'); } s.free();
 });
-test('a catapult holds its stone when its own people are in the fight, and then takes something else', () => {
+test('a catapult avoids a crowded mark before winding', () => {
   const s = siege(castle(), spec('catapult', 0, 14)); steps(s, 30); const T = s.engines.throwing, e = s.engines.find('catapult-1')!, K = T.kit(e);
   const p = s.units.at(s.units.find('archer-1')!); for (let i = 0; i < 3; i++) s.units.recruit('footman', p[0] + 0.4 * i - 0.4, p[2] + 0.5); steps(s, 2);
-  const mark = wants(s, 'catapult-1').find(m => m.b?.id === 'archer-1')!; assert.ok(T['crowded'](e, K, mark.p)); e.avoid = mark.p; const other = T['choose'](e, K); s.free(); assert.ok(other && other.who !== 'archer-1', `${other?.who}`);
+  const mark = wants(s, 'catapult-1').find(m => m.b?.id === 'archer-1')!; assert.ok(T['crowded'](e, K, mark.p)); const other = T['choose'](e, K, () => 0); s.free(); assert.ok(other && other.who !== 'archer-1', `${other?.who}`);
 });

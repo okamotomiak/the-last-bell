@@ -44,11 +44,11 @@ function thrown(w: number, rows: number[], at: number, off: number): Swing {
 }
 /** The throw an engine is in the middle of: ticks since the hook was knocked off, ticks from that to the release, and the arm. */
 export function casting(idx: Index, id: string, tick: number) {
-  const n = idx.aims.get(id)?.findLast(n => n.tick <= tick); return n?.cast && tick - n.tick < n.cast.length / 4 - 1 ? { at: tick - n.tick, off: n.fireAt - n.tick, rows: n.cast } : null;
+  const n = idx.aims.get(id)?.findLast(n => n.cast && n.tick <= tick); return n?.cast && tick - n.tick < n.cast.length / 4 - 1 ? { at: tick - n.tick, off: n.fireAt - n.tick, rows: n.cast } : null;
 }
 /** The same for a trebuchet of the recording. */
 export function swingAt(r: Recording, idx: Index, id: string, tick: number, w: number): Swing {
-  const c = casting(idx, id, tick); if (c) return thrown(w, c.rows, c.at, c.off); if (idx.aims.get(id)?.findLast(n => n.tick <= tick)?.cast) return swing(w); // over: the crew has it on the winch again
+  const c = casting(idx, id, tick); if (c) return thrown(w, c.rows, c.at, c.off); if (idx.aims.get(id)?.findLast(n => n.cast && n.tick <= tick)?.cast) return swing(w); // over: the crew has it on the winch again
   const list = idx.impacts.get(id); let left = Infinity, age = Infinity;
   if (list) for (let i = since(list, tick - SWINGS); i < list.length; i++) {
     const e = list[i]; if (e.tick - tick > TRIPS) break; if ((e.type !== 'impact' && e.type !== 'fired') || !e.other) continue;
