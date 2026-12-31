@@ -45,7 +45,7 @@ import { carriage, carry } from './carriage.ts';
 import { behind, clear, combat, hunger, mauled, LOW } from './combat.ts';
 import { BLADE_SCALE, RELEASE_Y, RELEASE_Z, type Lift } from './rocks.ts';
 import { GUARDS, SHIELDS, guardGear, paintShield } from './variety.ts';
-import { fx, fxCloth } from './material.ts';
+import { fx, fxCloth, fxSmooth } from './material.ts';
 import * as aim from './shooting.ts';
 import { crankShape, paviseAt, paviseShape, PROP, propShape, stands, topples, WINDLASS, windlassShape } from './pavise.ts';
 import { bentPike, biteOf, brisk, hurry } from './pikework.ts';
@@ -1737,8 +1737,8 @@ function stowedAt(right: string, slung: number, code: number, carries: string, l
 export class PeopleArt {
   equipped = false;
   private readonly fitting = new THREE.Matrix4();
-  dwarfKit = (kind:string, joint:THREE.Matrix4) => {
-    this.put(kind === 'demolitionist' ? 'shards' : kind === 'vanguard' ? 'axeSteel' : 'runes', joint, null);
+  dwarfKit = (kind:string, joint:THREE.Matrix4, name:string) => {
+    this.put(kind === 'demolitionist' ? 'shards' : kind === 'mountainMage' ? 'runes' : name as 'axeL' | 'axeR', joint, null);
   };
   readonly blood = new BloodHistory();
   private wheat = false;
@@ -1795,7 +1795,7 @@ export class PeopleArt {
   get gearing() { return this.b; }
   /** Something of theirs that has left the hand. */
   hurled(s: 'hook' | 'dagger' | Part, m: THREE.Matrix4) { this.put(s, m, null); } line(a: THREE.Vector3, b: THREE.Vector3) { pen.tint(CORD); span(this.cord, a, b, .011); }
-  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'gob', 'chunk', 'water', 'splash'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
+  constructor() { for (const k in shapes) this.b[k as Shape] = new Batch(shapes[k as Shape](), { cap: 48, mat: k === 'cape' || k === 'banner' ? fxCloth : k in fittings ? fxSmooth : undefined, cast: !['sash', 'wrap', 'quiver', 'rope', 'cuff', 'whiskers', 'boltCase', 'quarrel', 'mask', 'smock', 'arrow', 'band', 'stain', 'stump', 'shard', 'gob', 'chunk', 'water', 'splash', 'horn', 'gears', 'greatsword', 'hammerFaces', 'toolRoll'].includes(k) }); this.group.add(...this.all.map(b => b.mesh));
     for (const b of Object.values(this.actors)) b.stain = new StainLayer('actor', this.blood.stamp);
     for (const [name,b] of Object.entries(this.b)) if (receivesBlood(name)) b.stain = new StainLayer(name,this.blood.stamp);
   }
@@ -2127,10 +2127,8 @@ export class PeopleArt {
     const B = GM.copy(M3), age = prog - aim.LOOSE;
     if (nocked) V3.setFromMatrixPosition(HR); else V3.set(0, .13 + (shooting && age >= 0 ? .067 * Math.sin(age * 118) * Math.exp(-age * 24) : 0), 0).applyMatrix4(B);
     const pull = clamp(nocked ? V1.copy(V3).applyMatrix4(M3.invert()).y - .13 : shooting && age >= 0 ? .05 * Math.exp(-age * 60) * Math.cos(age * 190) : 0, -.05, .6);
-    pen.bite = aim.bentBow(pull); this.put('bow', B, null); pen.bite = bite;
+    pen.bite = aim.bentBow(pull); this.put('bow', B, null); if (this.equipped && stave > 1) this.put('horn', B, null); pen.bite = bite;
     const tip = aim.together(.66, pull, aim.YIELD), give = .13 + aim.YIELD * pull;
-    if (this.equipped && stave > 1) for (const s of [-1,1])
-      this.put('horn',joint(this.fitting,B,0,give,s*tip,0,s<0?PI:0),null);
     V1.set(0, give, tip).applyMatrix4(B); V2.set(0, give, -tip).applyMatrix4(B);
     pen.tint(CORD); span(this.cord, V1, V3, .009); span(this.cord, V3, V2, .009);
     if (nocked || shooting && prog >= aim.GRAB && prog < aim.NOCK) {
@@ -2161,8 +2159,8 @@ export class PeopleArt {
     this.put('pavise', SH, null); this.put('prop', joint(M3, SH, 0, PROP.y, PROP.z, PROP.out * (1 - Math.max(w.paved, fell))), null); if (this.ws.length) this.caught(joint(M2, SH, 0, .7, .06), .5, .9);
     const on = code === ANIM.wall ? seg(prog, .01, .075) * (1 - seg(prog, aim.WINDING[1] + .01, aim.WINDING[1] + .075)) : 0; joint(M2, PV, .15, -.03, -.17, PI / 2, 0, .75);
     if (on) { joint(M3, arms, 0, WINDLASS.y, WINDLASS.z); M2.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); M2.compose(O.lerp(T, on), boardQ.slerp(boardTurn, on), SV); }
-    if (this.equipped) this.put('gears', M2, null);
     this.put('windlass', M2, null); this.put('cranks', joint(M3, M2, 0, 0, 0, PI + cranks.turn), null);
+    if (this.equipped) this.put('gears', M3, null);
     if (on < .99) return;
     pen.tint(CORD); const nock = .335 - STRING * clamp(w.pose[GS], 0, 1); for (const x of [-.03, .03]) span(this.cord, V1.set(x, .01, WINDLASS.z).applyMatrix4(arms), V2.set(x * .7, .045, nock).applyMatrix4(arms), .005);
   }
@@ -2505,9 +2503,9 @@ export class PeopleArt {
     pen.bite = bite;
     if (this.equipped && !halved) {
       if (type === 'archer') this.put('breastplate',PV,null);
-      else if (type !== 'guard') this.put('clasp',PV,null);
       if (type === 'villager') this.put('packFrame',PV,null);
-      if (type === 'griffinKnight' && this.astride) this.put('saddle',PV,null);
+      if (type === 'mason') this.put('toolRoll',PV,null);
+      if (type === 'griffinKnight' && this.astride) this.put('saddle',feet,null); // on the griffin, which does not lean with him
     }
     if (!halved) this.marks('body', -1, PV, 0.12, 0.44, 0.17, .66); // the cut is the wound: a stain of its own would hang over the open waist
     for (const x of L.X) {
@@ -2882,7 +2880,8 @@ export class PeopleArt {
       this.put('sword', M3, null);
     } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); const at = stowedAt(L.right, w.slung, code, carries, lying, arms); if (at) {
       const sword = this.equipped && type === 'knight';
-      this.put(L.right, sword ? this.fitting.copy(at).scale(SV.set(1.27,1.16,1.08)) : at, null);
+      this.put(L.right, sword ? this.fitting.copy(at).scale(SV.set(1.22,1.42,1.14)) : at, null);
+      if (sword) this.put('greatsword',this.fitting,null);
       if (this.equipped && type === 'mason') this.put('hammerFaces',at,null);
       if (this.equipped && type === 'pikeman') this.put('wingedPoint',at,null);
     } pen.bite = bite; }
