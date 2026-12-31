@@ -7,7 +7,7 @@ import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { called, job, post, walk, guardApproach } from './duty.ts';
-import { chased, told, wayTo } from './chase.ts';
+import { ahead, chased, keepUp, told, wayTo } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isMount, isRaiderKind } from './roster.ts';
 import { burrowed } from './sapping.ts';
@@ -256,9 +256,9 @@ function guard(us: Units, u: Person, due: boolean) {
       const s = l.spot!, g = s.via[s.via.length - 1], d = Math.hypot(g[0] - u.x, g[2] - u.z); if (!perched && !back && !crew && d < 5.5 && up[1] < 2.4 && us.war.at(u) === us.war.ground(g[0], g[2])) { us.quit(u); job(us, u, 'run', 'fight', `Running to ${label(l.id)}`); const c = under(us, u, up); if (c >= 0) walk(us, u, S.nav.x(c), S.nav.z(c), 0.15, 'Getting to the ladder', 0.3); else { if (d < 1.3) us.note(u, 'fight', `Waiting where ${label(l.id)} comes down`); walk(us, u, g[0], g[2], 1, 'Getting to the ladder', 0.3); } return; }
     }
     if (!f && !perched && !crew && !own && !u.mem.held) { const p = back ? { x: us.objective(u)[0], z: us.objective(u)[2] } : { x: u.home[0], z: u.home[2] }, o = close(us, u, 5); if (o && (gap(o, p as Person) < (back ? 3.2 : Formations.firm(u) ? 1.8 : 5.5) || (sally && gap(o, u) < 2.5))) f = o; }
-    const mark = own ? own.person : sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && (own || able(mark)) && mark.state !== 'retreat' && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
+    const mark = own ? own.person : sally ? us.find(S.orders.target ?? '') : undefined; if (!f && mark && mark.side === 'raid' && !mark.mem.hidden && (own || able(mark) && mark.state !== 'retreat') && !us.perched(mark) && us.war.at(mark) === us.war.at(u)) { f = mark; if (u.mem.foe !== f.id) S.emit('sally', u.id, `${label(u.id)} ran out after ${us.name(f)}`, [u.x, 0, u.z], { other: f.id }); } // the one they were told to get
     if (!f && u.type === 'reliefCavalry') f = us.list.filter(o => o.side === 'raid' && able(o) && o.state !== 'retreat' && !o.mem.hidden && !isMount(o.type) && !us.perched(o) && us.war.at(o) === us.war.at(u)).sort((a, b) => gap(a, u) - gap(b, u))[0] ?? null; // thrown from the saddle, they go after them on foot
-    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (!perched) { if (lies(f) ? clear(f, u.x, u.z).d > ROOM + .1 : gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
+    if (f) { if (u.mem.job !== 'fight' || u.mem.foe !== f.id) { job(us, u, 'fight', sally ? 'sally' : 'fight', `Fighting ${us.name(f)}`); u.mem.foe = f.id; } u.face = [f.x, f.y, f.z]; if (f === own?.person && f.state === 'retreat') { us.quit(u); const [x, z] = ahead(us, u, f); walk(us, u, x, z, .3, 'Running them down', .3); keepUp(us, u); } else if (!perched) { if (lies(f) ? clear(f, u.x, u.z).d > ROOM + .1 : gap(f, u) > 1.1) { us.quit(u); walk(us, u, f.x, f.z, 0.85, 'Cutting them off', 0.3); if (f === own?.person) keepUp(us, u); } else us.go(u, { x: u.x, z: u.z, r: 0.5, why: 'Toe to toe' }); } return; }
     u.face = null;
     const pile = S.engines.list.find(e => e.type === 'rocks' && e.side === 'home' && e.alive && e.used < ROCKS.n && dist(S.pos(e.b), [u.x, u.y - 0.6, u.z]) < 1.6);
     // somebody on the move may be within reach by the time the rock is up

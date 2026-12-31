@@ -33,7 +33,7 @@ import { MODE, Menus, Sway, toMenu } from './ui/Title.tsx';
 import type { Tool } from './editing.ts';
 import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts';
 import { chooseBand, nextShape, numberBand, regroupSoldiers, wheelAbout } from './bands.ts';
-import { canMove, charge, placing, squadOf, stay } from './squad.ts';
+import { canMove, charge, placing, squadOf, hurry, stay } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Floors } from './ui/Floors.tsx';
 import { nextFloor } from './floors.ts';
@@ -93,7 +93,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  keg: placing, group: regroup, band: regroupSoldiers, charge, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
+  keg: placing, group: regroup, band: regroupSoldiers, charge, run: hurry, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 8; n++) DO[`order${n}`] = () => order(n);

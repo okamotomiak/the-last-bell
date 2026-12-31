@@ -174,6 +174,7 @@ export type Command =
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; then?: true; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form; /** and they fight whoever they meet on the way */ fight?: true; /** running, until they are there or out of breath */ run?: true }
   | /** own soldiers go for one raider or engine, wherever soldiers can be sent */ { type: 'attack'; ids: string[]; id: string; /** once they have done what they are at, see line.ts */ then?: true; run?: true }
+  | /** those on the way somewhere or after somebody run from now on, or walk again when all of them run already */ { type: 'run'; ids: string[] }
   | /** own soldiers stop where they are. With `hold` they never leave the spot, whoever comes near */ { type: 'stay'; ids: string[]; hold?: true }
   | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null; /** instead of `id`: on this spot, whoever is there or not */ at?: import('./model.ts').V3; then?: true }
   | { type: 'fire'; on: boolean } | { type: 'holdFire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }

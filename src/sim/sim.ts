@@ -1,4 +1,4 @@
-import { attack, stay } from './chase.ts';
+import { attack, hurry, stay } from './chase.ts';
 import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { ruinMass, ruinOf } from './ruins.ts';
@@ -316,6 +316,7 @@ export class Simulation {
     else if (cmd.type === 'blast' || cmd.type === 'attack' || cmd.type === 'move') {
       const { then, ...plain } = cmd.type === 'blast' ? cmd : { ...cmd, ids: this.takes(cmd.ids) }; if (!then || !this.lines.add(plain.ids, { ...plain, then } as Leg)) { this.lines.off(plain.ids, plain as Leg); this.send(plain as Leg); } this.forceFrame = true;
     }
+    else if (cmd.type === 'run') { const got = hurry(this.units, this.takes(cmd.ids)); if (typeof got === 'string') this.emit('noway', 'bell', got, at); else { this.lines.hurry(got.ids, got.run); say(got.said); } this.forceFrame = true; }
     else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
     else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = u.mem.run = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }

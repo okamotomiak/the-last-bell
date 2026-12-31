@@ -82,3 +82,16 @@ test('shown a bowman on the back of a Dornak, a vanguard goes up to him and the 
     s.command({ type: 'move', ids: [u.id], x: -8, y: 0, z: 0 }); for (const m of crew(s.units, o)) s.units.hurt(m, 99, u.id, 'Struck', 'cut'); run(s, 30, () => far(u, -8, 0) < 1.5 && !u.mem.step); assert.ok(far(u, -8, 0) < 1.5, `he is ${far(u, -8, 0).toFixed(1)} m from where he was sent`); assert.ok(s.units.feet(u) < .4);
   } finally { s.free(); }
 });
+for (const kind of ['guard', 'knight', 'pikeman', 'vanguard', 'archer', 'griffinKnight'] as const) test(`a ${kind} shown a raider who runs away goes after him and strikes him down`, () => {
+  const s = field([unit(`${kind}-1`, 0, -4)]), o = dummy(s, 'footman', 0, 0, 3), u = man(s, `${kind}-1`); try {
+    run(s, .3); s.units.retreat(o); s.command({ type: 'attack', ids: [u.id], id: o.id }); assert.ok(run(s, 25, () => o.hp < 3), `${u.x.toFixed(1)} ${u.z.toFixed(1)} after ${o.x.toFixed(1)} ${o.z.toFixed(1)} gone ${o.b.gone}: ${u.reason}`); assert.ok(o.state === 'retreat' || o.hp < 3);
+  } finally { s.free(); }
+});
+test('the order holds when the raider only turns to run later, and once he is off the field the soldier goes home', () => {
+  const s = field([unit('guard-1', 0, -6)]), o = dummy(s, 'footman', 0, 12), u = man(s, 'guard-1'); try {
+    s.command({ type: 'attack', ids: [u.id], id: o.id }); run(s, 1.5, () => { pin(s, o, 0, 12); return false; }); s.units.retreat(o); run(s, .5); assert.equal(u.mem.attack, o.id); assert.ok(run(s, 40, () => o.b.gone || o.state === 'down')); run(s, 25); assert.ok(!u.mem.attack); assert.ok(far(u, 0, -6) < 1.5, `${u.x} ${u.z} ${u.reason}`);
+  } finally { s.free(); }
+});
+test('without an order nobody leaves his post for one who runs away', () => {
+  const s = field([unit('guard-1', 0, -4)]), o = dummy(s, 'footman', 0, 3), u = man(s, 'guard-1'); try { s.units.retreat(o); run(s, 6); assert.ok(far(u, 0, -4) < 1.5, `${u.z}`); } finally { s.free(); }
+});

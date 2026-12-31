@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import * as THREE from 'three';
 import { treatment } from '../trials.ts';
 import { WORTH } from '../../sim/demolition.ts';
-import { canMove, charge, chooseAll, kegs, MANY, placing as placeNext, squadOf, stay, strikeAt, toldLast } from '../squad.ts';
+import { canMove, charge, chooseAll, hurry, kegs, MANY, placing as placeNext, squadOf, stay, strikeAt, toldLast } from '../squad.ts';
 import { BandBar, FormBar } from './Bands.tsx';
 import { label, pieceLabel, type Fighter, type UnitKind } from '../../sim/model.ts';
 import { HZ, SETTLE, tickOf, timeOf, type EvType } from '../../sim/tune.ts';
@@ -82,6 +82,7 @@ export function SquadControls({ kinds }: { kinds: string[] }) {
   return (
     <div role="group" aria-label="Selected squad" className={treatment(2) ? 'squad-wheel' : 'squad-strip'}>
       <button type="button" className="btn" aria-pressed={charging} title="Then pick a place. They fight whoever they meet on the way" onClick={charge}><Icon n="sally" size={18} /> {charging ? 'Now pick a place' : 'Attack-move'}<Kbd k="charge" /></button>
+      <button type="button" className="btn" title="Those on the way run, and again they walk. It costs stamina" onClick={hurry}><Icon n="run" size={18} /> Run<Kbd k="run" /></button>
       <button type="button" className="btn" title="Stop where they are" onClick={() => stay()}><Icon n="pause" size={18} /> Stop<Kbd k="stop" /></button>
       <button type="button" className="btn" aria-pressed={held} title="Stay on the spot and fight only who comes within reach" onClick={() => stay(true)}><Icon n="hold" size={18} /> Hold position<Kbd k="stay" /></button>
       <button type="button" className="btn" onClick={send}><Icon n="target" size={18} /> Move to…</button>

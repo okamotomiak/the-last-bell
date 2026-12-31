@@ -2,7 +2,7 @@
 import { equipment } from '../../sim/equipment.ts';
 import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
-import { CHOICE, MASTER, SPECIALTIES, XP, fresh, grade, level, levelText, pending, readCareer, type Career, type Trade } from '../../sim/veterans.ts';
+import { CHOICE, MASTER, SPECIALTIES, XP, fresh, gainsSoFar, grade, level, levelText, pending, readCareer, type Career, type Trade } from '../../sim/veterans.ts';
 import { kindName, label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
@@ -43,6 +43,14 @@ function Ladder({role,c}:{role:Trade;c:Career}) {
       return <li key={n} data-got={got} data-key={n===CHOICE||n===MASTER}><b className="num">{n}</b><span>{levelText(role,n,c.spec)}</span>
         <small className="num">{got?<Icon n="check" size={16}/>:xp+' XP'}</small></li>;})}
   </ol>;
+}
+
+/** Everything the levels add up to by now, against a recruit. */
+function Gains({role,c}:{role:Trade;c:Career}) {
+  const all=gainsSoFar(role,c);
+  return <div className="gains"><b>Gained so far</b>{all.length
+    ? <ul>{all.map(g=><li key={g.stat} className={g.worse?'bad':'good'}>{g.text}</li>)}</ul>
+    : <span>Nothing yet. The first gain comes at level 2.</span>}</div>;
 }
 
 export function Equipment({unit}:{unit:import('../../sim/model.ts').Unit}) {
@@ -107,6 +115,7 @@ export function Company({initial}:{initial?:string}) {
             <b>{c.xp}{lv<MASTER?' / '+XP[lv]:''} XP</b>
           </div>
           <progress aria-label="Experience to the next level" value={c.xp-XP[lv-1]+Number(lv===MASTER)} max={lv===MASTER?1:XP[lv]-XP[lv-1]}/>
+          <Gains role={role} c={c}/>
           <p aria-live="polite">{message} {open?'Choose one. It is for good.':lv<CHOICE?`Each level makes them better by itself. At level ${CHOICE} you choose a specialty.`:lv===MASTER?'Maximum level reached.':'Every new level now follows the specialty.'}</p>
           {(open || lv<CHOICE) && <div className="training" onKeyDown={e=>{if(e.repeat&&e.key==='Enter')e.preventDefault();}}>{SPECIALTIES[role].map((s,i)=>
             <button key={s.name} type="button" className="btn" disabled={!open||(!L&&locked)} onClick={e=>{

@@ -143,25 +143,31 @@ export function mods(kind: string | undefined, c?: Career): Readonly<Mods> {
   }
   return m;
 }
-/** One step of a gain, in words. */
-export function stepText(kind: Trade, stat: Stat): string {
-  const pct = (n: number) => Math.round(n*100)+'%', bow = isBow(kind);
+/** A gain in words, one step of it or as many as somebody has. Below zero it is what a specialty costs. */
+export function stepText(kind: Trade, stat: Stat, steps = 1): string {
+  const n = Math.abs(steps), up = steps > 0, more = up ? 'more' : 'less', faster = up ? 'faster' : 'slower', pct = (x: number) => Math.round(x*n*100)+'%', bow = isBow(kind);
   switch (stat) {
-    case 'aim': return pct(GAIN.aim)+' less aiming error';
-    case 'speed': return kind === 'mountainMage' ? pct(GAIN.speed)+' less strength for each move' : pct(GAIN.speed)+(bow ? ' faster shots' : ' faster attacks');
-    case 'hit': return pct(GAIN.hit)+' more hits';
-    case 'block': return pct(GAIN.block)+' more chance to block';
-    case 'reach': return `${GAIN.reach} m more range`;
-    case 'save': return pct(GAIN.save)+' more chance to save a bolt';
-    case 'wind': return pct(GAIN.wind)+' more stamina';
-    case 'mend': return pct(GAIN.mend)+' faster repairs';
-    case 'water': return pct(GAIN.water)+' more water per splash';
-    case 'ward': return `${pct(GAIN.ward)} more blocking for those beside him`;
-    case 'banner': return `${pct(GAIN.banner)} faster attacks and ${pct(GAIN.bannerAim)} better aim for allies near him`;
-    case 'tank': return `${GAIN.tank} more steam in the boiler`;
-    case 'boil': return pct(GAIN.boil)+' faster steam';
-    case 'blast': return pct(GAIN.blast)+' stronger blast';
+    case 'aim': return `${pct(GAIN.aim)} ${up ? 'less' : 'more'} aiming error`;
+    case 'speed': return kind === 'mountainMage' ? `${pct(GAIN.speed)} ${up ? 'less' : 'more'} strength for each move` : `${pct(GAIN.speed)} ${faster} ${bow ? 'shots' : 'attacks'}`;
+    case 'hit': return `${pct(GAIN.hit)} ${up ? 'more' : 'fewer'} hits`;
+    case 'block': return `${pct(GAIN.block)} ${more} chance to block`;
+    case 'reach': return `${GAIN.reach*n} m ${more} range`;
+    case 'save': return `${pct(GAIN.save)} ${more} chance to save a bolt`;
+    case 'wind': return `${pct(GAIN.wind)} ${more} stamina`;
+    case 'mend': return `${pct(GAIN.mend)} ${faster} repairs`;
+    case 'water': return `${pct(GAIN.water)} ${more} water per splash`;
+    case 'ward': return `${pct(GAIN.ward)} ${more} blocking for those beside him`;
+    case 'banner': return `${pct(GAIN.banner)} ${faster} attacks and ${pct(GAIN.bannerAim)} ${up ? 'better' : 'worse'} aim for allies near him`;
+    case 'tank': return `${GAIN.tank*n} ${more} steam in the boiler`;
+    case 'boil': return `${pct(GAIN.boil)} ${faster} steam`;
+    case 'blast': return `${pct(GAIN.blast)} ${up ? 'stronger' : 'weaker'} blast`;
   }
+}
+/** What all of somebody's levels add up to so far, gains first and then what the specialty costs. The specialty's own abilities are not a matter of steps and stand on its card. */
+export function gainsSoFar(kind: Trade, c?: Career): { stat: Stat; text: string; worse: boolean }[] {
+  const m = mods(kind, c);
+  return (Object.keys(GAIN) as (keyof typeof GAIN)[]).filter((k): k is Stat => k !== 'bannerAim' && m[k] !== 0)
+    .map(stat => ({ stat, text: stepText(kind, stat, m[stat]), worse: m[stat] < 0 })).sort((a, b) => Number(a.worse) - Number(b.worse));
 }
 /** What level n brings somebody. */
 export function levelText(kind: Trade, n: number, spec?: 0 | 1): string {

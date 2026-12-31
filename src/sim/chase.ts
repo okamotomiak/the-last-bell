@@ -1,13 +1,14 @@
 // "Attack that one": an order to the selected soldiers only. The Focus order is for the whole castle and stays what it was; this one goes before it.
 // Whoever fights by hand walks to the target however far it is, archers go until they have it in their sights, and those who serve an engine stay
-// there and aim it. When the target is down, gone or running away, they go back to their post. See "Commands" in DESIGN.md.
+// there and aim it. Whoever turns and runs is run after, to the edge of the field. When the target is down or gone, they go back to their post. See "Commands" in DESIGN.md.
 import { flyer } from './air.ts';
 import type { Engine } from './engines.ts';
 import { isShooter, label, type V3 } from './model.ts';
 import { loaded } from './demolition.ts';
 import { mountOf } from './saddle.ts';
 import { reroute } from './travel.ts';
-import type { Person, Units } from './units.ts';
+import { able, tall, type Person, type Units } from './units.ts';
+import { running, SPENT } from './wind.ts';
 
 /** Who a home soldier should shoot at first: their own order, or else the one for everybody. */
 export const told = (us: Units, u: Person): string | null => (u.mem.attack as string | null | undefined) ?? us.sim.orders.target;
@@ -22,8 +23,20 @@ function markOf(us: Units, id: string): Mark | null {
 /** The one this soldier was told to attack, while there is still something to attack. */
 export function chased(us: Units, u: Person): Mark | null {
   if (!u.mem.attack) return null; const m = markOf(us, u.mem.attack as string);
-  if (!m || (m.person?.state === 'retreat' && !isShooter(u.type))) { u.mem.attack = null; if (u.goal) us.go(u, null); if (u.mem.job !== 'dodge') u.mem.job = ''; return null; }
+  if (!m) { u.mem.attack = null; if (u.goal) us.go(u, null); if (u.mem.job !== 'dodge') u.mem.job = ''; return null; }
+  // at a walk nobody would ever catch up. Once is enough: told to walk after that, or out of breath, he walks
+  if (m.person?.state === 'retreat' && u.mem.fled !== m.id && !u.engine && !isShooter(u.type)) { u.mem.fled = m.id; u.mem.run = 1; }
   return m;
+}
+/** Where to run to so as to come up beside somebody who runs away, and not only to where he was: a step or two ahead of him, or his own place when there is no room there. */
+export function ahead(us: Units, u: Person, o: Person): [number, number] {
+  const n = us.sim.nav, x = o.x + o.vx * LEAD, z = o.z + o.vz * LEAD, c = n.node(x, z, us.feet(o)); return c >= 0 && !n.blocked[u.size][c] && us.war.comp[c] === us.war.at(u) ? [x, z] : [o.x, o.z];
+}
+const LEAD = .8;
+/** Somebody on the move gets away from the end of the route a few centimetres at a time, which is never enough for a new one. This asks for it once he is a step off. */
+export function keepUp(us: Units, u: Person) {
+  const n = us.sim.nav, end = u.path.at(-1); if (!u.goal || end === undefined || u.plannedAt < 0 || Math.hypot(n.x(end) - u.goal.x, n.z(end) - u.goal.z) < u.goal.r + .6) return;
+  u.plannedAt = -1; u.next = Math.min(u.next, us.sim.tick + 1);
 }
 /** Somewhere to walk to for it, or null when there is no way. Some engines stand beyond the edge of the yard. */
 export function wayTo(us: Units, u: Person, m: Mark): V3 | null {
@@ -48,8 +61,15 @@ export function attack(us: Units, ids: string[], id: string, run = false): strin
   const S = us.sim, m = markOf(us, id); if (!m) return null; const who = us.home.filter(u => ids.includes(u.id) && u.state !== 'down' && !u.b.gone); if (!who.length) return null;
   if (!S.nav.tall && who.some(u => us.high(u))) { S.nav.tall = true; S.refresh(); }
   const why = who.map(u => unfit(us, u, aimOf(us, u, m))), go = who.filter((_, i) => !why[i]); if (!go.length) { S.emit('noway', 'bell', why[0]!, [m.x, m.y, m.z]); return null; }
-  for (const u of go) { reroute(u); u.mem.into = u.mem.shun = null; u.mem.attack = aimOf(us, u, m).id; u.mem.march = u.mem.fight = u.mem.held = 0; u.mem.run = run ? 1 : 0; u.mem.hopx = null; u.mem.work = u.mem.mark = null; if (u.type === 'griffinKnight') { u.mem.fx = u.mem.hunts = null; u.mem.back = 0; u.mem.retry = 0; } if (u.mem.job !== 'dodge' && u.mem.job !== 'own') u.mem.job = ''; }
+  for (const u of go) { reroute(u); u.mem.into = u.mem.shun = null; u.mem.attack = aimOf(us, u, m).id; u.mem.march = u.mem.fight = u.mem.held = 0; u.mem.run = run ? 1 : 0; u.mem.fled = null; u.mem.hopx = null; u.mem.work = u.mem.mark = null; if (u.type === 'griffinKnight') { u.mem.fx = u.mem.hunts = null; u.mem.back = 0; u.mem.retry = 0; } if (u.mem.job !== 'dodge' && u.mem.job !== 'own') u.mem.job = ''; }
   return `Order: ${go.length === 1 ? label(go[0].id) : `${go.length} soldiers`} to attack ${m.person ? us.name(m.person) : label(id)}`;
+}
+/** Run, or walk again when all of them run already: whoever is on the way somewhere or after somebody. The order itself stays as it is. Returns whether they run now and what to say. */
+export function hurry(us: Units, ids: string[]): { ids: string[]; run: boolean; said: string } | string {
+  const who = us.home.filter(u => ids.includes(u.id) && able(u) && !u.engine && !flyer(u) && !tall(u) && !mountOf(us, u) && (u.mem.march || chased(us, u))); if (!who.length) return 'Send them somewhere first, then they can run';
+  const run = !who.every(running), go = run ? who.filter(u => u.stamina >= SPENT) : who; if (!go.length) return 'Too tired to run';
+  for (const u of go) u.mem.run = run ? 1 : 0;
+  return { ids: go.map(u => u.id), run, said: `Order: ${go.length === 1 ? label(go[0].id) : `${go.length} soldiers`} to ${run ? 'run' : 'walk'}` };
 }
 /** Stop: they drop what they were told and take up their post right where they are. With `hold` they fight only whoever comes within reach of it. Returns what to say. */
 export function stay(us: Units, ids: string[], hold: boolean): string | null {

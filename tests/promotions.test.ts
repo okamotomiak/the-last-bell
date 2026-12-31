@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { RAPIER } from './lab.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { waveBudget, TROOP_COST } from '../src/sim/armies.ts';
-import { XP, gain, level, levelText, mods, pending, risenText, specialize, fresh, readCareer, DRILLS, SPECIALTIES, type Career, type Trade } from '../src/sim/veterans.ts';
+import { GAIN, XP, gain, gainsSoFar, level, levelText, mods, pending, risenText, specialize, fresh, readCareer, DRILLS, SPECIALTIES, type Career, type Trade } from '../src/sim/veterans.ts';
 import { PACKS, spendShot } from '../src/sim/ammunition.ts';
 import { learn, observe, stopped, credit } from '../src/sim/scouting.ts';
 import { tire } from '../src/sim/wind.ts';
@@ -156,6 +156,18 @@ test('every kind gains something at every level, and its card says what', () => 
   assert.deepEqual(mods('footman', master(12, 1)), mods('villager', master(12, 1)));
 });
 
+test('the company window lists all that somebody has gained so far, and what it cost', () => {
+  assert.deepEqual(gainsSoFar('archer', fresh()), []);
+  const says = (kind: Trade, n: number, spec?: 0 | 1) => gainsSoFar(kind, { ...fresh(), xp: XP[n - 1], spec }).map(g => (g.worse ? '-' : '+') + g.text);
+  assert.deepEqual(says('archer', 2), ['+10% less aiming error']);
+  assert.deepEqual(says('archer', 5), ['+20% less aiming error', '+5% faster shots', '+1 m more range']);
+  assert.deepEqual(says('archer', 6, 0), ['+40% less aiming error', '+1 m more range', '-10% slower shots']);
+  for (const kind of Object.keys(DRILLS) as Trade[]) for (const spec of [0, 1] as const) for (let n = 1; n <= XP.length; n++) {
+    const c = { ...fresh(), xp: XP[n - 1], spec }, m = mods(kind, c), all = gainsSoFar(kind, c);
+    assert.deepEqual(all.map(g => g.stat).sort(), Object.keys(GAIN).filter(k => k !== 'bannerAim' && m[k as 'aim'] !== 0).sort(), `${kind} ${n}`);
+    for (const g of all) { assert.equal(g.worse, m[g.stat] < 0); assert.doesNotMatch(g.text, /undefined|NaN|-/); }
+  }
+});
 test('guards, knights and pikemen last longer with training, and dwarves hold more steam that comes back faster', () => {
   for (const kind of ['guard','knight','pikeman'] as const) assert.ok(DRILLS[kind].includes('wind'));
   yard(['guard','guard'], (us, [a, b]) => {
