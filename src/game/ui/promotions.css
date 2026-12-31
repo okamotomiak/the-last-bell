@@ -36,3 +36,9 @@
 .dock .tile.wave-lock{cursor:help}
 .dock .tile.wave-lock .icon{filter:grayscale(.8);opacity:.65}
 .dock .tile.wave-lock i{color:#eee1c1;background:#303841;white-space:nowrap}
+.outfit{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 0;margin:10px 0;border-block:1px solid #a88349}
+.outfit>div{flex:1 1 180px;line-height:1.25}
+.outfit strong,.outfit small{display:block}
+.outfit strong{font-family:var(--font-display);font-size:1.12em}
+.outfit>b{color:#285b37}
+.outfit .btn{white-space:nowrap}

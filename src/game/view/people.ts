@@ -36,6 +36,7 @@ import { BloodHistory, StainLayer, receivesBlood } from './blood.ts';
 import { ActorBatch } from './actors.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import type { Crossing } from './ladder-grips.ts';
+import { fittings } from './equipmentArt.ts';
 import { Kit, COL, LADDER_RUNGS, arrowGeo, cordGeo } from './shapes.ts';
 import { onStone, sprayed } from './stoneStain.ts';
 import { joint, span } from './engines.ts';
@@ -101,6 +102,7 @@ const brute = (troll: boolean) => kit(k => {
   }
 });
 const shapes = {
+  ...fittings,
   sheaf: () => new THREE.BufferGeometry(),
   ...wargShapes,
   rags: (): THREE.BufferGeometry => shapes.torso(),
@@ -1733,6 +1735,11 @@ function stowedAt(right: string, slung: number, code: number, carries: string, l
   return !slung || right !== 'hammer' || code === ANIM.work ? at : code === ANIM.push ? null : code === ANIM.repair && carries ? joint(M3, PV, -.25, -.22, .02, -PI / 2) : at;
 }
 export class PeopleArt {
+  equipped = false;
+  private readonly fitting = new THREE.Matrix4();
+  dwarfKit = (kind:string, joint:THREE.Matrix4) => {
+    this.put(kind === 'demolitionist' ? 'shards' : kind === 'vanguard' ? 'axeSteel' : 'runes', joint, null);
+  };
   readonly blood = new BloodHistory();
   private wheat = false;
   look = 0;
@@ -2122,6 +2129,8 @@ export class PeopleArt {
     const pull = clamp(nocked ? V1.copy(V3).applyMatrix4(M3.invert()).y - .13 : shooting && age >= 0 ? .05 * Math.exp(-age * 60) * Math.cos(age * 190) : 0, -.05, .6);
     pen.bite = aim.bentBow(pull); this.put('bow', B, null); pen.bite = bite;
     const tip = aim.together(.66, pull, aim.YIELD), give = .13 + aim.YIELD * pull;
+    if (this.equipped && stave > 1) for (const s of [-1,1])
+      this.put('horn',joint(this.fitting,B,0,give,s*tip,0,s<0?PI:0),null);
     V1.set(0, give, tip).applyMatrix4(B); V2.set(0, give, -tip).applyMatrix4(B);
     pen.tint(CORD); span(this.cord, V1, V3, .009); span(this.cord, V3, V2, .009);
     if (nocked || shooting && prog >= aim.GRAB && prog < aim.NOCK) {
@@ -2152,6 +2161,7 @@ export class PeopleArt {
     this.put('pavise', SH, null); this.put('prop', joint(M3, SH, 0, PROP.y, PROP.z, PROP.out * (1 - Math.max(w.paved, fell))), null); if (this.ws.length) this.caught(joint(M2, SH, 0, .7, .06), .5, .9);
     const on = code === ANIM.wall ? seg(prog, .01, .075) * (1 - seg(prog, aim.WINDING[1] + .01, aim.WINDING[1] + .075)) : 0; joint(M2, PV, .15, -.03, -.17, PI / 2, 0, .75);
     if (on) { joint(M3, arms, 0, WINDLASS.y, WINDLASS.z); M2.decompose(O, boardQ, SV); M3.decompose(T, boardTurn, SV); M2.compose(O.lerp(T, on), boardQ.slerp(boardTurn, on), SV); }
+    if (this.equipped) this.put('gears', M2, null);
     this.put('windlass', M2, null); this.put('cranks', joint(M3, M2, 0, 0, 0, PI + cranks.turn), null);
     if (on < .99) return;
     pen.tint(CORD); const nock = .335 - STRING * clamp(w.pose[GS], 0, 1); for (const x of [-.03, .03]) span(this.cord, V1.set(x, .01, WINDLASS.z).applyMatrix4(arms), V2.set(x * .7, .045, nock).applyMatrix4(arms), .005);
@@ -2493,6 +2503,12 @@ export class PeopleArt {
     else if (actor) actor.bone(0, PV);
     else this.put(L.torso ?? 'torso', PV, cloth, j);
     pen.bite = bite;
+    if (this.equipped && !halved) {
+      if (type === 'archer') this.put('breastplate',PV,null);
+      else if (type !== 'guard') this.put('clasp',PV,null);
+      if (type === 'villager') this.put('packFrame',PV,null);
+      if (type === 'griffinKnight' && this.astride) this.put('saddle',PV,null);
+    }
     if (!halved) this.marks('body', -1, PV, 0.12, 0.44, 0.17, .66); // the cut is the wound: a stain of its own would hang over the open waist
     for (const x of L.X) {
       if (actor && !wornGear.has(x.s) || carries === 'pole' && x.s === 'bannerPole') continue;
@@ -2864,7 +2880,12 @@ export class PeopleArt {
       joint(M3, R0, 0, 0, 0, -1.31 + 1.56 * seg(prog,.32,.81), .25, .8, .85);
       M3.setPosition(O.setFromMatrixPosition(HR));
       this.put('sword', M3, null);
-    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); const at = stowedAt(L.right, w.slung, code, carries, lying, arms); if (at) this.put(L.right, at, null); pen.bite = bite; }
+    } else if (L.right && !(code === ANIM.crank)) { if (type === 'pikeman') pen.bite = biteOf(bentPike()); if (type === 'crossbow' && inGrip) pen.bite = aim.bentSteel(STRING * tautness(code, P)); const at = stowedAt(L.right, w.slung, code, carries, lying, arms); if (at) {
+      const sword = this.equipped && type === 'knight';
+      this.put(L.right, sword ? this.fitting.copy(at).scale(SV.set(1.27,1.16,1.08)) : at, null);
+      if (this.equipped && type === 'mason') this.put('hammerFaces',at,null);
+      if (this.equipped && type === 'pikeman') this.put('wingedPoint',at,null);
+    } pen.bite = bite; }
     if (L.right === 'sword' && !halved) this.put('scabbard', sheath(M3, K, down ? Math.max(.01, undone) : 0, fate, floor), null);
     if (code === ANIM.capture && bell) {
       V1.setFromMatrixPosition(HR); V2.setFromMatrixPosition(HL);
@@ -2885,6 +2906,7 @@ export class PeopleArt {
       // A painted board reads its look from the instance colour (variety.ts); kit colour is not dyed.
       if (this.look && (this.b[L.shield].mesh.material as THREE.Material[])[0]?.userData.lbLooks) { pen.tint(L.D!, j); pen.r = 10 + this.look; this.b[L.shield].put(SH); }
       else this.put(L.shield, SH, L.D, j);
+      if (this.equipped && type === 'guard') this.put('boss',SH,null);
       if (this.ws.length) this.caught(SH, tower ? 0.5 : 0.32, tower ? 1 : 0.36);
     }
     if (L.bow) { lets(HL);

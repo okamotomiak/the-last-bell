@@ -92,7 +92,7 @@ test('the first fifteen waves introduce the promised threats, end in the finale,
   }
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
-  assert.equal(count(hard), 15); // 102 points, including the crewed catapult
+  assert.equal(count(hard), 15); // The catapult now costs 20 points before crew, leaving room for another footman.
   assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), 8, '32 Easy opening points buy eight footmen');
   assert.notDeepEqual(wave(16).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 16 }).groups);
   for (let n = 16; n < 200; n++) checkWave(wave(n));

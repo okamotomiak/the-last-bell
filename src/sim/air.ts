@@ -24,6 +24,7 @@ export const sheltered = (us: Units, o: Person) => !!us.sim.roofOver(o.x, o.y, o
 
 /** Steers through the air towards the middle of `to`, over anything in between. Returns how far there is to go. `touch` allows it down to the height asked for. */
 export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number {
+  if (u.type === 'griffin' && u.mem.rider && us.find(String(u.mem.rider))?.equipment === 'griffinKnight') k *= 1.25;
   const S = us.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(), dx = to[0] - p.x, dz = to[2] - p.z, d = Math.hypot(dx, dz), sp = SPEED[u.type] * k; if (!u.mem.ride) lift(u);
   if ((S.tick + u.i) % 3 === 0 || u.mem.over === undefined) { let top = 0; for (const a of [0, .7, 1.5, 2.4]) { const e = Math.min(a, d) / (d || 1), h = under(us, p.x + dx * e, 18, p.z + dz * e); if (h) top = Math.max(top, h.y); } u.mem.over = top; }
   const near = touch && d < .9, clear = Number(u.mem.over) + ROOM[u.type] * (touch ? clamp(d / 3, .2, 1) : 1) + middle(u), y = near ? to[1] : Math.max(clear, to[1] + (touch ? Math.min(2.5, d * .4) : 0)), low = clear - p.y;
