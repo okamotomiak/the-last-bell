@@ -771,7 +771,8 @@ export class Simulation {
     }
     // Bounded ball joints turn about the first part's local axes, even
     // when the whole plan has been rotated for placement in the yard.
-    if (stops && 'axes' in stops && !stops.free) frame = qB;
+    // A lying log is stored on its end, so its own axes are those before that turn.
+    if (stops && 'axes' in stops && !stops.free) frame = b.kind === 'log' && b.type !== 'post' ? qmul(qB, qinv(ZUP)) : qB;
     if (frame) {
       l.fa = qmul(l.fa, frame);
       l.fb = qmul(l.fb, frame);
@@ -870,7 +871,7 @@ export class Simulation {
     const j = this.w.createImpulseJoint(joint, l.a ? l.a.rb : this.ground, l.b.rb, true);
     // Rapier 0.21 hands ball joints back under the wrong wrapper class, so motors are set on the raw joint set.
     const raw = (j as unknown as { rawSet: RawJoints }).rawSet;
-    j.setLocalFrame1(v(l.pa), qo(l.fa)); j.setLocalFrame2(v(l.pb), qo(l.fb)); j.setContactsEnabled(!!l.pivot);
+    j.setLocalFrame1(v(l.pa), qo(l.fa)); j.setLocalFrame2(v(l.pb), qo(l.fb)); j.setContactsEnabled(!!l.pivot && !l.a); /* like a hinge, a swivel turns clear of the part that holds it: resting on it, an arm would pry itself off instead of swinging */
     axes?.forEach((angle, i) => {
       const limit = angle * Math.PI / 180;
       if (angle > 0 && angle < 180) raw.jointSetLimits(j.handle, 3 + i, -limit, limit);

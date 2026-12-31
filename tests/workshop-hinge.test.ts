@@ -257,3 +257,22 @@ test('joint limits survive yard placement and reject unsafe settings and poses',
   pin.fastenings[0].stops = { axes: [30, -1, 30] };
   assert.throws(() => parseBlueprint(pin, { [bench.id]: bench }), /swivel stops/);
 });
+
+test('swivel limits mean the same directions whichever part was placed first', () => {
+  for (const first of ['post', 'arm']) for (const yaw of [0, 90]) {
+    let bp = blank();
+    const post: Piece = { ...stock(bp, 'post'), postHeight: undefined, cut: [.4, 2, .4], y: 1 }, arm: Piece = { ...stock(bp, 'beam', yaw), y: 2.152 };
+    for (const p of first === 'post' ? [post, arm] : [arm, post]) bp = ok(setPart(bp, p, p === post));
+    bp = ok(join(bp, joints(bp).find(j => j.b !== 'ground')!, 'pin'));
+    const pin = bp.fastenings.find(f => f.pivot)!;
+    assert.equal(pin.a, first === 'post' ? post.id : arm.id);
+    pin.stops = { axes: [0, 180, 0] };
+    const d = new DesignTest(RAPIER, ok(openDesign(designPlan(bp, 'Arm'))));
+    try {
+      const b = d.sim.body(arm.id)!, along = () => rot(d.sim.rotation(b), [0, 1, 0]);
+      d.advance(30); const was = along(); b.rb.setAngvel({ x: 0, y: 3, z: 0 }, true); d.advance(40); const now = along();
+      assert.ok(was[0] * now[0] + was[2] * now[2] < .2, `turns round the post, ${first} first`);
+      assert.ok(Math.abs(now[1]) < .03, 'and stays level');
+    } finally { d.free(); }
+  }
+});
