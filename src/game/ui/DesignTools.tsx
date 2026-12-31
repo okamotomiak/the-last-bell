@@ -1017,7 +1017,7 @@ export function Selection({
           <div className="bench-row">
             {!p.tree && !isJoin(p) && (
               <button className="btn" onClick={() => copy(p)}>
-                Use as brush
+                {ids.length > 1 ? 'Copy group' : 'Use as brush'}
               </button>
             )}
             <button className="btn" onClick={() => remove(p.id)}>

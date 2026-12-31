@@ -21,6 +21,19 @@ export interface TrapPlan {
   fastenings: Fastening[];
 }
 
+// Only created from the active yard. A saved plan can't opt out of the trap
+// library's narrower part restrictions by including a flag in its JSON.
+export class YardCopy implements TrapPlan {
+  name: string;
+  pieces: Piece[];
+  fastenings: Fastening[];
+  constructor(pieces: Piece[], fastenings: Fastening[]) {
+    this.name = pieces.length > 1 ? 'Group × ' + pieces.length : SPEC[pieces[0].kind].name;
+    this.pieces = pieces;
+    this.fastenings = fastenings;
+  }
+}
+
 const key = 'trap-plans-v1';
 const title = (s: string) => s.trim().slice(0, 40).trimEnd();
 const base = (p: Piece) => p.y - aabbHalf(obb(p))[1];
@@ -172,7 +185,8 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
 
 export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario, supplies?: BuildingSupplies):
     { ghosts: Ghost[]; next: Blueprint; error: string | null; uneven?: { first: number; other: number; rise: number } } {
-  if (!validTrapPlan(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
+  const copying = plan instanceof YardCopy;
+  if ((!copying && !validTrapPlan(plan)) || ![at.x, at.z, at.yaw].every(Number.isFinite))
     return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
   const a = at.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const ids = new Map<string, string>();
@@ -180,7 +194,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   for (const p of plan.pieces) {
     const id = nextId(p.kind, [...bp.pieces, ...pieces]);
     ids.set(p.id, id);
-    pieces.push({ ...p, id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
+    pieces.push({ ...(copying ? structuredClone(p) : p), id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
       yaw: ((p.yaw + at.yaw) % 360 + 360) % 360 });
   }
   const foot = pieces.find(trapFoot);
@@ -246,12 +260,29 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   });
   const managed=(plan.workshop&&plan.resetAfterRaid)||plan.pieces.some(p=>p.gear)||!!(plan.workshop && (plan.pieces.some(p=>p.cut)||plan.fastenings.some(f=>f.cable?.material)));
   const set=nextSet(bp.pieces);
-  let serial=1;while(bp.pieces.some(p=>p.assembly==='rig-'+serial))serial++;
+  const rigs = new Map<string, string>();
+  const used = new Set(bp.pieces.map(p => p.assembly));
+  let serial = 1;
+  function newRig(key: string) {
+    if (!rigs.has(key)) {
+      while (used.has('rig-' + serial)) serial++;
+      rigs.set(key, 'rig-' + serial++);
+    }
+    return rigs.get(key)!;
+  }
   for(const p of pieces){
     if(p.gear)p.gear=remapGear(p.gear,ids,joints,([x,y,z])=>[round(x*c+z*s),y,round(z*c-x*s)]);
-    delete p.motion;delete p.inactive;delete p.assembly;delete p.group;delete p.designName;
-    if(managed){p.assembly='rig-'+serial;p.designName=title(plan.name);}
-    else if(pieces.length>1)p.group=set;
+    delete p.motion; delete p.inactive; delete p.group;
+    if (copying) {
+      // Player groups can contain several independently resettable traps.
+      if (p.assembly) p.assembly = newRig(p.assembly);
+      if (pieces.length > 1) p.group = set;
+    } else if (managed) {
+      p.assembly = newRig('plan'); p.designName = title(plan.name);
+    } else {
+      delete p.assembly; delete p.designName;
+      if (pieces.length > 1) p.group = set;
+    }
   }
   if ((lockedCastle(sc) || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
   // Reuse import rules for allowed parts, suspension geometry and physical fastening contacts.

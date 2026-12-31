@@ -94,6 +94,7 @@ export type StockBrush = {
   lean?: number;
   foot: boolean;
   cuts?: Cuts;
+  rim?: Piece['rim'];
   settings?: Partial<Record<Fitting, Gear>>;
   manual?: boolean;
   lift?: number;
@@ -104,7 +105,11 @@ export type StockBrush = {
 };
 export function brushPart(bp: Blueprint, b: StockBrush): Piece {
   const p = stock(bp, b.stock, b.yaw, b.postHeight, b.roll);
-  if (p.kind === 'wedge') return { ...p, roll: b.tilt ?? 0 };
+  if (p.kind === 'wedge') {
+    if (b.cuts?.wedge) p.cut = [...b.cuts.wedge];
+    return { ...p, roll: b.tilt ?? 0 };
+  }
+  if (b.stock === 'plank' && b.rim) p.rim = [...b.rim];
   if (p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return p;
   if (p.gear) p.gear = b.settings?.[p.gear.kind] ?? p.gear;
   p.cut = [...(b.cuts?.[b.stock] ?? sizeOf(p))];
