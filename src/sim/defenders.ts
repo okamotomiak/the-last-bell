@@ -21,7 +21,7 @@ import { irregular, sawRope, unseen } from './irregulars.ts';
 import { reroute } from './travel.ts';
 import { sendUp } from './vanguard.ts';
 import { loaded } from './demolition.ts';
-import { grounded, heaves, isMage, source, trusts } from './mountain.ts';
+import { broke, grounded, heaves, isMage, source, trusts } from './mountain.ts';
 import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
@@ -188,7 +188,7 @@ function mage(us: Units, u: Person, due: boolean) {
   const held = S.orders.holdFire, meets = !!u.mem.march && !!u.mem.fight; if ((u.mem.march && !meets) || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) return; if (u.mem.job === 'post' && u.state === 'return') return; }
   if (heaves(us, u)) return; const own = held ? null : chased(us, u);
   if (own && !us.high(u)) { const way = wayTo(us, u, own); if (way && Math.hypot(way[0] - u.x, way[2] - u.z) > 2 * NEARER) { if (due) { u.face = null; walk(us, u, way[0], way[2], 2 * NEARER - .5, 'Getting within reach', .6, way[1]); job(us, u, 'near', 'return', `Getting within reach of ${own.person ? us.name(own.person) : label(own.id)}`); } return; } }
-  if (due) { u.face = null; post(us, u, held ? 'Holding back' : source(us, u) ? 'Listening to the ground' : grounded(us, u) ? 'No loose rock up here. He needs a rock pile beside him' : 'He feels no stone under these planks'); }
+  if (due) { u.face = null; post(us, u, held ? 'Holding back' : broke(us, u) ? 'No money left for rocks from the pile' : source(us, u) ? 'Listening to the ground' : grounded(us, u) ? 'No loose rock up here. He needs a rock pile beside him' : 'He feels no stone under these planks'); }
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
