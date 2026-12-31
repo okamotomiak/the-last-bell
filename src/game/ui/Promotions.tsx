@@ -1,7 +1,8 @@
 'use client';
+import { equipment } from '../../sim/equipment.ts';
 import { isRaiderKind } from '../../sim/roster.ts';
 import { useRef, useState } from 'react';
-import { CHOICE, MASTER, SPECIALTIES, XP, grade, level, levelText, pending, readCareer, type Career, type Trade } from '../../sim/veterans.ts';
+import { CHOICE, MASTER, SPECIALTIES, XP, fresh, grade, level, levelText, pending, readCareer, type Career, type Trade } from '../../sim/veterans.ts';
 import { kindName, label } from '../../sim/model.ts';
 import { PACKS } from '../../sim/ammunition.ts';
 import { humanName } from '../names.ts';
@@ -44,13 +45,28 @@ function Ladder({role,c}:{role:Trade;c:Career}) {
   </ol>;
 }
 
+export function Equipment({unit}:{unit:import('../../sim/model.ts').Unit}) {
+  const siege = useGame(s=>s.ledger), survival = useGame(s=>s.sv);
+  const locked = useGame(s=>s.locked), equip = useGame(s=>s.equip);
+  if ((!survival && !siege) || isRaiderKind(unit.kind)) return null;
+  const item = equipment[unit.kind], owned = unit.equipment === unit.kind;
+  const funds = siege?.stock.wood ?? survival?.credits ?? 0;
+  return <div className="outfit">
+    <div><strong>{item.name}</strong><small>{item.effect}</small></div>
+    {owned ? <b role="status">✓ Equipped</b> :
+      <button className="btn" type="button" disabled={(!siege && locked) || funds < item.cost}
+        title={funds < item.cost ? 'Not enough supplies' : 'One-time purchase for this unit'}
+        onClick={()=>equip(unit.id)}>Equip · {item.cost} {siege?'wood':'credits'}</button>}
+  </div>;
+}
+
 export function Company({initial}:{initial?:string}) {
   const units=useGame(s=>s.bp.units), sv=useGame(s=>s.sv), L=useGame(s=>s.ledger);
   const promote=useGame(s=>s.promote), locked=useGame(s=>s.locked);
   const ref=useRef<HTMLDialogElement>(null), resume=useRef(false);
   const [id,pick]=useState(initial), [message,say]=useState('');
   const [asked,ask]=useState<string>(), clicked=useRef('');
-  const rows=units.flatMap(u=>u.kind==='villager'||isRaiderKind(u.kind)?[]:[{u,role:u.kind as Trade,c:readCareer(u.career,u.held)}])
+  const rows=units.flatMap(u=>isRaiderKind(u.kind)?[]:[{u,role:u.kind,c:u.kind==='villager'?fresh():readCareer(u.career,u.held)}])
     .sort((a,b)=>Number(pending(b.c))-Number(pending(a.c))||b.c.xp-a.c.xp);
   const count=rows.filter(r=>pending(r.c)).length;
   const active=rows.find(r=>r.u.id===id)??rows[0];
@@ -69,21 +85,23 @@ export function Company({initial}:{initial?:string}) {
     pick(initial??rows[0]?.u.id);say('');ask(undefined);ref.current?.showModal();
   };
   return <>
-    <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Defenders, specialties and ammunition">
+    <button type="button" className={'company-open btn'+(count?' go':'')} onClick={show} title="Equipment, specialties and ammunition">
       <Icon n={count?'star':'people'} size={20}/>{count?'Choose a specialty · '+count:'Company'}</button>
     <dialog className="company panel vellum" aria-label="Your defenders" ref={ref}
       onKeyDown={e=>e.stopPropagation()} onClose={()=>{if(resume.current)useGame.getState().set({playing:true});}}>
       <header><h2>{count?'Choose a specialty':'Your company'}</h2>
         <B n="close" label="Close" go={()=>ref.current?.close()} /></header>
       {active && (()=>{
-        const {u,c,role}=active, lv=level(c.xp), open=pending(c), mine=c.spec===undefined?undefined:SPECIALTIES[role][c.spec];
+        const {u,c,role}=active, lv=level(c.xp), open=pending(c), mine=role==='villager'||c.spec===undefined?undefined:SPECIALTIES[role][c.spec];
         return <>
           <div className="muster"><UnitIcon n={role} size={50}/>
             <select aria-label="Defender" value={u.id} onChange={e=>{pick(e.target.value);say('');}}>
-              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {kindName(r.role)} · {level(r.c.xp)}{pending(r.c)?' ✦':''}</option>)}
+              {rows.map(r=><option key={r.u.id} value={r.u.id}>{humanName(r.u)??r.u.id} · {kindName(r.role)}{r.role==='villager'?'':' · '+level(r.c.xp)}{r.u.equipment?' ✓':''}{pending(r.c)?' ✦':''}</option>)}
             </select>
             {ready && ready!==active && <button className="btn" onClick={()=>{pick(ready.u.id);say('');}}>Next ready</button>}
           </div>
+          <Equipment unit={u}/>
+          {role !== 'villager' && <>
           <div className="record"><b>Level {lv} · {mine?.name??grade(lv)}</b>
             <span>{c.kills} kills · {c.assists} assists{role==='mason'?' · '+c.repairs+' repairs':''}</span>
             <b>{c.xp}{lv<MASTER?' / '+XP[lv]:''} XP</b>
@@ -102,7 +120,7 @@ export function Company({initial}:{initial?:string}) {
               <small>Level {MASTER} · {s.master.name}: {s.master.line}</small>
             </button>)}</div>}
           {mine && <div className="mastery"><Icon n={mine.icon} size={40}/><p><b>{mine.name}.</b> {mine.line} {mine.cost}<br/><b>Level {MASTER} · {mine.master.name}.</b> {mine.master.line}</p></div>}
-          <details open={!!mine}><summary>What each level brings</summary><Ladder role={role} c={c}/></details>
+          <details open={!!mine}><summary>What each level brings</summary><Ladder role={role} c={c}/></details></>}
         </>;
       })()}
       <Scouts of={L??sv}/>

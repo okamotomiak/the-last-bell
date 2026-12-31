@@ -50,9 +50,10 @@ export function points(us: Units) {
     const say = held ? 'Ran onto a wall of pikes' : 'Ran onto a pike', dir: [number, number, number] = [Math.sin(u.yaw), 0, Math.cos(u.yaw)];
     S.exchange({ tick: t, from: u.b.slot, to: o.b.slot, bash: false, result: 'hit', pos: [(u.x + nose.x) / 2, o.y + .1, (u.z + nose.z) / 2] });
     u.mem.jolt = t; for (const k of on.slice(0, 2)) jar(us, k);
-    if (heavy) { us.hurt(o, held ? 4 : 1.5, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) { us.root(o, 45); flinch(us, o, 'Stopped by a wall of pikes'); } continue; }
+    const wings = quick && u.equipment === 'pikeman' ? 2 : 0;
+    if (heavy) { us.hurt(o, (held ? 4 : 1.5) + wings, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) { us.root(o, 45); flinch(us, o, 'Stopped by a wall of pikes'); } continue; }
     if (held) { const v = o.b.rb.linvel(); o.b.rb.setLinvel({ x: v.x * .1 + dir[0] * .8, y: Math.min(v.y, 0), z: v.z * .1 + dir[2] * .8 }, true); o.leap = undefined; }
-    us.hurt(o, held && quick ? 3 : 1, u.id, say, 'cut', 'body', dir); if (held && quick && o.hp > 0) us.topple(o, say, u.id);
+    us.hurt(o, (held && quick ? 3 : 1) + wings, u.id, say, 'cut', 'body', dir); if (held && quick && o.hp > 0) us.topple(o, say, u.id);
   }
 }
 

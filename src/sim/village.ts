@@ -319,7 +319,7 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
   const unsupported = suspensionError(pieces);
   if (unsupported) throw new Error(unsupported);
   const fastenings = pruneFastenings(pieces, b.fastenings.filter(f => f && Object.hasOwn(FASTEN_COST, f.kind)).map(f => f.rig ? {...f, rig: f.kind === 'rope' ? cleanRig(f.rig) : undefined} : f), land.terrain), units = b.units.filter(u => u && Object.hasOwn(UNIT_SPEC, u.kind) && [u.x, u.y, u.z].every(Number.isFinite)).slice(0, 300).map(u => { let wounds; try { wounds = readScars(u.wounds); } catch { /* healed, then */ } const held = readHeld(u.held, v.wave);
-    return { ...u, wounds, held, career:u.kind === 'villager' ? undefined : readCareer(u.career,held) }; });
+    return { ...u, equipment:u.equipment === u.kind ? u.equipment : undefined, wounds, held, career:u.kind === 'villager' ? undefined : readCareer(u.career,held) }; });
   const used = { ...v.used }; if (!v.piles && !pieces.some(p => p.kind === 'pile')) { // a siege from before stockpiles gets one for free, if there is room near the bell
     const [bx, , bz] = land.bell; for (let i = 0; i < 400; i++) { const r = 3.2 + i * 0.02, p: Piece = { id: `pile-${(used.pile = (used.pile ?? 0) + (i ? 0 : 1))}`, kind: 'pile', x: +(bx + Math.sin(i * 2.4) * r).toFixed(2), y: SPEC.pile.size[1] / 2, z: +(bz + Math.cos(i * 2.4) * r).toFixed(2), yaw: 0 }; if (placementError(p, pieces, land, b.rubble)) continue; pieces.push(p); break; } }
   const available = new Set(units.filter(u => u.kind === 'villager').map(u => u.id));

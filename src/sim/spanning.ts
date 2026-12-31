@@ -18,6 +18,6 @@ export function reload(us: Units, u: Person): boolean {
   const pace = us.haste(u) / us.sim.T.fireRate, up = 0.55 + (us.sim.tick - (u.mem.loosed as number)) / (SPAN.aim * HZ * pace);
   us.root(u);
   if (up < SPAN.kick) { u.pose = ANIM.shoot; u.poseT = up; return true; }
-  const p = done + 1 / (SPAN.wind * HZ * pace); if (p >= 1) { u.mem.wound = null; return false; }
+  const p = done + 1 / (SPAN.wind * HZ * pace * (u.equipment === 'crossbow' ? .75 : 1)); if (p >= 1) { u.mem.wound = null; return false; }
   u.mem.wound = p; u.pose = WINDS; u.poseT = p; return true;
 }

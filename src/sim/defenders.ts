@@ -193,7 +193,7 @@ function mage(us: Units, u: Person, due: boolean) {
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), hunts = mods(u.type, u.career).hunts, list: { id: string; s: number; p: V3; why: string; fallback?: boolean }[] = [];
+  const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career, u.equipment), hunts = mods(u.type, u.career).hunts, list: { id: string; s: number; p: V3; why: string; fallback?: boolean }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if (unseen(o, u)) continue;
@@ -308,12 +308,12 @@ function mason(us: Units, u: Person, due: boolean) {
   }
   if (u.mem.job === 'fill') {
     const h = S.units.saps.live().find(k => k.id === u.mem.fills); if (!h) { u.mem.job = ''; u.mem.fills = null; us.go(u, null); return; } if (!u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > .4) return;
-    us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, 1 + GAIN.mend * skill.mend)) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
+    us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, (1 + GAIN.mend * skill.mend) * (u.equipment === 'mason' ? 1.35 : 1))) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
   }
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair; u.mem.mends = w.b.id;
   if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, .25 * (1 + GAIN.water * skill.water), u.id); if (w.b.fire < 0.02) { us.service(u,true); u.mem.job = ''; } return; }
-  const quick = 1 + GAIN.mend * skill.mend, p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
+  const quick = (1 + GAIN.mend * skill.mend) * (u.equipment === 'mason' ? 1.35 : 1), p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
   if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { us.service(u); if (skill.mends) mendAround(S, w.b); S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', w.tie!.a ? `Tying ${label(w.b.id)} back in place` : `Digging ${label(w.b.id)} back into the ground`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
   us.service(u); if (skill.mends) mendAround(S, w.b); S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });

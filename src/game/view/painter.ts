@@ -479,7 +479,7 @@ export class Painter {
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
-  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
+  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private equipped = new Set<string>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private readonly finished = new Set<string>();
   private moatCell(x: number, z: number) { return Math.round(x * 100) + ',' + Math.round(z * 100); }
   /** Use this frame's completed tiles so no stakes remain in a widened lane. */
@@ -594,7 +594,9 @@ export class Painter {
     }
     this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
-    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
+    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint;
+      this.equipped = new Set((s.blueprint.units ?? []).filter(u => u.equipment === u.kind).map(u => u.id));
+      this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
@@ -1390,7 +1392,9 @@ export class Painter {
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
     if ((b.type === 'reliefCavalry' || b.type === 'griffinKnight') && !this.lanced) { this.lanced = true; loadLances().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain lances', e)); }
     if ((b.type === 'warhorse' || b.type === 'reliefCavalry') && this.s.rec && this.s.tick - b.born < 26) pen.ghost = Math.max(pen.ghost, 1 - (this.s.tick - b.born) / 26); // they come out of the brush
-    if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined); return; }
+    this.people.equipped = b.side === 'home' && (this.equipped.has(b.id) ||
+      !!this.s.rec && (this.idx?.equippedAt.get(b.id) ?? Infinity) <= this.s.tick);
+    if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined, this.people.equipped ? this.people.dwarfKit : undefined); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     // A warg eases from one gait to the next, or it would drop out of a gallop into standing within a tick: its speed is that of the last two fifths of a second.

@@ -103,6 +103,7 @@ export interface Person {
   resolve?: Resolve;
   leap?: { start: number; duration: number };
   sweep?: { start: number; duration: number; yaw: number; hit: boolean };
+  equipment?: UnitKind;
   career?: Career;
   contributors?: Map<Person,number>;
   mem: Record<string, number | string | null | undefined>;
@@ -172,6 +173,7 @@ export class Units {
     const big = folk ? hash(this.sim.bp.seed + this.born * 17, 1) < folk.big : isBlade(d.kind);
     const u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? spec.hp, spec.hp, big, d.yaw * Math.PI / 180, d.nameId);
     u.nerve = 9; u.mem.held = d.held;
+    if ((this.sim.s.village || this.sim.s.id === 'survival') && d.equipment === d.kind) u.equipment = d.equipment;
     if (this.sim.s.village && typeof d.wind === 'number' && Number.isFinite(d.wind)) u.stamina = clamp(d.wind, 0, 1);
     if (folk) {
       u.pace = folk.pace;
@@ -1158,6 +1160,8 @@ export class Units {
     if (u.type === 'golem') amount = soak(amount, met);
     else if (u.type === 'dornak') amount = hide(amount, met);
     if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED));
+    if (u.equipment === 'archer' && kind === 'arrow' && amount < 99 &&
+        this.sim.rand(this.sim.tick, u.i + 1931 + (this.find(by)?.i ?? 0) * 53) < .35) return;
     const from = this.find(by), deals = u.side === 'raid' && from?.career && from.side === 'home' ? mods(from.type,from.career) : null;
     if (deals && amount >= 1 && amount < 90) amount += deals.power + (FOLK[u.type as RaiderType]?.big >= .9 ? deals.big : 0);
     if (u.career && amount < 99 && (kind === 'cut'||kind === 'arrow'||kind === 'bolt'||kind === 'blow')) {
@@ -1467,5 +1471,5 @@ export class Units {
   }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, ...(u.equipment && {equipment:u.equipment}), wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

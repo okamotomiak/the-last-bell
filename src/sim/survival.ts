@@ -1,3 +1,4 @@
+import { canEquip, equipment } from './equipment.ts';
 import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
@@ -282,6 +283,15 @@ export function preview(s: SurvivalState) {
   return { list, warning: brief, joining: joining(s.army ?? 'classic', s.wave, false) };
 }
 
+export function outfit(s: SurvivalState, id: string): SurvivalState {
+  const u = s.blueprint.units.find(x => x.id === id);
+  if (s.over || !u || u.equipment || !canEquip(u.kind)) return s;
+  const equipmentKind = u.kind, cost = equipment[equipmentKind].cost;
+  if (s.credits < cost) return s;
+  const units = s.blueprint.units.map(x => x === u ? {...x, equipment:equipmentKind} : x);
+  return balance({...s, blueprint:{...s.blueprint, units}}, s.credits - cost);
+}
+
 function balance(s: SurvivalState, credits: number): SurvivalState {
   credits = +credits.toFixed(8);
   const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, featPoints(s.feats));
@@ -471,6 +481,11 @@ export const canAfford = (s: SurvivalState, after: Blueprint) => typeof spend(s,
 export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string {
   const credits = spend(s, after);
   if (typeof credits === 'string') return credits;
+  // Copies and imported formations cannot duplicate a paid item.
+  const issued = new Map(s.blueprint.units.map(u => [u.id,u.equipment]));
+  if (after.units.some(u => u.equipment !== issued.get(u.id))) {
+    after = {...after, units:after.units.map(u => ({...u,equipment:issued.get(u.id)}))};
+  }
   const ids = new Set(after.pieces.map(p => p.id));
   let broken = s.broken;
   // A player can take down an old support while a spent rack is still on
@@ -645,6 +660,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   });
   blueprint.units.forEach((u, i) => {
     const { hp, wounds } = bp.units[i], held = readHeld(bp.units[i].held, s.wave - 1); if (held) u.held = held; u.career = readCareer(bp.units[i].career,held);
+    if (canEquip(u.kind) && bp.units[i].equipment === u.kind) u.equipment = u.kind;
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
     const w = readScars(wounds); if (hp !== undefined && Math.ceil(hp) < UNIT_SPEC[u.kind].hp) { u.hp = Math.ceil(hp); if (w?.length) u.wounds = w; } // whole hits only, and nobody in full health is wounded

@@ -99,12 +99,13 @@ export function tossing(us: Units, o: Person): boolean {
 }
 
 export function explode(us: Units, at: V3, by: string, side: 'raid' | 'home', id?: string) {
+  const shards = us.find(by)?.equipment === 'demolitionist' ? 1 : 0;
   const S = us.sim, p: V3 = [at[0], at[1] + .25, at[2]], trained = (m => ({ harm: 1 + GAIN.blast * m.blast, reach: m.wide ? 1.25 : 1 }))(((o?: Person) => mods(o?.type, o?.career))(us.find(by) ?? undefined)), R = POWDER.reach * trained.reach, how = `Blown up by ${label(by)}`, spares = (o: { side?: string }) => !POWDER.own && o.side === side, near = (d: number) => clamp((R - d) / (R - POWDER.full), 0, 1), much = (of: readonly [number, number], n: number) => trained.harm * (of[1] + (of[0] - of[1]) * n);
   S.emit('blast', by, `The barrel of ${label(by)} blew up`, p, { power: 1.6, ...(id && { other: id }) });
   for (const e of S.engines.list) { if (!e.alive || e.b.gone || spares(e)) continue; const q = nearest(S, e.b, p), d = dist(q, p); if (d < R && (d < .8 || S.shots.sees(p, q, [e.id]))) S.engines.blown(e, much(POWDER.engine, near(d)), by, how, p); }
   for (const o of [...us.list]) {
     if (o.b.gone || o.state === 'down' || o.mem.hidden || spares(o)) continue; const flat = Math.hypot(o.x - p[0], o.z - p[2]), foot = us.feet(o), high = Math.max(0, foot - p[1], p[1] - foot - (o.hh + o.r) * 2), d = Math.max(0, Math.hypot(flat, high) - o.r); if (d > R || !S.shots.sees(p, [o.x, Math.max(foot + .3, Math.min(o.y, p[1] + 1)), o.z], [o.id])) continue;
-    const n = near(d), dir: V3 = [o.x - p[0], .4, o.z - p[2]]; if (o.type === 'golem') us.batter(o, much(POWDER.harm, n), by, how, 'blow', [p[0] + (o.x - p[0]) * .5, Math.max(p[1], foot + .6), p[2] + (o.z - p[2]) * .5], dir, POWDER.force * n, `barrel-${by}`); else us.hurt(o, much(POWDER.harm, n), by, how, 'blow', undefined, dir, false, 900 * n);
+    const n = near(d), dir: V3 = [o.x - p[0], .4, o.z - p[2]]; if (o.type === 'golem') us.batter(o, much(POWDER.harm, n), by, how, 'blow', [p[0] + (o.x - p[0]) * .5, Math.max(p[1], foot + .6), p[2] + (o.z - p[2]) * .5], dir, POWDER.force * n, `barrel-${by}`); else us.hurt(o, much(POWDER.harm, n) + shards, by, how, 'blow', undefined, dir, false, 900 * n);
     if (o.hp > 0) { us.push(o, [dir[0], 0, dir[2]], 2.5 + 3 * n, by); if (n > .25 && !isHuge(o)) us.topple(o, 'Blown off their feet', by); }
   }
   burst(S, p, by, POWDER.walls, POWDER.own ? undefined : side); if (POWDER.own || side === 'raid') crack(S, p, by, POWDER.stone, POWDER.reach);

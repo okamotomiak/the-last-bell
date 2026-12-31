@@ -34,7 +34,7 @@ export interface Engine {
   traverse?: number;
   training?: Pick | null;
   /** Throwing: work cycle, locked shot and ranging history. */
-  work: number; pick: Pick | null; next: number; shots: number; near: V3 | null; ranged: number; held: number; told: number;
+  work: number; pick: Pick | null; next: number; shots: number; near: V3 | null; ranged: number; held: number; /** ticks it has waited for smoke to clear */ veil: number; told: number;
   /** Last piece aimed at, and how many shots stone has shrugged off. */
   last: string | null; baffled: number;
   /** The last target as it was when the shot was chosen. */
@@ -114,7 +114,7 @@ export class Engines {
     const spots: V3[] = side === 'home' ? [[0, -h / 2, -d / 2 - 0.45]] : tall?.spots ?? SEATS(type, side);
     const e: Engine = { id: b.id, b, type, side, hp: maxHp * (1 - b.wear), maxHp, alive: true, need: handsOf(type, b.storeys), crew: [], i, spec, spots, due: !spec || spec.shots?.length ? 0 : tickOf(spec.t ?? 0), came: !spec, rate: 0, idle: -1,
       // Volley carts arrive loaded with 0.6 s to set the lever. Subsequent volleys wind from rest.
-      work: type === 'volley' ? 0.96 : type === 'rocks' ? 0.5 : 0, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, told: -9999, last: null, baffled: 0, mark: null, burst: null, trim: { far: 1, side: 0 }, swinging: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
+      work: type === 'volley' ? 0.96 : type === 'rocks' ? 0.5 : 0, pick: null, next: 0, shots: 0, near: null, ranged: 0, held: 0, veil: 0, told: -9999, last: null, baffled: 0, mark: null, burst: null, trim: { far: 1, side: 0 }, swinging: null, kick: null, course: null, used: 0, tipped: -999, tilt: 0, drop: 0, hits: [0, 0, 0] };
     b.lost ??= 0;
     b.hp = e.hp / maxHp; this.list.push(e); this.byBody.set(b, e); return e;
   }

@@ -297,6 +297,9 @@ export class Director {
       const cap = min(1, 9 * fast * dt / (hypot(...step) || 1)); for (let i = 0; i < 3; i++) this.at[i] += step[i] * cap;
     }
     const u = s.calm ? .6 : ease(clamp(this.age / t.len, 0, 1)), g = t.az + t.spin * this.age, D = mix(t.d[0], t.d[1], u), p = t.still ? this.stand ??= [...this.at] : this.at;
+    if (t.still) { // whoever walks up to a camera that stands makes it give ground
+      const x = p[0] + sin(g) * D - this.at[0], z = p[2] + cos(g) * D - this.at[2], away = hypot(x, z), more = 3.3 - away; if (more > 0) { p[0] += (away ? x / away : sin(g)) * more; p[2] += (away ? z / away : cos(g)) * more; }
+    }
     out.eye[0] = p[0] + sin(g) * D; out.eye[1] = p[1] + mix(t.h[0], t.h[1], u); out.eye[2] = p[2] + cos(g) * D; out.look[0] = this.at[0]; out.look[1] = this.at[1] + t.aim; out.look[2] = this.at[2]; out.fov = mix(t.fov[0], t.fov[1], u);
     if (!s.calm) { const a = this.age + this.n * 7, k = .012 * D ** .5; out.eye[0] += sin(a * 1.1) * k; out.eye[1] += sin(a * 1.7 + 1) * k; out.eye[2] += cos(a * .9) * k; } // held in a hand
     out.eye[1] = max(out.eye[1], s.ground(out.eye[0], out.eye[2]) + .35);
