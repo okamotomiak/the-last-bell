@@ -60,6 +60,7 @@ export default {
 - `finish` runs with `world` and `matrix` worked out. Set any joint's `p`, `q` or `s`, or `rig.place(joint, point)` in model coordinates. The rig is solved again afterwards. Call `rig.solve()` in between if one change depends on another.
 - `look` has the recording, slot, tick, act and phase, `speed` over .4 s, metres `walked`, `state` and the tick it began, `ago('hurt')`, `last('throw')`, `previous()` for the act before, `then(tick)` for the raw pose at any tick, `climbing()`, `turning()`, `foot`, `seats`, `souls` and `broken`. In a placement ghost or the guide `rec` can be null.
 - `look.standing = true` draws it upright on its feet, facing as it did before the fall, so the clip does the falling. Without it the whole figure tips with the capsule. Something killed in the air sinks with `look.foot`.
+- The player blends for you when the act changes and when a unit goes down, dies or stands up again (`blend`, .12 s). No need to do that in `move`.
 - **Remember nothing between pictures.** Work everything out from `look`, or a rewind shows another pose.
 
 ## Look at it

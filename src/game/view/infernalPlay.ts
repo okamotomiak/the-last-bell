@@ -188,9 +188,12 @@ export function usual(rig: ClipRig, l: Look, u: Unit = {}) {
   const hit = l.ago('hurt'); if (hit < rig.seconds('Hit')) rig.add('Hit', hit);
 }
 function decide(rig: ClipRig, l: Look, u: Unit) { rig.reset(); if (u.move) u.move(rig, l); else usual(rig, l, u); }
+/** On the ground or getting up from it, and which of these. */
+const floored = (l: Look) => l.dead ? 'down' : l.state === 'fallen' || l.state === 'recovering' ? l.state : '';
+const upright = (l: Look) => V.set(0, 1, 0).applyQuaternion(l.turned).y > .8;
 /** The tick at which what it does last changed, if that was within `within` ticks. */
 function changed(l: Look, within: number) {
-  const same = (t: number) => { const a = l.then(t); return !a || floor(a[8] + .001) === l.code && (l.since <= t || !/fallen|recovering|down/.test(l.state)); };
+  const now = floored(l), same = (t: number) => { const o = l.before(t); return !o || o.code === l.code && floored(o) === now; };
   let a = max(l.body.born, l.tick - within), b = l.tick; if (a >= b || same(a)) return undefined;
   while (b - a > .5) { const m = (a + b) / 2; if (same(m)) b = m; else a = m; }
   return { from: a, at: b };
@@ -201,8 +204,8 @@ export function animate(rig: ClipRig, l: Look, u: Unit) {
   let old: ReturnType<ClipRig['keep']> | undefined;
   if (was) { decide(rig, was, u); old = rig.keep(); }
   decide(rig, l, u);
-  // From lying to its own feet the frame itself changes, so there is nothing to blend with.
-  if (old && was!.standing === l.standing) rig.ease(old, 1 - T.MathUtils.smoothstep((l.tick - turn!.at) / fade, 0, 1));
+  // A body drawn tipped over with its capsule and one drawn on its feet are in different places, so they only blend while the capsule is upright.
+  if (old && (was!.standing === l.standing || upright(was!.standing ? l : was!))) rig.ease(old, 1 - T.MathUtils.smoothstep((l.tick - turn!.at) / fade, 0, 1));
   rig.solve(); if (u.finish) { u.finish(rig, l); rig.solve(); }
 }
 /** Where to draw it. */

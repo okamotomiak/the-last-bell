@@ -52,3 +52,7 @@ test('the dead fall by their clip, on the feet they stood on and facing the way 
   const r = rig(), rec = story(), l = look(rec, 5), m = new T.Matrix4(); animate(r, l, {}); assert.ok(l.standing); assert.ok(Math.abs(angle(r, 'base') + 1.5) < .01);
   stand(l, m); const front = new T.Vector3(0, 0, 1).transformDirection(m), foot = new T.Vector3().setFromMatrixPosition(m); assert.ok(front.x > .99, front.toArray().join()); assert.ok(Math.abs(foot.y) < .02 && Math.abs(foot.x + .3) < .02, foot.toArray().join());
 });
+test('a unit eases from its stride into the fall instead of snapping', () => {
+  const r = rig(), rec = story(), u: Unit = { move(x, l) { x.play('Idle', 0); if (l.dead) { x.phase('Death', 1); l.standing = true; } } }, at = (t: number) => { animate(r, look(rec, t), u); return -angle(r, 'base'); };
+  assert.ok(at(2.9) < .01); const a = at(3), b = at(3.04); assert.ok(a < 1 && a < b && b < 1.49, [a, b].join()); assert.ok(Math.abs(at(3.3) - 1.5) < .01);
+});
