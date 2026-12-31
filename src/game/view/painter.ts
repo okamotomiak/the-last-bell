@@ -769,9 +769,10 @@ export class Painter {
     if (ruin) {
       if (lit) this.blaze(b.id, lit, d, seed);
       if (this.buildings.ruins.has(ruin.kind)) { this.buildings.ruins.bit(ruin.kind, ruin.i, M.compose(P, Q, S.set(1, 1, 1))); return; }
+      this.want('town');
     }
     if (b.wreckPart === 'wheel') {
-      const own = Array.isArray(B.cartWheel.mesh.material), kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
+      const own = B.cartWheel.genuine, kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
       kind.put(M.compose(P, Q, S.setScalar(d[1] / 2 / (!own ? .28 : d[1] < .27 ? .1087 : .16505))));
       if (lit) this.blaze(b.id, lit, d, seed);
       return;

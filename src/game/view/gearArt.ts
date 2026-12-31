@@ -256,7 +256,7 @@ export function drawGear(
       const missing=state?.brokenRails, changes=idx?.devices.get(b.id), born=b.born;
       const here=railPoint(points,at), slope=-here.slope, factor=here.factor, spin=here.distance;
       const foot = -h / 2, sx = w/1.088, sy = h/.45, sz = d/1.17;
-      const detailed = Array.isArray(B.cartBase.mesh.material);
+      const detailed = B.cartBase.genuine;
       const chassis = joint(Hinge,D,0,foot,0).scale(scale.set(sx,sy,sz));
       if (detailed) {
         B.cartBase.put(chassis);
@@ -336,7 +336,7 @@ export function drawGear(
         box(A,0,foot+y-.135,z,2*width+.2,.145,.19,post);
         for(const side of sides) box(A,side*width,foot+y-.12,z,.266,.108,.266,ironColor,true);
       }
-    } else if (cart && Array.isArray(B.cartFrame.mesh.material)) {
+    } else if (cart && B.cartFrame.genuine) {
       // The two side hubs and two smaller end casters are independent
       // meshes in the cart's local coordinates. Derive spin from the
       // recorded travel so stop, reverse and seek never accumulate error.
@@ -481,7 +481,7 @@ export function drawGear(
     B.bowFrame.put(joint(M, D, 0, -h / 2, 0));
     joint(Hinge, D, 0, 0.39, 0, boltAngle(g));
     B.bowHead.put(Hinge);
-    const tip = Array.isArray(B.bowHead.mesh.material) ? 0.231 : 0.15;
+    const tip = B.bowHead.genuine ? 0.231 : 0.15;
     if (!used) {
       B.quarrel.put(Hinge);
       if (g.fireBolt) {
@@ -507,7 +507,7 @@ export function drawGear(
     }
     B.cask.put(D);
     pen.tint(kind === 'water' ? water : pitch);
-    const loaded = Array.isArray(B.cask.mesh.material);
+    const loaded = B.cask.genuine;
     if (!used) B.liquid.put(joint(M, D, 0, loaded ? 0.433 : 0.502, 0));
     else if (loaded) {
       pen.tint(post);
