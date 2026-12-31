@@ -56,3 +56,9 @@ test('a unit eases from its stride into the fall instead of snapping', () => {
   const r = rig(), rec = story(), u: Unit = { move(x, l) { x.play('Idle', 0); if (l.dead) { x.phase('Death', 1); l.standing = true; } } }, at = (t: number) => { animate(r, look(rec, t), u); return -angle(r, 'base'); };
   assert.ok(at(2.9) < .01); const a = at(3), b = at(3.04); assert.ok(a < 1 && a < b && b < 1.49, [a, b].join()); assert.ok(Math.abs(at(3.3) - 1.5) < .01);
 });
+test('a blow that ends as it lands is carried through, and is the same from any side', () => {
+  const g = new Show({}), id = g.body('unit', 'imp', 'raid', [.25, .3, .25], [0, .55, 0], 90, (t, a) => { a[8] = t >= 1 && t < 1.55 ? ANIM.strike + (t - 1) : 0; }); g.at(9, 'hurt', id, [0, .55, 0]);
+  const r = rig(), rec = g.make(4), at = (t: number, u: Unit = {}) => { animate(r, look(rec, t), u); return -angle(r, 'arm'); };
+  assert.ok(at(1.7) > .6, String(at(1.7))); assert.ok(at(2.2) < .01); assert.ok(at(1.75, { follow: false }) < .01);
+  let last = at(1.5); for (let t = 1.5; t < 2.1; t += 1 / HZ) { const x = at(t); assert.ok(Math.abs(x - last) < .2, `${t} ${last} ${x}`); last = x; }
+});

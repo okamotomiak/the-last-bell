@@ -17,16 +17,15 @@ def K(t,k,loop=False):
     if loop: T=ks[-1]-ks[0]; ks=np.r_[ks[:-1]-T,ks[:-1],ks+T]; v=np.concatenate([v[:-1],v[:-1],v])
     return PchipInterpolator(ks,v)(np.clip(t,ks[0],ks[-1]))
 bump=lambda x,c,w:np.exp(-((((x-c)+.5)%1-.5)/w)**2) # bell on a repeating 0-1 phase
-TD=A((0,-.53,.85)); TN=A((0,.85,.53)) # along the tongue, and off its surface
 def torv(R): return X.from_matrix(R).as_rotvec()
 SG={'L':1.,'R':-1.}
 LEG={'FL':('scapula_L','shoulder_L','elbow_L','wrist_L','paw_L'),'FR':('scapula_R','shoulder_R','elbow_R','wrist_R','paw_R'),'HL':(None,'hip_L','stifle_L','hock_L','hindpaw_L'),'HR':(None,'hip_R','stifle_R','hock_R','hindpaw_R')}
 FEET=('FL','FR','HL','HR'); q0=lambda n:U.pos[U.ix[n]]
-HOME={'FL':(.086,.248),'FR':(-.086,.248),'HL':(.092,-.208),'HR':(-.092,-.208)} # where each paw stands: x, z
+HOME={'FL':(.104,.200),'FR':(-.104,.200),'HL':(.110,-.194),'HR':(-.110,-.194)} # where each paw stands: x, z
 TH0={L:np.degrees(np.arctan2(-(q0(LEG[L][3])-q0(LEG[L][4]))[2],(q0(LEG[L][3])-q0(LEG[L][4]))[1])) for L in FEET}
-DZ={L:HOME[L][1]-q0(LEG[L][1])[2] for L in FEET}; PAD={'F':(.043,-.030),'H':(.050,-.026)} # toe and heel, from the paw joint
+DZ={L:HOME[L][1]-q0(LEG[L][1])[2] for L in FEET}; PAD={'F':(.050,-.046),'H':(.052,-.044)} # toe and heel, from the paw joint
 GY={'F':q0('paw_L')[1],'H':q0('hindpaw_L')[1]} # height of the paw joint when flat
-SHUT=23. # degrees from the sculpted snarl to teeth together
+SHUT=14. # degrees from the sculpted snarl to teeth together
 class Act:
     def __init__(s,T,loop=True,v=0,ts=1.2,**ex):
         s.T=T; s.ts=ts; s.loop=loop; s.v=v; s.F=int(round(T*ts*FPS))+1; s.t=np.linspace(0,T,s.F); s.p=s.t/T; s.ex=ex; s.name=''
@@ -47,9 +46,7 @@ class Act:
     def neck(s,x=0,yaw=0,roll=0,head=0):
         x,yaw,roll=A(x,float),A(yaw,float),A(roll,float); s.rot('neck1',x*.42,yaw*.40,roll*.3); s.rot('neck2',x*.28,yaw*.28,roll*.35); s.rot('head',x*.30+A(head,float),yaw*.32,roll*.35)
     def jaw(s,open=0,snarl=0): # 0 closed, 1 as sculpted, above 1 wider still
-        o=A(open,float); s.rot('jaw',np.where(o<1,-SHUT*(1-o),15*(o-1))); s.rot('muzzle',3-7*A(snarl,float))
-    def tongue(s,out=0,droop=0,curl=0): # out 0-1 slides it over the teeth; droop + hangs, curl + lifts the tip
-        o=A(out,float)+np.zeros(s.F); s.d['tongue1']=(-.012+.034*o)[:,None]*TD+(-.006+.007*o)[:,None]*TN; s.rot('tongue1',-2*o); s.rot('tongue2',30*o+A(droop,float)*.45-A(curl,float)*.2); s.rot('tongue3',34*o+A(droop,float)*.8-A(curl,float)*.85)
+        o=A(open,float); s.rot('jaw',np.where(o<1,-SHUT*(1-o),30*(o-1))); s.rot('muzzle',3-7*A(snarl,float))
     def tail(s,lift=0,wag=0,curl=0,lag=.05,n=None): # lift + raises it; wag is a curve (degrees), passed down the tail with a delay
         w=.55*A(wag,float)+np.zeros(s.F); l=.55*A(lift,float)-6+np.zeros(s.F); c=.8*A(curl,float)+np.zeros(s.F) # a heavy brush, not a whip
         def late(v,q):
@@ -104,14 +101,10 @@ class Act:
         if ground: g,gp,gt=ground; p=g*(1-w)[:,None]+p*w[:,None]; pt=gp*(1-w)+A(pitch)*w; tt=gt*(1-w)+A(th)*w
         p[:,1]=np.maximum(p[:,1],0); s.foot(L,p,pt,th=tt,frame=f,free=w,pole=np.stack([.12*SG[L[1]]*np.ones(s.F),-w,-1+.55*w],1))
     def tail_floor(s): # the brush is long: where it would sink into the ground it lies along it instead
-        n0='tail1'; rad=(.066,.066,.062,.054,.034); PR,P=s.world(U.names[U.par[IX['tail1']]]); P=P+mv(PR,U.off[IX['tail1']]); W=PR
+        n0='tail1'; rad=(.058,.058,.054,.046,.030); PR,P=s.world(U.names[U.par[IX['tail1']]]); P=P+mv(PR,U.off[IX['tail1']]); W=PR
         for k in range(5):
             n=f'tail{k+1}'; R=W@s.R[n]; o=TU[k+1]-TU[k]; d=mv(R,o); L=np.linalg.norm(o); lo=np.clip((rad[k]-P[:,1])/L,-.95,.6); a=np.arcsin(np.clip(d[:,1]/L,-1,1)); t=np.arcsin(lo); w=.10; up=w*np.logaddexp(0,(t-a)/w)*(1-ss((a-t-.25)/.25)) # soft landing
             up=s.soften(up,2.5); ax=nrm(np.cross(d,A((0,1.,0)))+1e-6); R=X.from_rotvec(ax*up[:,None]).as_matrix()@R; s.R[n]=T_(W)@R; P=P+mv(R,o); W=R
-    def tufts(s,most=-12.): # the fur behind the elbow points back and down however far the elbow folds
-        for sd in 'LR':
-            W=s.world('shoulder_'+sd)[0]; d=mv(W,nrm(A((0,.36,-.93)))); e=np.degrees(np.unwrap(np.arctan2(d[:,1],-d[:,2]))); e-=360*np.round((e.mean()-40)/360); dn=s.soften(np.minimum(8*np.logaddexp(0,(e-most)/8),135),2.); ax=mv(W,A((-1.,0,0)))
-            s.R['tuft_'+sd]=T_(W)@X.from_rotvec(ax*(dn*D2)[:,None]).as_matrix()@W
     # ---- upright ears: back lays them flat along the neck, perk points them; the head's own jerks set them quivering
     def ears(s,back=0,perk=0,amt=1.):
         from scipy.ndimage import gaussian_filter1d as gf

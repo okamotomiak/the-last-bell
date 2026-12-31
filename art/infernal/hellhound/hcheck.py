@@ -8,13 +8,12 @@ def one(n):
             j=np.flatnonzero((J[:,k]==i)&(W[:,k]>0))
             if len(j): R,P=wd[q]; o[:,j]+=W[j,k][None,:,None]*(np.einsum('fij,vj->fvi',R[f],P_[j]-U.pos[i])+P[f][:,None])
     y=o[...,1]*SM*100; g=[]
-    for grp in('tail','paw_','hindpaw','body','ribs','jaw','muzzle','head','ear','elbow','wrist','shoulder','hock','stifle','hip','link'):
+    for grp in('tail','paw_','hindpaw','body','ribs','jaw','muzzle','head','ear','elbow','wrist','shoulder','hock','stifle','hip','leash'):
         d=np.isin(dom,[i for i,q in enumerate(names) if q.startswith(grp)])
         if d.any() and y[:,d].min()<-1.2: k=y[:,d].min(1).argmin(); g.append(f'{grp}:{y[:,d].min():.0f}@{s.t[f[k]]:.2f}')
     b=[]
     for q in names:
-        if q.startswith('link'): lim=(40,30)
-        else: lim=(16,8)
+        lim=(16,8)
         d=np.degrees(np.linalg.norm(torv(T_(s.R[q][:-1])@s.R[q][1:]),axis=1)); a=np.abs(np.diff(d))
         if d.max()>lim[0] or a.max()>lim[1]: b.append(f'{q} {d.max():.0f}/{a.max():.0f}@{s.t[a.argmax()]:.2f}')
         if s.loop:

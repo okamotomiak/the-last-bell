@@ -1379,10 +1379,17 @@ export class Painter {
     if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     if (isInfernalKind(b.type)) {
-      const d = Math.hypot(a[0]-w.x, a[2]-w.z);
-      if (w.tick >= 0 && d < 1 && Math.abs(s.tick-w.tick) < 30) w.d += s.tick<w.tick ? -d : d;
+      // Rewinding to a pounce or a throw must land on the same foot.
+      if (s.rec && b.slot >= 0) {
+        let feet = this.steps.get(b.slot);
+        if (!feet) this.steps.set(b.slot, feet = new Footfalls());
+        w.d = feet.at(s.rec.frames, b.slot, this.fi, s.tick);
+      } else {
+        const d = Math.hypot(a[0]-w.x, a[2]-w.z);
+        if (w.tick >= 0 && d < 1 && Math.abs(s.tick-w.tick) < 30) w.d += s.tick<w.tick ? -d : d;
+      }
       w.tick=s.tick; w.x=a[0]; w.z=a[2];
-      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d)) return;
+      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d,this.fi)) return;
       // Always show a placement and a hittable body while its mesh streams in.
       b={...b,type:'footman'};
     }
