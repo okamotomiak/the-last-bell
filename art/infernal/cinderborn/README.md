@@ -10,6 +10,8 @@ The mesh without a skeleton comes from the commit before his clips (f318564a), s
     node scripts/pack-models.mjs public/actors/cinderborn.glb
     node --experimental-strip-types art/conditions.mjs cinderborn
 
+`skin.py` repaired the texture and only has to run again when the texture or the mesh changes (numpy, pillow, numba, opencv; half a minute). It finds the triangles that show the wrong piece of the texture, fills them from the skin around them, and leaves the new pieces below the old picture and their places in `skin.npz`. `SPOTS` in it names a few places that are told what to be made of.
+
 The sculpt rests in the middle of a stride with its arms spread, each side in its own way. The moves are written for a plain figure with toes forward and arms hanging, and `rig.mjs` turns one into the other. A hand that a move wants by his side goes round the furnace.
 
 A tick of the simulation is a sixtieth of a second, and these have to agree with it:

@@ -73,4 +73,10 @@ if '--rest' not in sys.argv:
     baked = json.loads(subprocess.run(['node', str(here / 'clips.mjs')], check=True, capture_output=True, text=True).stdout)
     for name, (fps, tracks) in baked.items():
         m.clip(name, fps, {key: {what: np.reshape(v, (-1, 4 if what == 'q' else 3)) for what, v in t.items()} for key, t in tracks.items()})
+# the triangles that skin.py painted, on their own pieces of the texture
+s = np.load(here / 'skin.npz'); m.uv = m.uv * [1, s['scale']]; f = m.idx.reshape(-1, 3).astype(int); src = f[s['tri']].ravel()
+key, first, inv = np.unique(np.c_[src, (s['uv'].reshape(-1, 2) * 16384).round()].astype(int), axis=0, return_index=True, return_inverse=True)
+f[s['tri']] = len(m.p) + inv.reshape(-1, 3); m.uv = np.r_[m.uv, s['uv'].reshape(-1, 2)[first]].astype(np.float32); src = src[first]
+m.p, m.n, m.w = (np.r_[a, a[src]] for a in (m.p, m.n, m.w))
+keep, inv = np.unique(f, return_inverse=True); m.p, m.n, m.uv, m.w = (a[keep] for a in (m.p, m.n, m.uv, m.w)); m.idx = inv.ravel().astype(np.uint32)
 m.save(ROOT / 'public/actors/cinderborn.glb')
