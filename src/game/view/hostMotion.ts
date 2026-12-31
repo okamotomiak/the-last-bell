@@ -1,7 +1,7 @@
 // Joint-space animation for the nine fitted Host sculpts. Input is the
 // recording only. Scrubbing needs neither a spring history nor a second clock.
 import * as T from 'three';
-import { ANIM } from '../../sim/tune.ts';
+import { ANIM, HZ, QS, SAMPLE, STRIDE, type Frame } from '../../sim/tune.ts';
 import { INFERNAL_RIDERS } from '../../sim/model.ts';
 import type { InfernalKind } from '../../sim/roster.ts';
 import type { HostRig } from './infernal.ts';
@@ -203,16 +203,36 @@ export function hostPhase(kind:InfernalKind, distance:number) {
   return distance*PI/(2*strideLength[kind]);
 }
 
+// A victim falling or leaving reach can cancel the simulation's attack on
+// the impact tick. Recover from its last sampled pose, including on a seek.
+// Never extend damage, play another strike or read an upcoming frame.
+export interface StrikeRelease { phase:number; weight:number }
+export function swingRelease(frames:Frame[],slot:number,fi:number,tick:number):StrikeRelease|undefined {
+  if(slot<0 || !frames[fi])return;
+  const duration=.28*HZ;
+  for(let i=fi;i>=0;i--) {
+    const f=frames[i],age=tick-f.tick-SAMPLE*.5;
+    if(slot>=f.n || age>=duration)return;
+    const value=f.xf[slot*STRIDE+8]*2/QS, code=Math.floor(value+.001);
+    if(code===ANIM.move)continue;
+    if(code===ANIM.strike && value-code>.01 && value-code<.98)
+      return {phase:value-code,weight:1-ease(age,0,duration)};
+    return;
+  }
+}
+
 export function poseSculpt(rig:HostRig,kind:Kind,code:number,k:number,t:number,phase:number,
-  speed:number,seats:number,souls:number,missing:boolean,corpse:boolean,afterThrow:number) {
+  speed:number,seats:number,souls:number,missing:boolean,corpse:boolean,afterThrow:number,releaseStrike?:StrikeRelease) {
   const j=rig.joints, dead=code===ANIM.down||corpse;
   if(dead){t=0;code=ANIM.down;k=0}
   const flying=kind==='gargoyle' && (code===ANIM.wall||code===ANIM.roof||code===ANIM.strike||code===ANIM.work);
   const low=code===ANIM.crawl;
   const strike=code===ANIM.strike||code===ANIM.repair||code===ANIM.sweep||code===ANIM.capture;
   // Units.swing applies its hit at .55. Avoid hitting twice as the pose wraps.
-  const lift=strike?ease(k,0,.34)-ease(k,.36,.55):0;
-  const hit=strike?ease(k,.36,.55)-ease(k,.62,.98):0;
+  const unwind=code===ANIM.move?releaseStrike:undefined;
+  const force=strike?1:unwind?.weight??0, progress=unwind?.phase??k;
+  const lift=force*(ease(progress,0,.34)-ease(progress,.36,.55));
+  const hit=force*(ease(progress,.36,.55)-ease(progress,.62,.98));
   const walk=dead||flying?0:min(1,speed*1.28);
   const breath=dead?0:sin(t*2.82);
   const swing=sin(phase)*walk;
@@ -304,20 +324,26 @@ export function poseSculpt(rig:HostRig,kind:Kind,code:number,k:number,t:number,p
       case 'soulReaper':
         arm.rotation.x*=.29;
         if(s>0) {
-          arm.rotation.x-=.42*lift+.5*hit;
-          arm.rotation.y-=.62*hit;
-          elbow.rotation.x-=.22*lift;
-          wrist.rotation.set(.1+.31*lift+1.03*hit,-.67*lift+.82*hit,.32*lift-.19*hit);
+          // The blade curves back across the hood. Roll the shaft in the
+          // hand to bring the tip forward and down past a fallen fighter.
+          arm.rotation.x+=.031*hit-.42*lift;
+          arm.rotation.y-=.038*hit;
+          arm.rotation.z-=.092*hit;
+          elbow.rotation.x-=.22*lift+.042*hit;
+          elbow.rotation.y=.25*hit;
+          wrist.rotation.set(.1+.31*lift+.361*hit,1.893*hit-.67*lift,.32*lift);
         }
         break;
       case 'pitLord':
         arm.rotation.x*=.35;
         if(s<0){
-          arm.rotation.x-=.81*lift+.42*hit+.16*walk;
-          arm.rotation.y+=.62*hit;
-          elbow.rotation.x-=.53*lift+.16*hit;
-          wrist.rotation.x=.12+.71*lift+1.93*hit;
-          wrist.rotation.z=-.22*lift+.38*hit;
+          // Carry the broad axe edge below shoulder height. The bottom
+          // of the long haft clears the trunk on the backswing.
+          arm.rotation.x+=.124*hit-.81*lift-.16*walk;
+          arm.rotation.y+=.764*hit;
+          arm.rotation.z+=.034*hit;
+          elbow.rotation.set(elbow.rotation.x+.144*hit-.53*lift,.315*hit,-.096*hit);
+          wrist.rotation.set(.12+.71*lift+1.723*hit,-.121*hit,.853*hit-.22*lift);
         }else arm.rotation.x-=.56*lift;
         break;
     }
@@ -351,7 +377,9 @@ export function poseSculpt(rig:HostRig,kind:Kind,code:number,k:number,t:number,p
       belfry(j,code,k,t,swing,seats,missing,afterThrow);
       break;
     case 'soulReaper':
-      j.chest.rotation.y-=.65*(hit-lift);
+      j.chest.rotation.x+=.28*hit;
+      j.chest.rotation.y+=.65*lift-.831*hit;
+      j.chest.rotation.z-=.034*hit;
       j.chapel.rotation.x=.14*breath+.18*swing-j['arm-1'].rotation.x-j.chest.rotation.x;
       j.chapel.rotation.z=.19*sin(t*3.4)+.12*swing;
       for(let i=0;i<6;i++){
@@ -360,6 +388,9 @@ export function poseSculpt(rig:HostRig,kind:Kind,code:number,k:number,t:number,p
       }
       break;
     case 'pitLord':
+      j.chest.rotation.x+=.145*hit;
+      j.chest.rotation.y+=.109*hit;
+      j.chest.rotation.z+=.021*hit;
       j.office.rotation.x=.09*lift-.12*hit;
       break;
   }

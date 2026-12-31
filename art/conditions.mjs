@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { HostRig, poseHost } from '../src/game/view/infernal.ts';
+import { HostRig, poseHost, hostSkin } from '../src/game/view/infernal.ts';
 import { EngineArt } from '../src/game/view/engines.ts';
 import { prepareKit } from '../src/game/view/field-kit.ts';
 import { prepareRetinue } from '../src/game/view/retinue.ts';
@@ -55,23 +55,29 @@ function figure(mesh, name) {
       return 2;
     });
     const pos = mesh.geometry.attributes.position;
-    const regions = Array.from(mesh.geometry.attributes._joint.array, (joint,i) =>
-      name === 'soulReaper' && pos.getY(i) < .69 && slots[joint] === 2 ? (pos.getX(i) > 0 ? 5 : 6) : slots[joint]);
+    const { bones, weights } = hostSkin(mesh.geometry);
+    const regions = Array.from({length: pos.count}, (_, i) => {
+      const slot = slots[bones.getX(i)];
+      return name === 'soulReaper' && pos.getY(i) < .69 && slot === 2 ? (pos.getX(i) > 0 ? 5 : 6) : slot;
+    });
     const rig = new HostRig(JSON.parse(mesh.userData.pivots));
     poseHost(rig, name, 0, 0, .61, .26, .12, 3, 3, false);
     rig.write(new Float32Array(16 * joints.length), 0);
-    const { normal, _joint, _second, _mix } = mesh.geometry.attributes;
-    const point = new T.Vector3(), other = new T.Vector3();
+    const { normal } = mesh.geometry.attributes;
+    const point = new T.Vector3(), face = new T.Vector3(), sample = new T.Vector3();
     for (let i = 0; i < pos.count; i++) {
-      const a = rig.order[_joint.getX(i)].matrix, b = rig.order[_second.getX(i)].matrix;
-      point.fromBufferAttribute(pos,i);
-      other.copy(point).applyMatrix4(b);
-      point.applyMatrix4(a).lerp(other, _mix.getX(i));
+      point.set(0,0,0);
+      face.set(0,0,0);
+      for (let k = 0; k < 4; k++) {
+        const weight = weights.getComponent(i,k);
+        if (!weight) continue;
+        const matrix = rig.order[bones.getComponent(i,k)].matrix;
+        point.addScaledVector(sample.fromBufferAttribute(pos,i).applyMatrix4(matrix), weight);
+        face.addScaledVector(sample.fromBufferAttribute(normal,i).transformDirection(matrix), weight);
+      }
       pos.setXYZ(i,point.x,point.y,point.z);
-      point.fromBufferAttribute(normal,i);
-      other.copy(point).transformDirection(b);
-      point.transformDirection(a).lerp(other, _mix.getX(i)).normalize();
-      normal.setXYZ(i,point.x,point.y,point.z);
+      face.normalize();
+      normal.setXYZ(i,face.x,face.y,face.z);
     }
     return [{ geo: mesh.geometry, mat: mesh.material, transform: new T.Matrix4(), regions }];
   }

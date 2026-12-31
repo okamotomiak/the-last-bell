@@ -11,7 +11,7 @@ const separate = (section, weight=section) => ({section,weight});
 
 export function fit(kind) {
   const pivots = {};
-  let center, height;
+  let center, height, soften;
   function add(key,parent,p) {
     if (pivots[key] || (parent && !pivots[parent])) throw Error(key+' -> '+parent);
     pivots[key]=[parent,p];
@@ -67,6 +67,9 @@ export function fit(kind) {
         add('ear'+s,'head',[s*47-8,145,365]);
       }
       add('tail','base',[-12,91,-205]); add('tailEnd','tail',[-42,61,-351]);
+      // Spread the foreleg pull across the ruff on a pounce. Stop before
+      // reaching the paws, ears or jaw so they retain their own movement.
+      soften=(_x,y,z)=>max(0,min(1,(y+135)/58,(128-y)/72,(z-22)/52,(282-z)/56));
       add('leash','head',[-6,8,278]); add('jaw','head',[-17,63,374]);
       bind=(x,y,z)=>{
         const s=x>0?1:-1;
@@ -254,8 +257,13 @@ export function fit(kind) {
         if(x>-154 && x<323 && z>-18 && y>166-.14*x && (y>290 || z>27 || x> -65))return separate('tower','basket');
         if(abs(x-44)<59 && y<-194 && y>-306 && z>108)return separate('bell');
         if(y> -8 && x> -52 && x<147 && z>78)return blend('chest','head',min((y+14)/67,(z-67)/63));
-        if(x< -175 && y<116 && y> -284 && (y> -104 || x< -238 && (y> -225 || z>107)))
-          return arm(-1,x,y,z,105);
+        if(x< -143 && y<215 && y> -284 && (y> -104 || x< -238 && (y> -225 || z>107))){
+          // Follow the slope of the basalt shoulder into the throwing arm.
+          const part=arm(-1,x,y,z,105);
+          const slope=min((-x-143)/91,(215-y)/148);
+          if(y> -60 && slope<1)return ['chest','arm-1',ease(slope)*(part[0]==='chest'?part[2]:1)];
+          if(x< -175)return part;
+        }
         if(x>228 && y<93 && (y>-198 || z>53 && y>-453 || x>294 && y> -410))
           return arm(1,x,y,z,93);
         if(y< -136 && (abs(x-19)>58 || y< -238 && z<122))return leg(x<17?-1:1,y,109);
@@ -318,5 +326,5 @@ export function fit(kind) {
     }
     default: throw Error(kind);
   }
-  return {bind,pivots,center,height};
+  return {bind,pivots,center,height,soften};
 }

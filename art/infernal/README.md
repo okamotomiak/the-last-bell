@@ -26,7 +26,8 @@ The source list and checksums in `tripo.mjs` pin the original exports, including
 **08-Infernal-Golem-Basalt.glb**. The symmetric Golem has different shoulders
 and a different throwing arm. A new sculpt needs a fresh fit in `landmarks.mjs`.
 The converter simplifies along UV seams, separates equipment, smooths weights
-across shared positions and packs two joints per vertex. The nine source meshes
+across shared positions, reorders triangles for vertex reuse, and packs up
+to four influences into eight bytes per vertex. The nine source meshes
 have 6,625,140 triangles in total. The packed set has 220,498, including the
 Reaper's six lights and hanging strips.
 
@@ -50,7 +51,8 @@ node --experimental-strip-types --test tests/infernal-*.test.ts tests/condition-
 Each character faces +Z with the soles at Y=0. Keep the pivot dictionary
 in parent-first order. The renderer evaluates `hostMotion.ts` at the current
 simulation tick and writes a matrix palette for each visible actor. The game
-shader reads `_joint`, `_second` and `_mix` using the pivots in the GLB extras.
+shader reads `_bones` and `_blend` using the pivots in the GLB extras.
+The Imp adapter converts `_joint`, `_second` and `_mix` on load.
 Ordinary GLB viewers show the rest mesh. The battle animations, materials
 and equipment effects need the game renderer.
 

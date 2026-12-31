@@ -2,27 +2,35 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {loader} from '../src/game/view/gltf.ts';
-import type {Mesh} from 'three';
-import {ANIM} from '../src/sim/tune.ts';
+import {type Mesh, Vector3} from 'three';
+import {ANIM, QS, STRIDE} from '../src/sim/tune.ts';
 import {INFERNAL, type InfernalKind} from '../src/sim/roster.ts';
-import {castHook,hostPhase} from '../src/game/view/hostMotion.ts';
-import {HostRig, poseHost} from '../src/game/view/infernal.ts';
+import {castHook,hostPhase,swingRelease} from '../src/game/view/hostMotion.ts';
+import {HostRig, poseHost, hostSkin} from '../src/game/view/infernal.ts';
 
 async function load(kind: InfernalKind) {
   const file = await readFile(new URL('../public/actors/' + kind + '.glb', import.meta.url));
   const gltf = await loader.parseAsync(Uint8Array.from(file).buffer,'');
   const actor = gltf.scene.children[0] as Mesh;
   const rig = new HostRig(JSON.parse(actor.userData.pivots));
-  return {rig, index: actor.geometry.index!, triangles: actor.geometry.index!.count/3, attributes: actor.geometry.attributes};
+  return {rig, ...hostSkin(actor.geometry), index: actor.geometry.index!, triangles: actor.geometry.index!.count/3, attributes: actor.geometry.attributes};
 }
 
 test('each Host mesh uses a valid palette for its equipment and all animated poses', async () => {
   for (const kind of INFERNAL) {
-    const {rig, attributes: {position, uv, _joint, _second, _mix}} = await load(kind);
-    for (const a of [uv, _joint, _second, _mix]) assert.equal(a.count, position.count, kind);
+    const {rig, bones, weights, attributes: {position, uv}} = await load(kind);
+    for (const a of [uv, bones, weights]) assert.equal(a.count, position.count, kind);
+    assert.equal(bones.itemSize,4);
+    assert.equal(weights.itemSize,4);
     for (let i = 0; i < position.count; i++) {
-      assert.ok(rig.order[_joint.getX(i)] && rig.order[_second.getX(i)], kind);
-      assert.ok(_mix.getX(i) >= 0 && _mix.getX(i) <= .5, kind);
+      let sum=0;
+      for(let k=0;k<4;k++){
+        assert.ok(rig.order[bones.getComponent(i,k)], kind);
+        const value=weights.getComponent(i,k);
+        assert.ok(value>=0 && value<=1,kind);
+        sum+=value;
+      }
+      assert.ok(Math.abs(sum-1)<1e-6,kind+' unnormalized skin');
       assert.ok(uv.getX(i) >= 0 && uv.getX(i) <= 1 && uv.getY(i) >= 0 && uv.getY(i) <= 1, kind);
     }
     const palette = new Float32Array(rig.order.length * 16);
@@ -83,7 +91,8 @@ const newHost = INFERNAL.filter((k): k is Exclude<InfernalKind,'imp'> => k!=='im
 test('the nine fitted Host actors have individual textures and stay within the battle mesh budget', async () => {
   let tris=0;
   for(const kind of newHost){
-    const {rig,triangles,attributes:{_joint}}=await load(kind);
+    const {rig,triangles,bones,weights}=await load(kind);
+    assert.ok(bones.array instanceof Uint8Array && weights.array instanceof Uint8Array && weights.normalized,kind);
     const image=await readFile(new URL('../public/actors/infernal/'+kind+'.webp',import.meta.url));
     assert.equal(image.toString('ascii',8,12),'WEBP',kind);
     assert.ok(triangles>12000 && triangles<=35000,kind+' triangles '+triangles);
@@ -92,7 +101,7 @@ test('the nine fitted Host actors have individual textures and stay within the b
     const bone={hellhound:'jaw',cinderborn:'fuse',chainFiend:'tooth',gargoyle:'tail',
       succubus:'cup',hellsmith:'grate',infernalGolem:'basket',soulReaper:'chapel',pitLord:'wing1'}[kind];
     const j=rig.order.indexOf(rig.joints[bone]);
-    assert.ok(j>=0 && Array.from(_joint.array).includes(j),kind+' needs a skinned '+bone);
+    assert.ok(j>=0 && Array.from(bones.array).includes(j),kind+' needs a skinned '+bone);
   }
   assert.ok(tris<225000,'aggregate triangle count '+tris);
 });
@@ -147,15 +156,15 @@ test('the basalt Golem catches the next rider, dips and releases upward into the
 });
 
 test('no triangles bridge the cast hook back to the Fiend’s wrist', async () => {
-  const {rig,index,attributes:{_joint,_second,_mix}}=await load('chainFiend');
+  const {rig,index,bones,weights}=await load('chainFiend');
   const hook=rig.order.indexOf(rig.joints.tooth);
   let faces=0;
   for(let i=0;i<index.count;i+=3){
     let hooked=0;
     for(let j=i;j<i+3;j++){
       const v=index.getX(j);
-      if(_joint.getX(v)===hook)hooked++;
-      if(_second.getX(v)===hook || _joint.getX(v)===hook)assert.equal(_mix.getX(v),0);
+      if(bones.getX(v)===hook)hooked++;
+      for(let k=0;k<4;k++)if(bones.getComponent(v,k)===hook)assert.equal(weights.getComponent(v,k),1);
     }
     if(hooked){
       assert.equal(hooked,3,'a stretched face would tether the hook to the arm');
@@ -205,5 +214,73 @@ test('loaded walkers hold the planted ankle in place as the body moves forward',
       assert.ok(Math.abs(planted.z+distance-ankle.origin.z)<.023,kind+' foot slide');
       assert.ok(Math.abs(planted.y-ankle.origin.y)<.002,kind+' contact');
     }
+  }
+});
+
+test('the axe and scythe reach a guard, then recover smoothly if the target falls on contact',async()=>{
+  const frames=Array.from({length:9},(_,i)=>{
+    const xf=new Int32Array(STRIDE);
+    xf[8]=i===0?Math.round((ANIM.strike+.55)*QS/2):0;
+    return {xf,n:1,tick:i*3};
+  });
+  for(const [kind,joint,size,height,reach] of [
+    ['pitLord','wrist-1',1.75,1.35,1.5],['soulReaper','wrist1',1.10,.7,1.55],
+    ['hellsmith','wrist-1',1.07,1.1,1.2]
+  ] as const) {
+    const {rig,bones,weights,attributes:{position}}=await load(kind);
+    const hand=rig.joints[joint],id=rig.order.indexOf(hand),palette=new Float32Array(rig.order.length*16);
+    const blade=hand.origin.clone(),aim=blade.clone().set(0,height,reach);
+    const draw=(tick:number)=>{
+      const state=tick<2?ANIM.strike:ANIM.move;
+      poseHost(rig,kind,state,tick<2 ? .55 : 0,0,0,0,0,0,false,false,Infinity,
+        swingRelease(frames,0,Math.floor(tick/3),tick));
+      rig.write(palette,0);
+      return blade.clone().applyMatrix4(hand.matrix).multiplyScalar(size);
+    };
+    draw(0);
+    let best=Infinity;
+    const p=blade.clone();
+    for(let i=0;i<position.count;i++){
+      if(bones.getX(i)!==id || weights.getX(i)<.98 || position.getY(i)<hand.origin.y+.14)continue;
+      p.fromBufferAttribute(position,i);
+      const d=p.clone().applyMatrix4(hand.matrix).multiplyScalar(size).distanceTo(aim);
+      if(d<best){best=d;blade.copy(p)}
+    }
+    assert.ok(best<.32,kind+' edge missed by '+best);
+    const at=draw(0),interrupted=draw(2);
+    assert.ok(at.distanceTo(interrupted)<.05,kind+' snapped on release');
+    assert.ok(at.distanceTo(draw(21))>.5,kind+' did not recover');
+    assert.deepEqual(draw(2),interrupted,kind+' rewound to a different pose');
+  }
+  assert.equal(swingRelease(frames,0,8,24),undefined);
+  assert.equal(swingRelease(frames,-1,1,4),undefined);
+  assert.equal(swingRelease([],0,0,0),undefined);
+  frames[1].xf[8]=ANIM.down*QS/2;
+  assert.equal(swingRelease(frames,0,2,6),undefined);
+});
+
+test('the ruff and basalt shoulder spread the pull of a leap or overhead swing',async()=>{
+  for(const [kind,code,phase] of [['hellhound',ANIM.leap,.49],['infernalGolem',ANIM.strike,.35]] as const){
+    const {rig,index,bones,weights,attributes:{position}}=await load(kind);
+    poseHost(rig,kind,code,phase,2.3,phase*2*Math.PI,0,3,0,false);
+    rig.write(new Float32Array(rig.order.length*16),0);
+    // Skin the actual packed vertices. Joint positions alone miss stretches
+    // between adjacent vertices that sit on opposite sides of a weight seam.
+    const rest=Array.from({length:position.count},(_,i)=>new Vector3().fromBufferAttribute(position,i));
+    const point=new Vector3();
+    const moved=rest.map((p,i)=>{
+      const result=new Vector3();
+      for(let c=0;c<4;c++){
+        const weight=weights.getComponent(i,c);
+        if(weight)result.addScaledVector(point.copy(p).applyMatrix4(rig.order[bones.getComponent(i,c)].matrix),weight);
+      }
+      return result;
+    });
+    let worst=0;
+    for(let i=0;i<index.count;i++){
+      const a=index.getX(i), b=index.getX(i%3===2?i-2:i+1);
+      worst=Math.max(worst,moved[a].distanceTo(moved[b])-rest[a].distanceTo(rest[b]));
+    }
+    assert.ok(worst<.13,kind+' stretched a triangle edge by '+worst+' local units');
   }
 });

@@ -1389,7 +1389,7 @@ export class Painter {
         if (w.tick >= 0 && d < 1 && Math.abs(s.tick-w.tick) < 30) w.d += s.tick<w.tick ? -d : d;
       }
       w.tick=s.tick; w.x=a[0]; w.z=a[2];
-      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d)) return;
+      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d,this.fi)) return;
       // Always show a placement and a hittable body while its mesh streams in.
       b={...b,type:'footman'};
     }

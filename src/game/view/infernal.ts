@@ -3,7 +3,7 @@
 import * as T from 'three';
 import { ANIM, HZ, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { isInfernalKind, type InfernalKind } from '../../sim/roster.ts';
-import { hostPhase, poseSculpt } from './hostMotion.ts';
+import { hostPhase, poseSculpt, swingRelease, type StrikeRelease } from './hostMotion.ts';
 import { INFERNAL_RIDERS } from '../../sim/model.ts';
 import { type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
@@ -51,9 +51,9 @@ export class HostRig {
 
 const TWO = [-1,1];
 export function poseHost(rig:HostRig, kind:InfernalKind, code:number, phase:number, time:number, stride:number,
-  speed:number, seats:number, souls:number, missing:boolean, corpse=false, afterThrow=Infinity) {
+  speed:number, seats:number, souls:number, missing:boolean, corpse=false, afterThrow=Infinity, unwind?:StrikeRelease) {
   rig.reset();
-  if(kind!=='imp')return poseSculpt(rig,kind,code,phase,time,stride,speed,seats,souls,missing,corpse,afterThrow);
+  if(kind!=='imp')return poseSculpt(rig,kind,code,phase,time,stride,speed,seats,souls,missing,corpse,afterThrow,unwind);
   const j=rig.joints;
   const low=code===ANIM.crawl, dead=code===ANIM.down||corpse, walk=dead?0:min(1,speed*1.35);
   const breathe=dead?0:sin(time*2.9), swing=dead?0:sin(stride)*walk;
@@ -111,6 +111,22 @@ export function poseHost(rig:HostRig, kind:InfernalKind, code:number, phase:numb
   }
 }
 
+// The fitted actors are already packed in the vertex shader's format.
+// Adapt the original two-weight Imp and older rigs once, at load time.
+// Wound plates use this same palette so their equipment follows the body.
+export function hostSkin(geo:T.BufferGeometry) {
+  const {_bones,_blend,_joint,_second,_mix,position}=geo.attributes;
+  if(_bones && _blend)return {bones:_bones,weights:_blend};
+  const bones=new T.BufferAttribute(new Uint8Array(position.count*4),4);
+  const weights=new T.BufferAttribute(new Float32Array(position.count*4),4);
+  for(let i=0;i<position.count;i++){
+    const mix=_mix.getX(i);
+    bones.setXY(i,_joint.getX(i),_second.getX(i));
+    weights.setXY(i,1-mix,mix);
+  }
+  return {bones,weights};
+}
+
 class Formation extends Batch {
   rig:HostRig;
   private surface:T.MeshStandardMaterial;
@@ -118,14 +134,11 @@ class Formation extends Batch {
   private poses:{value:T.DataTexture};
   constructor(actor:T.Mesh,map:T.Texture) {
     const geo=actor.geometry, count=geo.attributes.position.count;
-    const bones=new T.BufferAttribute(new Float32Array(count*4),4),weights=bones.clone();
-    const shade=new T.BufferAttribute(new Float32Array(count*3).fill(1),3);
-    const finish=new T.BufferAttribute(new Float32Array(count*4),4);
+    const {bones,weights}=hostSkin(geo);
+    const shade=new T.BufferAttribute(new Uint8Array(count*3).fill(1),3);
+    const finish=new T.BufferAttribute(new Int8Array(count*4),4);
     const names=Object.keys(JSON.parse(actor.userData.pivots));
     for(let i=0;i<count;i++){
-      const mix=geo.attributes._mix.getX(i);
-      bones.setXY(i,geo.attributes._joint.getX(i),geo.attributes._second.getX(i));
-      weights.setXY(i,1-mix,mix);
       const joint=names[bones.getX(i)];
       if(joint.startsWith('light'))finish.setX(i,8);
       // Reserve a negative surface ID for embers on the furnace, basalt and fur.
@@ -135,7 +148,7 @@ class Formation extends Batch {
     }
     geo.setAttribute('_bones',bones);geo.setAttribute('_blend',weights);
     geo.setAttribute('aCol',shade);geo.setAttribute('aS',finish);
-    geo.setAttribute('aOff',new T.BufferAttribute(new Float32Array(count*3),3));
+    geo.setAttribute('aOff',new T.BufferAttribute(new Uint8Array(count*3),3));
     const surface=modelMaterial(new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:.78}));
     surface.color.setScalar(1.42);
     super(geo,{mat:surface});
@@ -231,7 +244,7 @@ export class InfernalHost {
     this.effects?.begin(r,tick,this.log);
     for(const model of this.models.values())model.begin();
   }
-  draw(kind:InfernalKind,b:BodyMeta,a:Float32Array,tick:number,time:number,seed:number,speed:number,distance:number) {
+  draw(kind:InfernalKind,b:BodyMeta,a:Float32Array,tick:number,time:number,seed:number,speed:number,distance:number,fi:number) {
     const model=this.models.get(kind);
     if(!model){void this.request(kind);return false}
     const size=b.dims[0]+b.dims[1],code=Math.floor(a[8]+.001);
@@ -245,8 +258,10 @@ export class InfernalHost {
       else if(e.infernal==='soul')souls=e.power??0;
       else if(e.type==='blast'&&kind==='cinderborn')return true;
     }
+    const unwind=code===ANIM.move && kind!=='imp' && this.rec && !pen.ghost
+      ? swingRelease(this.rec.frames,b.slot,fi,tick) : undefined;
     poseHost(model.rig,kind,code,max(0,a[8]-code),time+seed*5,seed*6+hostPhase(kind,distance/size),speed,seats,souls,missing,tick>=b.died,
-      latest?.infernal==='throw' ? (tick-latest.tick)/HZ : Infinity);
+      latest?.infernal==='throw' ? (tick-latest.tick)/HZ : Infinity,unwind);
     q.fromArray(a,3).normalize();
     pos.set(a[0],a[1],a[2]).add(v.set(0,-size,0).applyQuaternion(q));
     transform.compose(pos,q,v.setScalar(size));

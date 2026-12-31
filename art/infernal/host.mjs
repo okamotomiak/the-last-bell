@@ -1,6 +1,6 @@
 // Offline build. See README for packing and condition plate generation.
 import { writeFileSync } from 'node:fs';
-import { MeshoptSimplifier } from 'meshoptimizer';
+import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
 import * as T from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import sharp from 'sharp';
@@ -15,7 +15,7 @@ globalThis.FileReader = class {
 // anatomical weights along the surface, across UV seams but never across
 // space (e.g. from a scythe into the hood underneath it).
 function skin(kind, {points, tex, faces, normals}) {
-  const {pivots, bind, center, height} = fit(kind);
+  const {pivots, bind, center, height, soften} = fit(kind);
   const names = Object.keys(pivots);
   const n = points.length / 3;
   const same = MeshoptSimplifier.generatePositionRemap(points, 3);
@@ -29,9 +29,25 @@ function skin(kind, {points, tex, faces, normals}) {
   }
   const scale=height/(top-bottom);
   const world=([x,y,z])=>[(x-center[0])*scale,(y-bottom)*scale,(z-center[2])*scale];
-  const p=[], uv=[], normal=[], joint=[], second=[], mix=[], index=[];
+  const p=[], uv=[], normal=[], bones=[], weights8=[], index=[];
+  // Four bytes for indices and four for weights. At the neck and shoulder
+  // a hard cutoff at two influences caused the fur to stretch on a leap.
+  function influences(w,j) {
+    const top=[];
+    for(let i=0;i<w.length;i++)if(w[i]>.018)top.push(i);
+    top.sort((a,b)=>w[b]-w[a]);
+    if(top.length>4)top.length=4;
+    const sum=top.reduce((s,j)=>s+w[j],0);
+    if(!sum||names.length>256)throw Error(kind+' bad weight palette');
+    const q=top.map(j=>Math.round(w[j]*255/sum));
+    q[0]+=255-q.reduce((s,n)=>s+n,0);
+    for(let i=0;i<4;i++) {
+      bones[4*j+i]=top[i]??0;
+      weights8[4*j+i]=q[i]??0;
+    }
+  }
   const region = name => {
-    if(!groups.has(name))groups.set(name,{indices:new Map(), nodes:new Map()});
+    if(!groups.has(name))groups.set(name,{indices:new Map(), nodes:new Map(), passes:9});
     return groups.get(name);
   };
   function node(group,i,source) {
@@ -42,7 +58,10 @@ function skin(kind, {points, tex, faces, normals}) {
     const value=new Float32Array(names.length);
     if(!pivots[a] || !pivots[b] || !(t>=0 && t<=1))throw Error(kind+' '+w);
     value[names.indexOf(a)]=1-t; value[names.indexOf(b)]+=t;
-    const item={near:new Set(),value,next:value.slice()};
+    const falloff=soften?.(points[3*i],points[3*i+1],points[3*i+2])??0;
+    const passes=9+Math.round(12*falloff);
+    group.passes=Math.max(group.passes,passes);
+    const item={near:new Set(),value,next:value.slice(),passes};
     group.nodes.set(id,item);
     return item;
   }
@@ -69,29 +88,23 @@ function skin(kind, {points, tex, faces, normals}) {
   }
   for(const [section,group] of groups){
     // Preserve the hinge locations on small hardware and the cable.
-    const passes=section==='body'?4:1;
+    const passes=section==='body'?group.passes:1;
     for(let k=0;k<passes;k++){
       for(const node of group.nodes.values()) {
+        if(k>=node.passes)continue;
         for(let b=0;b<names.length;b++){
           let sum=0;
           for(const u of node.near)sum+=u.value[b];
           node.next[b]=.42*node.value[b]+.58*sum/node.near.size;
         }
       }
-      for(const u of group.nodes.values())[u.next,u.value]=[u.value,u.next];
+      for(const u of group.nodes.values()){
+        if(k<u.passes)[u.next,u.value]=[u.value,u.next];
+      }
     }
     for (const [i,j] of group.indices) {
       const w=group.nodes.get(same[i]).value;
-      let a=0, b=1;
-      if(w[b]>w[a]) [a,b]=[b,a];
-      for(let k=2;k<w.length;k++){
-        if(w[k]>w[a]){b=a;a=k}
-        else if(w[k]>w[b])b=k;
-      }
-      joint[j]=a;
-      second[j]=w[b]>.002?b:a;
-      mix[j]=w[b]>.002?Math.round(255*w[b]/(w[a]+w[b]))/255:0;
-      mix[j]=Math.min(.5,mix[j]);
+      influences(w,j);
     }
   }
   // A soul restores one lantern jewel and one individually fluttering tally.
@@ -103,7 +116,7 @@ function skin(kind, {points, tex, faces, normals}) {
       for(let i=0;i<geo.attributes.position.count;i++){
         p.push(...world(new T.Vector3().fromBufferAttribute(geo.attributes.position,i).toArray()));
         normal.push(...new T.Vector3().fromBufferAttribute(geo.attributes.normal,i).toArray());
-        uv.push((tile+.5)/3,48.5/49); joint.push(names.indexOf(bone));second.push(names.indexOf(bone));mix.push(0);
+        uv.push((tile+.5)/3,48.5/49); bones.push(names.indexOf(bone),0,0,0); weights8.push(255,0,0,0);
       }
       for(const f of geo.index.array)index.push(first+f);
       geo.dispose();
@@ -118,18 +131,29 @@ function skin(kind, {points, tex, faces, normals}) {
       for(let row=0;row<3;row++)slip(11-row*2,3,-len+12+row*7,2);
     }
   }
+  // Optimize cache order after UV seams and detachable parts have been
+  // split. Apply the same remapping to both geometry and skinning streams.
   const geo=new T.BufferGeometry();
-  geo.setIndex(index);
-  for(const [key,data,size] of [['position',p,3],['normal',normal,3],['uv',uv,2],['_joint',joint,1],['_second',second,1],['_mix',mix,1]]){
-    if(!Float32Array.from(data).every(Number.isFinite)||data.length/size!==p.length/3)throw Error(kind+': '+key);
-    geo.setAttribute(key,new T.Float32BufferAttribute(data,size));
+  const triangles=Uint32Array.from(index);
+  const [remap,count]=MeshoptEncoder.reorderMesh(triangles,true,false);
+  geo.setIndex(Array.from(triangles));
+  function attribute(name,data,size,Type=Float32Array,normalized=false) {
+    if(data.length!==remap.length*size || !data.every(Number.isFinite))throw Error(kind+': '+name);
+    const dst=new Type(count*size);
+    for(let i=0;i<remap.length;i++)
+      for(let k=0;k<size;k++)dst[remap[i]*size+k]=data[i*size+k];
+    geo.setAttribute(name,new T.BufferAttribute(dst,size,normalized));
   }
+  attribute('position',p,3); attribute('normal',normal,3); attribute('uv',uv,2);
+  attribute('_bones',bones,4,Uint8Array);
+  attribute('_blend',weights8,4,Uint8Array,true);
   const mesh=new T.Mesh(geo,new T.MeshStandardMaterial());
   mesh.name=kind;
   mesh.userData.pivots=JSON.stringify(Object.fromEntries(names.map(k=>[k,[pivots[k][0],world(pivots[k][1])]])));
   return mesh;
 }
 
+await MeshoptEncoder.ready;
 const [folder,...requested]=process.argv.slice(2);
 if(!folder)throw Error('Pass the folder of original Tripo GLBs, then optional unit ids.');
 for(const kind of requested.length?requested:Object.keys(sculpts)){
