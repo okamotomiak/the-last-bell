@@ -380,7 +380,7 @@ export class Throw {
       if (bolt && f.people) this.onward(f, from); // already through someone: on through whoever else stands in line
       const c = b.fresh; if (!c || c.J < 20) continue; this.correct(f); const o = S.body(c.by); if (f.hot) { S.fire.spark(c.at, o && isWooden(o) && !o.frame ? o : null, f.by); /* the wet hides on the bell frame hold off sparks */ if (b.kind === 'log') { f.hit = S.tick; b.rb.setLinearDamping(0.6); continue; } }
       if (o?.kind === 'unit') {
-        const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
+        const u = S.units.of(o); if (!u || (!bolt && (b.mass ?? b.rb.mass()) > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
         if (bolt) { this.pierce(f, u, from); b.col.setCollisionGroups(0xfffffffc); continue; } // from here on people are found by hand, below
         const big = u.mass > 160 && this.rock(f); /* a rock like a head bruises a troll and does not bowl it over */ S.units.hurt(u, big ? 1 : 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0 && !big) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
       }
@@ -420,10 +420,10 @@ export class Throw {
   private shatter(f: Flying): boolean {
     const S = this.S, e = this.E.find(f.by) ?? this.mage(f); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel' && !isMage(e)) || f.people || f.hot) return true;
     if (this.rock(f)) { if (len(f.vel) > 7) { f.people = 1; S.emit('shatter', f.b.id, `A rock from ${label(e.id)} burst`, S.pos(f.b), { other: e.id }); S.later(() => S.remove(f.b)); } return true; }
-    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && 'last' in e && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000); S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
+    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && 'last' in e && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000), /* what mages throw is aimed at people, and two together put twice as much into it */ more = isMage(e) ? Math.min(4, Math.floor(blow / 9000)) : 0; S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden) || burrowed(u)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
-      S.units.hurt(u, d < r / 2 && !light ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
+      S.units.hurt(u, d < r / 2 && !light ? 2 + more : 1 + (more >> 1), e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
     }
     return true;
   }

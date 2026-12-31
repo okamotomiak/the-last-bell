@@ -49,6 +49,7 @@ const pairs: Pair[] = [
   ['demolitionist', 'siegeGiant', 'Time the blast carefully. A giant that sees the barrel in time can throw it back.'],
   ['mountainMage', 'catapult', 'He stops the stone in the air and throws it back at whoever sent it.'],
   ['mountainMage', 'trebuchet', 'Two mages together stop its stone. One alone can only push it aside.'],
+  ['mountainMage', 'siegeGiant', 'He stops a whole handful of broken stone in the air before it reaches your people.'],
   ['mountainMage', 'footman', 'A rock knocks a footman flat. A few at once reach him before he has thrown enough.'],
   ['bowman', 'mountainMage', 'Arrows are too small for him to stop, and a bowman shoots faster than he can throw.'],
   ['mason', 'torch', 'A mason can put out a small fire before it spreads through the village.'],
