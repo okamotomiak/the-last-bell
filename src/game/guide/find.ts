@@ -76,7 +76,7 @@ const CHART: Record<string, Row> = {
   footman: ['archer guard caltrops pit logroll'], axeman: ['archer rocks stone'], shield: ['crossbow ballista mangonel caltrops pit snare logroll', 'archer'], ladderman: ['archer guard'], crew: ['archer guard'], torch: ['archer mason stone'], orc: ['archer caltrops'], zombie: ['guard'],
   bowman: ['archer guard stone'], orcbow: ['archer'], mountedArcher: ['pit stone'], captain: ['crossbow guard ballista pit snare'], blackKnight: ['crossbow knight ballista pit snare rocks'], necromancer: ['archer'],
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
-  troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
+  troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist mountainMage'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],
   catapult: ['archer guard ballista mangonel stone demolitionist mountainMage'], trebuchet: ['archer guard demolitionist mountainMage'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone demolitionist'], tower: ['archer guard demolitionist'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
 };

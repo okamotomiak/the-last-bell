@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { stage, D, TOWER, type Man } from './reinforce.lab.ts';
 import { model } from './wings.lab.ts';
-import { FORCE, grounded, mightLeft } from '../src/sim/mountain.ts';
+import { fallen, FORCE, grounded, mightLeft } from '../src/sim/mountain.ts';
 import { CRAFT, CRAFTS, HIT, MIGHT, mightAt, ROCK } from '../src/sim/craft.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
 import type { Blueprint, UnitKind, V3 } from '../src/sim/model.ts';
@@ -66,4 +66,44 @@ test('on planks he feels no stone, on a stone wall he does', () => {
 test('his moves keep time with the battle', async () => {
   const { clips } = (await model('mountainMage')).userData; for (const name of ['Heave', 'Catch', 'Hold', 'Hurl', 'Lower', 'Aside', 'Tired', 'Ready', 'Back', 'Cut_R', 'Walk', 'Run', 'Idle', 'Hit', 'Death', 'Cheer', 'Fall'] as const) assert.ok(clips[name], `there is no ${name}`);
   assert.equal(HIT, .55); assert.equal(new Set(Object.values(CRAFT)).size, 7); for (const all of Object.values(CRAFTS)) assert.ok(all > 20);
+});
+
+/** One mage or two, a stone that has fallen before them, and somebody to throw it at. */
+function littered(n: number, kg: number, foe = 'footman', z = 9) { const g = stage(null, men(n)); const b = g.s.boulder([.6, .5, -1.4], [0, 0, 0], kg, 'raid'); g.step(40); g.us.recruit(foe as never, 0, z); return { ...g, b }; }
+const strength = (g: { us: { home: { type: string }[] } }) => g.us.home.filter(u => u.type === KIND) as Parameters<typeof mightLeft>[0][];
+
+test('he raises a fallen stone and throws it, and a heavier one costs him more', () => {
+  const cost: number[] = []; for (const kg of [60, 200]) { const g = littered(1, kg); try {
+    const [u] = strength(g); assert.ok(g.step(5 * HZ, () => u.mem.step === 'raise'), g.told()); const was = mightLeft(u, g.s.tick); cost.push(MIGHT.full - was); let high = 0;
+    assert.ok(g.step(5 * HZ, () => { high = Math.max(high, g.s.pos(g.b)[1]); return g.said(/threw Boulder|threw .*boulder/i); }), g.told()); assert.ok(high > 1.2, `it rises to ${high.toFixed(2)} m`); const v = g.b.rb.linvel(); assert.ok(v.z > 7, `${v.z.toFixed(1)} m/s`);
+    assert.ok(g.step(4 * HZ, () => g.us.list.filter(o => o.side === 'raid').every(o => o.hp < o.maxHp || o.state === 'down')), g.told());
+  } finally { g.free(); } } assert.ok(cost[1] > cost[0] + 8, `${cost}`);
+});
+
+test('two raise a heavy stone together and throw it harder than one can', () => {
+  const speed: number[] = []; for (const n of [1, 2]) { const g = littered(n, 300, 'footman', 8); try {
+    let hands = 0; assert.ok(g.step(9 * HZ, () => { hands = Math.max(hands, strength(g).filter(u => u.mem.stone === g.b.id).length); return g.said(/threw .*boulder/i); }), `${n}: ${g.told()}`); assert.equal(hands, n); const v = g.b.rb.linvel(); speed.push(Math.hypot(v.x, v.y, v.z)); if (n === 2) assert.ok(g.said(/and another mage threw/));
+  } finally { g.free(); } }
+  for (const n of [1, 2]) { const g = littered(n, 473, 'footman', 9); try { let hands = 0; g.step(5 * HZ, () => { hands = Math.max(hands, strength(g).filter(u => u.mem.stone === g.b.id).length); return false; }); assert.equal(hands, n === 1 ? 0 : 2, 'a whole block of a wall takes two'); } finally { g.free(); } } assert.ok(speed[1] > speed[0] * 1.3, `${speed.map(s => s.toFixed(1))}`);
+});
+
+test('a stone that is still part of a wall stays where it is, cracked or not, and one that has fallen from it does not', () => {
+  const bp = D('timber', Array.from({ length: 2 }, (_, k) => [-1.1, 0, 1.1].map(x => ['stone', x, -1.5, k] as Put)).flat()) as Blueprint, g = stage(bp, men(2)); try {
+    const all = g.s.bodies.filter(b => b.kind === 'stone'); assert.equal(all.length, 6); for (const b of all) b.shifted = true; assert.ok(all.every(b => !fallen(g.us, b)), 'as built');
+    const top = all.find(b => g.s.pos(b)[1] > .7)!; g.s.links.filter(l => l.a === top || l.b === top).forEach(l => g.s.release(l, 'x', 1, 'Test')); top.rb.setTranslation({ x: -2.6, y: .6, z: -3 }, true); g.step(90); assert.ok(fallen(g.us, top)); const lies = all.map(b => g.s.pos(b)[2]);
+    g.us.recruit('troll', 0, 8); let took = ''; g.step(8 * HZ, () => { const b = strength(g)[0]?.mem.stone; if (b && !String(b).startsWith('boulder')) took = String(b); return false; }); assert.equal(took, top.id, g.told()); all.forEach((b, i) => { if (b !== top && !b.gone) assert.ok(Math.abs(g.s.pos(b)[2] - lies[i]) < .15); });
+  } finally { g.free(); }
+});
+
+test('a mage stops the handful of broken stone a siege giant throws at a group', () => {
+  const hurt = [0, 0], halts: number[] = []; for (const n of [0, 1]) { const g = stage(null, [...Array.from({ length: 5 }, (_, i): Man => ['guard' as UnitKind, (i % 3 - 1) * .9, -3 - Math.floor(i / 3) * .9]), ...(n ? [[KIND, 0, -5] as Man] : [])]); try {
+    const u = g.us.recruit('siegeGiant', 0, 9); u.mem.dealt = 1; u.hp = u.maxHp = 200; u.nerve = 999; g.s.boulder([.4, .4, 7], [0, 0, 0], 180, 'raid'); for (const o of strength(g)) o.mem.nextRock = 1e9; g.s.orders.holdFire = true;
+    assert.ok(g.step(1500, () => g.said(/threw a handful of broken stone/)), g.told()); const was = new Map(g.us.home.map(o => [o.id, o.hp])); g.step(100); hurt[n] = g.us.home.filter(o => o.hp < was.get(o.id)!).length; halts.push(own(g.log, 'halt').length);
+  } finally { g.free(); } } assert.deepEqual(halts, [0, 1]); assert.ok(hurt[0] >= 1 && hurt[1] === 0, `hurt without him ${hurt[0]}, with him ${hurt[1]}`);
+});
+
+test('a stone that bursts in the same moment as it strikes somebody does not stop the game', () => {
+  const g = stage(null, men(1)); try {
+    const o = g.us.recruit('footman', 0, 9), b = g.s.boulder([0, 1, 8], [0, 0, 6], 30, 'home'); assert.ok(g.us.struck(o.b, { by: b.id, J: 900, at: [0, 1, 8.6] } as never)); g.s.remove(b); g.step(5); assert.ok(['fallen', 'down'].includes(o.state));
+  } finally { g.free(); }
 });

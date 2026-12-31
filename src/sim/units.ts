@@ -891,12 +891,12 @@ export class Units {
     // A workshop trap's heavy load falling, swinging or rolling into someone
     // puts them out of the fight. Everything else keeps the ordinary blow.
     const crushed = !S.rigged(o) ? 0 : crushing(o.rb.mass(), len(velocity), S.T.crush);
-    const mass = o.rb.mass(), heavy = S.engines.throwing.speed(o) ?? (f.incoming && S.rigged(o) ? velocity : null), force = heavy ? Math.max(f.J, len(heavy) * mass) : f.J;
+    const mass = o.rb.mass(), heavy = S.engines.throwing.speed(o) ?? (f.incoming && S.rigged(o) ? velocity : null), force = heavy ? Math.max(f.J, len(heavy) * mass) : f.J, /* asked now: the stone may be gone by then */ bit = shard(o);
     S.later(() => {
       this.fling(u, velocity, mass); u.mem.swept = by;
       if (mass > u.mass * 0.4) this.testudos.bowl(u, velocity, by);
       // a handful of broken stone from a siege giant: one wound a throw, however many pieces find him, and none through a shield held towards them
-      const bit = shard(o), again = bit && u.mem.stoned === o.parent && S.tick - Number(u.mem.stonedAt) < 2 * HZ; if (bit && !again) { u.mem.stoned = o.parent; u.mem.stonedAt = S.tick; }
+      const again = bit && u.mem.stoned === o.parent && S.tick - Number(u.mem.stonedAt) < 2 * HZ; if (bit && !again) { u.mem.stoned = o.parent; u.mem.stonedAt = S.tick; }
       const guarded = bit && !!SHIELDS[u.type] && (k => !!k && Math.abs(wrap(Math.atan2(k.x - u.x, k.z - u.z) - u.yaw)) < 1)(this.find(o.parent!));
       const struck = bit ? +!(again || guarded) : hard > (f.incoming ? 3 : 5.5) ? Math.ceil((hard - 3) / 2.5) : 0;
       if (crushed > struck) this.hurt(u, crushed, by, `Crushed by ${label(by)}`, 'blow', undefined, velocity, false, force);
