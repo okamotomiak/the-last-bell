@@ -12,7 +12,8 @@ import { judged } from './shots.ts';
 import { flyer } from './air.ts';
 import { claimed } from './irregulars.ts';
 import { isWooden, type Body } from './sim.ts';
-import type { Engine } from './engines.ts';
+import { ROCKS, type Engine } from './engines.ts';
+import { spendShot } from './ammunition.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** The most he can push with, in newtons, and metres from him at which he gets hold of something that flies. */
@@ -39,8 +40,13 @@ function spend(us: Units, u: Person, cost: number, tell = true) {
 }
 /** What he stands on, if it is earth or stone. On planks he feels nothing. */
 export function grounded(us: Units, u: Person): boolean {
-  const S = us.sim, h = S.w.castRay(new S.R.Ray({ x: u.x, y: us.feet(u) + .2, z: u.z }, { x: 0, y: -1, z: 0 }), .7, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !b || !['unit', 'trap', 'bolt', 'ladder'].includes(b.kind); });
-  if (!h) return us.feet(u) - S.floor(u.x, u.z, us.feet(u) + .3) < .3; const b = S.bodyOf(h.collider); return !b || !(isWooden(b) || b.kind === 'stairs' || b.kind === 'bridge' || b.kind === 'engine' || b.kind === 'building');
+  // under his middle or under either foot: he may stand over the gap between two stones
+  const S = us.sim, y = us.feet(u), c = Math.cos(u.yaw) * .2, s = Math.sin(u.yaw) * .2; let any = false;
+  for (const [x, z] of [[u.x, u.z], [u.x + c, u.z - s], [u.x - c, u.z + s], [u.x + s, u.z + c], [u.x - s, u.z - c]]) {
+    const h = S.w.castRay(new S.R.Ray({ x, y: y + .2, z }, { x: 0, y: -1, z: 0 }), .7, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !b || !['unit', 'trap', 'bolt', 'ladder'].includes(b.kind); });
+    if (!h) continue; any = true; const b = S.bodyOf(h.collider); return !b || !(isWooden(b) || b.kind === 'stairs' || b.kind === 'bridge' || b.kind === 'engine' || b.kind === 'building');
+  }
+  return !any && y - S.floor(u.x, u.z, y + .3) < .3 && earth(us, u.x, y, u.z);
 }
 /** The ground below a stone, not counting the stone, nor whoever stands under it. */
 function under(us: Units, b: Body, y: number): number { const S = us.sim, p = S.pos(b), h = S.w.castRay(new S.R.Ray(v(p), { x: 0, y: -1, z: 0 }), 12, true, undefined, undefined, undefined, b.rb, c => { const o = S.bodyOf(c); return !o || !['unit', 'trap', 'bolt', 'ladder'].includes(o.kind); }); return h ? p[1] - h.timeOfImpact : y; }
@@ -91,6 +97,22 @@ function comes(us: Units, u: Person): { b: Body; w: V3 } | null {
     const w = arr(f.b.rb.linvel()), n = passes(p, w, c); if (len(w) < 6 || n.d > SAVES || n.t >= best || n.t < 6 || !S.shots.visible(us.eye(u), p, [f.b.id])) continue; best = n.t; out = { b: f.b, w };
   }
   return out;
+}
+/** What somebody built, floors and steps too. Everything else that came with the yard is soil or living rock. */
+const BUILT: ReadonlySet<string | undefined> = new Set(['wall', 'parapet', 'tower', 'keep', 'court', 'step', 'house', 'abbey', 'spire', 'arch']);
+/** Natural ground at that height: no masonry of the castle's and nothing that was set down there. */
+export function earth(us: Units, x: number, y: number, z: number): boolean {
+  const S = us.sim; if (S.s.terrain.some(t => BUILT.has(t.as) && Math.abs(x - t.c[0]) <= t.h[0] + .05 && Math.abs(z - t.c[2]) <= t.h[2] + .05 && y > t.c[1] - t.h[1] + .2 && y < t.c[1] + t.h[1] + .3)) return false;
+  const h = S.w.castRay(new S.R.Ray({ x, y: y + .25, z }, { x: 0, y: -1, z: 0 }), .75, true, undefined, undefined, undefined, undefined, c => { const b = S.bodyOf(c); return !b || !['unit', 'trap', 'bolt', 'ladder', 'boulder'].includes(b.kind); }); return !!h && !S.bodyOf(h.collider);
+}
+/** How far from him a rock pile may stand. */
+const PILE = 2.8;
+/** Where his next rock comes from: the ground before his feet, or on a wall a rock pile beside him. Null where there is neither. */
+export function source(us: Units, u: Person): { at: V3; pile?: Engine } | null {
+  const S = us.sim, y = us.feet(u), r = Math.cbrt(ROCK.mass / 200) * .32;
+  if (earth(us, u.x, y, u.z)) for (const ahead of [.85, .5, .3]) { const q = before(us, u, 0, 0, ahead), f = S.floor(q[0], q[2], y + .3); if (Math.abs(f - y) < .5 && earth(us, q[0], f, q[2])) return { at: [q[0], f + r, q[2]] }; if (ahead === .3) return { at: [q[0], y + r, q[2]] }; }
+  const pile = S.engines.list.filter(e => e.type === 'rocks' && e.side === 'home' && e.alive && !e.b.gone && e.used < ROCKS.n).map(e => ({ e, p: S.pos(e.b) })).filter(({ p }) => Math.hypot(p[0] - u.x, p[2] - u.z) < PILE && Math.abs(p[1] - y) < 1.4).sort((a, b) => Math.hypot(a.p[0] - u.x, a.p[2] - u.z) - Math.hypot(b.p[0] - u.x, b.p[2] - u.z))[0];
+  return pile ? { at: [pile.p[0], pile.p[1] + pile.e.b.dims[1] / 2 + r, pile.p[2]], pile: pile.e } : null;
 }
 /** Free to catch something: on his feet, on firm ground and not at it already. */
 const ready = (us: Units, u: Person, cost: number) => able(u) && !u.b.gone && !u.engine && !u.climb && !u.leap && !u.vault && us.sim.tick >= Number(u.mem.stunned ?? 0) && u.cap <= 0 && (!u.mem.step || (u.mem.step === 'heave' && us.sim.tick - Number(u.mem.from) < PUNCH - 2)) && mightLeft(u, us.sim.tick) >= cost && grounded(us, u);
@@ -195,7 +217,7 @@ function raises(us: Units, u: Person): boolean {
 /** Begins a throw if there is somebody to throw at. False when there is not, or he cannot. */
 export function heaves(us: Units, u: Person): boolean {
   const S = us.sim, t = S.tick, m = u.mem; if (m.step || t < Number(m.nextRock ?? 0) || (t + u.i) % 6 || m.worn || S.orders.holdFire || !ready(us, u, MIGHT.heave + (stones(us) ? MIGHT.keep : 0))) return false;
-  if (raises(us, u)) return true;
+  if (raises(us, u)) return true; if (!source(us, u)) { m.nextRock = t + 18; return false; }
   const k = choose(us, u, ROCK.reach, ROCK.speed, .17, before(us, u, 0, 1.05, .1)); if (!k) { m.nextRock = t + 18; return false; }
   us.go(u, null); m.mark = k.id; m.seen = t; m.job = 'own'; begin(us, u, 'heave'); spend(us, u, MIGHT.heave); return true;
 }
@@ -210,7 +232,10 @@ export function mountain(us: Units, u: Person): boolean {
   const ends = (rest = 0) => { begin(us, u, null); m.job = ''; m.hx = m.vx = null; m.lead = 0; u.face = null; m.nextRock = t + rest; return true; }, show = (pose: number, all: number) => { u.pose = pose; u.poseT = Math.min(.99, k / all); };
   if (step === 'heave') {
     show(CRAFT.heave, CRAFTS.heave); const f = markOf(us, m.mark as string); if (f && k < PUNCH) turn(u, f.at, .14); us.note(u, 'shoot', f ? `Throwing a rock at ${named(us, f)}` : 'Throwing a rock');
-    if (k === RISES) { const r = Math.cbrt(ROCK.mass / 200) * .32, q = before(us, u, 0, 0, .85), y = S.floor(q[0], q[2], us.feet(u) + .3), at: V3 = Math.abs(y - us.feet(u)) < .5 ? [q[0], y + r, q[2]] : before(us, u, 0, r, .5); S.later(() => { if (m.step !== 'heave') return; const n = S.boulder(at, [0, 2, 0], ROCK.mass, 'home', u.id); m.stone = n.id; S.emit('heave', u.id, `${label(u.id)} broke a rock out of the ground`, at, { other: n.id }); }); }
+    if (k === RISES) S.later(() => {
+      const from = m.step === 'heave' ? source(us, u) : null; if (!from || (from.pile && !spendShot(S, 'stones', u.id))) return; const { at, pile } = from, n = S.boulder(at, [0, 2, 0], pile ? ROCKS.mass : ROCK.mass, 'home', pile ? pile.id : u.id); m.stone = n.id;
+      if (pile) { pile.used++; pile.b.aux = pile.used / ROCKS.n; } S.emit('heave', u.id, `${label(u.id)} ${pile ? 'took a rock from the pile' : 'broke a rock out of the ground'}`, at, { other: n.id });
+    });
     if (k === PUNCH && b) {
       const p = S.pos(b), g = f ?? choose(us, u, ROCK.reach, ROCK.speed, .17, p), at = g ? aims(us, u, g, p, ROCK.speed) : before(us, u, 0, 0, 12), w = S.shots.solve(p, at, ROCK.speed) ?? mul(rot(yawQ(u.yaw), [0, .34, .94]), ROCK.speed); m.stone = null; b.rb.setLinvel(v(w), true); b.rb.setAngvel({ x: w[2] * .4, y: 1, z: -w[0] * .4 }, true); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} threw a rock${g ? ` at ${named(us, g)}` : ''}`, p, { other: b.id, power: ROCK.mass });
     }
