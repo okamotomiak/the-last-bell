@@ -4,7 +4,7 @@ import test from 'node:test';
 import { stage, D, TOWER, type Man } from './reinforce.lab.ts';
 import { model } from './wings.lab.ts';
 import { earth, fallen, FORCE, grounded, mightLeft } from '../src/sim/mountain.ts';
-import { CRAFT, CRAFTS, HIT, MIGHT, mightAt, ROCK } from '../src/sim/craft.ts';
+import { CRAFT, CRAFTS, HIT, MIGHT, mightAt, ROCK, toRaise, toStop, toThrow, toTurn } from '../src/sim/craft.ts';
 import { HZ, type SimEvent } from '../src/sim/tune.ts';
 import type { Blueprint, UnitKind, V3 } from '../src/sim/model.ts';
 import type { Put } from './designs.ts';
@@ -167,4 +167,58 @@ test('pieces that an earlier wave broke and that still sit in their course stay 
     const all = g.s.bodies.filter(b => b.kind === 'stone'), mid = all.find(b => Math.abs(g.s.pos(b)[0]) < .3 && g.s.pos(b)[1] > 1.1)!; for (const b of all) b.shifted = true; mid.id = 'stone-99c'; mid.parent = 'stone-99'; mid.origin = undefined; const p = g.s.pos(mid);
     for (const l of [...g.s.links]) g.s.release(l, 'x', 1, 'Test'); assert.ok(g.s.touching(mid).length > 1); assert.ok(!fallen(g.us, mid)); mid.rb.setTranslation({ x: 0, y: .3, z: -3 }, true); g.step(60); assert.ok(fallen(g.us, mid), `${g.s.pos(mid)} from ${p}`);
   } finally { g.free(); }
+});
+
+test('small stones that lie about go first: the pieces a siege giant threw, and rocks off a pile, before anything new', () => {
+  for (const kg of [8, 24, 40]) { const g = stage(null, men(3)); try {
+    for (let i = 0; i < 6; i++) g.s.boulder([-1.5 + i * .6, .5, -2.8], [0, 0, 0], kg, 'raid', kg < 40 ? 'siegeGiant-9' : 'rocks-9'); g.step(90); const lie = g.s.bodies.filter(b => b.kind === 'boulder').map(b => b.id); target(g, 10); for (let i = 0; i < 9; i++) { g.step(HZ); if (kg > 30 && i % 3 === 2) target(g, 10); }
+    const up = g.log.filter(e => /took up/.test(e.observed)).map(e => e.observed.split(' and ').length); assert.ok(up.reduce((a, b) => a + b, 0) >= 5, `${kg} kg: ${up} taken up`); assert.equal(Math.max(...up), kg > 30 ? 1 : 3, 'small ones go three at a time'); const fresh = g.log.find(e => /broke a rock out/.test(e.observed)), last = g.log.findLast(e => /took up/.test(e.observed))!; assert.ok(!fresh || fresh.tick >= last.tick - 60); assert.ok(lie.length === 6);
+  } finally { g.free(); } }
+});
+
+test('on a wall he throws loose stones too while raiders stand right below', () => {
+  const bp = D('timber', Array.from({ length: 8 }, (_, k) => [-1.5, -.5, .5, 1.5].flatMap(x => [1.5, 2.01, 2.52, 3.03].map(z => ['stone', x, z, k] as Put))).flat(), 'iron') as Blueprint, g = stage(bp, [[KIND, 0, 2.2, 4]]); try {
+    for (let i = 0; i < 3; i++) g.s.boulder([-.9 + i * .9, 4.6, 2.9], [0, 0, 0], 24, 'raid', 'siegeGiant-9'); g.step(90); target(g, 7); target(g, 12); g.step(8 * HZ); assert.ok(g.said(/took up .* and .* and /) && g.said(/threw 3 stones/), g.told());
+  } finally { g.free(); }
+});
+
+test('three small stones fly out together, all of them forward, and none hits a mage beside him', () => {
+  const g = stage(null, [-.6, 0, .6].map((x): Man => [KIND, x, -4])); try {
+    const all = Array.from({ length: 3 }, (_, i) => g.s.boulder([-.4 + i * .4, .4, -2.9], [0, 0, 0], 20, 'raid', 'siegeGiant-9')); g.step(60); target(g, 9); assert.ok(g.step(5 * HZ, () => g.said(/threw 3 stones/)), g.told()); g.step(2);
+    for (const b of all) assert.ok(b.rb.linvel().z > 9, `${b.id} goes ${b.rb.linvel().z.toFixed(1)}`); g.step(2 * HZ); assert.ok(strength(g).every(u => u.hp === u.maxHp), g.told());
+  } finally { g.free(); }
+});
+
+test('a broken piece at the open end of a wall is his to throw, raiders close by or not', () => {
+  const bp = D('timber', [...[-1.5, -.5, .5, 1.5].flatMap(x => [-1, -.49, .02, .53, 1.04, 1.55].map(z => ['stone', x, z, 0] as Put)), ...[-1.5, -.5, .5, 1.5].map(x => ['stone', x, 1.55, 1] as Put), ['stone', -1.5, 1.55, 2]], 'iron') as Blueprint, g = stage(bp, [[KIND, -.8, .2, .5], [KIND, .2, .2, .5]]); try {
+    for (const u of strength(g)) u.hp = u.maxHp = 50; for (const x of [-1.5, 1.5]) g.s.boulder([x, 1.2, 4.5], [0, 1, -16], 120, 'raid'); g.step(400); assert.ok(g.s.bodies.some(b => !b.gone && b.kind === 'stone' && b.parent && fallen(g.us, b)), 'something is broken');
+    for (const x of [-1, .8]) { const o = g.us.recruit('shield', x, 6); o.hp = o.maxHp = 20; } assert.ok(g.step(8 * HZ, () => g.said(/threw Stone \d+\w/)), g.told());
+  } finally { g.free(); }
+});
+
+/** What the first move of that kind takes out of him. */
+const paid = (g: ReturnType<typeof stage>, step: string) => { const u = g.of(KIND)[0]; let was: number = MIGHT.full; assert.ok(g.step(6 * HZ, () => { if (u.mem.step === step) return true; was = mightLeft(u, g.s.tick); return false; }), g.told()); return was - mightLeft(u, g.s.tick); };
+
+test('strength goes by weight, and every stone counts by itself', () => {
+  assert.equal(toStop(25) * 10, toStop(250)); assert.ok(toTurn(120) < toStop(120)); const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1, `${a.toFixed(1)} and not ${b.toFixed(1)}`);
+  for (const kg of [90, 140]) { const g = thrown(1, kg, 14, 'catapult', 16); try { near(paid(g, 'catch'), toStop(kg)); } finally { g.free(); } }
+  { const g = thrown(1, 340, 22, 'trebuchet'); try { near(paid(g, 'aside'), toTurn(340)); } finally { g.free(); } }
+  { const g = thrown(2, 340, 22, 'trebuchet'); try { near(paid(g, 'catch'), toStop(340) / 2); } finally { g.free(); } }
+  for (const n of [1, 3]) { const g = stage(null, men(1)); try { for (let i = 0; i < n; i++) g.s.boulder([-.4 + i * .4, .4, -2.9], [0, 0, 0], 20, 'raid', 'siegeGiant-9'); g.step(60); target(g, 9); const u = g.of(KIND)[0]; assert.ok(g.step(5 * HZ, () => g.said(/took up/)), g.told()); g.step(2); near(MIGHT.full - mightLeft(u, g.s.tick), n * (toRaise(20) + toThrow(20))); } finally { g.free(); } }
+});
+
+test('a mage short of strength stops as many pieces of a handful as he can pay for, and a second mage takes the rest', () => {
+  const got: number[][] = []; for (const [n, might] of [[1, 100], [1, 12], [2, 18]]) { const g = stage(null, Array.from({ length: n }, (_, i): Man => [KIND, i * 1.2, -5])); try {
+    const all = Array.from({ length: 7 }, (_, i) => g.s.boulder([(i - 3) * .45, 1.8, 7], [0, 3.5, -15], 24, 'raid', 'siegeGiant-1')), o = g.us.recruit('siegeGiant', 0, 12); o.mem.sent = all.map(b => b.id).join(' '); o.mem.sentAt = g.s.tick; o.mem.stunned = 1e9;
+    for (const u of g.of(KIND)) { u.mem.might = might; u.mem.mightTick = g.s.tick; u.hp = u.maxHp = 40; } g.step(60, () => g.of(KIND).every(u => u.mem.step === 'ward')); got.push(g.of(KIND).map(u => u.mem.bits ? String(u.mem.bits).split(' ').length : 0)); for (const u of g.of(KIND)) assert.ok(mightLeft(u, g.s.tick) >= 0);
+    if (n === 2) { const [a, b] = g.of(KIND).map(u => String(u.mem.bits).split(' ')); assert.ok(a.every(k => !b.includes(k)), 'no piece twice'); }
+  } finally { g.free(); } } assert.deepEqual(got, [[7], [2], [3, 3]]);
+});
+
+test('the ground breaks open where a rock comes out of it, and not where he picks up a loose stone', async () => {
+  const { newRecording, indexOf } = await import('../src/game/recording.ts'), dents: number[] = []; for (const loose of [false, true]) { const g = stage(null, men(1)); try {
+    if (loose) for (let i = 0; i < 3; i++) g.s.boulder([-.4 + i * .4, .2, -2.9], [0, 0, 0], 20, 'raid', 'siegeGiant-9'); g.step(60); target(g, 9);
+    assert.ok(g.step(5 * HZ, () => g.said(loose ? /threw 3 stones/ : /threw a rock/)), g.told()); g.step(20); const d = g.s.drain(), bodies: (typeof d.bodies)[number][] = []; for (const b of d.bodies) bodies[b.slot] = b;
+    const r = Object.assign(newRecording(1, g.s.bp, g.s.s), d, { bodies, events: g.log, ended: true }); dents.push(indexOf(r).marks.filter(e => e.observed === 'dent' && Math.hypot(e.pos[0], e.pos[2] + 3) < 1.6).length);
+  } finally { g.free(); } } assert.deepEqual(dents, [1, 0]);
 });

@@ -524,6 +524,7 @@ export class Index {
       if (e.hole) this.mines.push(e);
       if (e.type === 'boot' && e.inferred) { const l = this.boots.get(e.id); if (l) l.push(e); else this.boots.set(e.id, [e]); }
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
+      if (e.type === 'heave' && e.observed.endsWith('out of the ground')) this.dirty(e.tick, e.pos, 'dent', .5);
       if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.type === 'climb' && e.line) this.borrowed.set(e.id, [...(this.borrowed.get(e.id) ?? []), { tick: e.tick, line: e.line }]);
@@ -639,7 +640,9 @@ export class Index {
       if (m.parent?.startsWith('siegeGiant') && b.tick < m.born + IN_FIST) continue; // swung about in his hand it hits nothing
       const jump = hypot3((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
-      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
+      // a crater where it comes down, and none where somebody sends it off or stops it in the air
+      const after = Math.hypot(c.xf[o] - b.xf[o], c.xf[o + 1] - b.xf[o + 1], c.xf[o + 2] - b.xf[o + 2]) / QP / d2, lands = after < sp && b.xf[o + 1] / QP - m.dims[0] < .35 + Math.max(0, -vy) * d2;
+      if (heavy && jump > 3.5 && lands) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }
