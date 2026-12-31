@@ -54,7 +54,7 @@ function tray(): Trap {
   m.put('stone', [0, 3.19 + 2 * E, .65]); m.put('stone', [0, 3.19 + 2 * E, -.05]);
   m.rope(deck, [1.15, 0, 0], A, [0, 2, 0]);
   m.trip(m.rope(deck, [-1.15, 0, 0], B, [0, 2, 0]), [-1.2, 0, 2.5], [1.2, 0, 2.5], 1.6);
-  return { bp: m.bp, part: deck.id, start: [0, 5] };
+  return { bp: m.bp, part: deck.id, start: [.45, 5] };
 }
 /** A long arm on a low post. A hanging stone pulls it round, and a catch rope holds it until the trip line. */
 function sweeper(): Trap {
