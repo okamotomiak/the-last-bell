@@ -6,7 +6,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
-import { applyResult, buy, canAfford, rebuild, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
+import { applyResult, buy, canAfford, rebuild, rebuildBill, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
   lodging, spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
 
@@ -346,6 +346,24 @@ test('rebuild puts back what a wave broke, with its ties, and pays for it', () =
   assert.equal(back.broken, undefined);
   assert.ok(back.credits < hit.credits);
   assert.equal(rebuild({ ...hit, credits: 0 }).broken?.pieces.length, 1, 'without credits it stays on the list');
+});
+
+test('the price of a rebuild is broken down into lines that add up to it', () => {
+  const pieces = [post(1, -0.775), post(2, 0), post(3, 0.775), post(4, 1.55)], fastenings = pieces.map((p, i) => ({ id: 'f-' + (i + 1), a: p.id, b: 'ground', kind: 'iron' as const }));
+  const s = parseSurvival(purchased(start, { ...start.blueprint, pieces, fastenings })), stands = new Set(['post-1', 'post-4']);
+  const rubble = [1, 2].map(i => ({ id: 'rubble-' + i, from: 'post' as const, kind: 'log' as const, dims: [.3, 1.1, .3] as [number, number, number], p: [4 + i, .2, 3] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number], health: 1 }));
+  const hit = applyResult(s, { won: true, reason: 'The bell still stands', tick: tickOf(75), events: [], survey: { ...s.blueprint, rubble: rubble as never,
+    pieces: s.blueprint.pieces.filter(p => stands.has(p.id)).map(p => p.id === 'post-1' ? { ...p, wear: .5 } : p), fastenings: s.blueprint.fastenings.filter(f => stands.has(f.a)) } });
+  const bill = rebuildBill(hit);
+  assert.deepEqual(bill.lines.map(l => [l.what, l.name, l.n]), [['piece', 'Post', 2], ['ties', undefined, 2], ['repair', undefined, 1], ['rubble', undefined, 2]]);
+  assert.equal(bill.total, Math.round(hit.credits - rebuild(hit).credits));
+  for (const purse of [0, 7, 15.5, 40, hit.credits]) {
+    const poor = { ...hit, credits: purse }, b = rebuildBill(poor);
+    assert.equal(b.lines.reduce((n, l) => n + l.credits, 0), b.total, `with ${purse}`);
+    assert.equal(b.left, rebuild(poor).broken?.pieces.length ?? 0);
+    assert.ok(b.lines.every(l => Number.isInteger(l.credits) && (l.what === 'rubble' ? l.credits <= 0 : l.credits >= 0)));
+  }
+  assert.equal(bill.left, 0);
 });
 
 test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {

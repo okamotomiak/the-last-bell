@@ -8,7 +8,7 @@ import { towerBuild, isTower, storeysFor, tallFor } from './belfry.ts';
 import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
-import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, pieceLabel, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   backOf, habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
@@ -409,10 +409,20 @@ export function rebuildBatches(broken: Piece[]): Piece[][] {
     .map(p => p.sling?.deadfall ? [p, ...ordered.filter(q => q.cargo === p.id)] : [p]);
 }
 
-/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow. */
-export function rebuild(s: SurvivalState): SurvivalState {
+/** One thing the rebuild paid for. What it earned is below 0. */
+export interface RebuildLine { what: 'piece' | 'ties' | 'repair' | 'rubble'; name?: string; n: number; credits: number }
+/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow.
+ * note hears of every amount as it is spent, and together they are the whole price. */
+export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): SurvivalState {
   if (s.over) return s;
-  let cur = repair(salvage(s));
+  const cleared = salvage(s);
+  let cur = repair(cleared);
+  if (note) {
+    if (s.blueprint.rubble.length) note({ what: 'rubble', n: s.blueprint.rubble.length, credits: s.credits - cleared.credits });
+    const worn = new Set(cleared.blueprint.pieces.filter(p => p.wear).map(p => p.id));
+    const mended = cur.blueprint.pieces.filter(p => worn.has(p.id) && !p.wear).length + cur.blueprint.fastenings.length - cleared.blueprint.fastenings.length;
+    if (mended) note({ what: 'repair', n: mended, credits: cleared.credits - cur.credits });
+  }
   const sc = survivalScenario(s), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
   for (const batch of rebuildBatches(s.broken?.pieces ?? [])) {
     const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)), pieces = [...bp.pieces];
@@ -429,10 +439,30 @@ export function rebuild(s: SurvivalState): SurvivalState {
       return members.every(id => have.has(id)) && batch.some(p => members.includes(p.id)) && !tied.has(fasteningKey(f));
     });
     const r = buy(cur, { ...bp, pieces, fastenings: [...bp.fastenings, ...add] });
-    if (typeof r === 'string') left.push(...batch); else cur = r;
+    if (typeof r === 'string') { left.push(...batch); continue; }
+    if (note) {
+      for (const p of batch) note({ what: 'piece', name: pieceLabel(p.id, p).replace(/ \d+$/, ''), n: 1, credits: p.fixed ? 0 : pieceCost(p) });
+      const ties = cur.credits - r.credits - batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0);
+      if (add.length) note({ what: 'ties', n: add.length, credits: ties });
+    }
+    cur = r;
   }
   const gone = new Set(left.map(p => p.id));
   return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
+}
+/** What the rebuild button would cost and what makes that up, in whole credits that add up to the price. */
+export function rebuildBill(s: SurvivalState) {
+  const lines: RebuildLine[] = [], after = rebuild(s, line => {
+    const same = lines.find(l => l.what === line.what && l.name === line.name);
+    if (same) { same.n += line.n; same.credits += line.credits; } else lines.push({ ...line });
+  });
+  const total = Math.round(s.credits - after.credits), exact = lines.map(l => l.credits);
+  for (const l of lines) l.credits = Math.floor(l.credits + 1e-6);
+  const byRest = lines.map((_, i) => i).sort((a, b) => exact[b] - lines[b].credits - (exact[a] - lines[a].credits));
+  for (let i = 0, rest = total - lines.reduce((n, l) => n + l.credits, 0); rest > 0 && i < byRest.length; i++, rest--) lines[byRest[i]].credits++;
+  const order = ['piece', 'ties', 'repair', 'rubble'];
+  lines.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what) || b.credits - a.credits);
+  return { total, lines, left: brokenCount(after) };
 }
 export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 

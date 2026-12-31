@@ -4,7 +4,7 @@ import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import { featPoints, featsFor, type FeatId } from '../../sim/feats.ts';
 import type { Call } from '../../sim/saddle.ts';
-import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, repair, repairCost, salvageValue, type SurvivalState } from '../../sim/survival.ts';
+import { CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS, weatherWords } from '../story.ts';
 import { useGame } from '../store.ts';
@@ -18,6 +18,10 @@ import { risenText } from '../../sim/veterans.ts';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A price as it changes the purse: what it costs is below 0. */
+const signed = (cost: number) => cost >= 0 ? `−${cost}` : `+${-cost}`;
+const billed = ({ what, name, n }: RebuildLine) => what === 'piece' ? n > 1 ? `${name} × ${n}` : name : what === 'ties' ? `${s1(n, 'joint or rope', 'joints and ropes')} on them`
+  : what === 'repair' ? `${s1(n, 'repair')} to what still stands` : `${s1(n, 'broken part')} cleared away`;
 function Feats({ sv }: { sv: SurvivalState }) {
   const all = featsFor(sv.army), when = (id: string) => sv.feats?.[id as FeatId];
   return (
@@ -81,7 +85,7 @@ export function Between() {
   const warning = sv.wave === 1 && sv.army !== 'zombies' ? 'Watch both side paths.' : s.brief;
   const weather = weatherWords(s);
   const best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]?.score ?? 0;
-  const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
+  const lost = brokenCount(sv), redo = lost ? rebuildBill(sv) : null;
   return (
     <>
       <h2>Before wave {sv.wave}</h2>
@@ -97,7 +101,11 @@ export function Between() {
       <TrapResets survival={sv}/>
       {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair to rearm.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
-        {lost > 0 && <button type="button" className="go" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{redo >= 0 ? `−${redo}` : `+${-redo}`}</b></button>}
+        {redo && <><button type="button" className="go" aria-describedby="rebuild-bill" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {redo.left ? `${lost - redo.left} of ${s1(lost, 'piece')}` : s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{signed(redo.total)}</b></button>
+          <ul id="rebuild-bill" className="rebuild-bill" aria-label="What makes up this price">
+            {redo.lines.map(l => <li key={l.what + l.name}><span>{billed(l)}</span><b className="num">{signed(l.credits)}</b></li>)}
+            {redo.left > 0 && <li className="warm">{s1(redo.left, 'piece')} can’t go back yet: too few credits, or something is in the way.</li>}
+          </ul></>}
         {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {used.length && used.length === worn ? s1(used.length, 'trap') : worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}
         {care > 0 && <button type="button" className="btn" disabled={!cures.paid} onClick={() => heal()}><Icon n="people" size={18} /><span>{cures.all || !cures.paid ? 'Heal' : 'Heal some of'} {s1(ill, 'wounded defender')}</span><b className="num">−{cures.paid || care}</b></button>}
         {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}
