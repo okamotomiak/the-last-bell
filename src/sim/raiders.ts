@@ -542,13 +542,17 @@ function chop(us: Units, W: War, u: Person): boolean {
   if (b && b.fire > 0.3) { W.muster(u, `Letting ${label(b.id)} burn first`); u.mem.job = 'muster'; u.mem.retry = t + 120; return true; }
   if (b) { // keep at it, unless a friendly stone is about to land there
     const g = u.goal, l = g && W.laneAt(g.x, g.z); if (l) { W.muster(u, `Standing off ${label(b.id)} until ${label(l.id)} has shot`); u.mem.job = 'muster'; return true; }
-    if (u.mem.job === 'chop' && (t - (u.mem.chose as number) < 600 || b.wear > 0.3)) return true;
+    // nor when it has rolled or swung away from where he stands: then he looks for what is in the way now
+    const q = g && nearest(S, b, [g.x, u.y, g.z]), off = !!q && Math.hypot(q[0] - g.x, q[2] - g.z) > (reach(u)?.hits ?? 1.2) + 0.15;
+    if (u.mem.job === 'chop' && !off && (t - (u.mem.chose as number) < 600 || (b.wear > 0.3 && t - Number(u.mem.swung ?? -999) < 2 * HZ))) return true;
   }
   if (u.mem.job === 'stand' && t < (u.mem.retry as number)) { us.note(u, 'breach', 'Watching what falls'); return true; }
   if (t < ((u.mem.retry as number) ?? 0)) return u.mem.job === 'chop' && !!b; u.mem.retry = t + 45 + (u.seed % 20);
   const r = n.path(u.x, u.z, B[0], B[2], 1.05, u.size, u.seed, { through: W.toll(u) }); if (!r.ok || !r.breach.length) { u.mem.retry = t + 120; if (u.mem.job === 'chop' || u.mem.job === 'stand') u.mem.job = ''; return false; }
   b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.at(u); if (W.laneAt(n.x(c), n.z(c))) return false;
-  const was = u.mem.job; u.mem.job = 'chop'; u.mem.piece = b.id; const s = W.beside(u, b, [n.x(c), 0, n.z(c)], k => W.comp[k] === comp || (u.size === 0 && !W.comp[k])); if (s < 0) { u.mem.job = was; return false; }
+  // Among posts or under a floor the walk map may not know the ground he stands on. Then he takes no place on top of a post, or on the platform it carries.
+  const own = us.cell(u), sure = own >= 0 && !!W.comp[own] && n.height[own] < us.feet(u) + 0.6;
+  const was = u.mem.job; u.mem.job = 'chop'; u.mem.piece = b.id; const s = W.beside(u, b, [n.x(c), 0, n.z(c)], k => (W.comp[k] === comp && sure) || ((W.comp[k] === comp || (u.size === 0 && !W.comp[k])) && n.height[k] < Math.max(us.feet(u), n.base[k]) + 0.6)); if (s < 0) { u.mem.job = was; return false; }
   u.mem.chose = t; us.go(u, { x: n.x(s), z: n.z(s), r: 0.15, why: `Going for ${label(b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(b.id)}, the quickest way in`); return true;
 }
 
