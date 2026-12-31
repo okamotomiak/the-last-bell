@@ -1,4 +1,4 @@
-// node tools/graphics-bench/bench.mjs http://localhost:3000 out.json [scene,scene…] [--q high] [--frames 24] [--shots folder] [--size 960x540]
+// node tools/graphics-bench/bench.mjs http://localhost:3000 out.json [scene,scene…] [--q high] [--frames 24] [--shots folder] [--size 960x540] [--quick]
 // Every scene gets a fresh page. Counts are exact. Times are only as good as the graphics card behind the browser: the report says which one it was.
 import fs from 'node:fs'; import { createRequire } from 'node:module'; import { BUILD, SCENES } from './scenes.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright'), arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
@@ -6,12 +6,14 @@ const [url, out, names] = process.argv.slice(2), here = n => new URL(n, import.m
 const list = names && !names.startsWith('--') ? names.split(',') : Object.keys(SCENES), N = +arg('frames', 24), shots = arg('shots'), Q = arg('q', 'high'), [vw, vh] = arg('size', '960x540').split('x').map(Number);
 const b = await chromium.launch({ ...(fs.existsSync('/opt/pw-browsers/chromium') && { executablePath: '/opt/pw-browsers/chromium' }), args: process.env.GPU ? ['--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const q = (a, p) => [...a].sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] ?? 0, avg = a => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length), r1 = v => +v.toFixed(1);
+// quick: nothing but shadows is painted until everything has loaded, which a software renderer spends most of its time on. The counts and the later times stay as they are, the cold ones do not.
+const HOLD = () => { window.__fill = false; const G = WebGL2RenderingContext.prototype, port = G.viewport; let shadow = false; G.viewport = function (x, y, w, h) { shadow = w === h; port.call(this, x, y, w, h); }; for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const f = G[k]; G[k] = function (...a) { if (window.__fill || shadow) f.apply(this, a); }; } };
 const all = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out)) : {};
 for (const name of list) {
   const S = SCENES[name], ctx = await b.newContext({ viewport: { width: vw, height: vh }, deviceScaleFactor: 1 }), p = await ctx.newPage(); p.setDefaultTimeout(240000);
   const errors = []; p.on('pageerror', e => errors.push(e.message.slice(0, 200))); p.on('console', m => m.type() === 'error' && !/favicon|404/.test(m.text()) && errors.push(m.text().slice(0, 300)));
-  const net = await ctx.newCDPSession(p); await net.send('Network.enable'); let bytes = 0, open = 0, last = Date.now(); net.on('Network.loadingFinished', e => { bytes += e.encodedDataLength; open--; last = Date.now(); }); net.on('Network.requestWillBeSent', () => { open++; }); net.on('Network.loadingFailed', () => { open--; });
-  await p.addInitScript({ path: here('probe.js') }); await p.goto(`${url}/?bench&play&q=${Q}&t=${S.from}`); const text = fs.readFileSync(`${CACHE}/${S.play}.json`, 'utf8');
+  const net = await ctx.newCDPSession(p); await net.send('Network.enable'); let bytes = 0, open = 0, last = Date.now(); net.on('Network.loadingFinished', e => { bytes += e.encodedDataLength; open--; last = Date.now(); }); net.on('Network.requestWillBeSent', e => { if (!/worker/.test(e.request.url)) open++; /* the end of a worker's script is never told */ }); net.on('Network.loadingFailed', () => { open--; });
+  await p.addInitScript({ path: here('probe.js') }); if (process.argv.includes('--quick')) await p.addInitScript(HOLD); await p.goto(`${url}/?bench&play&q=${Q}&t=${S.from}`); const text = fs.readFileSync(`${CACHE}/${S.play}.json`, 'utf8');
   const t0 = await p.evaluate(t => { const T = __probe.now(); __probe.give(t); return T; }, text); await p.waitForFunction(() => __probe.gl); const first = await p.evaluate(() => __probe.first);
   await p.addStyleTag({ content: 'nextjs-portal{display:none!important} main{position:fixed!important;inset:0!important} main *:has(canvas),main canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' });
   // a close shot stands beside the right pair of fighters, wherever they are at that moment
@@ -19,7 +21,7 @@ for (const name of list) {
   await p.evaluate(v => { __probe.view = v; lb.useGame.setState({ auto: false }); /* no easing for a slow machine: the counts are those of the preset */ let t = lb.player.cursor; Object.defineProperty(lb.player, 'cursor', { get: () => t, set: () => {}, configurable: true }); __probe.seek = v => { t = v; }; }, cam);
   if (S.build) await p.evaluate(BUILD);
   const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && (open > 0 || Date.now() - last < 1500)) await p.waitForTimeout(200); }; await quiet();
-  await p.evaluate(() => { __probe.free = false; }); await p.waitForTimeout(400);
+  await p.evaluate(() => { __probe.free = false; window.__fill = true; }); await p.waitForTimeout(400);
   const one = (t, keep) => p.evaluate(([t, keep]) => { const P = __probe, gl = P.gl.getContext(), px = new Uint8Array(4); P.zero(); P.seek(t); const a = P.now(); P.tick(); const b = P.now(); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); const c = P.now(); let u; if (keep) u = P.gl.domElement.toDataURL('image/jpeg', .93); return { cpu: b - a, all: c - a, ...structuredClone(P.n), u }; }, [t, keep]);
   // once through cold, where new shaders and models stall, then again warm
   const cold = [], warm = []; for (let i = 0; i < N; i++) cold.push(await one(S.from + i * S.step)); await quiet(); await p.evaluate(() => { lb.player.jumped++; }); for (let i = 0; i < 6; i++) await one(S.from); await quiet(); for (let i = 0; i < 3; i++) await one(S.from);

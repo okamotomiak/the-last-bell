@@ -8,8 +8,8 @@ import { TIMBER } from '../src/game/view/timberSkin.ts';
 const root = new URL('../public/', import.meta.url), read = name => { const b = fs.readFileSync(new URL(name, root)), n = b.readUInt32LE(12); return { json: JSON.parse(b.subarray(20, 20 + n)), bin: b.subarray(28 + n) }; };
 /** Cut stone that is a plain block or wedge in the game, and the pit with its lid: neither model nor picture is ever drawn. */
 const MADE = new Set([...Object.keys(TIMBER), 'body_ashlar', 'body_great', 'body_wedge', 'body_crenel']), NEVER = new Set(['body_pitLid', 'body_pitHole']);
-/** Stores that stand about in the yard of a castle long before there is a village. They are in the file of the village as well. */
-const YARDS = new Set(['live_barrel', 'live_coil', 'live_crate']);
+/** Stores and carts that stand about in the yard of a castle long before there is a village or an engine. They are in the files of those as well. */
+const YARDS = new Set(['live_barrel', 'live_coil', 'live_crate', 'engine_ramWheels']);
 /** Stone keeps its shape and takes another picture. */
 const BARE = new Set(['body_ringStone', 'Wedge']);
 

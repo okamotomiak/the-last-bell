@@ -70,6 +70,14 @@ node tools/graphics-bench/walk.mjs http://localhost:4700 --rounds 3
 
 ## Film
 
+`pops.mjs` moves the camera smoothly away from people, beasts, siege machines, a yard and ruins in two builds, sixty pictures of one held moment, and lists the places where one picture jumps in the new build and not in the old. It takes eight to ten minutes a place in software. Look at what it finds (`--shots` keeps the pictures, `--from-disk` compares them again): a face that comes into view jumps too.
+
+```
+node tools/graphics-bench/pops.mjs http://localhost:4700 http://localhost:4800 men,beasts,siege,yard,ruins --shots pops
+```
+
+`bench.mjs --quick` paints nothing but shadows until everything has loaded. Counts and warm times stay the same, the cold ones do not.
+
 `film.mjs` draws eight shots of the recorded battles picture by picture, always with the same moving cameras, so that two builds can be shown side by side:
 
 ```sh
