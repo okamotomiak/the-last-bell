@@ -10,6 +10,10 @@ export interface Move { at: number; eye: V3; look: V3; fov: number }
 export interface Cinema { fromTick: number; toTick: number; peak: number; focus: V3; moves: Move[]; big: boolean; /** seconds of film */ length: number; /** film seconds passed at each tick from fromTick */ passed: Float32Array }
 const WORTH: Record<string, number> = { split: 3, fracture: 3, release: 1.2, shift: 0.8, burnt: 2, wrecked: 6, 'bell-fell': 8, 'bell-detached': 5, breach: 2, slam: 4 }, SPAN = 2.5 * HZ;
 
+/** How much of somebody a film leaves out, 0 to 1. Only whoever the lens is about to go through, since nobody wants to see the inside of them: it is measured from the outside of the body, so whoever is filmed close stays whole, however great. at: the middle of them, dims: as the simulation has them. */
+export function atLens(at: ArrayLike<number>, dims: V3, eye: { x: number; y: number; z: number }) {
+  const gap = Math.hypot(Math.max(0, Math.hypot(at[0] - eye.x, at[2] - eye.z) - dims[0]), Math.max(0, Math.abs(at[1] - eye.y) - dims[0] - dims[1])); return clamp((.45 - gap) / .25, 0, 1);
+}
 /** Slow near the peak, close to real time at both ends. */
 export const speedAt = (tick: number, peak: number) => { const d = (tick - peak) / HZ; return d < 0 ? 0.22 + 0.68 * clamp((-d - 0.25) / 1.1, 0, 1) : 0.22 + 0.5 * clamp((d - 0.7) / 1.6, 0, 1); };
 export function findCollapse(r: Recording): Cinema {
