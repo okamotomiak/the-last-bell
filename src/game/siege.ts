@@ -249,7 +249,7 @@ export function readDesign(raw: unknown, siege: Siege, journey?: Journey): Desig
 }
 export const GROUPS: { name: 'Structure' | 'Access' | 'Defenses' | 'Engines & Traps'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
   { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'brace', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'roof', 'watchtower'] },
-  { name: 'Access', icon: 'gate', kinds: ['plank', 'steps', 'stairs', 'gate', 'bridge'] },
+  { name: 'Access', icon: 'gate', kinds: ['plank', 'stairs', 'gate', 'bridge'] },
   { name: 'Defenses', icon: 'merlon', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'hoarding', 'moat'] },
   { name: 'Engines & Traps', icon: 'ballista', kinds: ['ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'] },
 ];

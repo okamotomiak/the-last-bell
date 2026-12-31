@@ -20,17 +20,18 @@ export const isUnitTool = (t: Tool): t is FieldKind => Object.hasOwn(UNIT_SPEC, 
 export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === 'arch' || isBuild(t);
 
 /** What the cursor is over. n is the face normal, id the piece or defender, or null for land. */
+import { climb } from './stairs.ts';
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
 type CopiedShape = Pick<Piece, 'kind' | 'cut' | 'sawn' | 'pitch' | 'spikes' | 'rim' | 'slate'>;
 export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
 export const WALL: Wall = { wide: 1, high: 1, posts: 4, braces: true, deck: false, steps: 0 };
-/** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
-const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
+/** Steps for stairs away from any wall: as chosen, or a standard flight. */
+const stepsFor = (b: Brush) => b.wall?.steps || 6;
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
-export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** how high the pointer was: floors well above that are not in the way */ on?: number }
+export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** why nothing fits here */ error?: string; /** how high the pointer was: floors well above that are not in the way */ on?: number }
 export interface Ghost { mortared?: boolean; assembly?: { base: Blueprint; next: Blueprint; copied?: boolean }; piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
@@ -80,22 +81,6 @@ function lean(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
   for (let t = 2.2; t > 0; t -= 0.02) { const p: Piece = { id: '', kind: 'brace', x: x0 + nx * t, y: 0, z: z0 + nz * t, yaw, roll }; p.y = restY(p, [], sc.terrain); const q = obb(p); if (near.some(o => overlaps(q, o))) break; best = { x: r3(p.x), z: r3(p.z), yaw, roll }; if (near.some(o => touch(q, o))) break; }
   return best;
 }
-/** Stairs slide in from the side you point at until their top step meets the wall or the edge of the deck. */
-function climb(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
-  const o = obb(hit); let n = a.n; if (Math.abs(n[1]) > 0.5) { let most = -1; for (const i of [0, 2] as const) { const k = (a.x - o.c[0]) * o.ax[i][0] + (a.z - o.c[2]) * o.ax[i][2], e = 1 - Math.max(0, o.h[i] - Math.abs(k)); if (e > most) { most = e; n = o.ax[i].map(v => v * (k < 0 ? -1 : 1)) as V3; } } }
-  const L = Math.hypot(n[0], n[2]) || 1, nx = n[0] / L, nz = n[2] / L, yaw = (deg(Math.atan2(-nx, -nz)) + b.yaw) % 360, kind = b.tool as Kind, turn = Math.abs(nx) > 0.9 || Math.abs(nz) > 0.9, x0 = turn && Math.abs(nx) < 0.5 && !b.free ? grid(a.x) : a.x, z0 = turn && Math.abs(nz) < 0.5 && !b.free ? grid(a.z) : a.z;
-  const top = o.c[1] + aabbHalf(o)[1], ground = surfaceAt(x0, z0, [], sc.terrain), deck = kind === 'stairs' ? surfaceAt(x0 + nx * 1.2, z0 + nz * 1.2, all, sc.terrain, 0.12, top - RISE.min * RISE.step + 0.05) : ground;
-  const land = (base: number): Spot => {
-  const rise = kind === 'stairs' ? stepsFor(b, top - base) : undefined, high = base + (rise ?? 6) * RISE.step;
-  const flat = (p: Piece) => { const q = obb(p); return { ...q, c: [q.c[0], 0, q.c[2]] as V3, h: [q.h[0], 1, q.h[2]] as V3 }; }, near = all.filter(p => !isTrap(p.kind) && p.kind !== 'brace' && Math.hypot(p.x - hit.x, p.z - hit.z) < 5 && p.y + aabbHalf(obb(p))[1] > base + 0.02 && p.y - aabbHalf(obb(p))[1] < Math.max(high, top) - 0.02).map(flat); let best = { x: x0, z: z0 };
-  for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw, rise }); if (near.some(o => overlaps(q, o))) break; best = p; }
-  return { x: r3(best.x), z: r3(best.z), yaw, roll: 0, rise, ...(base > ground + 0.03 && { on: base }) };
-  };
-  // from the floor in front of it where that has room for all of the stairs, else from the ground
-  if (deck > ground + 0.95) { const s = land(deck), p: Piece = { id: '', kind, x: s.x, z: s.z, yaw: s.yaw, y: 0, rise: s.rise }; p.y = deck + sizeOf(p)[1] / 2; if (footing(p, all, sc.terrain)) return s; }
-  return land(ground);
-}
-
 function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, yaw: number): Spot | null {
   const terrain = !hit && sc.terrain.find(t => rampart(t) && [a.x, a.y, a.z].every((v, i) => Math.abs(v - t.c[i]) <= t.h[i] + 0.002));
   const wall = hit && rackSupport(hit.kind) ? obb(hit) : terrain ? boxObb(terrain) : null;
@@ -190,7 +175,7 @@ function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): S
   if (b.tool === 'arch') { const [x, z] = snapped('stone', b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free); return { x, z, yaw: b.yaw, roll: 0 }; }
   const kind = b.tool as Kind, shape = b.wall?.shape?.kind === kind ? b.wall.shape : undefined, wood = kind === 'beam' || kind === 'plank';
   if (kind === 'brace') { if (!shape && hit && side && !isTrap(hit.kind)) return lean(b, a, hit, sc, bp.pieces); const r = b.roll ?? 45, [x, z] = snapped(kind, b.yaw, a.x, a.z, bp.pieces, sc, skip, r, b.free, shape); return { x, z, yaw: b.yaw, roll: r }; }
-  if (isStairs(kind) && hit && !isTrap(hit.kind) && !isStairs(hit.kind)) return climb(b, a, hit, sc, bp.pieces);
+  if (isStairs(kind)) { const fit = climb(b, a, hit, bp, sc); if (fit) return fit; }
   if (kind === 'bridge') for (const near of waterOf(sc, bp.pieces)) if (inRect(near, a.x, a.z, 1.2)) {
     // over every section that joins on, from bank to bank
     const m = 'id' in near ? acrossWater(waterOf(sc, bp.pieces), Math.min(near.x1, Math.max(near.x0, a.x)), Math.min(near.z1, Math.max(near.z0, a.z)))! : near;
@@ -308,7 +293,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     if (kind === 'post' && b.wall?.postHeight && b.wall.postHeight !== SPEC.post.size[1]) piece.postHeight = b.wall.postHeight;
     if (ball) { piece.cut = [...ball]; piece.round = true; }
     if (from.roll) piece.roll = from.roll; if (kind === 'stairs') { const r = from.rise ?? stepsFor(b); if (r !== 6) piece.rise = r; } if (kind === 'moat') { piece.yaw = 0; piece.y = SPEC.moat.size[1] / 2; } else piece.y = r3(under && !isTrap(kind) ? restUnder(piece, within(all, from.on), sc.terrain) : restY(piece, within(all, from.on), sc.terrain) + (isTrap(kind) ? 0 : b.lift));
-    const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
+    const error = from.error ?? placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
   }
   return out;
 }
