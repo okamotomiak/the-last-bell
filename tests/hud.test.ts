@@ -24,7 +24,7 @@ test('every trap part, animal, hanging load and tree has a woodcut for the panel
 
 test('every medal and frame is in public/ui', async () => {
   const { existsSync } = await import('node:fs');
-  const files = [...['Structure', 'Bracing', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
+  const files = [...['Structure', 'Access', 'Defenses', 'Units'].flatMap(g => ['', '_on', '_hover'].map(t => `medals/${g}${t}.webp`)), 'dock.webp', 'paper.webp', 'sign.webp', 'sign_red.webp', ...['tile', 'plaque', 'button'].flatMap(n => ['', '_on', '_hover'].map(t => `${n}${t}.webp`))];
   for (const f of files) assert.ok(existsSync(new URL(`../public/ui/${f}`, import.meta.url)), f);
 });
 
@@ -42,11 +42,20 @@ test('all Sandbox fighters and reinforcements use their own toolbar woodcut', as
 });
 
 test('every jump button and Long Siege tab has a category symbol', async () => {
-  const { GROUPS } = await import('../src/game/siege.ts');
+  const { GROUPS } = await import('../src/game/siege.ts'), { categoryPicture } = await import('../src/game/portraits.ts');
   const { existsSync } = await import('node:fs');
   for (const name of ['Village', ...GROUPS.map(g => g.name), 'Units', 'Plans']) {
-    assert.ok(existsSync(new URL(`../public/ui/categories/${name}.webp`, import.meta.url)), name);
+    assert.ok(existsSync(new URL('../public' + categoryPicture(name), import.meta.url)), name);
   }
+});
+
+test('bracing is part of Structure, and engines and traps have a group of their own', async () => {
+  const { GROUPS } = await import('../src/game/siege.ts'), { KINDS, SPEC } = await import('../src/sim/model.ts');
+  const groupOf = (k: string) => GROUPS.filter(g => (g.kinds as string[]).includes(k)).map(g => g.name);
+  assert.deepEqual(groupOf('brace'), ['Structure']);
+  // A moat keeps raiders out as a wall does, so it stays with the defenses.
+  for (const k of KINDS.filter(k => ['engine', 'trap'].includes(SPEC[k].mat) && groupOf(k).length)) assert.deepEqual(groupOf(k), [k === 'moat' ? 'Defenses' : 'Engines & Traps'], k);
+  for (const g of GROUPS) assert.ok(g.kinds.length > 1, g.name);
 });
 
 test('the build bar has woodcuts for every piece, building and tool', async () => {

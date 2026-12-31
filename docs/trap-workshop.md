@@ -2,7 +2,7 @@
 
 ## Where to play
 
-Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege open **Defenses** while paused. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
+Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege pause and use its tile in the build bar. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
 
 - Set a post's dimensions in **Materials**, place two posts, then click each end of a **Brace**. The quote includes the fastenings. Select several parts with Shift-click or **Select several**. **Mirror** keeps internal links together. Reconnect any highlighted external links.
 - **E** and **Z** raise or lower by 25 cm. Hold Shift for 5 cm. **R** turns, **G** toggles snapping and **F** focuses the selection. Right-drag in **Angle** to orbit, above or below the ground. **Under** goes straight below, so you can set spikes on the bottom of a part without raising or turning it. Middle-drag or use **Pan** to slide, and scroll to zoom. Use **Fit** to frame tall work.
