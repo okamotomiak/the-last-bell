@@ -504,7 +504,7 @@ export class Units {
     // ponytail: oldest bodies go past KEEP, raise it if big waves need taller heaps
     if (this.corpses.push(u) > KEEP) { const old = this.corpses.shift()!; S.later(() => S.remove(old.b)); }
   }
-  private feel() { const y = this.sim.s.yard, b = this.sim.s.build, bank = b.x0 < y.x0 || b.x1 > y.x1, rear = b.z0 < y.z0; for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel();
+  private feel() { const y = this.sim.s.yard, b = this.sim.s.build, bank = b.x0 < y.x0 || b.x1 > y.x1, rear = this.sim.rear; for (const u of this.list) if (!u.b.gone) { const p = u.b.rb.translation(), q = u.b.rb.linvel();
     // walls run into the bank past the sides and the back of the yard, people never do
     if (bank) { const x = Math.max(y.x0 + u.r, Math.min(y.x1 - u.r, p.x)); if (x !== p.x) { if (q.x * (x - p.x) < 0) { q.x = 0; u.b.rb.setLinvel(q, true); } p.x = x; u.b.rb.setTranslation(p, true); } }
     if (rear && p.y < 7 && p.z < y.z0 + u.r) { if (q.z < 0) { q.z = 0; u.b.rb.setLinvel(q, true); } p.z = y.z0 + u.r; u.b.rb.setTranslation(p, true); }
