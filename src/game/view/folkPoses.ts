@@ -13,9 +13,9 @@ const seg = (p: number, a: number, b: number) => { const x = clamp((p - a) / (b 
 
 /** What the painter knows about whoever is drawn next. All in ticks. It is used up by one drawing. */
 export interface Act { /** 1 with the sword put away */ slung: number; /** how far they stand on guard against somebody, or 1 while a bear has struck the weapon from their hand: that has poses of its own, see combat.ts */ armed: number; /** since this act began, and which one it was before */ since: number; was: number; /** how much of the way they go they run */ run: number; /** since they set off, or since they stopped */ off: number; still: number; /** since something last struck them */ hit: number; /** the tick of the replay, or -1 where there is none */ now: number;
-  /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number; /** how far down somebody at the foot of a post has to bring his axe, see lowcut.ts */ low: number }
+  /** what they are about that the act does not tell, and for how long */ cue: Cue | ''; at: number; /** for a cue that has an end: how far it has got */ u: number; /** how far down somebody at the foot of a post has to bring his axe, see lowcut.ts */ low: number; /** how much his arms are up in a cheer, and so no longer swing as recorded */ up: number }
 export type Cue = 'roar' | 'rally' | 'lower' | 'turn' | 'about' | 'stone' | 'dig' | 'high' | 'tap' | 'reset' | 'lap' | 'shoulder' | 'lapped' | 'shouldered' | 'light' | 'plant' | 'foot' | 'wave' | 'log' | 'sack' | 'shove' | 'cheer';
-const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, now: -1, cue: '', at: 0, u: 0, low: 0 };
+const NOTHING: Act = { slung: 1, armed: 0, run: 0, since: 1e4, was: 0, off: 1e4, still: 1e4, hit: 1e4, now: -1, cue: '', at: 0, u: 0, low: 0, up: 0 };
 export const act: Act = { ...NOTHING };
 export const forget = () => Object.assign(act, NOTHING);
 /** Something in both hands that is neither a weapon nor a tool of theirs: how far apart the palms are on it. */
@@ -267,11 +267,13 @@ export function folk(type: string, code: number, p: number, gait: number, amp: n
   else if (type === 'archer' || type === 'longbow' || type === 'bowman') archer(type === 'longbow' ? 'archer' : type, code, gait, go, time, seed); else if (type === 'torch') torch(code, p, gait, go, time, seed);
 }
 /** A new level: the weapon goes up over his head, is shaken there three times and comes down again. The boots stay as they are. */
-export function cheers(amp: number) {
+export function cheers(type: string, amp: number) {
   const u = act.u, by = seg(u, .02, .16) * (1 - seg(u, .82, 1)) * (1 - .4 * seg(amp, .2, .8)), shake = Math.sin(seg(u, .16, .82) * Math.PI * 6), armed = J[GR] > .05 || J[GL] > .05;
   if (by <= 0) return;
+  act.up = by; const bow = type === 'archer' || type === 'longbow'; // his bow is in the left hand
   const to = (i: number, v: number) => { J[i] = mix(J[i], v, by); };
   to(TP, -.09 - .04 * shake); to(TY, -.12); to(HP, -.3); to(HY, J[HY] + .025 * shake);
+  if (bow) { to(LX, -2.5 - .16 * shake); to(LE, -.25 + .12 * shake); to(LZ, .3); to(RX, -.35); to(RE, -.95); to(RZ, -.42); to(GR, 0); to(GL, 0); return; }
   to(RX, -2.75 - .16 * shake); to(RE, -.3 + .16 * shake); to(RZ, -.18);
   if (armed) { to(GX, -.24); to(GY, 1.86 + .07 * shake); to(GZ, .16); to(GP, -1.42 - .1 * shake); to(GW, 0); to(GO, 0); to(GR, 1); to(GL, 0); }
   if (!J[SX] && !J[SZ]) { to(LX, -.35); to(LE, -.95); to(LZ, .42); } // the other fist on his hip, unless it has a shield
