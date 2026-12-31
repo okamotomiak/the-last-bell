@@ -45,3 +45,8 @@ test('a lit pane is told from a fire by how far it lifts alpha, and only its lig
   const most = +grade.match(/const float LAMPS=([.\d]+)/)![1], shown = (l: number) => l - l * l / (l + most); // as in bloomed
   assert.ok(shown(.02) > .017, 'one alone keeps nearly all of its light'); for (const l of [1, 10, 1000]) assert.ok(shown(l) < most, 'many together do not add up');
 });
+test('runes keep a thin halo however near they are', () => {
+  const grade = fs.readFileSync(new URL('../src/game/view/grade.js', import.meta.url), 'utf8'), most = +grade.match(/RUNES=([.\d]+)/)![1];
+  assert.match(grade, /g\.g>g\.r\?vec3\([^)]*\)\*\(RUNES\/\(RUNES\+g\.g\)\)/);
+  const shown = (l: number) => l * most / (l + most); assert.ok(shown(.005) > .0045, 'far off they still shine'); let last = 0; for (const l of [.02, .1, 1, 100]) { assert.ok(shown(l) > last && shown(l) < most); last = shown(l); }
+});

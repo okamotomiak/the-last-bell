@@ -97,13 +97,14 @@ vec3 lensed(sampler2D image,vec2 uv){
 vec3 toned(vec3 c){ float l=max(1e-4,dot(c,vec3(.2126,.7152,.0722))); return max(vec3(0.),mix(vec3(l),c,tone.z))*tone.x*clamp(pow(l/.18,tone.y-1.),.7,1.4); }
 float barred(vec2 uv){ return bars>0. ? step(abs(uv.y-.5),aspect/bars*.5) : 1.; }
 // Small torches need the push, a burning wall must not wash out.
-const float LAMPS=.14;
+const float LAMPS=.14, RUNES=.05;
 vec3 bloomed(vec3 c,vec2 uv){
   if(glowAmount<=0.) return c;
   vec4 all=texture2D(glow,uv)*glowAmount; vec3 g=all.rgb;
   // However many windows are lit, together they add no more than a soft halo, and the stone round them stays stone.
   float lamps=min(all.a,g.r); g*=1.-lamps*lamps/(lamps+LAMPS)/max(g.r,1e-4);
-  g*=g.g>g.r?vec3(.5,.8,.62):vec3(1.,.74,.46);
+  // Runes seen from close by fill much of the picture. They too keep a thin halo, or the carved stone between them drowns in green.
+  g*=g.g>g.r?vec3(.5,.8,.62)*(RUNES/(RUNES+g.g)):vec3(1.,.74,.46);
   return c+g/(1.+max(g.r,g.g)*1.3)*(1.-.75*smoothstep(.4,1.3,max(c.r,c.g*.8)));
 }
 `;
