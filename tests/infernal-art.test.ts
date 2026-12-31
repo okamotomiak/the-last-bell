@@ -56,3 +56,23 @@ test('each soul adds one light and name, rewind removes both', async () => {
       assert.equal(rig.joints[part+i].scale === 1, i < souls);
   }
 });
+
+test('Imp keeps one foot planted through the stride and the pick bound to the weapon arm', async () => {
+  const {rig, attributes:{uv,_joint}}=await load('imp');
+  const palette=new Float32Array(rig.order.length*16);
+  let pickVertices=0;
+  for(let i=0;i<uv.count;i++)if(uv.getY(i)>.96){
+    assert.equal(rig.order[_joint.getX(i)],rig.joints['elbow-1']);
+    pickVertices++;
+  }
+  assert.ok(pickVertices>0);
+  for(const speed of [0,.35,1])for(let i=0;i<32;i++){
+    poseHost(rig,'imp',ANIM.move,0,i/15,i*Math.PI/16,speed,0,0,false);
+    rig.write(palette,0);
+    const heights=[-1,1].map(s=>{
+      const foot=rig.joints['ankle'+s];
+      return foot.origin.clone().applyMatrix4(foot.matrix).y-foot.origin.y;
+    });
+    assert.ok(Math.abs(Math.min(...heights))<.001);
+  }
+});

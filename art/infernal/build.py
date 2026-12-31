@@ -253,37 +253,8 @@ def greaves(x,w,m,boot):
 def pick(x):
     pole(oak,(x,.52,.16),(x,1.2,.16),.03)
     sweep(iron,[(x,1.05,-.12,.006),(x,1.17,.065,.05),(x,1.17,.23,.061),(x,1.05,.48,.004)])
-start()
-sculpt('powderGoblin',6,.307)
-face(imp,.278,1.68,.17,.258,False)
-ball(gold,0,1.93,.16,.296,.197,.316,16)
-pole(bronze,(0,1.85,.16),(0,1.873,.16),.297,.309,16)
-for n in range(11):
-    x=.289*cos(n*pi/10)
-    z=.153+.306*sin(n*pi/10)
-    ball(gold,x,1.861,z,.014,n=5)
-for s in sides:
-    ball(fire,s*.114,1.732,.411,.047,.026,.024)
-horns(1.98,.11,.21,.27)
-joint('ear',(-.2,1.71,.1),'head')
-sweep(skin,[(-.2,1.65,.14,.05),(-.36,1.78,.08,.112),(-.65,2.07,-.04,.004)],7,.43)
-use('head')
-pole(skin,(.21,1.71,.1),(.36,1.87,-.1),.093,.004)
-pole(hide,(.285,1.76,0),(.31,1.8,-.04),.074)
-joint('clappers',(0,.966,.218),'base')
-for k in range(5):
-    x=.085*(k-2)
-    z=.24-x*x*2
-    pole(bronze,(x,.965,z),(x,.755,z+.04),.017)
-    ball(gold,x,.738-.024*(k%2),z+.04,.043,n=6)
-    pole(horn,(x,.781,z+.04),(x,.837,z+.04),.042)
-joint('tail',(0,.92,-.15),'base')
-sweep(skin,[(0,.92,-.15,.07),(.23,.65,-.53,.05),(.61,.9,-.67,.04),(.77,1.43,-.51,.025)])
-pole(skin,(.77,1.41,-.52),(.81,1.61,-.44),.093,.002,4)
-use('elbow-1')
-grasp(-1,-.354,.718,.16,.063,skin)
-pick(-.354)
-save('imp')
+# Standalone Imp built by imp.mjs from the private source.
+
 
 start()
 # The tracker has four independently jointed legs, a long spine and a trailing chain.

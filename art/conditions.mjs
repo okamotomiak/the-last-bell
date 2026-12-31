@@ -51,7 +51,7 @@ function figure(mesh, name) {
       if (/^(rider|basket|toll|strip|light|chapel)/.test(k)) return 0;
       if (/^(head|ear|fuse)$/.test(k)) return 1;
       if (/^(arm|elbow)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
-      if (/^(hip|knee)/.test(k)) return k.includes('-') ? 6 : 5;
+      if (/^(hip|knee|ankle)/.test(k)) return k.includes('-') ? 6 : 5;
       return 2;
     });
     const pos = mesh.geometry.attributes.position;
@@ -337,7 +337,7 @@ const only = process.argv.slice(2);
 for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb') && (!only.length || only.includes(f.slice(0, -4))))) {
   const name = file.slice(0, -4),
     mesh = (await load('actors/' + name)).children[0];
-  if (mesh.userData.pivots) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/host.webp')])) };
+  if (mesh.userData.pivots) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/'+(name==='imp'?'imp':'host')+'.webp')])) };
   await plate(
     name,
     figure(mesh, name),

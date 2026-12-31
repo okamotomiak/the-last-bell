@@ -119,6 +119,37 @@ export function poseHost(rig:HostRig, kind:InfernalKind, code:number, phase:numb
       wing.rotation.z=s*(fly?.38*cos(time*8):.068*breathe);
     }
   }
+  if(kind==='imp' && j.tailEnd) {
+    // Finish the flight facing forward before starting the landing roll.
+    if(reach)j.base.rotation.x=.57*sin(PI*phase);
+    j.ear.rotation.y*=.22;
+    j.clappers.rotation.x*=.55;
+    j.tail.rotation.y=.17*breathe+.14*swing;
+    j.tailEnd.rotation.z=dead?0:.18*sin(time*3-.6)+.19*swing;
+    let floor=Infinity;
+    for(const s of TWO) {
+      const thigh=j['hip'+s], shin=j['knee'+s], foot=j['ankle'+s];
+      const arm=j['arm'+s], fore=j['elbow'+s];
+      if(!low){
+        const bend=max(0,-s*cos(stride))*walk;
+        thigh.rotation.x=.49*s*swing-.39*bend-.68*tuck;
+        shin.rotation.x=1.17*tuck+.88*bend;
+      }
+      const a=thigh.rotation.x, b=a+shin.rotation.x;
+      foot.rotation.x=-b;
+      // Keep the lower foot planted as the pre-bent legs compress.
+      const h=thigh.origin,k=shin.origin,f=foot.origin;
+      floor=min(floor,(k.y-h.y)*(cos(a)-1)-(k.z-h.z)*sin(a)
+        +(f.y-k.y)*(cos(b)-1)-(f.z-k.z)*sin(b));
+      arm.rotation.z=-s*(.47-.05*breathe-.12*walk-.16*lift);
+      fore.rotation.x-=.2;
+      if(s<0 && strike){
+        arm.rotation.x=-.08-1.14*lift-1.15*hit;
+        fore.rotation.x=-.37-.85*lift+.09*hit;
+      }
+    }
+    if(!low)j.base.offset.y=-floor;
+  }
   if(hound) {
     for(const s of TWO) j['ear'+s].rotation.x=-.52*(1-sit);
     j.head.rotation.x=.19*(1-sit)-.41*hit;
@@ -192,7 +223,7 @@ class Formation extends Batch {
       const mix=geo.attributes._mix.getX(i);
       bones.setXY(i,geo.attributes._joint.getX(i),geo.attributes._second.getX(i));
       weights.setXY(i,1-mix,mix);
-      if(geo.attributes.uv.getX(i)>=.5)continue;
+      if(actor.name==='imp'||geo.attributes.uv.getX(i)>=.5)continue;
       const tile=Math.floor(geo.attributes.uv.getX(i)*8)+4*Math.floor(geo.attributes.uv.getY(i)*8);
       if(tile===14 || tile===15)shade.setXYZ(i,2.4,2.4,2.4);
     }
@@ -228,22 +259,29 @@ class Formation extends Batch {
 export class InfernalHost {
   private models = new Map<InfernalKind,Formation>();
   private loading = new Set<InfernalKind>();
-  private atlas?:Promise<T.Texture>;
+  private atlases = new Map<string,Promise<T.Texture>>();
   private gone=false;
   private rec?: Recording|null;
   private events=new Map<string,SimEvent[]>();
   private seen=0;
   private log:SimEvent[]=[];
   private effects?:InfernalEffects;
+  private readonly passenger = new T.Matrix4();
   private group:T.Group;
   redraw?:()=>void;
   constructor(group:T.Group) { this.group=group }
   private async request(type:InfernalKind,retry=new Retry()) {
     if(typeof window==='undefined'||this.gone||this.loading.has(type))return;
     this.loading.add(type);
+    if(type==='infernalGolem')void this.request('imp');
     try {
-      this.atlas??=new T.TextureLoader().loadAsync('/actors/infernal/host.webp').catch(e=>{this.atlas=undefined;throw e});
-      const [map,asset]=await Promise.all([this.atlas,loader.loadAsync('/actors/'+type+'.glb')]);
+      const page=type==='imp'?'imp':'host';
+      let atlas=this.atlases.get(page);
+      if(!atlas){
+        atlas=new T.TextureLoader().loadAsync('/actors/infernal/'+page+'.webp').catch(e=>{this.atlases.delete(page);throw e});
+        this.atlases.set(page,atlas);
+      }
+      const [map,asset]=await Promise.all([atlas,loader.loadAsync('/actors/'+type+'.glb')]);
       const mesh=asset.scene.children[0] as T.Mesh<T.BufferGeometry,T.Material>;
       mesh.material.dispose();
       if(this.gone){mesh.geometry.dispose();return}
@@ -292,7 +330,21 @@ export class InfernalHost {
     q.fromArray(a,3).normalize();
     pos.set(a[0],a[1],a[2]).add(v.set(0,-size,0).applyQuaternion(q));
     transform.compose(pos,q,v.setScalar(size));
+    // Keep the baked passengers as a fallback until the detailed Imp loads.
+    const imps=kind==='infernalGolem' && !missing && seats>0 ? this.models.get('imp') : undefined;
+    if(imps)for(let i=0;i<seats;i++)model.rig.joints['rider'+i].scale=.001;
     model.stamp(transform);
+    if(imps){
+      for(let i=0;i<seats;i++){
+        const rider=model.rig.joints['rider'+i];
+        // Reuse the animated seat pivot, without inheriting the hidden proxy's scale.
+        pos.copy(rider.origin).applyMatrix4(rider.matrix);
+        this.passenger.makeRotationFromEuler(rider.rotation).setPosition(pos)
+          .scale(v.setScalar(.55/size)).premultiply(transform);
+        poseHost(imps.rig,'imp',ANIM.move,0,time+seed+i,0,0,0,0,false);
+        imps.stamp(this.passenger);
+      }
+    }
     if(this.rec && !pen.ghost)this.effects?.draw(this.rec,tick,b,code,model.rig,transform,latest);
     return true;
   }
@@ -301,6 +353,7 @@ export class InfernalHost {
     this.gone=true;
     this.effects?.dispose();
     for(const model of this.models.values())model.dispose();
-    void this.atlas?.then(t=>t.dispose(),()=>{});
+    for(const atlas of this.atlases.values())void atlas.then(t=>t.dispose(),()=>{});
+    this.atlases.clear();
   }
 }
