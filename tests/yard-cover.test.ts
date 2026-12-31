@@ -18,3 +18,10 @@ test('with everything there it goes at once', async () => {
   let up = false; arrivals.begin(); void arrivals.until(2000).then(() => { up = true; }); await turn(); assert.equal(up, false);
   arrivals.drawn(); await turn(); assert.equal(up, true); assert.equal(arrivals.ready, true);
 });
+
+test('a page of the field guide says that it is setting up its yard, and not when the same yard stays', async () => {
+  const said: boolean[] = []; arrivals.veil(Promise.resolve(), on => said.push(on)); await turn(); assert.deepEqual(said, [false], 'the yard is there already');
+  said.length = 0; arrivals.veil(turn(), on => said.push(on)); arrivals.begin(); await turn(); await turn(); assert.deepEqual(said, [true]);
+  arrivals.drawn(); await turn(); assert.deepEqual(said, [true, false]);
+  said.length = 0; arrivals.begin(); const off = arrivals.veil(Promise.resolve(), on => said.push(on)); await turn(); off(); arrivals.drawn(); await turn(); assert.deepEqual(said, [true], 'the page has been turned, and the next one says it itself');
+});
