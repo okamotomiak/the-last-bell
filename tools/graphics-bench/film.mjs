@@ -20,7 +20,7 @@ for (const name of names && !names.startsWith('--') ? names.split(',') : Object.
   const S = SHOTS[name], N = S.s * FPS, dir = `${out}/${name}`; fs.mkdirSync(dir, { recursive: true });
   const p = await (await b.newContext({ viewport: { width: +arg('width', 960), height: +arg('width', 960) * 9 / 16 }, deviceScaleFactor: 1 })).newPage(); p.setDefaultTimeout(240000); p.on('pageerror', e => console.log(name, 'ERROR', e.message.slice(0, 200)));
   let open = 0, last = Date.now(); const counts = r => !/worker/.test(r.url()); /* the end of a worker's script is never told */ p.on('request', r => { if (counts(r)) open++; last = Date.now(); }); for (const e of ['requestfinished', 'requestfailed']) p.on(e, r => { if (counts(r)) open--; last = Date.now(); });
-  const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && (open > 0 || Date.now() - last < 1500)) await p.waitForTimeout(200); };
+  const quiet = async () => { const T = Date.now(); while (Date.now() - T < 60000 && Date.now() - last < (open > 0 ? 6000 : 1500)) await p.waitForTimeout(200); };
   await p.addInitScript({ path: here('probe.js') }); await p.goto(`${url}/?bench&play&q=${Q}&t=${S.from}`); await p.evaluate(t => __probe.give(t), fs.readFileSync(`${CACHE}/${S.play}.json`, 'utf8')); await p.waitForFunction(() => __probe.gl && window.lb);
   await p.addStyleTag({ content: 'main{position:fixed!important;inset:0!important} main *:has(canvas),main canvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important}' });
   // where the followed fighter is, averaged over a second so the camera does not shake with every step
@@ -29,6 +29,9 @@ for (const name of names && !names.startsWith('--') ? names.split(',') : Object.
   const one = (i, ms, keep) => { const v = camAt(S.keys, i / (N - 1)), o = path?.[i] ?? [0, 0, 0]; return p.evaluate(([v, t, ms, keep]) => { __probe.view = v; __probe.seek(t); __probe.tick(ms); const c = __probe.gl.domElement; return keep ? c.toDataURL('image/jpeg', .94) : (__probe.gl.getContext().readPixels(0, 0, 1, 1, 6408, 5121, new Uint8Array(4)), null); }, [v.map((x, j) => x + o[j % 3]), S.from + i * 2, ms, keep]); };
   const list = stills ? Array.from({ length: stills }, (_, i) => Math.round(i * (N - 1) / (stills - 1))) : Array.from({ length: N }, (_, i) => i), save = i => `${dir}/${String(i).padStart(4, '0')}.jpg`;
   for (let i = 0; i < 6; i++) await one(list[0], 16); await quiet(); for (let i = 0; i < 4; i++) await one(list[0], 16);
+  // the held clock lets a yard load for ever: go on until the game says that it is complete (builds without that mark draw it as it comes)
+  const ready = () => p.evaluate(() => performance.getEntriesByName('yard-ready').length || !performance.getEntriesByName('yard-begun').length); for (let i = 0; i < 400 && !await ready(); i++) { await one(list[0], 16); if (i % 10 === 9) await p.waitForTimeout(200); }
+  if (!await ready()) throw Error(name + ': the yard never became complete');
   let fresh = true; // where it goes on, the second before is drawn as well, so that smoke and dust are in the air already
   for (const i of list) { if (fs.existsSync(save(i)) && !stills) { fresh = true; continue; } if (fresh && !stills) for (let k = Math.max(0, i - 24); k < i; k++) await one(k, 1000 / FPS); fresh = false; if (stills) { await p.evaluate(() => { lb.player.jumped++; }); await one(i, 16); await quiet(); await one(i, 16); } fs.writeFileSync(save(i), Buffer.from((await one(i, 1000 / FPS, true)).split(',')[1], 'base64')); }
   console.log(name, 'done', list.length); await p.context().close();
