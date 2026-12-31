@@ -225,11 +225,11 @@ test('half a crew works at half speed', () => {
   }
 });
 test('free aim opens a log wall in a few shots, and catapult and ballista need more for stone', () => {
-  const first = (type: EngineSpec['type'], bp: Blueprint, z: number) => {
-    let at = 0, n = 0; const r = run(bp, { ...box, duration: 120, engines: [spec(type, 1, z)] }, {}, s => { n = s.bodies.filter(b => b.parent === `${type}-1`).length; if (!at && bp.pieces.filter(p => { const b = s.body(p.id); return !b || Math.hypot(...s.pos(b).map((x, i) => x - b.home[i])) > 0.6; }).length >= 2) at = n; }); return { at, ms: r.ms / r.sim.tick };
+  const first = (type: EngineSpec['type'], plan: Blueprint, z: number, more = 0) => {
+    const bp = { ...plan, seed: plan.seed + more }; let at = 0, n = 0; const r = run(bp, { ...box, duration: 120, engines: [spec(type, 1, z)] }, {}, s => { n = s.bodies.filter(b => b.parent === `${type}-1`).length; if (!at && bp.pieces.filter(p => { const b = s.body(p.id); return !b || Math.hypot(...s.pos(b).map((x, i) => x - b.home[i])) > 0.6; }).length >= 2) at = n; }); return { at, ms: r.ms / r.sim.tick };
   };
   const logs = D('sandbox', row('post', 9, -3.1, 0.775, 0)), wall = D('sandbox', heap(3));
-  for (const [t, z] of [['catapult', 13], ['trebuchet', 24], ['ballista', 13]] as const) { const a = first(t, logs, z), b = first(t, wall, z); console.log(`# ${t}: logs ${a.at} shots, stone ${b.at} shots, ${a.ms.toFixed(3)} ms a tick`); assert.ok(a.at >= 1 && a.at <= 5, `${t} logs ${a.at}`); assert.ok(b.at >= 1 && b.at <= 14, `${t} stone ${b.at}`); if (t === 'trebuchet') assert.ok(b.at >= a.at, `${t}: stone ${b.at}, logs ${a.at}`); else assert.ok(b.at > a.at, `${t}: stone ${b.at}, logs ${a.at}`); } // a trebuchet stone is too heavy for either
+  for (const [t, z] of [['catapult', 13], ['trebuchet', 24], ['ballista', 13]] as const) { const a = first(t, logs, z), b = first(t, wall, z); console.log(`# ${t}: logs ${a.at} shots, stone ${b.at} shots, ${a.ms.toFixed(3)} ms a tick`); assert.ok(a.at >= 1 && a.at <= 5, `${t} logs ${a.at}`); assert.ok(b.at >= 1 && b.at <= 14, `${t} stone ${b.at}`); if (t === 'trebuchet') assert.ok(b.at >= a.at, `${t}: stone ${b.at}, logs ${a.at}`); else { let l = a.at, w = b.at; for (const k of [1, 2, 3, 4]) { l += first(t, logs, z, k).at; w += first(t, wall, z, k).at; } assert.ok(w > l * 1.5, `${t}, five walls of each: stone ${w}, logs ${l}`); } } // one wall is luck, five are not; // a trebuchet stone is too heavy for either
 });
 test('a home mangonel wrecks engines in about 2, 3 and 1 hits, and leaves burnable rubble', () => {
   // Let the durability test run until the wreck, even if losing an arm has
