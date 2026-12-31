@@ -98,7 +98,9 @@ def soft(c,wind=0.,grav=2.,stiff=(75,42),tail=True,reps=3,g=9.8,floor=True,motio
         if q>=m-n:outT[f]=x;outC[f]=cx;outE[f]=ex;outM[f]=mx
     G,A=R();g=G[:,0]
     for i in range(7):
-        d=outT[:,i+1]-outT[:,i];cur=qr(qm(g,c.q[:,ti[i]]),rl[i]);w=qm(between(cur,d),qm(g,c.q[:,ti[i]]));c.q[:,ti[i]]=qm(qi(g),w);g=w
+        d=outT[:,i+1]-outT[:,i]
+        b=between(rl[i][None]*np.ones((n,1)),qr(qi(g),d));an=2*np.arccos(np.clip(b[:,3],-1,1));b=slerp(np.tile([0,0,0,1.],(n,1)),b,np.minimum(1,.85/np.maximum(an,1e-3)))   # no link folds back on the one before
+        b=gaussian_filter1d(b,1.3*c.fps/60,axis=0,mode='wrap' if c.loop else 'nearest');b/=np.linalg.norm(b,axis=1,keepdims=True);c.q[:,ti[i]]=b;g=qm(g,b)
     for k in range(3):
         d=outC[:,k]-CA[:,k];c.q[:,ci[k]]=between(np.broadcast_to([0,-1.,.09],d.shape),qr(qi(G[:,0]),d))
     G,A=R();ea=A[:,I['ear']];cur=ET-ea;w=between(cur,outE-ea);half=slerp(np.tile([0,0,0,1.],(n,1)),w,.45);c.setg('ear',qm(half,G[:,I['ear']]));c.setg('eartip',qm(w,G[:,ei]))

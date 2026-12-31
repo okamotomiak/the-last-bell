@@ -42,11 +42,12 @@ class Clip:
         pole=np.broadcast_to(np.asarray(pole,float),d.shape);v=pole-u*(pole*u).sum(1,keepdims=True);v/=np.maximum(np.linalg.norm(v,axis=1,keepdims=True),1e-9)
         ca=np.clip((l1*l1+Lc*Lc-l2*l2)/(2*l1*Lc),-1,1);k=p0+u*l1*ca+v*l1*np.sqrt(1-ca*ca);e=p0+u*Lc
         # frames: the bone along its rest direction, the bend plane kept for the twist
-        def fr(dr,bend):
-            z=dr/np.linalg.norm(dr,axis=-1,keepdims=True);x=np.cross(bend,z);x/=np.maximum(np.linalg.norm(x,axis=-1,keepdims=True),1e-9);return np.stack([x,np.cross(z,x),z],-1)
+        def fr(dr,bend,way=None):
+            z=dr/np.linalg.norm(dr,axis=-1,keepdims=True);x=np.cross(bend,z if way is None else way);   # the hinge stays the same however far he folds up
+            x/=np.maximum(np.linalg.norm(x,axis=-1,keepdims=True),1e-9);return np.stack([x,np.cross(z,x),z],-1)
         hinge=Z if a.startswith('hip') else -Z   # knees bend forward, elbows back
         r1=REST[ib]-REST[ia];r2=REST[ic]-REST[ib]
-        g1=R.from_matrix(fr(k-p0,v)@fr(r1,hinge).T).as_quat();g2=R.from_matrix(fr(e-k,v)@fr(r2,hinge).T).as_quat()
+        g1=R.from_matrix(fr(k-p0,v,u)@fr(r1,hinge).T).as_quat();g2=R.from_matrix(fr(e-k,v,u)@fr(r2,hinge).T).as_quat()
         gc=G[:,ic].copy();s.q[:,ia]=qm(qi(G[:,PAR[ia]]),g1);s.q[:,ib]=qm(qi(g1),g2);s.q[:,ic]=qm(qi(g2),gc);return s
     def own(s):
         """the same turns and offsets from the rest he is modelled in"""

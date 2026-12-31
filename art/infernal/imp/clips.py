@@ -148,7 +148,9 @@ def Roll():
     k=sm(t,.66,.82);feetL=np.array([.27,.15,.16]);G,A=c.world()
     I0=Idle();
     end=Clip(n,60);end.q[:]=I0.q[0];end.o[:]=I0.o[0];w=sm(t,.72,1.);c.q=slerp(c.q,end.q,np.broadcast_to(w[:,None],(n,len(J))));c.o=c.o*(1-w[:,None,None])+end.o*w[:,None,None]
-    y=skin(c.mats(),solid(MESH),2)[...,1].min(1);c.o[:,0,1]-=np.where(y<0,y,y*sm(t,.9,.7));curl(c,.8*tk,0,.6*tk);return soft(c,stiff=(240,170))
+    y=skin(c.mats(),solid(MESH),2)[...,1].min(1);c.o[:,0,1]-=np.where(y<0,y,y*sm(t,.9,.7));
+    # rolled up he keeps his tail wound round his side; it is loose again as he comes to his feet
+    curl(c,1.2*tk,-1.6*tk,0);T=[I['tail'+(str(i) if i else '')] for i in range(7)];held=c.q[:,T].copy();soft(c,stiff=(240,170));k=sm(t,0,.16)*sm(t,.86,.6);c.q[:,T]=slerp(c.q[:,T],held,np.broadcast_to(k[:,None],(n,7)));return c
 # ---- over a rail: a hand on it, legs swung through sideways. By phase
 @clip
 def Vault():
