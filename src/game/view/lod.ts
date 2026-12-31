@@ -20,7 +20,7 @@ const SOFT = 3;
 /** How far the model everybody starts with lies off the detailed one, as a share of its size. */
 const PLAIN = .0033;
 /** So many more triangles are cheaper than one more draw call, for each step of `detail`. On Low a weak processor waits for calls long before its graphics card does for triangles. */
-const CALL: Record<Step, number> = { 0: 24000, 1: 4000, 2: 4000, 3: 4000 };
+const CALL: Record<Step, number> = { 0: 24000, 1: 8000, 2: 4000, 3: 4000 };
 /** Between two levels both are drawn, each with the pixels the other leaves out, over this share of the way. */
 const BLEND = .1;
 /** A detailed model that has just come in is mixed in over so many pictures. */
