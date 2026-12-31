@@ -17,7 +17,7 @@ def settled(name, d):
         for s in 'LR':
             for _ in range(2): y = low(d, FEET[s]); d['fy' + s] = d.get('fy' + s, 0) + (max(0, .0 - y) if y < 0 or d.get('fy' + s, 0) > .012 else -y) * d['stand']
     y = low(d, BODY)
-    if y < 0 or d.get('up', 0) < -.66: d['up'] = d.get('up', 0) - y
+    if y < 0 or d.get('up', 0) < -.32 and d['stand'] < .01: d['up'] = d.get('up', 0) - y
     for s in 'LR':   # a foot only half on the ground follows the body too, and can go in with it
         most = d.get('fy' + s, 0) + .035
         for _ in range(8 if 0 < d['stand'] < 1 and name != 'Rise' else 0):
@@ -33,8 +33,8 @@ def settled(name, d):
 def frames(name, tidy=True):
     sec, loop, f, fps = C.CLIPS[name]; n = round(sec * fps); return [S.pose(settled(name, f(min(i / fps, sec))) if tidy else f(min(i / fps, sec))) for i in range(n + 1)], fps
 if __name__ == '__main__':
-    out = sys.argv[1] if len(sys.argv) > 1 else str(HERE.parents[2] / 'public/actors/gargoyle.glb'); uv = M['UV'].copy(); uv[:, 1] = 1 - uv[:, 1]
-    m = Model('gargoyle', M['P'], M['N'], uv, M['T'].ravel())
+    out = sys.argv[1] if len(sys.argv) > 1 else str(HERE.parents[2] / 'public/actors/gargoyle.glb');
+    m = Model('gargoyle', M['P'], M['N'], M['UV'], M['T'].ravel())
     for n, (up, at) in mesh.J.items(): m.joint(n, up or None, at)
     m.w = full
     from multiprocessing import Pool

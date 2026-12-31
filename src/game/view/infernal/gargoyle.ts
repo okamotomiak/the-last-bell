@@ -58,7 +58,7 @@ function fly(rig: ClipRig, l: Look, all: Moment[]) {
   const free = (1 - rake) * (1 - flare) * (1 - rises), bank = clamp(-l.turning() * (.12 + .06 * v), -.8, .8) * free * (1 - .6 * slow), nose = free * (dive ? dive * clamp(-atan2(vy, max(1, v)) - .34, -.25, .75) : clamp(-vy * .07, -.24, .2) * (1 - slow));
   const j = rig.joints.base; j.q.premultiply(q.setFromAxisAngle(X, nose)).premultiply(q.setFromAxisAngle(Z, bank));
   // The air he cuts through shakes the ends of his shut wings.
-  if (dive > .01) for (const s of [-1, 1]) for (let i = 0; i < 5; i++) rig.joints[`g${i}${s}`].q.multiply(q.setFromAxisAngle(X, dive * (1 - rake) * .07 * sin(l.time * (41 + 5 * i) + i * 2 + s)));
+  if (dive > .01) for (const s of [-1, 1]) for (let i = 0; i < 3; i++) rig.joints[`g${i}${s}`].q.multiply(q.setFromAxisAngle(X, dive * (1 - rake) * .07 * sin(l.time * (41 + 5 * i) + i * 2 + s)));
 }
 /** Leads over from what he did on his feet before `tick`; `k` 1 is all the way into what is there. */
 function lead(rig: ClipRig, l: Look, tick: number, k: number) {
@@ -67,7 +67,7 @@ function lead(rig: ClipRig, l: Look, tick: number, k: number) {
 }
 /** On the ground, with what he did a moment ago led over into what he does. */
 function walk(rig: ClipRig, l: Look, all: Moment[]) {
-  usual(rig, l, unit);
+  usual(rig, l, all.some(m => m.air) ? unit : afoot);
   const act = since(all, m => m.code === l.code), t = act === undefined ? Infinity : (l.tick - act) / HZ, came = since(all, m => !m.air), down = came === undefined ? Infinity : (l.tick - came) / HZ;
   if (t < .16 && down > .2) { lead(rig, l, act!, seg(t, 0, .16)); }
   if (down < .95) rig.play('Touch', down, 1 - seg(down, l.speed > .3 || l.code !== ANIM.move ? .42 : .8, .95));
@@ -85,7 +85,7 @@ function drops(rig: ClipRig, l: Look, fell: number) {
   l.standing = true; return true;
 }
 const unit: Unit = {
-  gaits: [{ clip: 'Walk', stride: 1.01 }], blend: 0,
+  gaits: [{ clip: 'Walk', stride: 1.27 }], blend: 0, follow: false,
   move(rig, l) {
     if (l.dead || l.state === 'fallen') {
       const died = l.last('down')?.tick ?? (Number.isFinite(l.body.died) ? l.body.died : l.since), at = l.dead ? died : l.since; if (Number.isFinite(at) && drops(rig, l, at)) return;
@@ -97,4 +97,6 @@ const unit: Unit = {
     fly(rig, l, all); const hit = l.ago('hurt'); if (hit < rig.seconds('Hit')) rig.add('Hit', hit, .8, j => !/^(hip|knee|foot|toe|base)/.test(j));
   },
 };
+/** Only a blow struck on his feet is carried on to its end after a kill; the rake sees to its own. */
+const afoot: Unit = { ...unit, follow: true };
 export default unit;

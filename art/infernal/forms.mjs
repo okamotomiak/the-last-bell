@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 
 const cache = 'build/infernal';
-fs.mkdirSync(cache, { recursive: true });
+fs.mkdirSync(cache + '/legacy', { recursive: true });
 const tiles = [{ input: 'art/infernal/materials.jpg', left: 0, top: 0 }];
 const forms = [
   ['troll', [1.28, .61, .53]], ['orc', [1.33, .53, .46]],
@@ -29,4 +29,4 @@ for (const [tile, [name, dye]] of forms.entries()) {
   tiles.push({input, left: 1024 + tile % 2 * 512, top: Math.floor(tile/2)*512});
 }
 await sharp({create:{width:2048, height:2048, channels:3, background:'#321a11'}})
-  .composite(tiles).webp({quality:91}).toFile('public/actors/infernal/host.webp');
+  .composite(tiles).webp({quality:91}).toFile(cache + '/legacy/host.webp');

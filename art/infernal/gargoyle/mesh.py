@@ -1,120 +1,102 @@
-"""The Gargoyle's mesh on a proper skeleton. The sculpt, armour, face and horns are the ones build.py makes; what is new is what moves them:
-a waist, a neck, wrists, claws, ankles, toes and a swinging bell, and wings with a shoulder, an elbow, a wrist and five fingers of two bones each,
-so that the glass closes like a fan and bows under the air. Up to four joints hold a corner. Game axes: left +x, up +y, ahead +z."""
-import sys, types, json, numpy as np
+"""The Gargoyle's own body (mesh, UVs and first weights as unpack.mjs writes them) on a finer skeleton: a waist and a neck between the joints it came with,
+a jaw, ears, a tail of two links, three fingers and a thumb, toes, and wings that can close. A wing has a shoulder, an elbow, a wrist (the stone knob
+at its top) and three ribs of two bones each that run down from the wrist, so the glass shuts like a fan. Up to four joints hold a corner.
+Game axes: left +x, up +y, ahead +z.  First: node art/infernal/unpack.mjs gargoyle"""
+import sys, json, numpy as np
 from pathlib import Path
-from math import pi
-HERE = Path(__file__).resolve().parent; ART = HERE.parent
-ss = lambda x, a, b: (lambda u: u * u * (3 - 2 * u))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
-def shapes():
-    """The helpers of build.py: all of it up to the first figure."""
-    text = (ART / 'build.py').read_text(); ns = {'__file__': str(ART / 'build.py'), '__name__': 'shapes'}
-    exec(compile(text[:text.index('\nstart()\n')], 'build.py', 'exec'), ns); return ns
-B = shapes(); SIDES = (-1, 1)
-PEAK = np.array([.56 * 1.61, 1.38 + .77 * 1.12, -.38]); ROOT = np.array([.14 * 1.61, 1.38, -.1]); ELBOW = np.array([.38 * 1.61, 1.38 + .44 * 1.12, -.23])
-TIPS = np.array([(x * 1.61, 1.38 + y * 1.12, z) for x, y, z in [(.38, -.58, -.36), (.69, -.43, -.56), (.91, -.34, -.65), (1, .05, -.71), (.85, .52, -.51)]])
-MIDS = (PEAK + TIPS) / 2 + np.array([.07, .09, 0]); HALF = .5
-THUMB = np.array([.51 * 1.61, 1.38 + .95 * 1.12, -.36])
+HERE = Path(__file__).resolve().parent; sys.path.append(str(HERE.parent))
+from kit import Model
+SIDES = (-1, 1); ss = lambda x, a, b: (lambda u: u * u * (3 - 2 * u))(np.clip((np.asarray(x, float) - a) / (b - a), 0, 1))
+ROOT, ELBOW, PEAK = np.array([[.27, 1.57, -.17], [.50, 1.70, -.29], [.70, 2.01, -.28]])
+RIBS = np.array([[PEAK, [.655, 1.62, -.31], [.64, 1.31, -.33]], [PEAK, [.90, 1.58, -.24], [1.03, 1.02, -.21]], [PEAK, [1.33, 1.70, -.08], [1.56, .76, .0]]]); N = len(RIBS)
+MIDS, TIPS = RIBS[:, 1], RIBS[:, 2]
+CLAWS = [((1.05, .69, .32), (1.08, .45, .32)), ((1.12, .71, .34), (1.25, .50, .34)), ((1.12, .78, .37), (1.30, .65, .48))]; THUMB = ((.875, .70, .40), (.89, .52, .45))
 def rig():
-    J = {'base': ('', (0, .87, 0)), 'waist': ('base', (0, .98, -.02)), 'chest': ('waist', (0, 1.16, -.03)), 'neck': ('chest', (0, 1.44, .0)), 'head': ('neck', (0, 1.555, .07)), 'bell': ('chest', (0, 1.425, .275))}
+    J = {'base': ('', (0, .8215, 0)), 'waist': ('base', (0, .93, -.01)), 'chest': ('waist', (0, 1.08, -.01)), 'neck': ('chest', (0, 1.42, .10)), 'head': ('neck', (0, 1.52, .27)), 'jaw': ('head', (0, 1.53, .38)), 'bell': ('chest', (0, 1.254, .422)),
+         'tail': ('base', (0, .82, -.24)), 'tailB': ('tail', (0, .78, -.44))}
     for s in SIDES:
-        k = str(s); J.update({'hip' + k: ('base', (s * .17493, .872, 0)), 'knee' + k: ('hip' + k, (s * .20706, .478, .052)), 'foot' + k: ('knee' + k, (s * .2, .115, .0)), 'toe' + k: ('foot' + k, (s * .2, .045, .15)),
-            'arm' + k: ('chest', (s * .32487, 1.396, 0)), 'elbow' + k: ('arm' + k, (s * .43911, 1.075, .012)), 'hand' + k: ('elbow' + k, (s * .447, .885, .085)), 'claw' + k: ('hand' + k, (s * .46, .785, .14))})
-        m = np.array([s, 1, 1]); J['wing' + k] = ('chest', tuple(ROOT * m)); J['wingB' + k] = ('wing' + k, tuple(ELBOW * m)); J['wingC' + k] = ('wingB' + k, tuple(PEAK * m))
-        for i in range(5): J[f'f{i}{k}'] = ('wingC' + k, tuple(PEAK * m))
-        for i in range(5): J[f'g{i}{k}'] = (f'f{i}{k}', tuple(MIDS[i] * m))
+        k = str(s); m = np.array([s, 1, 1]); at = lambda p: tuple(np.asarray(p, float) * m)
+        J.update({'ear' + k: ('head', at((.20, 1.66, .27))), 'hip' + k: ('base', at((.231, .7885, .003))), 'knee' + k: ('hip' + k, at((.465, .587, .257))), 'foot' + k: ('knee' + k, at((.505, .208, -.02))), 'toe' + k: ('foot' + k, at((.555, .09, .20))),
+            'arm' + k: ('chest', at((.366, 1.333, .05))), 'elbow' + k: ('arm' + k, at((.726, 1.046, .115))), 'hand' + k: ('elbow' + k, at((.966, .795, .244)))})
+        for i, (a, _) in enumerate(CLAWS): J[f'claw{i}{k}'] = ('hand' + k, at(a))
+        J['thumb' + k] = ('hand' + k, at(THUMB[0])); J['wing' + k] = ('chest', at(ROOT)); J['wingB' + k] = ('wing' + k, at(ELBOW)); J['wingC' + k] = ('wingB' + k, at(PEAK))
+        for i in range(N): J[f'f{i}{k}'] = ('wingC' + k, at(PEAK))
+        for i in range(N): J[f'g{i}{k}'] = (f'f{i}{k}', at(MIDS[i]))
     return J
 J = rig(); NAMES = list(J); I = {n: i for i, n in enumerate(NAMES)}; PAR = [I.get(J[n][0], -1) for n in NAMES]; REST = np.array([J[n][1] for n in NAMES], float)
+def wing(p):
+    """How the joints of a left wing hold a point of it: around the wrist it belongs to the two ribs on either side, or to the arm and the first rib."""
+    w = {}; add = lambda n, x: w.__setitem__(n, w.get(n, 0) + float(x)); q = p[:2]; c = PEAK[:2]; v = q - c; r = np.hypot(*v); turn = lambda d: np.degrees(np.arctan2(-d[0], -d[1]))     # 0 straight down, more towards the arm
+    def rib(i):
+        a, b, e = RIBS[i][:, :2]; l1, l2 = np.hypot(*(b - a)), np.hypot(*(e - a)); t = [0, .25, .5, .75, 1, 1.15]; ctrl = 2 * b - (a + e) / 2; line = [a * (1 - x) ** 2 + ctrl * 2 * x * (1 - x) + e * x * x for x in t]
+        return np.interp(r, [np.hypot(*(z - a)) for z in line[1:]], [turn(z - a) for z in line[1:]]), l1, l2
+    R = [rib(i) for i in range(N)]; me = turn(v) if r > 1e-6 else 0; arm = turn(ELBOW[:2] - c)
+    def bones(i, x): b = ss(r / R[i][1], .72, 1.28); add(f'f{i}', x * (1 - b)); add(f'g{i}', x * b)
+    if me >= R[0][0]:
+        t = ss((me - R[0][0]) / max(arm - 4 - R[0][0], 6), .12, .9); bones(0, 1 - t)
+        a, b, e = ROOT[:2], ELBOW[:2], c; k = np.clip((q - a) @ (e - a) / ((e - a) @ (e - a)), 0, 1); m = (b - a) @ (e - a) / ((e - a) @ (e - a)); b1 = ss(k, m - .2, m + .2); add('wing', t * (1 - b1)); add('wingB', t * b1)
+    else:
+        i = next((i for i in range(1, N) if me >= R[i][0]), N)
+        if i == N: bones(N - 1, 1)
+        else: t = ss((R[i - 1][0] - me) / max(R[i - 1][0] - R[i][0], 1e-6), .08, .92); bones(i - 1, 1 - t); bones(i, t)
+    near = float(1 - ss(r, .10, .26)) * (1 if q[1] > c[1] - .1 else .8)                       # the knob itself turns with the wrist
+    return {**{n: x * (1 - near) for n, x in w.items()}, 'wingC': near}
 def build():
-    P, UV, F, W = [], [], [], []
-    def take(weigh, a=0):
-        """Moves what the helpers have made so far over here, with joints from `weigh(point, old joint)`."""
-        base = len(P) - a; v = B['vs']; names = list(B['rig'])
-        for i in range(a, len(v)): p = np.array([v[i][0], v[i][2], -v[i][1]]); P.append(p); UV.append(B['uv'][i]); W.append(weigh(p, names[B['ids'][i]], i))
-        F.extend(tuple(base + k for k in f) for f in B['fs']); B['start'](); return len(P)
-    side = lambda x: '1' if x > 0 else '-1'
-    def shin(p, k):
-        f = float(1 - ss(p[1], .09, .2)); t = float(ss(p[2], .1, .2)) * f; return {'knee' + k: 1 - f, 'foot' + k: f - t, 'toe' + k: t}
-    # the body: the orc's own weights, taken apart further
-    B['start'](); B['sculpt']('orc', 5, .357, 1.18); d = json.loads((ART.parents[1] / 'build/infernal/orc.json').read_text()); bones = np.array(d['bones']).reshape(-1, 4); blend = np.array(d['blend']).reshape(-1, 4) / 255.
-    to = {2: 'arm-1', 3: 'elbow-1', 4: 'hip-1', 6: 'arm1', 7: 'elbow1', 8: 'hip1', 10: 'hand-1', 11: 'hand1', 12: 'claw-1', 13: 'claw1'}
-    def body(p, _, i):
-        w = {}
-        def add(n, x): w[n] = w.get(n, 0) + float(x)
-        for b, x in zip(bones[i], blend[i]):
-            if x <= 0: continue
-            if b == 0: a, c = ss(p[1], .9, 1.06), ss(p[1], 1.08, 1.26); add('base', x * (1 - a)); add('waist', x * (a - a * c)); add('chest', x * a * c)
-            elif b == 1: a = ss(p[1], 1.42, 1.52); add('chest', x * (1 - a)); add('neck', x * a)
-            elif b in (5, 9): [add(n, x * y) for n, y in shin(p, '-1' if b == 5 else '1').items()]
-            else: add(to[int(b)], x)
-        return w
-    take(body)
-    # armour
-    def armour(names, x=.357): B['joint'] and [B['joint'](n, (0, 0, 0), 'base') for n in names]
-    armour(['knee-1', 'knee1']); B['greaves'](.198, .116, B['stone'], B['stone']); take(lambda p, n, i: shin(p, side(p[0])))
-    armour(['arm-1', 'arm1']); B['pad'](.317, B['stone']); take(lambda p, n, i: {n: .62, 'chest': .38})
+    old = Model.old('gargoyle'); old.mend(); P = old.p.astype(float); T = old.idx.reshape(-1, 3).astype(int); w0 = {n: old.w[:, i] / old.w.sum(1) for i, n in enumerate(old.names)}; W = np.zeros((len(P), len(NAMES)))
+    # the wings are whatever hangs together outside a cut close to the shoulder blades
+    _, first, same = np.unique(P.round(4), axis=0, return_index=True, return_inverse=True); same = same.ravel(); U = P[first]; near = [set() for _ in U]
+    for a, b, c in same[T]: near[a] |= {b, c}; near[b] |= {a, c}; near[c] |= {a, b}
+    x, y, z = P.T; X = abs(x); is_wing = np.zeros(len(P), bool)
     for s in SIDES:
-        for k in (-1, 0, 1): B['sweep'](B['stone'], [(.46*s+k*.039, .809, .125, .051), (.48*s+k*.051, .663, .178, .042), (.49*s+k*.061, .601, .277, .004)], 6)
-        take(lambda p, n, i: (lambda a: {'hand' + str(s): 1 - a, 'claw' + str(s): a})(float(1 - ss(p[1], .73, .80))))
-    # head, horns, bell
-    B['face'](B['garg'], .247, 1.678, .183, .246, False); B['ball'](B['ice'], -.093, 1.72, .392, .046); B['horns'](1.804, .13, .215, .22, B['stone']); take(lambda p, n, i: {'head': 1})
-    B['bell'](0, 1.322, .291, .106); take(lambda p, n, i: {'bell': 1})
-    # wings
+        a = int(np.argmin(np.linalg.norm(U - [s * 1.56, .76, 0], axis=1))); seen = {a}; todo = [a]
+        while todo:
+            for b in near[todo.pop()]:
+                if b not in seen and U[b][0] * s > .36: seen.add(b); todo.append(b)
+        is_wing |= np.isin(same, list(seen))
+    def put(n, v, pick=None): W[:, I[n]] += np.where(pick, v, 0) if pick is not None else v
+    body = ~is_wing
     for s in SIDES:
-        m = np.array([s, 1, 1]); k = str(s); along = lambda p, a, b: float((np.asarray(p) * m - a) @ (b - a) / ((b - a) @ (b - a)))
-        def arm(q):
-            """along the arm, 0 shoulder, 1 elbow, 2 wrist"""
-            b, c = ss(q, .72, 1.28), ss(q, 1.8, 2.0); return {'wing' + k: 1 - b, 'wingB' + k: b * (1 - c), 'wingC' + k: b * c}
-        def finger(i, q): b = float(ss(q, HALF - .2, HALF + .2)); return {f'f{i}{k}': 1 - b, f'g{i}{k}': b}
-        def both(a, b, t): return {n: a.get(n, 0) * (1 - t) + b.get(n, 0) * t for n in {*a, *b}}
-        curve = lambda a, b, c, t: a * (1 - t) ** 2 + b * 2 * t * (1 - t) + c * t * t        # through b's side, not b
-        # the arm, with more rings than before so that the elbow bends round
-        path = [(ROOT, .082), (ROOT * .6 + ELBOW * .4, .075), (ROOT * .25 + ELBOW * .75, .07), (ELBOW, .067), (ELBOW * .75 + PEAK * .25, .064), (ELBOW * .4 + PEAK * .6, .062), (PEAK, .06), (THUMB, .006)]
-        B['sweep'](B['stone'], [(*(p * m), r) for p, r in path])
-        def armw(p, n, i):
-            ring = i // 9; return {'wingC' + k: 1} if ring >= 6 else arm([0, .4, .75, 1, 1.25, 1.6][ring])
-        take(armw)
-        for i, tip in enumerate(TIPS):
-            thick = i == 4; ctrl = 2 * MIDS[i] - (PEAK + tip) / 2 if not thick else MIDS[i]; T = [0, .2, .38, .5, .62, .8, 1]
-            r = lambda t: (.061 + (.030 - .061) * t if thick else .047 + (.029 - .047) * t / .5 if t < .5 else .029 + (.011 - .029) * (t - .5) / .5)
-            B['sweep'](B['stone'], [(*(curve(PEAK, ctrl, tip, t) * m), r(t)) for t in T], 6); take(lambda p, n, j: finger(i, T[min(j // 7, 6)]))
-        # the glass: between the arm and the first finger, then from finger to finger
-        def pane(corner, hold, sag, N=6, M=7):
-            """A sheet from the wrist, between two edges a (t=0) and b (t=1); q runs from the wrist out."""
-            B['start'](); at = {}
-            for a in range(N + 1):
-                for b in range(M + 1):
-                    t, q = a / N, b / M; p = corner(t, q); mid = 4 * t * (1 - t) * q * q
-                    # the picture on the quad was: wrist (0,1), last tip (1,1), middle of the hem (1,0), this tip (0,0)
-                    h = 1 - abs(2 * t - 1); u, v = (q * (1 if t < .5 else 2 - 2 * t), 1 - q * (2 * t if t < .5 else 1)); at[a, b] = (B['vert'](B['glass'], tuple(p * m), float(u), float(v)), t, q); del mid, h
-            for a in range(N):
-                for b in range(M):
-                    f = [at[a, b][0], at[a + 1, b][0], at[a + 1, b + 1][0], at[a, b + 1][0]]; f = f if s > 0 else f[::-1]
-                    B['fs'].append(tuple(f[1:]) if b == 0 else tuple(f))
-            back = {i: (t, q) for i, t, q in at.values()}; take(lambda p, n, i: hold(*back[i]))
-        def edge(i):
-            tip = TIPS[i]; ctrl = 2 * MIDS[i] - (PEAK + tip) / 2 if i < 4 else MIDS[i]; return lambda q: curve(PEAK, ctrl, tip, q)
-        hem = lambda a, b, t: a * (1 - t) + b * t + 4 * t * (1 - t) * np.array([0, .14 * 1.12, -.035])
-        def cell(ea, eb):
-            def corner(t, q): flat = ea(q) * (1 - t) + eb(q) * t; return flat + (hem(ea(1), eb(1), t) - ea(1) * (1 - t) - eb(1) * t) * q ** 3
-            return corner
-        inner = lambda q: PEAK + (ELBOW - PEAK) * 2 * q if q < .5 else ELBOW + (ROOT - ELBOW) * (2 * q - 1)
-        pane(cell(inner, edge(0)), lambda t, q: both(arm(2 - 2 * q) if q > .02 else {'wingC' + k: 1}, finger(0, q), t), 0, 7, 8)
-        for i in range(1, 5): pane(cell(edge(i - 1), edge(i)), lambda t, q, i=i: both(finger(i - 1, q), finger(i, q), t), 0, 5, 7)
-        if s > 0:                                   # the iron staples across the crack
-            for y in (1.65, 1.76): B['sweep'](B['iron'], [(1.31, y, -.555, .024), (1.405, y, -.49, .021), (1.46, y, -.53, .022), (1.46, y, -.67, .022)])
-            take(lambda p, n, i: {'f31': .5, 'f41': .5} if 0 else both(finger(3, .62), finger(4, .62), .5))
-    W4 = np.zeros((len(P), len(NAMES)))
-    for i, w in enumerate(W):
-        for n, x in w.items(): W4[i, I[n]] += x
-    P = np.array(P); order = np.argsort(-W4, 1)[:, :4]; wt = np.take_along_axis(W4, order, 1); wt[wt < .01] = 0; wt /= wt.sum(1, keepdims=True); order[wt == 0] = 0
-    tris = []
-    for f in F: tris += [(f[0], f[i], f[i + 1]) for i in range(1, len(f) - 1)]
-    T = np.array(tris); a, b, c = P[T[:, 0]], P[T[:, 1]], P[T[:, 2]]; n = np.cross(b - a, c - a); keep = np.linalg.norm(n, axis=1) > 1e-9; T, n = T[keep], n[keep]; N = np.zeros_like(P)
-    for k in range(3): np.add.at(N, T[:, k], n)
-    N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-    return dict(P=P, N=N, UV=np.array(UV), T=T, J=order, W=wt)
+        k = str(s); mine = is_wing & (x * s > 0)
+        for i in np.where(mine)[0]:
+            for n, v in wing(P[i] * [s, 1, 1]).items(): W[i, I[n + k]] += v
+    # near the cut the wing still grows out of the back
+    grow = np.zeros(len(P)); blade = body & (X > .16) & (y > 1.42) & (z < -.06) & (z < -.02 - .2 * (X - .16)); grow[blade] = ss(X[blade], .18, .34) * ss(y[blade], 1.42, 1.5)
+    for s in SIDES: put('wing' + str(s), grow, body & (x * s > 0))
+    rest = np.where(body, 1 - grow, 0)
+    # what came with a wing's weight and is no wing is back or arm
+    stray = sum(w0[n] for n in ('wing1', 'tip1', 'wing-1', 'tip-1')); trunk = w0['chest'] + np.where(X < .55, stray, 0)
+    limb = {n + str(s): w0[o + str(s)].copy() for s in SIDES for n, o in (('hip', 'hip'), ('knee', 'knee'), ('foot', 'ankle'), ('arm', 'arm'), ('elbow', 'elbow'), ('hand', 'wrist'))}
+    for s in SIDES: limb['arm' + str(s)] += np.where((X >= .55) & (x * s > 0), stray, 0); far = (x * s > .62) & body & (y < 1.2); limb['elbow' + str(s)] += np.where(far, trunk, 0); trunk = np.where(far, 0, trunk)
+    # trunk: hips, waist, ribs
+    t = (w0['base'] + trunk) * rest; a, b = ss(y, .84, 1.0), ss(y, 1.0, 1.18); low = (y < .84) | (w0['base'] > .97) & (y < .95); a = np.where(low, np.minimum(a, .25), a); put('base', t * (1 - a)); put('waist', t * a * (1 - b)); h = w0['head']
+    chin = ss(z, .40, .52) * ss(y, 1.30, 1.34) * (X < .3) * (w0['bell'] < .5); h, t = h + (1 - h) * chin, t * (1 - chin)      # his chin came with the chest's weight
+    for n in ('base', 'waist'): W[:, I[n]] *= 1 - chin
+    # throat: the middle of the old blend between chest and head
+    up = t * a * b; both = np.maximum(h * rest + up, 1e-9); r = h * rest / both; m = 1 - abs(2 * r - 1); m = np.maximum(m, 0); put('chest', both * np.maximum(1 - 2 * r, 0), both > 1e-8); put('neck', both * m, both > 1e-8); top = np.where(both > 1e-8, both * np.maximum(2 * r - 1, 0), 0)
+    line = 1.54 - (z - .36) * .175; wide = .018 + np.clip(.60 - z, 0, 1) * .22; jaw = ss(line - y, -wide, wide) * ss(z, .36, .47); put('jaw', top * jaw); top = top * (1 - jaw)
+    ear = ss(X, .19, .27) * (1 - ss(z, .34, .44)) * ss(y, 1.5, 1.58)
+    for s in SIDES: put('ear' + str(s), top * ear, x * s > 0)
+    put('head', top * (1 - ear)); link = (1 - ss(y, 1.22, 1.33)) * (z > .37) * (X < .055) * (w0['bell'] < .5) * (y > 1.19); W[body] *= 1 - link[body, None]; put('bell', np.maximum(w0['bell'] * rest, link * body)); tb = ss(-z, .38, .52); put('tail', w0['tail'] * rest * (1 - tb)); put('tailB', w0['tail'] * rest * tb)
+    for s in SIDES:
+        k = str(s); m = np.array([s, 1, 1]); q = P * m
+        for n in ('hip', 'knee', 'arm', 'elbow'): put(n + k, limb[n + k] * rest)
+        f = limb['foot' + k] * rest; t = ss(q[:, 2], .14, .25) * (1 - ss(y, .16, .22)); put('foot' + k, f * (1 - t)); put('toe' + k, f * t)
+        hand = limb['hand' + k] * rest; far, who = [], []
+        for a, b in (*CLAWS, THUMB):
+            a, b = np.array(a), np.array(b); d = (b - a) / np.linalg.norm(b - a); u = (q - a) @ d; off = np.linalg.norm(q - a - np.clip(u, 0, 9)[:, None] * d, axis=1); far.append(off); who.append(ss(u, -.05, .05))
+        far = np.array(far); best = far.argmin(0); left = hand.copy()
+        for i, n in enumerate([f'claw{i}' for i in range(3)] + ['thumb']): v = hand * who[i] * (best == i) * (1 - ss(far[i], .09, .13)); put(n + k, v); left -= v
+        put('hand' + k, left)
+    # soften the joins a little along the surface, so no edge is torn between two joints
+    M = np.zeros((len(U), len(NAMES))); cnt = np.zeros(len(U)); np.add.at(M, same, W); np.add.at(cnt, same, 1); M /= cnt[:, None]; keep = I['bell']; bell = M[:, keep] > .05
+    e = np.unique(np.sort(np.concatenate([same[T][:, [0, 1]], same[T][:, [1, 2]], same[T][:, [2, 0]]]), 1), axis=0); e = e[(e[:, 0] != e[:, 1]) & ~(bell[e[:, 0]] | bell[e[:, 1]])]
+    for _ in range(3):
+        S = M.copy(); n = np.ones(len(U))
+        for a, b in (e.T, e.T[::-1]): np.add.at(S, a, M[b]); np.add.at(n, a, 1)
+        M = .5 * M + .5 * S / n[:, None]
+    W = M[same]; order = np.argsort(-W, 1)[:, :4]; wt = np.take_along_axis(W, order, 1); wt[wt < .01] = 0; wt /= wt.sum(1, keepdims=True); order[wt == 0] = 0
+    return dict(P=P, N=old.n, UV=old.uv, T=T, J=order, W=wt)
 if __name__ == '__main__':
     M = build(); out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
-    json.dump(dict(names=NAMES, parents=PAR, rest=REST.tolist(), p=M['P'].round(5).ravel().tolist(), n=M['N'].round(4).ravel().tolist(), uv=M['UV'].round(5).ravel().tolist(), idx=M['T'].ravel().tolist(), j=M['J'].ravel().tolist(), w=M['W'].round(4).ravel().tolist()), open(out / 'mesh.json', 'w'))
+    json.dump(dict(names=NAMES, parents=PAR, rest=REST.tolist(), p=M['P'].round(5).ravel().tolist(), n=np.round(M['N'].astype(float), 4).ravel().tolist(), uv=np.round(M['UV'].astype(float), 5).ravel().tolist(), idx=M['T'].ravel().tolist(), j=M['J'].ravel().tolist(), w=M['W'].round(4).ravel().tolist()), open(out / 'mesh.json', 'w'))
     print(len(M['P']), 'corners', len(M['T']), 'triangles', len(NAMES), 'joints', M['P'].min(0), M['P'].max(0))
