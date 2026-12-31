@@ -26,6 +26,8 @@ vec3 tap(float x,float y){
 void main(){
   vec3 c=tap(-1.,-1.)+tap(1.,-1.)+tap(-1.,1.)+tap(1.,1.);
   c=c*.125+(tap(-2.,0.)+tap(2.,0.)+tap(0.,-2.)+tap(0.,2.))*.0625+tap(0.,0.)*.25;
+  // What shines out of the picture gives no light, so a lamp that comes over the edge brings its light in bit by bit.
+  if(job==0){ vec2 e=min(st,1.-st); c*=smoothstep(0.,.07,min(e.x,e.y)); }
   gl_FragColor=vec4(c*(job==2?1.1:1.),1.);
 }`;
 export const grading = airTaps + /* glsl */ `

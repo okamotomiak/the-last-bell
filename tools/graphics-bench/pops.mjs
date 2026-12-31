@@ -8,7 +8,7 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ?
 export const WAYS = {
   men:    { play: 'men100', tick: 420, at: [0, 1, 4], dir: [.45, .3, 1], near: 3.2 },
   beasts: { play: 'beasts', tick: 330, at: [0, 1.4, 6], dir: [.45, .3, 1], near: 5 },
-  siege:  { play: 'towers', tick: 640, at: [0, 2.4, 6], dir: [.5, 1, .8], near: 6 /* over the towers, not through one */ },
+  siege:  { play: 'towers', tick: 640, at: [-5.6, 2.4, 13.1], dir: [.6, .7, -.8], near: 7 },
   yard:   { play: 'castle', tick: 940, at: [0, 2, -8], dir: [.7, .45, 1], near: 6 },
   ruins:  { play: 'collapse', tick: 230, at: [0, 1, -1], dir: [.6, .4, 1], near: 4 },
 };
