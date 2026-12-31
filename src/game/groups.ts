@@ -1,6 +1,6 @@
 // Pieces that move as one. Pure functions, like the rest of editing.
 import {
-  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, spanOf, surfaceAt, suspensionError, wireError, isStone, unitError,
+  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, footError, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, spanOf, surfaceAt, suspensionError, wireError, isStone, unitError,
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
@@ -111,7 +111,9 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
   const moved = mine.map(p => ({ ...p, ...at(p.x, p.z), yaw: (p.yaw + yaw + 360) % 360 }));
 
   // Whatever stood on the ground or on something else has to stand on something level again.
-  const gap = mine.map(p => p.y - restY(p, rest, sc.terrain)), low = Math.min(...gap), feet = gap.map(g => g < Math.max(low, 0) + 0.05);
+  // A plate left hanging on its own comes down onto whatever is below.
+  const drops = mine.length === 1 && !!footError(mine[0], bp.pieces, sc.terrain);
+  const gap = mine.map(p => (drops ? 0 : p.y - restY(p, rest, sc.terrain))), low = Math.min(...gap), feet = gap.map(g => g < Math.max(low, 0) + 0.05);
   const rise = moved.map((p, i) => r3(restY(p, rest, sc.terrain) - (mine[i].y - gap[i]))).filter((_, i) => feet[i]);
   let error: string | null = null;
   if (Math.max(...rise) - Math.min(...rise) > 0.04) error = 'The group needs level ground';
@@ -125,6 +127,8 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
     if (yaw && p.gear) p.gear = remapGear(p.gear, new Map(bp.pieces.map(q => [q.id, q.id])), new Map(bp.fastenings.map(f => [f.id, f.id])), ([x, y, z]) => { const [u, v] = spin(x, z); return [u, y, v]; });
     if (!by.lift && feet[i] && low < 0.05 && isStone(p.kind) && p.y - sizeOf(p)[1] / 2 - surfaceAt(p.x, p.z, rest, sc.terrain) > 0.04) error ??= 'Part of the base hangs over the edge';
     error ??= placementError(p, p.mounted ? pieces : rest, sc, bp.rubble);
+    // A move that would leave a fitting in midair says so now, not when the siege should start. One that hung there before may go anywhere.
+    if (p.gear && !footError(mine[i], bp.pieces, sc.terrain)) error ??= footError(p, pieces, sc.terrain);
   });
 
   // Joints inside the group go along unchanged, turned with it. Joints to the rest hold only where the two still touch.

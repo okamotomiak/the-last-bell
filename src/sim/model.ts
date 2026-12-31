@@ -574,6 +574,10 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
     }
   return y + half;
 }
+/** How far a fitting may sit above or below what carries it. The workshop
+ * moves in steps of 2.5 cm, so a part drawn one step up lands right on that
+ * step. The rest is room for rounding when a trap is moved or saved. */
+const SEAT = .03;
 /** A contact switch has its own bracket. Barrels can fall. Other fittings
  * need solid ground or a real supporting piece under their mounting plate.
  * null means self-supported. An empty list means the base is in midair. */
@@ -616,7 +620,7 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || ring(p.gear.kind) || looseGear(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
   if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
-    if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
+    if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - SEAT) return [];
     const legs: Piece[] = [];
     for (const [x, y, z] of trestles(p)) {
       const support = pieces.find(q => {
@@ -629,11 +633,11 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
     }
     return legs;
   }
-  if (base <= groundUnder(shape, terrain) + .025) return null;
+  if (base <= groundUnder(shape, terrain) + SEAT) return null;
   return pieces.filter(q => {
     if (q === p || q.id === p.id || q.inactive || q.gear || q.sling || q.tree || isTrap(q.kind)) return false;
     const host = obb(q);
-    return Math.abs(host.c[1] + aabbHalf(host)[1] - base) <= .025 && overlaps(flat(shape),flat(host));
+    return Math.abs(host.c[1] + aabbHalf(host)[1] - base) <= SEAT && overlaps(flat(shape),flat(host));
   });
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
@@ -1099,23 +1103,26 @@ export function suspensionError(pieces: Piece[]): string | null {
   return null;
 }
 
-/** Reasons a blueprint may be saved but not run. */
-export function runError(b: Blueprint, s: Scenario): string | null {
+/** Why a blueprint may be saved but not run. `id` is the piece to look at. `loose` when taking that one piece away is enough to settle it. */
+export interface RunIssue { error: string; id?: string; loose?: true }
+export function runIssue(b: Blueprint, s: Scenario): RunIssue | null {
   for (const f of b.fastenings) {
-    const issue = hingeError(b.pieces, f, s);
-    if (issue) return issue;
+    const error = hingeError(b.pieces, f, s);
+    if (error) return { error, id: f.a };
   }
   const unsupported = suspensionError(b.pieces);
-  if (unsupported) return unsupported;
+  if (unsupported) return { error: unsupported };
   for (const part of b.pieces) if (part.gear) {
-    const why = footError(part,b.pieces,s.terrain);
-    if (why) return why;
+    const error = footError(part,b.pieces,s.terrain);
+    if (error) return { error, id: part.id, loose: true };
   }
-  if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
-  if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
-  if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
+  const rack = b.pieces.find(p => p.mounted && !hooked(p, b.pieces, s.terrain));
+  if (rack) return { error: 'Reattach or remove the unsupported log roll', id: rack.id, loose: true };
+  if (s.budget !== null && cost(b) > s.budget) return { error: `Over budget by ${cost(b) - s.budget} credits` };
+  if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return { error: `Only ${s.stoneSupply} stones in supply` };
   return null;
 }
+export const runError = (b: Blueprint, s: Scenario): string | null => runIssue(b, s)?.error ?? null;
 /** Drops fastenings whose pieces no longer touch. */
 export function pruneFastenings(pieces: Piece[], f: Fastening[], terrain: Box[]): Fastening[] {
   const t = new Set(contacts(pieces, terrain).map(c => pairKey(c.a, c.b)));
