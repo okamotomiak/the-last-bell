@@ -715,6 +715,9 @@ function diggable(p: Piece, terrain: Box[]): boolean {
   }
   return open > 2;
 }
+/** Where the ground for building ends behind the bell: a little way into the cliff, so that a wall can close up against the rock,
+ * or right at the edge of the land where there is only the sea. */
+export const backOf = (yard: Rect, land?: Scenario['land']) => yard.z0 - (land === 'sea' ? 0 : 1);
 /** How much of a section of moat has to lie inside the build area, m. */
 const REACH = 0.35;
 /** Whether a piece reaches past the ground it may be built on. */
@@ -799,7 +802,7 @@ export function unitError(u: Unit, pieces: Piece[], units: Unit[], s: Scenario):
     return `The yard has room for ${SANDBOX_TEAM_LIMIT} defenders including riders`;
   if (s.convoy && u.z < -7.45) return 'Keep the cart road clear';
   if (s.crew !== undefined && units.filter(v => v.id !== u.id).length >= s.crew) return s.id === 'survival' ? `Your walls shelter ${s.crew}. Build more castle to make room` : `Only ${s.crew} defenders here`;
-  if (u.x < s.yard.x0 || u.x > s.yard.x1) return 'Outside the yard';
+  if (u.x < s.yard.x0 || u.x > s.yard.x1 || u.z < s.yard.z0) return 'Outside the yard';
   if (!inRect(s.build, u.x, u.z) && Math.hypot(u.x - s.bell[0], u.z - s.bell[2]) > s.ring + 1.5 && (!s.watchBell || Math.hypot(u.x-s.watchBell[0],u.z-s.watchBell[2])>s.ring+1.5)) return 'Outside the build area';
   if (waterOf(s, pieces).some(m => inRect(m, u.x, u.z)) && u.y < 0.1) return 'That is in the moat';
   const {size, r, hh} = bodyShape(u.kind);

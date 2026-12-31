@@ -11,7 +11,7 @@ import type { OilSpill } from './traps.ts';
 import {
   DORNAK_RIDERS, raidBodies, parseBlueprint, cleanRig, BUILDINGS, FASTEN_COST, KINDS, SPEC, UNIT_SPEC, isBuilding, placementError, pruneFastenings,
   type Blueprint, type Box, type BuildingKind, type EngineSpec, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Scenario, type Unit, type UnitKind, type V3,
-  hireCount, suspensionError, priceShare, fasteningCost, spanOf } from './model.ts';
+  backOf, hireCount, suspensionError, priceShare, fasteningCost, spanOf } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver, type Supply } from './ammunition.ts';
 import { chief, committed, muster, readCastle, type Castle } from './commander.ts';
@@ -296,7 +296,7 @@ export const LONG: Scenario = {
   id: 'long', version: 1, name: 'The Long Siege', lesson: 'Build while they come', brief: 'Raiders keep coming and never stop. Your village feeds the fight, so build it, guard it and hold the bell.', seed: 1,
   budget: null, thrift: 0, stoneSupply: Infinity, allowed: [...KINDS.filter(k => k !== 'bridge'), ...BUILDINGS], units: ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage', 'villager'],
   duration: Infinity, objective: true, repel: false, rush: 5, terrain: longGround().terrain(),
-  yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -13.5, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
+  yard: { x0: -18, x1: 18, z0: -15, z1: camp }, build: { x0: -15, x1: 15, z0: -16, z1: buildFront }, entry: { x0: -12, x1: 12, z0: camp - 3.5, z1: camp },
   bell: [0, 0, -7], ring: 1.7, markY: 1.1, groups: [], impacts: [], engines: [], weather: { sky: 'day', rain: 0, wind: [1.5, -1] }, starter: null!,
 };
 LONG.starter = newVillage('normal', 1).blueprint;
@@ -304,7 +304,7 @@ const LANDS = new Map<LongMap, Scenario>();
 /** The Long Siege on the ground a village stands on. */
 export const landOf = (map?: LongMap): Scenario => {
   const g = longGround(map); if (g.id === 'pass') return LONG;
-  let s = LANDS.get(g.id); if (!s) LANDS.set(g.id, s = { ...LONG, terrain: g.terrain(), ...(g.moats && { moats: g.moats() }), ...(g.land && { land: g.land }), ...(g.snow && { snow: g.snow }) }); return s;
+  let s = LANDS.get(g.id); if (!s) LANDS.set(g.id, s = { ...LONG, terrain: g.terrain(), ...(g.moats && { moats: g.moats() }), ...(g.land && { land: g.land, build: { ...LONG.build, z0: backOf(LONG.yard, g.land) } }), ...(g.snow && { snow: g.snow }) }); return s;
 };
 export const longScenario = (v: Village): Scenario => ({ ...landOf(v.map), seed: v.seed, village: v });
 

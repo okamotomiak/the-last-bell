@@ -154,8 +154,8 @@ export class Simulation {
     const y = s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, moats = s.moats ?? [];
     this.moats.ground(this.cut(moats));
     // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
-    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
-    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
+    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1), back = Math.min(y.z0, s.build.z0);
+    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 2]], [[right + 0.5, 3, cz], [0.5, 4, hz + 2]], [[cx, 3, back - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth, s.terrain.filter(t => t.as === 'hill'));
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const crag = (c: V3, h: V3, as?: string) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true, step: as === 'step' });

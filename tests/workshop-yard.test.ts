@@ -241,14 +241,14 @@ test('both wave yards fit a saved swinging log beyond the old front and keep the
 
 test('With the yard shown a part may stand anywhere in its build area, and nowhere past it', () => {
   const sc = siegeScenario({ ...SIEGE0, large: true }), centre = { x: 2, z: 1 }, yard = { sc, centre };
-  assert.deepEqual(buildArea(yard), { x0: -18, x1: 14, z0: -7, z1: 6 });
+  assert.deepEqual(buildArea(yard), { x0: -18, x1: 14, z0: -13, z1: 6 });
   // Past the old edge of the grid, just inside the dashed line, as far as it goes on the other side, and on every front corner.
   for (const [x, z] of [[13.75, 4.5], [-17.75, 0], [13.75, 5.75], [-17.75, 5.75]]) {
     const draft = post(x, z);
     assert.equal(outsideError(blank(), draft, yard), null, `${x}, ${z}`);
     assert.equal(yardFit(draft, blank(), sc, centre).error, null, `${x}, ${z}`);
   }
-  for (const [x, z] of [[14, 0], [-18, 0], [0, 6.5], [0, -7.5]]) assert.equal(outsideError(blank(), post(x, z), yard), 'Outside the build area');
+  for (const [x, z] of [[14, 0], [-18, 0], [0, 6.5], [0, -13.5]]) assert.equal(outsideError(blank(), post(x, z), yard), 'Outside the build area');
   // The open grid keeps its own edge while the yard is hidden.
   assert.deepEqual(buildArea(), bench.build);
   assert.equal(outsideError(blank(), post(9.75, 0)), null);

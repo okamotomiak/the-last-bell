@@ -85,7 +85,7 @@ function siegeField(large: boolean) {
   const front = large ? 7 : base.build.z1;
   const camp = raiderCamp(front, large ? 11 : base.entry.x1);
   const yard = { ...(large ? { x0: -14, x1: 14, z0: -11 } : base.yard), z1: camp.entry.z1 };
-  return { yard, build: large ? banked(yard, -6, front) : base.build, ...camp };
+  return { yard, build: large ? banked(yard, front) : base.build, ...camp };
 }
 const SMALL = siegeField(false), BIG = siegeField(true);
 /** The yard and entry strip rocks must fit in. */
