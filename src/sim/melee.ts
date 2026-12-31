@@ -6,6 +6,7 @@ import { isBlade, label } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { AFTER } from './demolition.ts';
 import { able, type Person, type Units } from './units.ts';
+import { mods } from './veterans.ts';
 
 /** Kicks and the knight's existing heavy shove share a recovery window. */
 const recovered = (t: number, u: Person, foe: Person) =>
@@ -61,6 +62,9 @@ export function strike(us: Units, u: Person, f: Person) {
     const n = (u.mem.blows = Number(u.mem.blows ?? 0) + 1);
     const hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * (u.type === 'demolitionist' ? AFTER.hits : 1) * us.combat(u).hit;
     if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut');
+    // A champion's sword goes on into whoever stands beside the first.
+    const second = hit && mods(u.type, u.career).cleave ? us.foe(u, 1.8, o => o !== f && o.state !== 'retreat') : null;
+    if (second) us.hurt(second, 1, u.id, `Struck by ${label(u.id)}`, 'cut');
     const shove = n % 4 === 0 && (!big || recovered(S.tick, u, f));
     if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (shove ? 3.4 : 1.5) : 0.6, u.id);
   }, f);

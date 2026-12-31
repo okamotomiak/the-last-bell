@@ -20,6 +20,7 @@ import { ballistic, hash } from '../../sim/math.ts';
 import { isPlacing, rectOf } from '../editing.ts';
 import { treatment } from '../trials.ts';
 import { Labels, type Tone } from './labels.ts';
+import { CHEER, honoured } from './cheer.ts';
 import { flow, waterAt, clubAt, placeAt, POSE, alive, capLeader, flops, frameAt, headTick, indexOf, joinKind, pose, rootId, since, touched, windAt, type Recording } from '../recording.ts';
 import { onward, ambience, play, heft, preload, sizeHeard, soundOf, strainSound, throat } from '../sound.ts';
 import { heard, shout, shoutOf, yell } from '../voice.ts';
@@ -384,6 +385,7 @@ function runMarks(m: Marks, tag: Tag, r: Recording, tick: number, sel: string | 
     m.ring(x, y + 5.2, z, .26, .075, TONE.chalk, 0, 12);
   }
   const s = r.scenario, ix = indexOf(r), fi = frameAt(r, tick); if (s.objective) for(const b of s.watchBell?[s.bell,s.watchBell]:[s.bell]) { m.ring(b[0], b[1] + 0.035, b[2], s.ring, 0.04, TONE.chalk, 0, 48); const c = capLeader(r, tick,b===s.watchBell); if (c) { const n = Math.ceil(c.p * 48); for (let i = 0; i < n; i++) { const u = (i / 48) * 6.2832 - 1.57, v = ((i + 1) / 48) * 6.2832 - 1.57, q = s.ring - 0.16; m.bar(b[0] + Math.cos(u) * q, b[1] + 0.05, b[2] + Math.sin(u) * q, b[0] + Math.cos(v) * q, b[1] + 0.05, b[2] + Math.sin(v) * q, 0.2, TONE.ember); } tag(b[0], b[1] + 3.2, b[2], `Taking the bell ${Math.round(c.p * 100)}%`, 'danger'); } }
+  const cheer = honoured(r, tick); if (cheer && tick - cheer.at >= CHEER.after) for (const id of cheer.ids) { const k = ix.slot.get(id); if (k !== undefined && alive(r.bodies[k], tick) && pose(r, k, tick, fi, buf)) tag(buf[0], buf[1] + 1.35, buf[2], 'Level up', 'good', true); }
   const village = useGame.getState().ledger;
   if (s.village && village && village.next <= 10 && village.next > 0) {
     tag((s.entry.x0 + s.entry.x1) / 2, 0.6, s.entry.z0, `Wave ${village.coming.n} approaching`, 'danger');

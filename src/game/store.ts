@@ -1,4 +1,4 @@
-import { promote as choose, readCareer } from '../sim/veterans.ts';
+import { specialize, readCareer } from '../sim/veterans.ts';
 import { graphics, isPreset, lower, readFine, type Graphics, type Preset } from './graphics.ts';
 import { scoreKey, type Army } from '../sim/armies.ts';
 import { earned } from './feats.ts';
@@ -233,7 +233,7 @@ export interface State {
   brink: { survival: SurvivalState | null; long: Long | null };
   /** Starts the lost siege over at wave 1 with that castle, its people and its stores. As practice, at the wave that was lost, and then it never counts as a best. */
   retry: (mode: 'survival' | 'long', practice?: boolean) => void;
-  promote: (id:string,path:number,at:number) => void;
+  promote: (id:string,path:number) => void;
   bespeak: (who: Call) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
@@ -536,16 +536,16 @@ export const useGame = create<State>((set, get) => {
       void enterLong(long).then(() => { set({ playing: false }); say(`Wave ${long.village.wave + 1} again, with the village you had. ${practice ? 'Practice does not count for your best.' : 'Paused, so you can build first.'}`); });
     },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
-    promote: (id,path,at) => {
+    promote: (id,path) => {
       const s = get();
       if (s.ledger && modeOf(s.sid)==='long') {
-        if (order({type:'promote',id,path,at})) saveNow();
+        if (order({type:'promote',id,path})) saveNow();
         return;
       }
       if (!s.sv || s.locked || s.phase!=='build') return;
       const u = s.bp.units.find(x => x.id===id);
       if (!u || u.kind==='villager') return;
-      const career = choose(readCareer(u.career,u.held),path,at);
+      const career = specialize(readCareer(u.career,u.held),path);
       if (!career) return;
       const bp = {...s.bp,units:s.bp.units.map(x=>x===u?{...x,career}:x)};
       remember({sv:{...s.sv,blueprint:bp},bp});

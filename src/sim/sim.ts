@@ -1572,7 +1572,7 @@ export class Simulation {
     const done = (won: boolean, reason: string, id = 'bell') => {
       if (won && s.must) { const m = this.met(s.must); if (!m.got) { won = false; reason = shortOf(s.must, m.now); } }
       const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (this.met(s.goal, frameIntact).got ? 1 : 0) : 0 };
-      this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
+      this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); if (won) this.units.honours(); this.forceFrame = true;
     };
     if (s.objective) {
       const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} captured the bell`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }

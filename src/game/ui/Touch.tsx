@@ -10,7 +10,7 @@ import { player, useGame } from '../store.ts';
 import type { Fighter, UnitKind } from '../../sim/model.ts';
 import { cancelPending, gripsNow, nudgePending, placePending, turnPending } from '../view/editor.tsx';
 import { live } from '../view/live.ts';
-import { steamAt } from '../../sim/steam.ts';
+import { tankOf } from '../tank.ts';
 import { mightAt } from '../../sim/craft.ts';
 import { windOf } from '../../sim/wind.ts';
 import { FormBar, windOfBand } from './Bands.tsx';
@@ -68,7 +68,7 @@ export function Squad() {
     <div className="panel told" role="group" aria-label="Selected squad">
       <header><b><span className="num">{ids.length}</span> {kinds.length > 1 ? 'soldiers' : ids.length > 1 ? one : kinds[0]}</b><B n="close" label="Let them go" go={() => g.set({ sel: null, squad: [] })} /></header>
       {ids.length === 1 && g.rec && (kinds[0] === 'vanguard' || kinds[0] === 'demolitionist') &&
-        <SteamGauge value={steamAt(g.rec.events, ids[0], player.cursor)} />}
+        <SteamGauge {...tankOf(g.rec, ids[0], kinds[0], player.cursor)} />}
       {ids.length === 1 && g.rec && kinds[0] === 'mountainMage' && <MightGauge value={mightAt(g.rec.events, ids[0], player.cursor)} />}
       {ids.length === 1 && g.rec && kinds[0] === 'stealthGrappler' && <GrapplerTools r={g.rec} id={ids[0]} tick={player.cursor} />}
       <button type="button" className="cmd" aria-pressed={charging} onClick={charge}><Icon n="sally" size={22} /><span>{charging ? 'Pick a place' : 'Attack-move'}</span></button>

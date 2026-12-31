@@ -16,7 +16,7 @@ import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
 import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
 import { cinch, dressing } from './firstAid.ts';
-import { braced, act, alike, burden, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
+import { braced, act, alike, burden, cheers, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
 import { CAUGHT, WICK, astraddle, heaves, smaller, thrower, thrownDown, underStone } from './footPoses.ts';
@@ -651,7 +651,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   if (type === 'crossbow') J[SX] = J[SYY] = J[SZ] = J[SR] = 0;
   else if (LOOK[type as keyof typeof LOOK]?.bow) { J[SX] = 0; J[SYY] = -.36; J[SZ] = .3; J[SR] = .15; }
   setGrip(type, code, p, gait, amp, time, seed); special(type, code, p, gait, amp, time, seed); burden.what = '';
-  if (!OWN_BLOWS.has(type)) actionPose(type, code, p); if (flop < .01 && !busy) folk(type, code, p, gait, amp, time, seed);
+  if (!OWN_BLOWS.has(type)) actionPose(type, code, p); if (flop < .01 && !busy) { folk(type, code, p, gait, amp, time, seed); if (act.cue === 'cheer') cheers(amp); }
   if (code === ANIM.sweep && type !== 'siegeGiant') {
     // Plant, load the back leg, then drive the club across chest height.
     // The blow lands at 55% of the recorded swing, as the near side of the club's head touches.

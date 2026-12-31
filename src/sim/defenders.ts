@@ -30,7 +30,7 @@ import { awaken, clear, golemBrain, heart, lies, ROOM, SKIRT, vast } from './gol
 import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
-import { bonus } from './veterans.ts';
+import { mods, GAIN } from './veterans.ts';
 import { formation, plungingShot, VOLLEY_DISTANCE } from './longbow.ts';
 import { aimError, bowReach } from './ranges.ts';
 
@@ -193,13 +193,14 @@ function mage(us: Units, u: Person, due: boolean) {
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);
 function mark(us: Units, u: Person) {
-  const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), list: { id: string; s: number; p: V3; why: string; fallback?: boolean }[] = [];
+  const S = us.sim, want = told(us, u), eye = u.mem.nook ? [shows(u)[0], u.y + 0.62, shows(u)[2]] as V3 : us.eye(u), range = bowReach(u.type, u.y - 0.9, S.weather.rain, u.career), hunts = mods(u.type, u.career).hunts, list: { id: string; s: number; p: V3; why: string; fallback?: boolean }[] = [];
   for (const o of us.list) {
     if (o.side !== 'raid' || o.b.gone || o.state === 'down') continue;
     if (unseen(o, u)) continue;
     const d = dist([o.x, o.y, o.z], eye); if (d > range) continue; let s = d, why = '';
     if (u.type === 'longbow' && d >= VOLLEY_DISTANCE) s -= formation(us, o) * 2;
     if (o.state === 'climb') { s -= 14; why = 'climbing'; } else if (o.mem.job === 'chop' && o.hold) { s -= 10; why = 'at the timber'; } else if (o.mem.job === 'ladder') { s -= 8; why = 'carrying a ladder'; } else if (o.engine) { s -= 5; why = 'working an engine'; } else if (o.type === 'captain') { s -= 7; why = 'giving the orders'; }
+    if (hunts && (o.type === 'captain' || o.engine || o.mem.step === 'ring')) s -= 14;
     if (o.mem.step === 'rope') { s -= 14; why = 'on a rope'; } else if (o.type === 'powderGoblin') { s -= 9; why = 'carrying powder'; } else if (o.mem.step === 'ring') { s -= 14; why = 'calling up the dead'; }
     if (o.type === 'zombear') { s -= 9; why ||= 'a zombie bear'; }
     if (o.state === 'capture') { s -= 20; why = 'at the bell'; } if (o.state === 'retreat') s += 25; if (o.state === 'fallen') s += 6; if (o.type === 'shield') s += 5; if (u.mem.mark === o.id) s -= 2; if (want === o.id || (o.engine && want === o.engine)) { s -= u.mem.attack ? 200 : 40; why = 'as ordered'; }
@@ -294,11 +295,11 @@ function man(us: Units, u: Person): boolean {
 const WIPES = 90, RISES = 52;
 interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse'; tie?: Tie; s: number; c: number }
 function mason(us: Units, u: Person, due: boolean) {
-  const S = us.sim, n = S.nav, t = S.tick, foe = facing(us, u, 1.3, o => o.state !== 'retreat');
+  const S = us.sim, n = S.nav, t = S.tick, skill = mods('mason', u.career), foe = facing(us, u, 1.3, o => o.state !== 'retreat');
   if (foe) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(foe)}`); u.mem.prog = 0; return strike(us, u, foe); }
   if (t < Number(u.mem.admire ?? 0)) { us.root(u); const k = t - Number(u.mem.admire) + 3 * HZ; /* on his knee over the work he wipes his brow, then he gets up off it: see reinforcePoses.ts */ u.pose = k < WIPES + RISES && u.mem.filledAt !== undefined ? ANIM.work : 0; if (u.pose) u.poseT = k < WIPES ? .249 * k / WIPES : .25 + .249 * (k - WIPES) / RISES; return; }
   if (due) {
-    const scared = close(us, u, 3.5) ?? us.foe(u, 6, o => o.type === 'zombear'), B = S.s.bell;
+    const scared = close(us, u, skill.bold ? 2 : 3.5) ?? us.foe(u, 6, o => o.type === 'zombear'), B = S.s.bell;
     if (scared && !us.perched(u)) { u.mem.work = null; us.quit(u); job(us, u, 'flee', 'return', `Keeping away from ${label(scared.id)}`); walk(us, u, B[0] + (u.x > B[0] ? 1.2 : -1.2), B[2] + 0.8, 0.4, 'Getting clear'); return; }
     if (called(us, u) || u.mem.march) { u.mem.work = null; us.quit(u); if (post(us, u, 'On watch') || !u.mem.sent) return; }
     const hole = S.units.saps.live().length && !us.perched(u) ? S.units.saps.reach(u) : null; if (hole) { if (u.mem.fills !== hole.h.id) { u.mem.fills = hole.h.id; u.mem.work = null; us.quit(u); } u.mem.job = 'fill'; walk(us, u, n.x(hole.c), n.z(hole.c), .15, 'Going to fill in the hole', 1); if (Math.hypot(n.x(hole.c) - u.x, n.z(hole.c) - u.z) > .4) return us.note(u, 'repair', 'Going to fill in the hole'); }
@@ -307,15 +308,19 @@ function mason(us: Units, u: Person, due: boolean) {
   }
   if (u.mem.job === 'fill') {
     const h = S.units.saps.live().find(k => k.id === u.mem.fills); if (!h) { u.mem.job = ''; u.mem.fills = null; us.go(u, null); return; } if (!u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > .4) return;
-    us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, 1 + .2 * bonus(u.career, 0))) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
+    us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, 1 + GAIN.mend * skill.mend)) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
   }
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair; u.mem.mends = w.b.id;
-  if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, .25*(1+.25*bonus(u.career,1)), u.id); if (w.b.fire < 0.02) { us.service(u,true); u.mem.job = ''; } return; }
-  const quick = 1+.2*bonus(u.career,0), p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
-  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { us.service(u); S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
+  if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, .25 * (1 + GAIN.water * skill.water), u.id); if (w.b.fire < 0.02) { us.service(u,true); u.mem.job = ''; } return; }
+  const quick = 1 + GAIN.mend * skill.mend, p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
+  if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { us.service(u); if (skill.mends) mendAround(S, w.b); S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', w.tie!.a ? `Tying ${label(w.b.id)} back in place` : `Digging ${label(w.b.id)} back into the ground`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
-  us.service(u); S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
+  us.service(u); if (skill.mends) mendAround(S, w.b); S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
+}
+/** A master builder leaves the pieces round his work sounder too. */
+function mendAround(S: Simulation, at: Body) {
+  const p = S.pos(at); for (const b of S.bodies) if (b !== at && !b.gone && isPiece(b) && b.wear > 0 && b.wear < 1 && dist(S.pos(b), p) < 3) b.wear = Math.max(0, b.wear - .3);
 }
 const works = new WeakMap<Person, Work>();
 /** Still where it was built. */

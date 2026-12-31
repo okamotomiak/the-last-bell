@@ -21,7 +21,7 @@ import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { STEP, type Shape } from '../../sim/formations.ts';
 import { fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
-import { XP, grade } from '../../sim/veterans.ts';
+import { CHOICE, XP, grade } from '../../sim/veterans.ts';
 import { bodyShape } from '../../sim/roster.ts';
 import { FUSE } from '../../sim/fuse.ts';
 import { LIFE } from '../../sim/smoke.ts';
@@ -1108,12 +1108,12 @@ add('lead', 'formations', 'Groups and formations', 'group', [['Shapes', String(s
   bad: ['Powder goblins love a close rank. Spread out when one comes', 'Turn the front toward the enemy. A wall is weak from behind', 'Narrow ground makes the ranks shorter and deeper'], also: ['pikeman', 'guard', 'powderGoblin', 'promotions'],
   know: { text: 'At Falkirk in 1298 William Wallace drew up his Scottish spearmen in a ring called a schiltron, behind stakes and ropes. It took archers and horsemen working together to break it.', source: 'Wikipedia, Schiltron', url: 'https://en.wikipedia.org/wiki/Schiltron' },
 });
-add('lead', 'promotions', 'Promotions', 'star', [['First promotion', `${XP[1]} XP`], ['Highest level', `${XP.length}, at ${XP.at(-1)} XP`], ['Ranks', [...new Set(XP.map((_, i) => grade(i + 1)))].slice(1).join(', ')], ['Works in', 'The Long Siege and Survival']], {
-  what: 'Soldiers who live through a fight learn from it. Each new level lets you choose what they get better at.',
-  how: ['XP comes from what somebody does: bringing raiders down, helping with it, and repairs for a mason. Bigger raiders give more, and their pages say how much.', 'Every kind of soldier has three paths. An archer can aim better, shoot faster or shoot farther. A guard can block more, strike faster or hit more often.', 'Taking the same path again makes it stronger. After the third time each step adds half as much.'],
-  steps: ['Open Company between waves, or while the Long Siege is paused.', 'Pick someone with a promotion waiting. They are at the top of the list.', 'Read what each path gives and choose one. The panel then goes on to the next defender.'],
+add('lead', 'promotions', 'Promotions', 'star', [['First promotion', `${XP[1]} XP`], ['Specialty', `Level ${CHOICE}, at ${XP[CHOICE - 1]} XP`], ['Highest level', `${XP.length}, at ${XP.at(-1)} XP`], ['Ranks', [...new Set(XP.map((_, i) => grade(i + 1)))].slice(1).join(', ')], ['Works in', 'The Long Siege and Survival']], {
+  what: 'Soldiers who live through a fight learn from it. Each new level makes them better by itself, and once in their life you choose a specialty for them.',
+  how: ['XP comes from what somebody does: bringing raiders down, helping with it, and repairs for a mason. Bigger raiders give more, and their pages say how much.', 'Levels 2 to 5 come without asking. An archer aims better, then shoots farther, then faster. Guards, knights and pikemen also last longer before they tire, and dwarves get more steam.', `At level ${CHOICE} you choose one of two specialties, and it is for good. An archer becomes a Marksman or takes up Volley. Each has a price: a Marksman shoots slower, and Volley is less accurate.`, `The levels after that suit the specialty. Level ${XP.length} brings an ability nobody else has.`],
+  steps: ['Open Company between waves, or while the Long Siege is paused.', 'Whoever can choose a specialty is at the top of the list.', 'Read what both do and what they cost, then choose one. The panel goes on to the next defender.'],
   good: ['Keeping a few people alive for a long time', 'Archers with a view of the whole field, who earn quickly', 'A guard who holds the gate every wave'],
-  bad: ['A soldier who falls takes everything learned along', 'Promotions wait until you choose them. Look before each wave'], also: ['archer', 'guard', 'mason', 'formations'],
+  bad: ['A soldier who falls takes everything learned along', 'A specialty waits until you choose it, and so do the levels after it. Look before each wave'], also: ['archer', 'guard', 'mason', 'formations'],
   know: { text: 'A knight took years to make. A boy could start as a page at seven or ten, became a squire at about fourteen, and was made a knight between eighteen and twenty-one.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/article/1240/how-to-become-a-medieval-knight' },
 });
 
