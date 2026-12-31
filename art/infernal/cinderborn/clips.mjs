@@ -8,7 +8,7 @@ if(process.argv[1]===new URL(import.meta.url).pathname){const out={};
  for(const [name,[move,n,seconds,round]] of Object.entries(CLIPS)){const f=Array.from({length:round?n+1:n},(_,i)=>M[move](i/(round?n:n-1))),tracks={};
   for(const j of names){const t={},q=f.map(p=>p.q[j]),o=f.map(p=>p.o[j]),s=f.map(p=>p.s[j]??1);
    // A joint a clip leaves alone is still written, so one move never shows through another.
-   if(name!=='Hit'||q.some(Boolean))t.q=q.flatMap(x=>x?[x.x,x.y,x.z,x.w].map(r):[0,0,0,1]);if(o.some(Boolean)||name!=='Hit'&&/^(base|belly|flame|cheek)/.test(j))t.p=o.flatMap(x=>x?[x.x,x.y,x.z].map(r):[0,0,0]);if(name!=='Hit'&&/^(belly|flame|cheek|vent|fuse)/.test(j))t.s=s.flatMap(x=>[r(x),r(x),r(x)]);
+   if(name!=='Hit'||q.some(Boolean))t.q=q.flatMap(x=>x?[x.x,x.y,x.z,x.w].map(r):[0,0,0,1]);if(o.some(Boolean)||name!=='Hit'&&/^(base|belly|fuse|cheek)/.test(j))t.p=o.flatMap(x=>x?[x.x,x.y,x.z].map(r):[0,0,0]);if(name!=='Hit'&&/^(belly|cheek|stem|fuse)/.test(j))t.s=s.flatMap(x=>[r(x),r(x),r(x)]);
    // One picture is enough for what stays still.
    for(const k in t){const w=k==='q'?4:3;if(t[k].every((x,i)=>Math.abs(x-t[k][i%w])<1e-4))t[k]=t[k].slice(0,w)}
    if(Object.keys(t).length)tracks[j]=t}

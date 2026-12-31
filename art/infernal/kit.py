@@ -4,6 +4,7 @@ skinned mesh with named, linear clips will do. See CLIPS.md.
     import sys; sys.path.insert(0, 'art/infernal')
     from kit import Model, euler
     m = Model.old('imp')                               # after: node art/infernal/unpack.mjs imp
+    m.mend()                                           # torn texture on the fitted sculpts, see seams.py. Before anything else
     m.joint('hand-1', 'elbow-1', (-.24, .84, .13))     # another joint, in model coordinates
     m.bind(lambda p, w: ...)                           # change weights: p (n,3), w (n,joints), rows are made to add up to 1
     m.clip('Strike', 30, {'arm-1': {'q': [quaternions]}, 'base': {'p': [offsets from rest]}})
@@ -33,6 +34,10 @@ class Model:
         rows = np.arange(len(m.p))
         for b, w in zip(np.reshape(d['bones'], (-1, 4)).T, np.reshape(d['blend'], (-1, 4)).T): m.w[rows, b.astype(int)] += w
         return m
+    def mend(self):
+        from seams import mend
+        self.p, self.uv, self.idx, self.n, self.w = mend(self.p, self.uv, self.idx.reshape(-1, 3).astype(int), self.n, self.w)
+        self.p, self.uv, self.n = (a.astype(np.float32) for a in (self.p, self.uv, self.n)); self.idx = self.idx.reshape(-1).astype(np.uint32)
     def joint(self, name, parent, at):
         assert name not in self.at and (parent is None or parent in self.at), name
         self.names.append(name); self.parent[name] = parent; self.at[name] = np.asarray(at, float); self.w = np.pad(self.w, ((0, 0), (0, 1)))

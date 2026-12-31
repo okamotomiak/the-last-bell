@@ -146,6 +146,7 @@ export interface Unit {
   gaits?: Gait[];
   acts?: Partial<Record<number, string | Act>>;
   /** seconds from one act to the next. 0 switches at once */ blend?: number;
+  /** false: do not carry a blow through to its end when it kills. For a unit that picks its blows in `move`. */ follow?: boolean;
   /** In place of the ordinary choice of clips. Call `usual(rig, look, unit)` for the cases it does not handle. */
   move?(rig: ClipRig, look: Look): void;
   /** After the clips, for seats, lights, chains, a hand on a thing: change joints freely. rig.solve() has just run and runs again afterwards. */
@@ -182,27 +183,59 @@ export function usual(rig: ClipRig, l: Look, u: Unit = {}) {
   if (l.state === 'fallen') { if (rig.play('Fall', s)) l.standing = true; else rig.play('Idle', 0); return; }
   if (l.state === 'recovering') { if (rig.phase('Rise', clamp((l.tick - l.since) / RISING, 0, 1))) l.standing = true; else rig.play('Idle', 0); return; }
   going(rig, l, u);
-  const own = u.acts?.[l.code], act = typeof own === 'string' ? { ...ACTS[l.code], clip: own } : own ?? ACTS[l.code];
-  if (act) { const c = rig.has(act.clip) ? act.clip : INSTEAD[act.clip] ?? act.clip, whole = rig.seconds(c);
+  const act = which(rig, l.code, u);
+  if (act) { const { clip: c } = act, whole = rig.seconds(c);
     if (act.by === 'time') rig.play(c, l.time, 1, true, act.only); else if (act.by === 'distance') rig.play(c, l.walked / (act.stride ?? 1) * whole, 1, true, act.only); else rig.phase(c, l.phase, 1, act.only); }
-  const hit = l.ago('hurt'); if (hit < rig.seconds('Hit')) rig.add('Hit', hit);
+  follow(rig, l, u); flinch(rig, l);
+}
+function which(rig: ClipRig, code: number, u: Unit): Act | undefined {
+  const own = u.acts?.[code], act = typeof own === 'string' ? { ...ACTS[code], clip: own } : own ?? ACTS[code];
+  return act && { ...act, clip: rig.has(act.clip) ? act.clip : INSTEAD[act.clip] ?? act.clip };
+}
+/** A blow that kills is over for the simulation as it lands. The weapon still has its way to go. */
+function follow(rig: ClipRig, l: Look, u: Unit) {
+  if (l.code !== ANIM.move || u.follow === false) return;
+  const was = l.previous(60); if (!was || was.code !== ANIM.strike && was.code !== ANIM.sweep) return;
+  const act = which(rig, was.code, u); if (!act || act.by && act.by !== 'phase') return;
+  // `at` is found to half a tick and must be the same from every picture
+  const from = Math.round(was.at), end = l.before(from - 1), a = l.then(from - 13), b = l.then(from - 5);
+  if (!end || !a || !b || end.code !== was.code || end.phase < .5 || floored(end)) return;
+  const at = end.phase + (l.tick - from + 1) * clamp((b[8] - a[8]) / 8, .01, .03);
+  if (at < 1) rig.phase(act.clip, at, 1 - T.MathUtils.smoothstep(at, .75, 1), act.only);
+}
+/** Hurt twice within half a second, the first flinch goes on and the next comes on top, so nothing starts over. */
+export function flinch(rig: ClipRig, l: Look) {
+  const whole = rig.seconds('Hit'); if (!whole) return; let e = l.last('hurt');
+  for (let n = 0; e && n < 4 && (l.tick - e.tick) / HZ < whole; n++) {
+    const first = l.before(e.tick - 1)?.last('hurt'), gap = first ? (e.tick - first.tick) / HZ : whole;
+    rig.add('Hit', (l.tick - e.tick) / HZ, .3 + .7 * T.MathUtils.smoothstep(gap, 0, whole)); e = first;
+  }
 }
 function decide(rig: ClipRig, l: Look, u: Unit) { rig.reset(); if (u.move) u.move(rig, l); else usual(rig, l, u); }
+/** On the ground or getting up from it, and which of these. */
+const floored = (l: Look) => l.dead ? 'down' : l.state === 'fallen' || l.state === 'recovering' ? l.state : '';
+const upright = (l: Look) => V.set(0, 1, 0).applyQuaternion(l.turned).y > .8;
 /** The tick at which what it does last changed, if that was within `within` ticks. */
 function changed(l: Look, within: number) {
-  const same = (t: number) => { const a = l.then(t); return !a || floor(a[8] + .001) === l.code && (l.since <= t || !/fallen|recovering|down/.test(l.state)); };
-  let a = max(l.body.born, l.tick - within), b = l.tick; if (a >= b || same(a)) return undefined;
+  const now = floored(l), same = (t: number) => { const o = l.before(t); return !o || floored(o) === now && (now !== '' || o.code === l.code); };
+  // step by step: it may have done something else in between for less than `within`
+  const least = max(l.body.born, l.tick - within); let b = l.tick, a = b - 1;
+  for (;;) { if (a < least) return undefined; if (!same(a)) break; b = a--; }
   while (b - a > .5) { const m = (a + b) / 2; if (same(m)) b = m; else a = m; }
   return { from: a, at: b };
 }
+/** What it does, eased in from what it did before. That may have been easing in itself, so nothing jumps when three acts come in a quarter of a second. */
+function settle(rig: ClipRig, l: Look, u: Unit, deep = 2) {
+  const fade = (u.blend ?? .12) * HZ, turn = deep && l.rec && fade > 0 ? changed(l, fade) : undefined, was = turn && l.before(turn.from);
+  let old: ReturnType<ClipRig['keep']> | undefined;
+  if (was) { settle(rig, was, u, deep - 1); old = rig.keep(); }
+  decide(rig, l, u);
+  // A body drawn tipped over with its capsule and one drawn on its feet are in different places, so they only blend while the capsule is upright.
+  if (old && (was!.standing === l.standing || upright(was!.standing ? l : was!))) rig.ease(old, 1 - T.MathUtils.smoothstep((l.tick - turn!.at) / fade, 0, 1));
+}
 /** The whole pose of one unit, ready to write. */
 export function animate(rig: ClipRig, l: Look, u: Unit) {
-  const fade = (u.blend ?? .12) * HZ, turn = l.rec && fade > 0 ? changed(l, fade) : undefined, was = turn && l.before(turn.from);
-  let old: ReturnType<ClipRig['keep']> | undefined;
-  if (was) { decide(rig, was, u); old = rig.keep(); }
-  decide(rig, l, u);
-  // From lying to its own feet the frame itself changes, so there is nothing to blend with.
-  if (old && was!.standing === l.standing) rig.ease(old, 1 - T.MathUtils.smoothstep((l.tick - turn!.at) / fade, 0, 1));
+  settle(rig, l, u);
   rig.solve(); if (u.finish) { u.finish(rig, l); rig.solve(); }
 }
 /** Where to draw it. */
@@ -213,7 +246,11 @@ export function stand(l: Look, out: T.Matrix4) {
   // It faces the way it did before it went over: the last moment it still stood.
   let face = yaw(l.turned); const down = l.last('down'), fall = l.last('fall'), rose = l.last('recover');
   const fell = l.dead && !(fall && (!rose || rose.tick < fall.tick)) ? down?.tick ?? l.since : fall?.tick ?? l.since, a = Number.isFinite(fell) ? l.then(fell - 1) ?? l.then(fell) : undefined;
-  if (a) face = yaw(Q.set(a[3], a[4], a[5], a[6]));
+  if (a) {
+    // getting up it comes round to where its body faces by then, or it would snap there once up
+    const lay = yaw(Q.set(a[3], a[4], a[5], a[6])), w = l.dead || l.state !== 'recovering' ? 0 : T.MathUtils.smoothstep((l.tick - l.since) / RISING, .4, .95), d = face - lay;
+    face = lay + Math.atan2(Math.sin(d), Math.cos(d)) * w;
+  }
   return out.compose(S.set(x, y, z), Q.setFromAxisAngle(Y, face), FRONT.setScalar(size));
 }
 
