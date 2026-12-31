@@ -1,10 +1,11 @@
 // Pieces that move as one. Pure functions, like the rest of editing.
 import {
-  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, surfaceAt, suspensionError, wireError, isStone, unitError,
+  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, spanOf, surfaceAt, suspensionError, wireError, isStone, unitError,
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
-import { NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
+import { YardCopy } from './trapPlans.ts';
+import { type Wall, NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
 
 type Edit = (b: Blueprint) => Blueprint;
 const r3 = (v: number) => +v.toFixed(3) + 0;
@@ -59,6 +60,36 @@ export function boundsOf(list: Piece[]): OBB {
   const lo: V3 = [Infinity, Infinity, Infinity], hi: V3 = [-Infinity, -Infinity, -Infinity];
   for (const p of list) { const o = obb(p), h = aabbHalf(o); for (const k of [0, 1, 2]) { lo[k] = Math.min(lo[k], o.c[k] - h[k]); hi[k] = Math.max(hi[k], o.c[k] + h[k]); } }
   return { c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2) as V3, h: [0, 1, 2].map(k => (hi[k] - lo[k]) / 2) as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
+}
+// Keep ordinary pieces on the regular brush for snapping, dragging rows and
+// auto-fastening. Assemblies need a single placement with their own joints.
+export function copyBrush(p: Piece, ids: string[], bp: Blueprint, wall: Wall) {
+  const fresh = { ...wall, wide: 1, high: 1, plan: undefined, shape: undefined,
+    postHeight: undefined, round: undefined, deadfall: undefined, swing: undefined };
+  if (ids.length > 1 || p.gear || p.sling || p.cargo) {
+    const set = whole(ids, bp);
+    const pieces = structuredClone(bp.pieces.filter(q => set.has(q.id)));
+    if (pieces.some(q => q.fixed || q.tree)) return 'Leave trees and fixed pieces out of the copy.';
+    const { c, h } = boundsOf(pieces);
+    for (const q of pieces) {
+      q.x -= c[0]; q.y -= c[1] - h[1]; q.z -= c[2];
+      delete q.wear; delete q.warp; delete q.inactive; delete q.motion;
+    }
+    const ties = bp.fastenings.filter(f => fasteningMembers(f).every(id => set.has(id)) &&
+      (!f.rig?.lift || set.has(f.rig.lift)) && (!f.rig?.weight || set.has(f.rig.weight)));
+    const plan = new YardCopy(pieces, structuredClone(ties));
+    return { tool: 'logroll' as const, yaw: 0, roll: null, wall: { ...fresh, plan } };
+  }
+  const { kind, cut, sawn, pitch, spikes, rim, slate } = p;
+  const shape = cut || pitch || spikes || rim ? structuredClone({
+    kind, ...(cut && { cut }), ...(sawn && { sawn }), ...(pitch && { pitch }),
+    ...(spikes && { spikes }), ...(rim && { rim }), ...(slate && { slate }),
+  }) : undefined;
+  return { tool: kind, yaw: p.yaw, roll: p.roll ?? null, wall: {
+    ...fresh, shape, round: p.round, postHeight: p.postHeight,
+    ...(kind === 'roof' && { span: spanOf(p), slate, bare: false }),
+    steps: kind === 'stairs' ? (p.rise ?? 6) : wall.steps,
+  } };
 }
 /** True when these are one group already, no more and no less. */
 export const grouped = (ids: string[], bp: Blueprint) => ids.length > 1 && members(ids[0], bp).length === ids.length && members(ids[0], bp).every(i => ids.includes(i));

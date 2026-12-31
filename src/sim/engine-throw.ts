@@ -16,6 +16,8 @@ import { duck } from './panic.ts';
 import { LOAD, cast, hookFor, table } from './trebuchet.ts';
 import { CLEAR, Siegecraft } from './siegecraft.ts';
 import { burrowed } from './sapping.ts';
+import { ROCK } from './craft.ts';
+import { isMage } from './mountain.ts';
 
 /** How a shot is laid: where it leaves, how fast, for how long it flies, and the kilos in a trebuchet's box. */
 interface Way { from: V3; vel: V3; T: number; load?: number }
@@ -355,6 +357,10 @@ export class Throw {
 
   // ---- in the air ----
   track(b: Body, by: string, acc: V3) { b.rb.setLinearDamping(0); this.air.push({ b, by, acc, vel: arr(b.rb.linvel()), people: 0, hit: 0 }); }
+  /** What is in the air and has not struck anything yet. */
+  flying(): readonly { b: Body; by: string }[] { return this.air.filter(f => !f.hit && !f.b.gone); }
+  /** Something has stopped it on its way: it does not strike anything any more. */
+  drop(b: Body) { this.air = this.air.filter(f => f.b !== b); }
   /** How fast something thrown was going before it struck. */
   speed(b: Body) { return this.air.find(f => f.b === b)?.vel; }
   /** Wind on stones, and bolts kept point first. */
@@ -368,15 +374,15 @@ export class Throw {
   land() {
     const S = this.S, done = new Set<Flying>();
     for (const f of this.air) {
-      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt') S.later(() => S.remove(b)); } continue; }
+      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt' || this.rock(f)) S.later(() => S.remove(b)); } continue; }
       const y = b.rb.translation().y; if (y < -3 || (y < -0.4 && (S.s.moats ?? []).some(m => inRect(m, b.rb.translation().x, b.rb.translation().z)))) { f.hit = S.tick; continue; }
-      const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : 'a rock from above';
+      const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : this.mage(f) ? `a rock from ${label(f.by)}` : 'a rock from above';
       if (bolt && f.people) this.onward(f, from); // already through someone: on through whoever else stands in line
       const c = b.fresh; if (!c || c.J < 20) continue; this.correct(f); const o = S.body(c.by); if (f.hot) { S.fire.spark(c.at, o && isWooden(o) && !o.frame ? o : null, f.by); /* the wet hides on the bell frame hold off sparks */ if (b.kind === 'log') { f.hit = S.tick; b.rb.setLinearDamping(0.6); continue; } }
       if (o?.kind === 'unit') {
-        const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
+        const u = S.units.of(o); if (!u || (!bolt && (b.mass ?? b.rb.mass()) > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
         if (bolt) { this.pierce(f, u, from); b.col.setCollisionGroups(0xfffffffc); continue; } // from here on people are found by hand, below
-        S.units.hurt(u, 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
+        const big = u.mass > 160 && this.rock(f); /* a rock like a head bruises a troll and does not bowl it over */ S.units.hurt(u, big ? 1 : 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0 && !big) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
       }
       if (!bolt && !this.shatter(f)) continue; f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
@@ -407,13 +413,17 @@ export class Throw {
       if (Math.hypot(q[0] + d[0] * k - u.x, q[2] + d[2] * k - u.z) < u.r + 0.08 && Math.abs(y - u.y) < u.hh + u.r) this.pierce(f, u, from);
     }
   }
+  private mage(f: Flying) { const u = this.S.units.find(f.by); return u && isMage(u) ? u : null; }
+  /** One of those a mage breaks out of the ground. They do not last. */
+  private rock(f: Flying) { return f.b.kind === 'boulder' && f.b.rb.mass() <= ROCK.mass + .5 && !!this.mage(f); }
   /** A thrown stone bursts where it strikes: chips fly and cut whoever stands near, the further the harder it came down. False when it only brushed something and is still on its way. */
   private shatter(f: Flying): boolean {
-    const S = this.S, e = this.E.find(f.by); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel') || f.people || f.hot) return true;
-    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000); S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
+    const S = this.S, e = this.E.find(f.by) ?? this.mage(f); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel' && !isMage(e)) || f.people || f.hot) return true;
+    if (this.rock(f)) { if (len(f.vel) > 7) { f.people = 1; S.emit('shatter', f.b.id, `A rock from ${label(e.id)} burst`, S.pos(f.b), { other: e.id }); S.later(() => S.remove(f.b)); } return true; }
+    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && 'last' in e && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000), /* what mages throw is aimed at people, and two together put twice as much into it */ more = isMage(e) ? Math.min(4, Math.floor(blow / 9000)) : 0; S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden) || burrowed(u)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
-      S.units.hurt(u, d < r / 2 && !light ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
+      S.units.hurt(u, d < r / 2 && !light ? 2 + more : 1 + (more >> 1), e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
     }
     return true;
   }

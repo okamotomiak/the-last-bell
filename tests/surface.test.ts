@@ -4,7 +4,7 @@ import * as T from 'three';
 import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
-import { SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
+import { HULK_SKIN, SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
 import { bloodMaps, StainLayer } from '../src/game/view/blood.ts';
 import { ROLES, vary } from '../src/game/view/variety.ts';
 import { samples } from '../src/game/view/warm.ts';
@@ -60,6 +60,16 @@ test('one program for all blades, boards and bows, made before the first of them
   } finally { bloodMaps.tLarge.value = null; }
 });
 
+test('a stand-in for a person is made as people are, and what is made otherwise has another name', () => {
+  const map = new T.Texture(), poses = { value: new T.DataTexture() }; bloodMaps.tLarge.value = map;
+  const made = (row: boolean) => { const m = modelMaterial(new T.MeshStandardMaterial({ map })); animate(m, poses, false, row); vary(m, 'footman', false); return m; };
+  try {
+    const person = made(true), engine = made(false), stand = samples(map, poses)[0].material as T.Material;
+    assert.match(shaderOf(person).vertexShader, /instanceMatrix\[0\]\[0\]/); assert.doesNotMatch(shaderOf(stand).vertexShader, /return gl_InstanceID/, 'a person takes the row from the instance matrix');
+    assert.notEqual(person.customProgramCacheKey(), engine.customProgramCacheKey());
+  } finally { bloodMaps.tLarge.value = null; }
+});
+
 test('a program made ahead is the very one the fighter would have made', () => {
   const map = new T.Texture(), poses = { value: new T.DataTexture() }; bloodMaps.tLarge.value = map;
   try {
@@ -74,4 +84,17 @@ test('a program made ahead is the very one the fighter would have made', () => {
     // and one that finds its row another way has another name, whoever wears it
     const keys = [true, false].map(row => { const m = new T.MeshStandardMaterial(); animate(m, poses, false, row); vary(m, 'footman', false); return m.customProgramCacheKey(); }); assert.notEqual(keys[0], keys[1]);
   } finally { bloodMaps.tLarge.value = null; }
+});
+
+test("a giant's red cloth is not taken for skin, nor his skin for cloth", () => {
+  const step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); }, [a, b, c, d] = HULK_SKIN.map(Number), skin = (red: number) => step(a, b, red) * (1 - step(c, d, red));
+  for (const red of [1.53, 1.69]) assert.ok(skin(red) > .95, `an arm, ${red}`);
+  for (const red of [2.58, 3.48, 4.18]) assert.ok(skin(red) < .01, `the skirt, ${red}`);
+  const s = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant' }))); assert.ok(s.fragmentShader.includes(`smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]},pigment.r`));
+});
+
+test('the relief is read by size alone, and red wool is never leather on a giant', () => {
+  const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'siegeGiant', map: new T.Texture() }))).fragmentShader, from = f.indexOf('vec3 lbX = dFdx(P)'), near = f.slice(from, f.indexOf('float patchy =', from));
+  assert.ok(near.length > 100); assert.doesNotMatch(near, /textureGrad/, 'filtered along the slant it costs a quarter of the whole picture'); assert.equal(near.match(/textureLod\(map,/g)?.length, 3);
+  assert.ok(f.includes(`if (uSort == 3) leather *= 1.-smoothstep(${HULK_SKIN[2]},${HULK_SKIN[3]}`));
 });

@@ -52,6 +52,9 @@ export class Batch {
   fit?: Model;
   /** Fetches the real model. Called once, the first time anything is drawn in this batch. */
   ask?: () => void;
+  private fetch() { if (this.ask) { const { ask } = this; this.ask = undefined; ask(); } }
+  /** Whether the real model is there. Looking counts as drawing: whoever puts something plainer in its place until it is there would never have it fetched otherwise. */
+  get genuine() { this.fetch(); return Array.isArray(this.mesh.material); }
   /** Has a detailed model for closeups. */
   near?: Closeup<Model>;
   /** Shares everybody out over lighter and more detailed models. */
@@ -67,7 +70,7 @@ export class Batch {
   }
   end() {
     this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (!this.n) return;
-    if (this.ask) { const { ask } = this; this.ask = undefined; ask(); }
+    this.fetch();
     this.stain?.end(this.n);
     if (this.crowd?.share(this.n)) return;
     let moved = false; for (const [i, a] of this.at.entries()) if (this.sent[i].send(a, this.n) && !i) moved = true;

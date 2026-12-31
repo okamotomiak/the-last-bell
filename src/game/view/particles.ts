@@ -198,7 +198,7 @@ const pose = (r: Recording, slot: number, tick: number, fi: number, out: Float32
 const stooped = (f: Fate, p: number[]) => { if (f.swung && !f.flung && f.at && !f.seat) { p[0] += Math.sin(f.at[3]) * .24; p[1] -= .14; p[2] += Math.cos(f.at[3]) * .24; } return p; };
 const PATH = new Float32Array(POSE);
 export class Particles {
-  mesh: THREE.InstancedMesh; /** dust and mist, drawn apart so that warm ground seen through them is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
+  mesh: THREE.InstancedMesh; /** all that does not shine, drawn apart so that warm ground seen through it is not taken for fire */ private soft: THREE.InstancedMesh; private sn = 0; private sa: THREE.InstancedBufferAttribute[]; arrows = new Batch(arrowGeo(), { cap: 128 }); private n = 0; private a: THREE.InstancedBufferAttribute[]; private cap = 6000; reduced = false; private fragments = 0; density = 1; /** blood and gore */ gore = false; private buf = new Float32Array(POSE); private trails = new WeakMap<Wound, { fi: number; at: [number, number, number, number][] }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private d = new THREE.Vector3(); private one = new THREE.Vector3(1, 1, 1); private up = new THREE.Vector3(0, 1, 0);
   constructor() {
     const g = new THREE.PlaneGeometry(1, 1), sg = g.clone(), mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
@@ -209,7 +209,7 @@ export class Particles {
     this.soft.onBeforeRender = gl => { smat.blendSrcAlpha = gl.getRenderTarget()?.depthTexture ? THREE.ZeroFactor : THREE.OneFactor; }; // tells the last pass how much it hides, but never makes a hole in the page
   }
   put(type: number, x: number, y: number, z: number, size: number, c: THREE.Color, alpha: number, glow = 0, rot = 0, seed = 0, vx = 0, vy = 0, vz = 0, stretch = 0) {
-    const soft = !glow && (type === PUFF || type >= BILLOW || this.fine /* so many drops over each other would be taken for fire as well */); if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
+    const soft = !glow /* a drop of blood or a chip over something red would be taken for fire as well */; if ((soft ? this.sn : this.n) >= this.cap || alpha <= 0.004 || size <= 0) return; const o = (soft ? this.sn++ : this.n++) * 4, [P, V, C, T] = soft ? this.sa : this.a;
     P.array[o] = x; P.array[o + 1] = y; P.array[o + 2] = z; P.array[o + 3] = size; V.array[o] = vx; V.array[o + 1] = vy; V.array[o + 2] = vz; V.array[o + 3] = stretch; C.array[o] = c.r; C.array[o + 1] = c.g; C.array[o + 2] = c.b; C.array[o + 3] = alpha; T.array[o] = type; T.array[o + 1] = rot; T.array[o + 2] = glow; T.array[o + 3] = seed;
   }
   // Share four recent impacts with the water normal pass. Rebuilt by play()
@@ -457,6 +457,9 @@ export class Particles {
       case 'part': if (e.id.startsWith('golem')) break; this.sparks(p,s,k,5,cGLOW,2.1,.28); this.dust(p, s, k, 8, cDUST, 1.2, 0.8, 0.4); this.chips(p, s, k, 22, cWOOD, 4, 0.07); break;
       case 'trap': if (e.device === 'sand') { const low = [p[0], .2, p[2]]; this.dust(low, s, k, 14, cSAND, 1.5, .5, .4, .5, 1.3); this.chips(low, s, k, 34, cSAND, 3, .035, 0, 1.6); break; } this.dust(p, s, k, 9, cDUST, 0.9, 0.5, 0.4); break;
       case 'down': if (e.id.startsWith('wyvern')) { if (p[1] < 1.6 && (s -= 52 / 60) > 0) this.heap(p, s, k); break; } if (e.id.startsWith('dornak')) { if ((s -= CHEST) > 0) { const low = [p[0], Math.max(.1, p[1] - .95), p[2]]; this.dust(low, s, k, 18, cDUST, 2.6, .95, .6, .6, 1.6); this.chips(low, s, k, this.reduced ? 3 : 14, cDUST, 3, .05); } } else if (p[1] > 0 && !e.id.startsWith('zombear') /* it is still on its feet, and gets its own dust as it lands */) this.dust([p[0], Math.max(0.1, p[1] - 0.7), p[2]], s, k, 6, cDUST, 0.6, 0.4, 0.3); break;
+      case 'heave': { const low = [p[0], Math.max(.05, p[1] - .15), p[2]]; this.dust(low, s, k, this.reduced ? 4 : 14, cDUST, .8, .45, .5, .5, 1.2); this.chips(low, s, k, this.reduced ? 4 : 18, cEARTH, 2.2, .04, 0, 1.4); break; }
+      case 'halt': case 'swerve': this.dust(p, s, k, this.reduced ? 4 : 14, cSTONE, 1.1, .4, .45, -.2, .9); this.chips(p, s, k, this.reduced ? 3 : 12, cSTONE, 1.8, .035); break; /* what was loose on it flies on */
+      case 'settle': { const low = [p[0], Math.max(.05, p[1] - .3), p[2]]; this.dust(low, s, k, 6, cSTONE, .5, .4, .35, .1, .9); break; }
       case 'ignite': this.sparks(p, s, k, 14, cGLOW, 2.4, 0.8, 1); break;
       case 'repair': this.sparks(p, s, k, 6, cMORTAR, 1.8, 0.4); break;
       case 'docked': this.dust(p, s, k, 10, cDUST, 1.3, 0.6, 0.4); this.chips(p, s, k, 8, cWOOD, 2, 0.05); break;

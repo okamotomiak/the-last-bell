@@ -17,6 +17,7 @@ import { SHIELDS } from '../../sim/shields.ts';
 import { RELOAD } from '../../sim/spanning.ts';
 import { CALLS } from '../../sim/survival.ts';
 import { HZ, TUNE } from '../../sim/tune.ts';
+import { MIGHT, ROCK } from '../../sim/craft.ts';
 import { CLAWS } from '../../sim/zombear.ts';
 import { animals, MOUNT, travelsOn, travelSpeed } from './combatBase.ts';
 import { MEASURED } from './powerMeasured.ts';
@@ -32,6 +33,7 @@ export const WEIGHTS = { area: 4, crowd: 3, once: 20, arm: 1.35, reach: 8, pace:
 /** What the tables do not say: harm, how often it lands and the ticks from one to the next, as written in the fight code. */
 export const BLOWS = {
   fists: { harm: 1, hits: .3, every: 84 }, sword: { harm: 1, hits: .66, every: 56 }, longSword: { harm: 2, hits: .66, every: 50 },
+  /** as long as his strength lasts he throws faster, and then as often as it comes back */ rock: { harm: 2, hits: .55, every: MIGHT.pause + MIGHT.heave / MIGHT.perSecond },
   raider: { harm: 1, hits: .6, every: 72 }, bite: { harm: 1, hits: .6, every: 49 }, orc: { harm: 1, hits: .6, every: 62 }, blackKnight: { harm: 2, hits: .6, every: 56 }, /** how often raiders get past a sword arm */ parried: .34,
   pike: { harm: 2, hits: .72, every: 66, reach: 3 }, saddle: { harm: 1, hits: .62, every: 62, reach: 2.05 }, thrust: .62,
   claws: { harm: 3 }, troll: { harm: 2, every: 103, reach: 2.35, arc: 1.234 }, giant: { harm: 2 },
@@ -45,7 +47,7 @@ export const HIDES: Partial<Record<Scored, readonly [arrow: number, blade: numbe
 /** What no number shows, each worth a tenth. */
 export const SKILLS: Partial<Record<Scored, readonly string[]>> = {
   longbow: ['shoots over walls'], guard: ['shoves and topples'], mason: ['repairs joints', 'puts out fires'], knight: ['kicks foes back'], blackKnight: ['kicks foes back'], pikeman: ['stops charges'], griffinKnight: ['stuns on landing'],
-  vanguard: ['hunts giants', 'climbs walls'], demolitionist: ['wrecks engines', 'climbs walls'], reliefCavalry: ['tramples'], giantEagle: ['rescues people from harpies'],
+  vanguard: ['hunts giants', 'climbs walls'], demolitionist: ['wrecks engines', 'climbs walls'], mountainMage: ['stops stones', 'knocks foes down'], reliefCavalry: ['tramples'], giantEagle: ['rescues people from harpies'],
   axeman: ['breaks walls'], ladder: ['brings a ladder'], captain: ['steadies raiders'], torch: ['sets fires'], crew: ['works engines'], sapper: ['digs under walls'], stealthGrappler: ['hides', 'climbs walls'], mountedArcher: ['hard to hit'],
   batSwarm: ['spoils aim'], dornak: ['breaks walls'], orc: ['breaks walls', 'kicks foes back'], troll: ['breaks walls'], golem: ['breaks walls', 'never flees'], powderGoblin: ['blows up walls'], siegeGiant: ['breaks walls', 'throws stones'],
   necromancer: ['raises the fallen'], harpy: ['carries people off'], wyvern: ['tears up engines', 'never flees'], zombie: ['never flees'], zombear: ['climbs walls', 'never flees'],
@@ -62,7 +64,7 @@ function main(k: Scored): number | null {
   switch (k) {
     case 'archer': return shoots('archer', B.bow.archer); case 'crossbow': return shoots('archer', RELOAD, B.bolt); case 'longbow': return shoots('longbow', B.bow.longbow);
     case 'bowman': case 'orcbow': return shoots('bowman', B.bow.raider); case 'mountedArcher': return shoots('mounted', B.bow.saddle);
-    case 'guard': case 'vanguard': return dps(B.sword); case 'demolitionist': return dps(B.sword) * AFTER.hits; case 'knight': return dps(B.longSword); case 'mason': case 'villager': return dps(B.fists);
+    case 'guard': case 'vanguard': return dps(B.sword); case 'demolitionist': return dps(B.sword) * AFTER.hits; case 'mountainMage': return B.rock.harm * B.rock.hits / B.rock.every; case 'knight': return dps(B.longSword); case 'mason': case 'villager': return dps(B.fists);
     case 'pikeman': return dps(B.pike); case 'griffinKnight': return dps({ harm: SPEAR.harm, hits: B.thrust, every: SPEAR.every }); case 'reliefCavalry': return dps(B.saddle);
     case 'warg': return dps(B.bite); case 'orc': return dps(B.orc); case 'blackKnight': return dps(B.blackKnight); case 'zombear': return dps({ ...B.claws, every: CLAWS.every });
     case 'troll': return dps(B.troll); case 'siegeGiant': return dps({ ...B.giant, every: SMASH }); case 'golem': return dps({ harm: B.golem.harm, every: ACT.strike }); case 'dornak': return dps(B.dornak);
@@ -92,7 +94,7 @@ function attack(k: Scored): number {
 function reach(k: Scored): number {
   const B = BLOWS;
   switch (k) {
-    case 'archer': case 'crossbow': return REACH; case 'longbow': return LONGBOW_REACH; case 'bowman': case 'orcbow': case 'mountedArcher': return SIGHT;
+    case 'archer': case 'crossbow': return REACH; case 'mountainMage': return ROCK.reach; case 'longbow': return LONGBOW_REACH; case 'bowman': case 'orcbow': case 'mountedArcher': return SIGHT;
     case 'pikeman': return B.pike.reach; case 'griffinKnight': return SPEAR.reach; case 'reliefCavalry': return B.saddle.reach; case 'troll': return B.troll.reach; case 'siegeGiant': return SWEEPS; case 'golem': return B.golem.reach; case 'dornak': return B.dornak.reach;
     case 'wyvern': return B.wyvern.reach; case 'zombear': return CLAWS.reach; default: return WEIGHTS.arm;
   }
@@ -114,7 +116,7 @@ export interface Power {
   tough: number; attack: number; /** factors, 1 for a footman */ reach: number; move: number; skill: number; skills: readonly string[];
   power: number; cost: number | null; /** power for each credit */ worth: number | null; /** damage a second for each credit, on one target */ harm: number | null; /** share of its test duels won */ duels: number | null;
 }
-const HOME = ['dog', 'bear', 'archer', 'longbow', 'crossbow', 'guard', 'mason', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'villager', 'reliefCavalry', 'giantEagle'];
+const HOME = ['dog', 'bear', 'archer', 'longbow', 'crossbow', 'guard', 'mason', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage', 'villager', 'reliefCavalry', 'giantEagle'];
 function factors(tough: number, attack: number, range: number, speed: number, flies: boolean, skills: readonly string[]) {
   const W = WEIGHTS;
   const reach = 1 + Math.max(0, range - W.arm) / W.reach;

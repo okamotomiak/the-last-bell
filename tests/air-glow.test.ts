@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import * as THREE from 'three';
+import { Particles } from '../src/game/view/particles.ts';
 import { Glow, burning, glow, lanterns, panes } from '../src/game/view/airGlow.ts';
 
 const eye = () => { const c = new THREE.PerspectiveCamera(45, 16 / 9, .15, 900); c.position.set(0, 2, 20); c.lookAt(0, 2, 0); c.updateMatrixWorld(); return c; };
@@ -32,4 +34,26 @@ test('lit panes are found in a shape, at the hours when lamps burn', () => {
   const many = new THREE.InstancedMesh(box.clone(), undefined, 2); many.setMatrixAt(0, new THREE.Matrix4().setPosition(0, 2, 0)); many.setMatrixAt(1, new THREE.Matrix4().setPosition(1, 2, 0));
   burning(many, .5); glow.begin(c); assert.equal(glow.strength, 1);
   many.geometry.setAttribute('iA', new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 0, 0, 0, 1, 0, 0]), 4)); burning(many, .5); glow.begin(c); assert.equal(glow.strength, 0, 'cold coals');
+});
+
+test('a lit pane is told from a fire by how far it lifts alpha, and only its light is held down', () => {
+  const read = (f: string) => fs.readFileSync(new URL('../src/game/view/' + f, import.meta.url), 'utf8'), grade = read('grade.js'), material = read('material.ts');
+  const step = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const [, a, b] = grade.match(/hot=smoothstep\(([.\d]+),([.\d]+),s\.a-1\./)!.map(Number), [, c, d] = grade.match(/1\.-smoothstep\(([.\d]+),([.\d]+),s\.a-1\./)!.map(Number);
+  const lamp = +material.match(/fGlow = c \* uLamp; fLit = ([.\d]+)/)![1] * .1, fire = .1, seen = (lift: number) => step(a, b, lift), held = (lift: number) => 1 - step(c, d, lift);
+  assert.ok(seen(lamp) > .05 && seen(lamp) < .5, 'a lamp has a small halo'); assert.equal(held(lamp), 1);
+  assert.equal(seen(fire), 1); assert.equal(held(fire), 0);
+  const most = +grade.match(/const float LAMPS=([.\d]+)/)![1], shown = (l: number) => l - l * l / (l + most); // as in bloomed
+  assert.ok(shown(.02) > .017, 'one alone keeps nearly all of its light'); for (const l of [1, 10, 1000]) assert.ok(shown(l) < most, 'many together do not add up');
+});
+test('runes keep a thin halo however near they are', () => {
+  const grade = fs.readFileSync(new URL('../src/game/view/grade.js', import.meta.url), 'utf8'), most = +grade.match(/RUNES=([.\d]+)/)![1];
+  assert.match(grade, /g\.g>g\.r\?vec3\([^)]*\)\*\(RUNES\/\(RUNES\+g\.g\)\)/);
+  const shown = (l: number) => l * most / (l + most); assert.ok(shown(.005) > .0045, 'far off they still shine'); let last = 0; for (const l of [.02, .1, 1, 100]) { assert.ok(shown(l) > last && shown(l) < most); last = shown(l); }
+});
+
+test('blood and chips over a red mark are not taken for fire: only what shines is drawn where the glow looks', () => {
+  const mk = () => Array.from({ length: 4 }, () => ({ array: new Float32Array(40) })), fx = Object.assign(Object.create(Particles.prototype), { n: 0, sn: 0, cap: 10, a: mk(), sa: mk() }) as { n: number; sn: number; put: Particles['put'] }, red = new THREE.Color('#a01010');
+  for (const type of [0, 1.8, 2, 3, 5]) fx.put(type, 0, 1, 0, .1, red, 1); assert.deepEqual([fx.n, fx.sn], [0, 5]);
+  fx.put(1, 0, 1, 0, .3, red, 1, 1); fx.put(3, 0, 1, 0, .05, red, 1, .8); assert.deepEqual([fx.n, fx.sn], [2, 5]);
 });

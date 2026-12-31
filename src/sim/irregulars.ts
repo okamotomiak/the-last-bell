@@ -14,6 +14,7 @@ import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, pole, seek, shows
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
+import { mountain, mountainBefore } from './mountain.ts';
 import { chargesBefore, crack } from './fuse.ts';
 import { releaseSmoke } from './smoke.ts';
 import { KNIVES } from './grapplerGear.ts';
@@ -574,8 +575,8 @@ export function rush(us: Units, u: Person): boolean {
 
 // ---- the siege giant ----
 const PALMS = 1.05, CHEST = 2.35, OVER = 4.5;
-const loose = (us: Units, b: Body) => { const S = us.sim; if (b.gone || b.frame || b.fire > .1 || (b.kind !== 'stone' && b.kind !== 'boulder') || (b.kind === 'stone' && !b.shifted) || S.rigged(b)) return false; const p = S.pos(b), m = b.rb.mass(); return m > 25 && m < 1300 && p[1] < 1.1 + S.floor(p[0], p[2], .5) && Math.hypot(...Object.values(b.rb.linvel()) as [number, number, number]) < .6 && !S.links.some(l => l.a === b || l.b === b); };
-const claimed = (us: Units, u: Person, id: string) => us.list.some(o => o !== u && o.type === 'siegeGiant' && o.mem.stone === id && !o.b.gone && o.state !== 'down');
+export const loose = (us: Units, b: Body) => { const S = us.sim; if (b.gone || b.frame || b.fire > .1 || (b.kind !== 'stone' && b.kind !== 'boulder') || (b.kind === 'stone' && !b.shifted) || S.rigged(b)) return false; const p = S.pos(b), m = b.rb.mass(); return m > 25 && m < 1300 && p[1] < 1.1 + S.floor(p[0], p[2], .5) && Math.hypot(...Object.values(b.rb.linvel()) as [number, number, number]) < .6 && !S.links.some(l => l.a === b || l.b === b); };
+export const claimed = (us: Units, u: Person, id: string) => us.list.some(o => o !== u && o.type === 'siegeGiant' && o.mem.stone === id && !o.b.gone && o.state !== 'down');
 /** A keg pushes on every face it can see. A joint takes its share of the push before it lets go, so a loose stone flies, a mortared one spends
  *  most of the push on cracking free, and what stands behind is only hit by what is thrown at it. */
 export function burst(S: Simulation, p: V3, by: string, /** how many kegs' worth */ kegs = 1, /** a side whose own walls it spares */ spares?: 'raid' | 'home') {
@@ -635,7 +636,7 @@ function pitches(us: Units, u: Person, b: Body | undefined): boolean {
     bits.forEach((q, i) => { // a fan as wide as the knot is: each piece at one of them, and none quite where it was meant to go
       const [a, up] = beside(i), r = (n: number) => S.rand(S.tick + u.i * 7, i * 5 + n) - .5, f = near[i % Math.max(near.length, 1)] ?? { x: to[0], y: to[1], z: to[2] }, at: V3 = [hand[0] + a * c, hand[1] + up, hand[2] - a * s];
       q.rb.setTranslation(v(at), true); free(q, Number(m.groups), ballistic(at, [f.x + r(1) * 1.7 + a * c, f.y + r(2) * .8, f.z + r(3) * 1.7 - a * s], Math.max(.35, d / PITCH.pace) * (1 + .3 * r(5)), S.T.gravity)); q.rb.setAngvel({ x: r(4) * 16, y: r(1) * 16, z: r(2) * 16 }, true); });
-    if (bits.length) S.emit('fired', u.id, `${label(u.id)} threw a handful of broken stone`, hand, { other: bits[0].id, spray: Math.atan2(to[0] - hand[0], to[2] - hand[2]) }); m.holds = 0; m.pieces = null;
+    if (bits.length) S.emit('fired', u.id, `${label(u.id)} threw a handful of broken stone`, hand, { other: bits[0].id, spray: Math.atan2(to[0] - hand[0], to[2] - hand[2]) }); m.sent = bits.map(q => q.id).join(' '); m.sentAt = S.tick; m.holds = 0; m.pieces = null;
   } else bits.forEach((q, i) => { const [a, up] = beside(i), w = .5; q.rb.setTranslation({ x: hand[0] + a * w * c, y: hand[1] + up * w, z: hand[2] - a * w * s }, true); q.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); });
   if (k >= TAKES.pitch) { m.step = null; m.scour = S.tick + 50; } return true;
 }
@@ -662,7 +663,7 @@ export function quarry(us: Units, u: Person): boolean {
   }
   if (s === 'hurl' && (b || !m.holds)) {
     const k = deed(us, u, DOES.hurl, TAKES.hurl), p = k / TAKES.hurl; busy(u); us.root(u); u.face = [+m.tx!, 0, +m.tz!]; us.note(u, 'breach', 'Throwing a stone');
-    if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
+    if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); m.sent = b.id; m.sentAt = t; unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
     if (k >= TAKES.hurl) { m.step = null; m.scour = t + 50; } return true;
   }
   if (s === 'grab' && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1; if (u.mem.mows != null && u.mem.swung === t - 1 && armed(u)) return stamp(us, u);
@@ -723,7 +724,7 @@ function target(us: Units, u: Person): V3 | null {
 }
 
 // ---- the necromancer ----
-const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'longbow', 'guard', 'mason', 'crossbow', 'knight', 'blackKnight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
+const FLESH: ReadonlySet<string> = new Set(['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'crew', 'torch', 'archer', 'longbow', 'guard', 'mason', 'crossbow', 'knight', 'blackKnight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage', 'reliefCavalry', 'villager', 'orc', 'orcbow', 'sapper', 'stealthGrappler', 'mountedArcher']);
 const RING = 8, CALLS = 3;
 /** A body that can still get up: somebody who was a person, once, and once only. */
 export const fallenFew = (o: Person) => o.state === 'down' && !o.b.gone && FLESH.has(o.type) && !o.mem.raised && !o.b.animal;
@@ -751,7 +752,7 @@ export function toll(us: Units, u: Person): boolean {
 
 /** Everything that must happen each tick, whoever's turn it is to think. */
 export function irregularsBefore(us: Units) {
-  const S = us.sim, t = S.tick; demolitionBefore(us); chargesBefore(us);
+  const S = us.sim, t = S.tick; demolitionBefore(us); chargesBefore(us); mountainBefore(us);
   for (const l of us.lines.values()) if (!l.gone) { // a rope is only as good as what it hangs from
     const cut = us.list.some(o => o.mem.step === 'rope' && o.mem.ride && o.mem.line === l.by && Number(o.mem.sawn ?? 0) >= 2); if (!cut && holds(us, l)) continue;
     l.gone = cut ? 'cut' : 'loose'; S.emit('drop', l.by, `${label(l.by)}'s rope ${cut ? 'was cut' : 'came loose'}`, l.hook, { line: l.by });
@@ -776,6 +777,6 @@ export function jarred(us: Units, u: Person) {
 }
 /** Returns true while their own trade has them busy. */
 export function irregular(us: Units, u: Person): boolean {
-  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); default: return false; }
+  switch (u.type) { case 'sapper': return us.saps.work(u); case 'stealthGrappler': return grapple(us, u); case 'powderGoblin': return rush(us, u); case 'siegeGiant': { if (u.engine) { if (u.mem.stone) unhand(us, u); return false; } const m = u.mem, own = quarry(us, u); shows(u); if (m.step === 'bear' && u.pose === ANIM.move) u.poseT = PITCH.bears; return own; } case 'necromancer': return toll(us, u); case 'vanguard': return vanguard(us, u); case 'demolitionist': return demolition(us, u); case 'mountainMage': return mountain(us, u); default: return false; }
 }
 

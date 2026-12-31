@@ -13,5 +13,7 @@ export const MEASURED: { on: string; hits: Record<Shooter, number>; aim: Record<
     longbow: [[4, 0.997], [6, 0.903], [8, 0.768], [10, 0.646], [12, 0.539], [14, 0.234], [16, 0.196], [18, 0.154], [20, 0.123], [22, 0.099], [24, 0.081]],
   },
   /** share won of 5,040 duels, eight for each pair, four with either of them in the yard first, a draw counting half */
-  duels: { archer: 0.475, guard: 0.611, mason: 0.123, longbow: 0.409, crossbow: 0.684, knight: 0.739, pikeman: 0.293, griffinKnight: 0.745, vanguard: 0.652, demolitionist: 0.355, footman: 0.279, axeman: 0.271, shield: 0.471, ladder: 0.323, bowman: 0.445, captain: 0.429, blackKnight: 0.727, torch: 0.307, crew: 0.186, dornak: 0.886, sapper: 0.255, stealthGrappler: 0.514, mountedArcher: 0.723, batSwarm: 0.198, orc: 0.393, orcbow: 0.495, warg: 0.487, troll: 0.787, golem: 0.852, powderGoblin: 0.052, siegeGiant: 0.823, necromancer: 0.291, harpy: 0.9, wyvern: 0.868, zombie: 0.209, zombear: 0.743 },
+  duels: { archer: 0.475, guard: 0.611, mason: 0.123, longbow: 0.409, crossbow: 0.684, knight: 0.739, pikeman: 0.293, griffinKnight: 0.745, vanguard: 0.652, demolitionist: 0.355, footman: 0.279, axeman: 0.271, shield: 0.471, ladder: 0.323, bowman: 0.445, captain: 0.429, blackKnight: 0.727, torch: 0.307, crew: 0.186, dornak: 0.886, sapper: 0.255, stealthGrappler: 0.514, mountedArcher: 0.723, batSwarm: 0.198, orc: 0.393, orcbow: 0.495, warg: 0.487, troll: 0.787, golem: 0.852, powderGoblin: 0.052, siegeGiant: 0.823, necromancer: 0.291, harpy: 0.9, wyvern: 0.868, zombie: 0.209, zombear: 0.743,
+    /** measured on December 30, 2026, after the rest: 288 duels, always on the castle's side, the only one he fights on */
+    mountainMage: 0.755 },
 };

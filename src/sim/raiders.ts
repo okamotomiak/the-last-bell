@@ -1,5 +1,6 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
+import { ROCK } from './craft.ts';
 import { findPassages, tryCrawl, type Passage } from './crawling.ts';
 import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
@@ -43,7 +44,7 @@ const WALL_GAP = 3.3, TILE = 1, RANGE = 25, /** square metres a raider wants bet
 export type PlanKind = 'open' | 'chop' | 'clear' | 'fill' | 'ladder' | 'engine' | 'none';
 /** The breach everyone works towards. x, z is the raiders' side of it. */
 export interface Plan { kind: PlanKind; x: number; z: number; id: string | null; eta: number; why: string }
-interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number; /** rolling, or thrown by the raiders themselves, whose crew calls out */ roll: boolean; own: boolean }
+interface Stone { id: string; /** where it lands, and where it first comes down to head height */ x: number; z: number; x0: number; z0: number; eta: number; dx: number; dz: number; /** rolling, or thrown by the raiders themselves, whose crew calls out */ roll: boolean; own: boolean; /** what share of them see it coming at all */ seen: number }
 interface Place { c: number; x: number; z: number; s: number; seen: number }
 type Seen = { l: Lane; at: number };
 
@@ -151,8 +152,8 @@ export class War {
   private watchStones() {
     const S = this.sim, n = S.nav, g = S.T.gravity; this.stones.length = 0;
     for (const b of S.bodies) {
-      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(), sp = Math.hypot(q.x, q.y, q.z); if (p.y < 0.9 && Math.abs(q.y) < 1 && sp > 2 && sp < 8) { this.stones.push({ id: b.id, x: p.x + q.x * 0.7, z: p.z + q.z * 0.7, x0: p.x, z0: p.z, eta: S.tick + 42, dx: q.x / sp, dz: q.z / sp, roll: true, own: b.side === 'raid' }); continue; } /* rolling on */ if (sp < 4) continue; this.us.whizz([p.x, p.y, p.z], 2.2, 0.2, b.id);
-      let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h, roll: false, own: b.side === 'raid' }); break; } }
+      if (b.gone || b.kind !== 'boulder') continue; const p = b.rb.translation(), q = b.rb.linvel(), sp = Math.hypot(q.x, q.y, q.z); if (p.y < 0.9 && Math.abs(q.y) < 1 && sp > 2 && sp < 8) { this.stones.push({ id: b.id, x: p.x + q.x * 0.7, z: p.z + q.z * 0.7, x0: p.x, z0: p.z, eta: S.tick + 42, dx: q.x / sp, dz: q.z / sp, roll: true, own: b.side === 'raid' , seen: 1 }); continue; } /* rolling on */ if (sp < 4) continue; this.us.whizz([p.x, p.y, p.z], 2.2, 0.2, b.id);
+      let x0 = NaN, z0 = 0; for (let t = 0.1; t < 3; t += 0.1) { const x = p.x + q.x * t, z = p.z + q.z * t, y = p.y + q.y * t - (g * t * t) / 2, c = n.cell(x, z); if (y < 2.3 && x0 !== x0) { x0 = x; z0 = z; } if (y < 0.3 || (c >= 0 && y < n.height[c] + 0.2)) { const h = Math.hypot(q.x, q.z) || 1; this.hits.set(b.id, { x, z, at: S.tick }); this.stones.push({ id: b.id, x, z, x0: x0 === x0 ? x0 : x, z0: x0 === x0 ? z0 : z, eta: S.tick + t * HZ, dx: q.x / h, dz: q.z / h, roll: false, own: b.side === 'raid', seen: b.side !== 'home' ? 1 : b.rb.mass() <= ROCK.mass + .5 || b.parent?.startsWith('mountainMage') ? .35 : 1 }); break; } }
     }
   }
   /** Rebuilds the danger maps. `hot` keeps everything except archers, for choosing where to stand. */
@@ -282,7 +283,7 @@ export class War {
     const S = this.sim, t = S.tick, n = S.nav; if (u.state === 'dodge' && t < (u.mem.until as number)) return true; if (u.hold > 8) return false; // caught fast
     let x = 0, z = 0, r = 0, until = 0, what = '', dx = 0, dz = 0, roll = false;
     for (const s of this.stones) { // they need to notice, and some are slow about it
-      const left = s.eta - t, q = hash(u.seed, s.id.length * 31 + (+s.id.split('-')[1] || 0)); if (left > 72 || left < 8 || (!s.roll && !(s.own && u.side === 'raid') && (q > 0.88 || left > 70 - q * 40))) continue;
+      const left = s.eta - t, q = hash(u.seed, s.id.length * 31 + (+s.id.split('-')[1] || 0)); if (left > 72 || left < 8 || (!s.roll && !(s.own && u.side === 'raid') && (q > 0.88 || left > 70 - q * 40 || q > s.seen))) continue; // a mage's rock is no bigger than a head, and few see it coming, and his stones come from much nearer than an engine's
       const k = Math.max(0, (u.x - s.x) * -s.dx + (u.z - s.z) * -s.dz), m = Math.min(k, Math.hypot(s.x0 - s.x, s.z0 - s.z)), px = s.x - s.dx * m, pz = s.z - s.dz * m; if (Math.hypot(u.x - px, u.z - pz) > (m > 1 ? 1.1 : 1.7)) continue; // it skims in at head height first
       x = px; z = pz; r = 2.3; until = s.eta + 25; what = s.id; dx = s.dx; dz = s.dz; roll = s.roll; break;
     }

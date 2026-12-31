@@ -25,13 +25,20 @@ export const arrivals = {
   begin() { ready = false; still = 0; after = []; from = performance.now(); },
   /** Whether a picture would only show half of what belongs there. Drawing it all the same would hold up what is still being unpacked. */
   get early() { return !ready && open > 0 && performance.now() - from < PATIENCE; },
+  /** Whether the yard has taken so long that it is shown whatever is still missing. */
+  get late() { return performance.now() - from > 2 * PATIENCE; },
   /** Before each picture of the yard, once everything in it has been put in its place and has asked for what it lacks. */
   drawn() {
-    if (ready || (still = open ? 0 : still + 1) < QUIET) return;
+    if (ready) return; if (open && performance.now() - from >= PATIENCE) for (const go of waiting.splice(0)) go(); // drawn as far as it is there: whoever waited may see it, and the rest comes in as it arrives
+    if ((still = open ? 0 : still + 1) < QUIET) return;
     ready = true; if (typeof performance !== 'undefined') performance.mark('yard-ready'); for (const go of waiting.splice(0)) go(); void work();
   },
-  /** Until the yard is complete, but never longer than `ms`: a slow line must not keep anybody out. */
+  /** Until the yard is drawn, complete or as far as it has come in good time, but never longer than `ms`. */
   until(ms: number) { return ready ? Promise.resolve() : Promise.race([new Promise<void>(r => { waiting.push(r); }), rest(ms)]); },
+  /** For a picture that may have a new yard in it once `soon` is over: says true while there is nothing to see of it, and false when there is. Returns what calls it off. */
+  veil(soon: Promise<unknown>, say: (on: boolean) => void, ms = 20000) {
+    let here = true; void (async () => { await soon; if (here && !ready) { say(true); await arrivals.until(ms); } if (here) say(false); })(); return () => { here = false; };
+  },
   /** Something to do once the yard is complete, one after the other and only while the page is idle. A new yard drops what has not begun. */
   later(job: () => unknown) { after.push(job); if (ready) void work(); },
 };
@@ -42,6 +49,8 @@ async function work() {
 
 /** Whether somebody asked their browser to save data. */
 export const saving = () => !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+/** Whether there is memory to spare for a yard behind the title. Browsers that do not say how much there is get it unless they run on a phone or tablet. */
+export const roomy = () => !saving() && ((navigator as { deviceMemory?: number }).deviceMemory ?? 8) >= 8 && !(typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches);
 const had = new Set<string>();
 /** Brings files into the browser's cache without opening them, so that they are there at once when they are first drawn. Not for somebody who asked their browser to save data. */
 export async function ahead(...urls: string[]) {

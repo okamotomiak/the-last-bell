@@ -425,7 +425,7 @@ const BELLMAN: readonly (readonly [number, SoundName, number, number])[] = [[KNE
 /** The sapper's knees, and his pick on the ground, see sapperMoves.ts. The length of him is heard as anybody's is. */
 const PICKMAN: readonly (readonly [number, SoundName, number])[] = [[.42, 'thud', .3], [.53, 'stick', .5]];
 /** How the beasts among the reinforcements cry out, where a person would: which sound, how loud, how high. */
-const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95], vanguard: ['dwarf-fall', .8, 1], demolitionist: ['miner-fall', .8, 1] };
+const BEASTS: Record<string, readonly [SoundName, number, number] | undefined> = { wyvern: ['screech', 1, .72], griffin: ['eagle', .9, .7], giantEagle: ['eagle', .75, .9], harpy: ['screech', .6, 1.2], batSwarm: ['screech', .12, 2], warhorse: ['roar', .7, .85], bayHorse: ['roar', .6, .95], vanguard: ['dwarf-fall', .8, 1], demolitionist: ['miner-fall', .8, 1], mountainMage: ['miner-fall', .8, .9] };
 /** When its chest strikes the ground, see WyvernRig.fall: it stands a while before it goes over. */
 const wyvernDown = (hit: number, landed: number) => Math.max(hit + 52, landed + 8);
 /** Someone with a voice, on dry land. */

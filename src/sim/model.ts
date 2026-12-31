@@ -13,7 +13,7 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'villager';
+export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'mountainMage' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'blackKnight' | 'crew' | 'torch'
   | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | Helper;
 /** They come with somebody else or answer a call, and are never placed or hired by themselves. */
@@ -272,6 +272,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
   vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Swings behind them to hack at the neck or strikes a limb with both axes. In pairs or threes they pull a giant’s head down, pin its arms or trip a golem. Boards a Dornak to fight its bowmen. Chains attacks and climbs walls while he has steam. Longer pulls cost more.' },
   demolitionist: { cost: 45, name: 'Dwarven demolitionist', hp: 6, blurb: 'Carries one barrel of powder for each wave. Select him in battle and press a siege engine or a raider: his steam cables pull him in beside it, he sets the barrel down with the fuse burning, and the cables drag him clear before it blows up. The blast hurts your own people and walls as well. Afterwards he only has a hand axe.' },
+  mountainMage: { cost: 55, name: 'Dwarven mountain mage', hp: 4, blurb: 'Breaks rocks out of the ground and throws them, picks up fallen stones, and stops a catapult’s stone in the air to send it back. Two of them together stop even a trebuchet’s. Every move takes strength, which comes back while he rests. New rocks come only out of natural ground: on a wall or in a paved court he needs a rock pile beside him. On planks he can do nothing, and he is weak up close.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Finds work where it’s needed, gains skill and helps neighbours survive raids.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -282,6 +283,8 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'longbow' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
+/** Fights from where he stands, with a bow or without one. */
+export const isShooter = (k: string | undefined) => isBow(k) || k === 'mountainMage';
 /** Holds a gap and fights hand to hand. */
 /** On foot in plate with a long sword in both hands, for the castle or against it. */
 export const isKnight = (k: string | undefined) => k === 'knight' || k === 'blackKnight';
@@ -337,7 +340,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', blackKnight: 'Black knight', vanguard: 'Dwarven vanguard', demolitionist: 'Dwarven demolitionist', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', blackKnight: 'Black knight', vanguard: 'Dwarven vanguard', demolitionist: 'Dwarven demolitionist', mountainMage: 'Dwarven mountain mage', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
@@ -818,6 +821,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'longbow' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight' || u.kind === 'vanguard' || u.kind === 'demolitionist') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'mountainMage') return onTop || up < .05 && built.some(q => near(q, 3.5)) ? null : 'A mountain mage fights from the castle. Put him on stone or on the ground beside your walls.';
   if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }

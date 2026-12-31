@@ -1,4 +1,5 @@
 // The yard around the fight: light, sky, land, water, weather and scenery. Built once per challenge, animated by uniforms.
+import { graphics } from '../graphics.ts';
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
 import * as THREE from 'three';
@@ -223,6 +224,8 @@ let iceOf: World | undefined;
 const SLUSH = ['#b9cad5', '#a3b8c6', '#8ea6b6'];
 /** The side of a patch of loose grass that is drawn or left out as one. */
 const GROVE = 20;
+/** On Low the grass is one mesh: what the squares save there is less than their calls cost. */
+const grove = () => graphics.now.detail ? GROVE : Infinity;
 export class World {
   water?: ReturnType<typeof waterSurface>;
   /** Everything that turns a square hole into a bank with water in it. */
@@ -277,7 +280,7 @@ export class World {
   /** Gets the plants and rock on their way together with the kit, though they are only put up after it. */
   hurry() { if (typeof Image === 'undefined') return; void foliageMap(); if (this.scanned) void outcropMap(); }
   /** The parts of the kit that stand about here. */
-  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.castle || this.column ? ['castle' as const] : [])]; }
+  get parts(): import('./field-kit.ts').Part[] { return ['yard', 'land', ...(this.column?.parts ?? (this.castle ? ['castle' as const] : []))]; }
   /** How much of the ground's pictures this country shows. */
   get soils() { const { s } = this, low = chapter(s.id) ? 1.1 : .5; return s.id === 'edrun-tower' ? SOILS.marble : s.terrain.some(t => t.h[1] < low) ? SOILS.steps : s.snow || s.land === 'ice' || s.land === 'sea' ? SOILS.far : SOILS.hills; }
   installKit(kit: import('./retinue.ts').Retinue) {
@@ -305,7 +308,7 @@ export class World {
     if (kit.has('land_grass')) {
       // Preserve the thin blades between rich clumps. Use the same grooming
       // pass for both so late loads never grow through already placed pieces.
-      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), GROVE, { cast: false }));
+      this.detailedGrass = this.spread(new Cells(new THREE.BufferGeometry(), grove(), { cast: false }));
       this.detailedGrass.install(kit.get('land_grass')!);
       this.groom(this.occupied);
     }
@@ -632,7 +635,7 @@ export class World {
       this.junk.push(this.meadow);
     }
     this.tufts = M;
-    this.grassB = this.spread(new Cells(grassGeo(), this.fullFoliage ? GROVE : Infinity /* so few triangles are not worth a draw for each patch */, { cast: false, mat: fxCloth }));
+    this.grassB = this.spread(new Cells(grassGeo(), grove(), { cast: false, mat: fxCloth }));
     this.groom([]);
     // Both the kit and the fallback crag have bevelled lips. Keep the whole
     // footprint on the plateau and leave player-built positions unobstructed.

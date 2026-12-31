@@ -3,6 +3,7 @@
 // Which one it is depends only on where the camera stands now: a picture jumped to is the same as one played up to.
 import * as THREE from 'three';
 import { MeshoptSimplifier } from 'three/addons/libs/meshopt_simplifier.module.js';
+import { BLOCK } from './cutStone.ts';
 import type { Reach } from './cull.ts';
 import { graphics } from '../graphics.ts';
 import type { List } from './lodPack.ts';
@@ -22,7 +23,7 @@ const made = new WeakMap<THREE.BufferAttribute, { index: THREE.BufferAttribute; 
 export function coarser(g: THREE.BufferGeometry, /** whether its material reads a picture by `uv` */ pictured = true, /** whether others join on at its edge, which has to stay as it is */ joined = false): Level[] | undefined {
   const full = g.index; if (!full) return; let r = made.get(full);
   if (!r) {
-    if (full.count < FEW * 3) return; if (!ready) { void waiting.then(() => coarser(g, pictured, joined)); return; }
+    if (full.count < FEW * 3) return; if (g.attributes.aS?.getY(0) === BLOCK) return sawn(g).levels; if (!ready) { void waiting.then(() => coarser(g, pictured, joined)); return; }
     const p = g.attributes.position, off = g.attributes.aOff, n = p.count, P = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) P[i * 3 + k] = p.getComponent(i, k) + (off?.getComponent(i, k) ?? 0);
     // What a corner looks like counts too: wood must not run into iron, nor a lit side into a dark one.
     const of: [string, number[]][] = [['normal', joined ? [.2, .2, .2] : [.06, .06, .06]], ['aCol', [.1, .1, .1]], ['aS', [4, 1, 1, 1]], ['uv', [.3, .3]], ['mixing', [.2, .2, .2, .2]], ['wet', [.2]]], has = of.filter(([k]) => g.attributes[k] && (pictured || k !== 'uv')), weights = has.flatMap(([k, w]) => w.slice(0, g.attributes[k].itemSize)), W = weights.length, L = new Float32Array(n * W);
@@ -39,9 +40,17 @@ export function coarser(g: THREE.BufferGeometry, /** whether its material reads 
     const all = n > 65535 ? new Uint32Array(end) : new Uint16Array(end); let o = 0; for (const l of lists) { all.set(l, o); o += l.length; }
     r = { index: levels.length > 1 ? new THREE.BufferAttribute(all, 1) : full, levels }; made.set(full, r); made.set(r.index, r);
   }
-  if (r.levels.length < 2) return;
+  if (r.levels.length < 2 && !r.cast) return;
   if (g.index !== r.index) { g.setIndex(r.index); g.setDrawRange(0, r.levels[0].count); }
   return r.levels;
+}
+/** How far the worn corner of a cut stone lies inside the box around it, m. */
+const WORN = .05;
+/** A cut stone is a bare cube until the shader rounds its edges, in metres and by the size of the block (cutStone.ts). A simplifier takes the rounding for nothing and
+ *  leaves whole faces lit as if they sloped, so in the picture a block is always drawn in full. Its shadow is that of a box, which its own outermost corners make. */
+function sawn(g: THREE.BufferGeometry) {
+  const tris: number[] = [], n = g.attributes.position.count; for (let a = 0; a < n; a += 16) { const [i, j, k, l] = [a, a + 3, a + 12, a + 15], out = g.index!.getX(a / 16 * 54 + 1) === a + 1; tris.push(...(out ? [i, j, l, i, l, k] : [i, l, j, i, k, l])); }
+  return lend(g, [], [{ error: WORN, tris: Uint32Array.from(tris) }]);
 }
 /** Tells one packing of a model from another: lists of triangles are good only for the very corners they were made of. */
 export function print(g: THREE.BufferGeometry) {

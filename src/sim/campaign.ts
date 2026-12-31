@@ -330,7 +330,7 @@ const abbey = mission(
   [['guard', 2.7, -1.43]],
 );
 const arsenal: Scenario['allowed'] = [...stone, 'block', 'caltrops', 'pit', 'snare', 'oil', 'ballista', 'rocks', 'logroll', 'sand'];
-const garrison: Scenario['units'] = ['guard', 'archer', 'mason', 'longbow', 'crossbow', 'pikeman', 'knight', 'griffinKnight', 'vanguard', 'demolitionist'];
+const garrison: Scenario['units'] = ['guard', 'archer', 'mason', 'longbow', 'crossbow', 'pikeman', 'knight', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage'];
 /** Rock on both sides of the road, this far from its middle. */
 const cliffs = (width: number, y: number) =>
   [-1, 1].map((i) => rock((i * (10 + width)) / 2, -0.35, 10 - width, 6.2, y));

@@ -38,7 +38,9 @@ Layers: `DRAWN` (1) is seen by the camera only. Layer 2, called `CAST` in `lod.t
 
 ## Loading
 
-[[src/game/arrivals.ts|arrivals]] counts what a yard still waits for. The cover stays until it is complete, for six seconds at most. Whatever the first picture needs has to be fetched through `arrivals.hold`, and whatever can wait goes into `arrivals.later`, which works while the page is idle. Equipment is fetched in packs (`public/kit`) by whoever draws it first. [[src/game/view/warm.ts|warm]] makes the shader programs of a battle ahead of time.
+[[src/game/arrivals.ts|arrivals]] counts what a yard still waits for. The cover stays until it is complete: six seconds at most for the files, and twelve for what follows. Under it [[src/game/view/prepare.ts|prepare]] takes what stands in the yard through the graphics card a few things at a time, drawn into a tiny hidden picture, so that the first real picture does not halt the page. Whatever the first picture needs has to be fetched through `arrivals.hold`, and whatever can wait goes into `arrivals.later`, which works while the page is idle. Equipment is fetched in packs (`public/kit`) by whoever draws it first. [[src/game/view/warm.ts|warm]] makes the shader programs of a battle ahead of time, for fighters who are still to come.
+
+While somebody looks at the title, a yard is got ready behind it in the same way (`behind` in the store, `roomy` in arrivals). It is never drawn there. It takes about 230 MB more of textures, so machines with less than 8 GB, touch screens and people who save data get only the files.
 
 ## After a model changes
 
@@ -50,6 +52,8 @@ Do these in this order. Each step reads what the one before it wrote.
 4. **Make its levels again** for a person, a beast or a piece of equipment: `npm i --no-save meshoptimizer && node --experimental-strip-types --no-warnings scripts/make-lods.ts [name]`, with `kit` for the equipment. A list that no longer fits is left alone and the model is drawn whole, which looks right but costs more, so nobody notices without looking.
    Siege machines (`public/siege/`) have a script of their own: `scripts/make-siege-lods.ts [name]`.
 5. **Check:** `tests/lod.test.ts`, `tests/siege-lod.test.ts`, `tests/field-kit.test.ts` and `tests/kit-parts.test.ts`, then `scripts/check-lods.ts` for the outlines.
+
+**Names of shader programs.** Three.js uses one program for all materials with the same `customProgramCacheKey`, whichever was compiled first. Whoever patches a shader adds to the key that is there already and never replaces it, and [[src/game/view/warm.ts|warm]] has to patch its stand-ins exactly as the yard patches the real ones. When it did not, people came out stretched in some battles and not in others, depending on what had loaded first. `tests/warm.test.ts` compares them.
 
 A new shape that shines has to tell `airGlow.ts`, or its glow is cut off. A new material goes through `modelMaterial`, `cutMaterial` or `woodMaterial`, so that it shares a program with the others.
 

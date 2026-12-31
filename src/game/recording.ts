@@ -686,7 +686,7 @@ export class Index {
     return null;
   }
 }
-const LOUD = new Set<EvType>(['chip', 'strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast', 'mine']);
+const LOUD = new Set<EvType>(['chip', 'strain', 'smoulder', 'ruin', 'split', 'fracture', 'release', 'chop', 'splash', 'burnt', 'doused', 'wrecked', 'part', 'trap', 'down', 'ignite', 'repair', 'docked', 'fired', 'slam', 'bellow', 'blast', 'mine', 'heave', 'halt', 'swerve', 'settle']);
 /** Half a golem's stride in metres, see STRIDE_M in view/golem.ts. */
 const PACE = 2.24 * 1.65 / 2;
 const indexes = new WeakMap<Recording, Index>();

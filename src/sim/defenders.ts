@@ -21,6 +21,7 @@ import { irregular, sawRope, unseen } from './irregulars.ts';
 import { reroute } from './travel.ts';
 import { sendUp } from './vanguard.ts';
 import { loaded } from './demolition.ts';
+import { grounded, heaves, isMage, source, trusts } from './mountain.ts';
 import { pikeBrain } from './pikes.ts';
 import { Formations, SHAPES, type Form } from './formations.ts';
 import { loosed, reload, SPAN } from './spanning.ts';
@@ -62,7 +63,7 @@ export function defenderBrain(us: Units, u: Person) {
   if (ledge(us, u, due)) return;
   if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (!isBow(u.type) && sawRope(us, u)) return;
-  if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
+  if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && !trusts(us, u) && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
   if (us.saps.delve(u)) return;
   if (S.realm?.rescue.think(S.realm, u)) return;
   // whoever fights an engine by hand goes at it as a guard does
@@ -83,6 +84,7 @@ export function defenderBrain(us: Units, u: Person) {
   if (isBow(u.type)) archer(us, u, due);
   else if (u.type === 'mason') mason(us, u, due);
   else if (u.type === 'pikeman') pikeBrain(us, u);
+  else if (isMage(u)) mage(us, u, due);
   else if (loaded(u)) bearer(us, u, due);
   else guard(us, u, due);
 }
@@ -179,6 +181,14 @@ function archer(us: Units, u: Person, due: boolean) {
   const f = us.find(m), e = f ? null : S.engines.find(m), pool = f || e ? null : S.body(m), every = ((u.type === 'crossbow' ? SPAN.aim : u.type === 'longbow' ? 3.4 : 2.88) * HZ) / (S.T.fireRate * (S.realm?.knows('fletching') && (u.type === 'archer' || u.type === 'longbow') ? 1.25 : 1)); if (f ? f.b.gone || f.state === 'down' : pool ? pool.gone || pool.aux || pool.fire || !S.orders.fire : !e?.alive) { u.mem.mark = null; return; }
   if (u.goal) us.go(u, null); const at: V3 = f ? [f.x, heart(f) + 0.15, f.z] : S.pos(pool ?? e!.b), fire = S.orders.fire || (!!e && safe(us, at)); if (S.shots.shrouded(us.eye(u), at)) { u.mem.mark = null; us.quit(u); return; } if (u.mem.plunge || !free(us, u) || !shelter(us, u, u.home, m, at)) us.root(u); u.face = at; job(us, u, 'shoot', 'shoot', `${u.mem.plunge ? fire ? 'Rain of fire arrows on' : 'Rain of arrows on' : fire ? 'Fire arrows at' : 'Shooting at'} ${label(m)}${u.mem.why ? `, ${u.mem.why}` : ''}`);
   us.swing(u, every, ANIM.shoot, () => { const d = dist(us.eye(u), at), up = Math.max(0, Math.min(3, u.y - 0.9 - (at[1] - 0.9))); if (us.loose(u, at, f && !f.climb ? f : null, aimError('post', d) * (1 - 0.06 * up), fire, !!u.mem.plunge) && u.type === 'crossbow') loosed(us, u); });
+}
+/** A mountain mage with no stone on its way to him: he throws rocks from where he stands, and with his bare fists he only keeps somebody off him. */
+function mage(us: Units, u: Person, due: boolean) {
+  const S = us.sim, near = facing(us, u, 1.35); if (near) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(near)}`); return strike(us, u, near); }
+  const held = S.orders.holdFire, meets = !!u.mem.march && !!u.mem.fight; if ((u.mem.march && !meets) || (called(us, u) && !us.perched(u))) { if (due && post(us, u, 'On watch')) return; if (u.mem.job === 'post' && u.state === 'return') return; }
+  if (heaves(us, u)) return; const own = held ? null : chased(us, u);
+  if (own && !us.high(u)) { const way = wayTo(us, u, own); if (way && Math.hypot(way[0] - u.x, way[2] - u.z) > 2 * NEARER) { if (due) { u.face = null; walk(us, u, way[0], way[2], 2 * NEARER - .5, 'Getting within reach', .6, way[1]); job(us, u, 'near', 'return', `Getting within reach of ${own.person ? us.name(own.person) : label(own.id)}`); } return; } }
+  if (due) { u.face = null; post(us, u, held ? 'Holding back' : source(us, u) ? 'Listening to the ground' : grounded(us, u) ? 'No loose rock up here. He needs a rock pile beside him' : 'He feels no stone under these planks'); }
 }
 /** No timber of our own close enough to catch. */
 const safe = (us: Units, p: V3) => !us.sim.bodies.some(b => !b.gone && !b.frame && (isPiece(b) || b.kind === 'building') && isWooden(b) && Math.hypot(b.home[0] - p[0], b.home[2] - p[2]) < 3.5);

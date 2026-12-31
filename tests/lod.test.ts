@@ -63,6 +63,11 @@ test('whoever is far away has fewer triangles, and each is drawn once', () => {
   const of = (z: number) => all.filter(h => h.drawn && h.at.some((v, i) => i % 16 === 14 && v === z)).map(h => h.tris); assert.deepEqual(of(0), [whole]); assert.equal(of(-230).length, 1); assert.ok(of(-230)[0] <= whole * .5, `${of(-230)}`); b.dispose();
 });
 
+test('on Low a few people far off do not cost a call of their own, and nobody is drawn coarser for it', () => {
+  const was = graphics.now.detail, at: [number, number, number][] = [[0, 1, 0], [0, 1, -230]], look = (detail: 0 | 1 | 2 | 3) => { graphics.now.detail = detail; const { b, picture } = yard(at); aim(camera(4), 1080); const all = picture().filter(h => h.drawn); off(); b.dispose(); return all; };
+  try { const low = look(0), high = look(2); assert.equal(low.length, 1); assert.equal(low[0].n, 2, 'both are there'); assert.equal(high.length, 2); assert.equal(low[0].tris, Math.max(...high.map(h => h.tris)), 'by the better of the two'); } finally { graphics.now.detail = was; }
+});
+
 test('the same place gives the same picture, whatever was looked at before', () => {
   const at = Array.from({ length: 40 }, (_, i) => [(i % 8 - 4) * 3, 1, -i * 5] as [number, number, number]), a = yard(at), b = yard(at), s = sun(); aim(camera(6), 1080, { sun: s }); const now = a.picture();
   for (const z of [60, -40, 2, 200]) { aim(camera(z, z / 9), 720, { sun: s }); b.picture(); } aim(camera(6), 1080, { sun: s }); assert.deepEqual(b.picture(), now); off(); a.b.dispose(); b.b.dispose();

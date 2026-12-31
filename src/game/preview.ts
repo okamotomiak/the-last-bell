@@ -17,7 +17,8 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const valid = list.filter(x => !x.error), n = valid.length, error = list.find(x => x.error)?.error ?? null;
   if (!n) return { n, error, price: '', detail: '' };
   const swing = valid.find(g=>g.piece?.sling);
-  const rack = moving ? (n > 1 ? n + ' pieces together' : '') : valid[0].assembly ? 'Saved trap · ' + n + ' pieces' : swing?.piece?.sling?.deadfall ? (swing.piece.sling.deadfall === 'chute' ? 'Tips forward' : 'Drops straight down') + ' · Tripwire · Select the deck to change release' : swing ? 'Two anchors · Tripwire · Select the load to change its release' : valid[0].piece?.tree ? 'Select a tree to hang a load' : valid[0].piece?.kind === 'logroll' ? valid[0].piece.mounted ? 'Wall rack · Select and release in battle' : 'Ground rack · Trip line' : '';
+  const copied = valid[0].assembly?.copied;
+  const rack = moving || copied ? (n > 1 ? n + ' pieces together' : '') : valid[0].assembly ? 'Saved trap · ' + n + ' pieces' : swing?.piece?.sling?.deadfall ? (swing.piece.sling.deadfall === 'chute' ? 'Tips forward' : 'Drops straight down') + ' · Tripwire · Select the deck to change release' : swing ? 'Two anchors · Tripwire · Select the load to change its release' : valid[0].piece?.tree ? 'Select a tree to hang a load' : valid[0].piece?.kind === 'logroll' ? valid[0].piece.mounted ? 'Wall rack · Select and release in battle' : 'Ground rack · Trip line' : '';
   const after = (moving ? applyGhost(valid[0], s) : place(valid, s, kind))(bp);
   const prefix = n > 1 && !moving ? `${n} for ` : '';
   if (s.village) {
@@ -42,7 +43,7 @@ export function preview(list: Ghost[], bp: Blueprint, s: Scenario, kind: FastenK
   const left = typeof remaining === 'number' ? Math.floor(remaining) : remaining;
   const change = delta < 0 ? `Refund ${-delta}` : delta === 0 && moving ? 'No charge' : `${delta} credits`;
   const balance = typeof left !== 'number' ? '' : left < 0 ? ` · ${-left} over` : ` · ${left} left`;
-  const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'} ${valid[0].assembly ? 'from plan' : 'added automatically'}` : '';
+  const joints = fees ? `${tied.length} ${material} ${tied.length === 1 ? 'tie' : 'ties'} ${copied ? 'copied' : valid[0].assembly ? 'from plan' : 'added automatically'}` : '';
   const star = !sv && s.budget !== null && spent > s.thrift ? `★ ${spent - s.thrift} over target` : '';
   const detail = [rack, joints, star].filter(Boolean).join(' · ');
   const supply = !moving && valid.some(g => isStone(g.piece?.kind)) &&

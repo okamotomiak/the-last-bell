@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { groundUnder, isBow, type Blueprint, type OBB, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { AIM, SIGHT, aimError, bowReach } from '../../sim/ranges.ts';
+import { ROCK } from '../../sim/craft.ts';
 import { kitOf, shotSpread } from '../../sim/engine-throw.ts';
 import { FAN } from '../../sim/volley.ts';
 import { alive, frameAt, indexOf, pose, POSE, rootId, type Recording } from '../recording.ts';
@@ -17,6 +18,7 @@ const rad = Math.PI / 180;
 const MAN = 0.35;
 
 export function bowFan(type: string, raid: boolean, at: V3, feet: number, rain: number, career?: Unit['career'], rides = false): Fan | null {
+  if (type === 'mountainMage') return { x: at[0], z: at[2], lo: ROCK.near, hi: ROCK.reach, yaw: 0, half: Math.PI, raid, miss: [.3, 1] }; /* a rock is as wide as a head, and he throws it as he would by hand */
   if (!isBow(type)) return null; const who: keyof typeof AIM = type === 'mountedArcher' ? 'saddle' : raid || rides ? 'raid' : 'post', hi = who === 'post' ? bowReach(type, feet - 0.05, rain, career) : SIGHT, miss = (d: number) => d * aimError(who, d) / MAN;
   return { x: at[0], z: at[2], lo: 0, hi, yaw: 0, half: Math.PI, raid, miss: [miss(hi / 2), miss(hi)] };
 }

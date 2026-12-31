@@ -5,7 +5,7 @@ import { mechanismLock } from '../../sim/unlocks.ts';
 import { constructionIssue, priceOf, priceText } from '../../sim/village.ts';
 import { useGame } from '../store.ts';
 import { pickTool } from '../actions.ts';
-import { extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
+import { YardCopy, extractTrap, loadTrapPlans, saveTrapPlan, type TrapPlan } from '../trapPlans.ts';
 import { openDesigner } from '../designMode.ts';
 import { canOpen } from '../designer.ts';
 import { openPlans } from './PlanShelf.tsx';
@@ -120,7 +120,7 @@ export function TrapPicker() {
   const plan = useGame(g => g.wall.plan);
   const supplies = useGame(g => g.ledger);
   const wave = useGame(g => g.sid === 'survival' ? g.sv?.wave : undefined);
-  if (!plan) return null;
+  if (!plan || plan instanceof YardCopy) return null;
   const issue = mechanismLock(plan.pieces, wave) ?? (supplies && constructionIssue(plan, supplies));
   return (
     <div className="choose panel trap-picker">

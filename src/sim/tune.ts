@@ -72,6 +72,7 @@ export interface BodyMeta {
 }
 export type EvType =
   | 'steam' | 'trip'
+  | /** a mage breaks a rock out of the ground, stops the stone `other` in the air, turns it aside or lets it down, and what strength he has left */ 'heave' | 'halt' | 'swerve' | 'settle' | 'might'
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
@@ -90,6 +91,8 @@ export interface SimEvent {
   cloud?: import('./smoke.ts').Cloud;
   smokeBomb?: true;
   steam?: import('./steam.ts').SteamUse;
+  /** What strength that leaves a mage, of 100. */
+  might?: number;
   /** Who, and their orders from the present one on. */
   queue?: { ids: string[]; legs: import('./line.ts').Leg[] };
   /** Which way a giant's handful of broken stone flies. */

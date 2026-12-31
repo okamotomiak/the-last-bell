@@ -207,7 +207,7 @@ if (vBuild < 0.) discard;
     float st = texture(uN, vec3(P.xz * 0.012, P.y * 0.07) + 0.2).r, b = texture(uN, P * 0.35).r, big = texture(uN, P * 0.02 + 0.4).r;
     c *= 0.6 + 0.45 * st + 0.2 * b + 0.25 * big;
     float top = smoothstep(0.62, 0.86, vWN.y + (n - 0.5) * 0.35); c = mix(c, vec3(0.16, 0.175, 0.075) * (0.75 + 0.6 * b), top * 0.85);
-  } else if (s > 7.5 && s < 8.5) { fGlow = c * uLamp; fLit = .28 - dot(fGlow, vec3(1.)); /* a pane lit from behind glows far less than an open flame, see grade.js */ }
+  } else if (s > 7.5 && s < 8.5) { fGlow = c * uLamp; fLit = .3 - dot(fGlow, vec3(1.)); /* a lamp, not a fire: a third of the lift, once its light is added below, see grade.js */ }
   else if (s == 11.) { // straw laid down the slope: vS.y says which way the ridge runs
     float a = vS.y < 0.5 ? P.x : P.z, g = texture(uN, vec3(a * 1.5, P.y * 0.07, seed)).r, h = texture(uN, vec3(a * 0.42, P.y * 0.05, seed + 0.4)).r, b = texture(uN, P * 0.09 + seed).r;
     c *= 0.5 + 0.6 * g + 0.34 * h; c = mix(c, c * vec3(0.78, 0.92, 0.6), 0.75 * smoothstep(0.52, 0.72, b)); c *= 1.0 - 0.75 * smoothstep(0.1, 0.8, wear) * smoothstep(0.5, 0.36, n); fRough = 1.0;
