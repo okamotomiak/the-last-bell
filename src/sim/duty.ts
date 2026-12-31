@@ -1,7 +1,7 @@
 // Orders and post-keeping shared by home infantry and the large creatures.
 // A defensive creature can intercept an attacker, but never plans a breach
 // through its own wall or tries to capture the bell.
-import { chased, wayTo } from './chase.ts';
+import { chased, keepUp, wayTo } from './chase.ts';
 import { able, type Person, type Units } from './units.ts';
 import type { AgentState } from './tune.ts';
 import { label } from './model.ts';
@@ -26,7 +26,7 @@ export function guardApproach(us: Units, u: Person, reach: number) {
   if (own && way) { // told to attack one of them: whoever stands in arm's length on the way comes first
     const f = us.foe(u, reach, o => o.state !== 'retreat' && !o.b.animal), d = Math.hypot(own.x - u.x, own.z - u.z);
     if (f && f !== own.person) { us.go(u, null); u.face = us.at(f); us.note(u, 'fight', 'Facing ' + us.name(f)); return; }
-    u.face = own.person ? us.at(own.person) : us.sim.pos(own.engine!.b); if (d > reach) walk(us, u, way[0], way[2], own.person ? reach * .75 : .3, 'Attacking', .3); else us.go(u, null);
+    u.face = own.person ? us.at(own.person) : us.sim.pos(own.engine!.b); if (d > reach) { walk(us, u, way[0], way[2], own.person ? reach * .75 : .3, 'Attacking', .3); if (own.person) keepUp(us, u); } else us.go(u, null);
     us.note(u, 'fight', `Attacking ${own.person ? us.name(own.person) : label(own.id)}`); return;
   }
   const back = called(us, u), sally = us.sim.orders.sally && !back && !us.perched(u) && !u.mem.held;

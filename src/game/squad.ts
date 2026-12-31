@@ -54,6 +54,8 @@ export function strikeAt(id: string, then?: true): boolean {
   const blown = powder.length > 0 && blowUp(id, powder, then), went = rest.length > 0 && order({ type: 'attack', ids: rest, id, ...(then && { then }), ...(run && { run }) }); if (!blown && !went) return false;
   const p = placeAt(r, b.slot, frameAt(r, player.cursor)); if (p) player.sent = { p, ok: null, text: '', at: performance.now(), foe: id }; if (went) answer(rest.length > 1 ? 'together' : 'go', rest[0]); return true;
 }
+/** Whoever is on the way runs, or walks again. */
+export const hurry = () => { const ids = squadOf(G()); if (!ids.length) return G().say('Select soldiers first.'); if (order({ type: 'run', ids })) play('knock', .25, 0, 1.15); };
 /** Stop, or hold the spot whoever comes near. */
 export const stay = (hold = false) => { const ids = squadOf(G()); if (!ids.length) return G().say('Select soldiers first.'); if (order({ type: 'stay', ids, ...(hold && { hold: true as const }) })) { play('knock', .25, 0, hold ? .8 : .7); answer('ready', ids[0]); } };
 /** Makes the next click an attack on the way there, or calls that off. */

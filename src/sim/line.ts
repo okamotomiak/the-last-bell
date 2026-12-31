@@ -41,6 +41,12 @@ export class Lines {
     }
     if (!ids) this.last.clear(); else for (const i of ids) if (now) this.last.set(i, now); else this.last.delete(i);
   }
+  /** They run from now on, or walk again: what they are at and all they were told to do after it. */
+  hurry(ids: string[], run: boolean) {
+    const pace = (g: Leg): Leg => { if (g.type === 'blast') return g; const { run: _, ...rest } = g; return (run ? { ...rest, run: true } : rest) as Leg; };
+    for (const l of this.list) if (l.ids.some(i => ids.includes(i))) { l.legs = l.legs.map(pace); this.tell(l); }
+    for (const i of ids) { const g = this.last.get(i); if (g) this.last.set(i, pace(g)); }
+  }
   /** Keeps an order for later. False when nobody has anything to finish first, so it can be done at once. */
   add(ids: string[], leg: Leg): boolean {
     const men = this.men(ids), names = men.map(u => u.id); if (!men.length) return false; const old = this.list.filter(l => l.ids.some(i => names.includes(i)));

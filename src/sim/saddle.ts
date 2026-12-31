@@ -198,7 +198,7 @@ function slam(us: Units, u: Person, g: Person, at: V3) {
 }
 const floored = (o: Person) => o.state === 'fallen' || o.state === 'recovering';
 /** Everyone the spear is meant for, on their feet or not. */
-const marks = (us: Units, u: Person, near: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && o.hp > 0 && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && !o.mem.hidden && !o.mem.caught && !o.b.animal && !isMount(o.type) && near(o));
+const marks = (us: Units, u: Person, near: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && o.hp > 0 && !o.b.gone && o.state !== 'down' && (o.state !== 'retreat' || u.mem.attack === o.id) && !o.mem.hidden && !o.mem.caught && !o.b.animal && !isMount(o.type) && near(o));
 /** On the ground the griffin stands on. Whoever lies there has their middle at their feet. */
 const level = (us: Units, g: Person, o: Person) => floored(o) ? Math.abs(o.y - .3 - us.feet(g)) < .9 : Math.abs(us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o) - us.feet(g)) < 1.1;
 /** One thrust after another at whoever is in reach, first of all at those who are down. */

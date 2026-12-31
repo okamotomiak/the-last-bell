@@ -36,6 +36,7 @@ export type IconName = string;
 /** Newer things, drawn here until the woodcut sheet has them. */
 const DRAWN: Record<string, string> = {
   fit: 'M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5zM9 9h6v6H9z',
+  run: 'M2 4h4l7 8-7 8H2l7-8zM11 4h4l7 8-7 8h-4l7-8z',
   drafts: 'M2 5h3v14h12v3H2zM7 2h10l5 5v10H7zm9 2v5h5zM10 9h4V7h-4zm0 5h9v-2h-9z',
   book: 'M1 4Q6 2 11 5v16Q6 18 1 20zm22 0q-5-2-10 1v16q5-3 10-1z',
   keys: 'M1 4h22v16H1zm3 3v2h2V7zm5 0v2h2V7zm5 0v2h2V7zm4 0v2h2V7zM4 11v2h2v-2zm5 0v2h2v-2zm5 0v2h2v-2zm4 0v2h2v-2zM6 15v2h12v-2z',
