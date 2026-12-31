@@ -18,6 +18,17 @@ export const COL = {
 type P3 = [number, number, number];
 export interface Put { c?: string; s?: Surf; /** sort of stone, else common cut stone */ slab?: keyof typeof SLAB; /** grain runs along x, y or z */ ax?: 0 | 1 | 2; /** takes the instance colour */ tint?: boolean; at?: P3; r?: P3; k?: number | P3 }
 const v = new THREE.Vector3(), o3 = new THREE.Vector3(), m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(), col = new THREE.Color();
+/** The normals of loose triangles. The rounded edge of a shape one metre big is nothing but aOff until the shader spreads it out, so there the corners as they will be
+ *  tell which way it faces. Without that its normal has no length, the shader makes no number of it, and every edge is drawn black. */
+export function facing(g: THREE.BufferGeometry) {
+  g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, o = g.attributes.aOff, at = [0, 1, 2].map(() => new THREE.Vector3());
+  for (let i = 0; i < n.count; i += 3) {
+    if (n.getX(i) || n.getY(i) || n.getZ(i)) continue;
+    at.forEach((q, j) => q.set(p.getX(i + j) * 4 + o.getX(i + j), p.getY(i + j) * 4 + o.getY(i + j), p.getZ(i + j) * 4 + o.getZ(i + j)));
+    const [a, b, c] = at; b.sub(a); c.sub(a); b.cross(c).normalize(); for (let j = 0; j < 3; j++) n.setXYZ(i + j, b.x, b.y, b.z);
+  }
+  return g;
+}
 export class Kit {
   get vertices() { return this.pos.length / 3; }
   /** Put on every corner that brings no sway of its own. Buildings use it for their stages, see RISE in material.ts. */
@@ -74,7 +85,7 @@ export class Kit {
   }
   done() {
     const g = new THREE.BufferGeometry(), f = (a: number[], n: number) => new THREE.BufferAttribute(new Float32Array(a), n);
-    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('aCol', f(this.col, 3)); g.setAttribute('aS', f(this.s, 4)); g.setAttribute('aOff', f(this.off, 3)); g.computeVertexNormals(); return g;
+    g.setAttribute('position', f(this.pos, 3)); g.setAttribute('aCol', f(this.col, 3)); g.setAttribute('aS', f(this.s, 4)); g.setAttribute('aOff', f(this.off, 3)); return facing(g);
   }
 }
 const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(); };
@@ -105,8 +116,7 @@ export const ringStoneGeo = () => {
   const geo = stoneGeo(),
     p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) if (p.getZ(i) < 0) p.setX(i, p.getX(i) * taper);
-  geo.computeVertexNormals();
-  return geo;
+  return facing(geo);
 };
 export const stoneGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: '#ffffff', tint: true }, 0.028, true));
 export const brokenGeo = () => kit(k => { // rough face on a cracked stone, pointing +x, unit cross section
