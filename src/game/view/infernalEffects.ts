@@ -9,12 +9,14 @@ import { Batch } from './batch.ts';
 import { linkShape } from './chainArt.ts';
 import type { HostRig } from './infernal.ts';
 import type { ClipRig } from './infernalPlay.ts';
+import { HOOK_AWAY } from './infernal/chainFiend.ts';
 
 const { sin, cos, PI, min, max } = Math;
 const ease = T.MathUtils.smoothstep;
 const Y = new T.Vector3(0,1,0), quarter = new T.Quaternion().setFromAxisAngle(Y,PI/2);
 const M = new T.Matrix4(), Q = new T.Quaternion(), R = new T.Quaternion(), scale = new T.Vector3();
 const start = new T.Vector3(), end = new T.Vector3(), dir = new T.Vector3(), p = new T.Vector3();
+const side = new T.Vector3(), next = new T.Vector3();
 const sampled = new Float32Array(POSE);
 const ttl = 5 * HZ;
 function flat(color: number, opacity: number) {
@@ -138,20 +140,28 @@ export class InfernalEffects {
     }
   }
   private chain(k:number) {
-    // First third casts the hook. The rest of the pull follows the victim's
+    // The hook is off his hand at .14 and bites at a third. It flies in a low
+    // arc with the chain snaking out behind it. Then it comes up taut, and
+    // gives a little between his two hauls. The far end follows the victim's
     // real position, even when a post or another fighter gets in the way.
-    const cast=ease(k,0,1/3);
-    end.lerpVectors(start,end,cast); end.y+=sin(PI*cast)*.42;
+    if(k<HOOK_AWAY)return;
+    const flight=min(1,(k-HOOK_AWAY)/(1/3-HOOK_AWAY)), cast=1-(1-flight)**1.6, jerk=max(0,k-1/3);
+    end.lerpVectors(start,end,cast); end.y+=sin(PI*cast)*.34;
     const length=dir.subVectors(end,start).length();
     if(length<.04)return;
-    Q.setFromUnitVectors(Y,dir.divideScalar(length));
-    const n=Math.ceil(length/.111);
+    dir.divideScalar(length); side.crossVectors(Y,dir).normalize();
+    const n=Math.ceil(length/.111), loose=flight<1 ? .16*(1-.6*flight) : 0;
+    const sag=flight<1 ? .1*length*flight : length*(.012+.05*max(0,sin((k-.64)*PI/.12))*(k>.64 && k<.76 ? 1 : 0));
+    const hum=.035*sin(jerk*150)*Math.exp(-jerk*22);
+    const along=(t:number,out:T.Vector3)=>out.copy(start).addScaledVector(dir,length*t)
+      .addScaledVector(side,loose*sin(t*9-k*46)*sin(PI*t)).addScaledVector(Y,-sag*4*t*(1-t)+hum*sin(PI*t));
     scale.set(1.72,1.72,1.72);
     for(let i=0;i<n;i++){
-      p.copy(start).addScaledVector(dir,length*i/n);
+      along(i/n,p); along(min(1,(i+1)/n),next); next.sub(p).normalize();
+      Q.setFromUnitVectors(Y,next);
       this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
     }
-    this.hook.put(M.compose(end,Q,scale.setScalar(1)));
+    this.hook.put(M.compose(end,Q.setFromUnitVectors(Y,dir),scale.setScalar(1)));
   }
   draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig|ClipRig, world:T.Matrix4, e?:SimEvent) {
     if(code===ANIM.down || tick>=b.died)return;
@@ -177,7 +187,7 @@ export class InfernalEffects {
         }
       }
     } else if(e?.infernal==='hook' && rig.joints.elbow1 && code===ANIM.pull && age<HOOK.ticks && e.other && bodyAt(r,e.other,tick)) {
-      start.set(.5,.72,.17).applyMatrix4(rig.joints.elbow1.matrix).applyMatrix4(world);
+      start.set(.47,.77,.165).applyMatrix4((rig.joints.hand1??rig.joints.elbow1).matrix).applyMatrix4(world);
       end.fromArray(sampled);
       this.chain(age/HOOK.ticks);
     } else if(e?.infernal==='call' && code===ANIM.shoot && age<CALL.ticks && e.other && bodyAt(r,e.other,tick)) {
