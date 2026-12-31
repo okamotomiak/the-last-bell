@@ -64,8 +64,8 @@ test('a second copy rotates world wire ends over 6 m away while retaining local 
   assert.equal(f.rig!.dz, -6.5);
   assert.deepEqual(wirePoints(a, yard, f.rig!), [[2, 0.24, -3.5], [5, 0.24, -3.5]]);
   assert.deepEqual(saved.fastenings[0].rig!.wire, [6.5, -1, 6.5, 2]);
-  const bad = previewTrap(saved, { x: 3, z: 0, yaw: 90 }, bp, yard);
-  assert.ok(bad.error);
+  const bad = previewTrap(saved, { x: 3, z: -6, yaw: 90 }, bp, yard);
+  assert.match(bad.error!, /build area/);
   assert.equal(bad.next, bp);
 });
 

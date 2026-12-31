@@ -9,7 +9,7 @@ import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arri
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
 import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
-  habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
+  backOf, habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
@@ -167,9 +167,10 @@ function endless(seed: number, wave: number): Wave {
 const buildFront = 17;
 const camp = raiderCamp(buildFront, 11);
 export function survivalField(ground: ReturnType<typeof groundOf>) {
+  const yard = { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 };
   return {
     terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
-    yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
+    yard, build: { ...ground.build, z0: backOf(yard), z1: buildFront },
     entry: { ...camp.entry }, bell: [0, 0, -7] as V3, ring: 1.7, markY: 1.1,
   };
 }

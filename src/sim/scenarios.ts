@@ -5,7 +5,7 @@ import { CASTLES } from './challenges/castles.ts';
 import { TRIALS } from './challenges/trials.ts';
 import { plan, row } from './layout.ts';
 import { FIGHTERS } from './roster.ts';
-import { KINDS, type Rect, type Scenario } from './model.ts';
+import { KINDS, backOf, type Rect, type Scenario } from './model.ts';
 export { layout } from './layout.ts';
 
 /** Yards won by a trap of the player's own design. */
@@ -15,7 +15,9 @@ export const CHALLENGES = ['timber', 'steps', 'lean', 'high', 'ladders', 'arch',
 /** How far Sandbox walls may run into the bank past each side of the ground people walk on, so the last piece of a row
  * closes the flank, or for a gate leaves less than anyone can pass. Only the bell and the raider entry need a building setback. */
 export const BANK = 2;
-export const banked = (y: Rect, z0: number, z1: number): Rect => ({ x0: y.x0 - BANK, x1: y.x1 + BANK, z0, z1 });
+export const banked = (y: Rect, z1: number): Rect => ({ x0: y.x0 - BANK, x1: y.x1 + BANK, z0: backOf(y), z1 });
+// Every challenge can be built up to whatever is behind its bell.
+for (const s of [EARLY, LATE, CASTLES, TRIALS].flatMap(l => Object.values(l))) s.build = { ...s.build, z0: backOf(s.yard, s.land) };
 const sandboxYard = { x0: -10, x1: 10, z0: -10, z1: 11 };
 export const SCENARIOS: Record<string, Scenario> = {
   ...CAMPAIGN,
@@ -39,7 +41,7 @@ export const SCENARIOS: Record<string, Scenario> = {
     objective: false,
     terrain: [],
     yard: sandboxYard,
-    build: banked(sandboxYard, -5, 6),
+    build: banked(sandboxYard, 6),
     entry: { x0: -7, x1: 7, z0: 8, z1: 11 },
     bell: [0, 0, -7.5],
     ring: 1.7,

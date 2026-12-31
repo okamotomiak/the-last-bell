@@ -22,7 +22,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, aabbHalf, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len, yawQ } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -134,7 +134,7 @@ export class Simulation {
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
-  private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
+  private eq: RAPIER.EventQueue; private ground: RB; /** Building goes past the back of the yard, into the cliff. */ rear = false; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
   bellReachedAt = -1;
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
@@ -153,9 +153,9 @@ export class Simulation {
     const fixed = (c: V3, h: V3, body: RB) => this.w.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(fr), body);
     const y = s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, moats = s.moats ?? [];
     this.moats.ground(this.cut(moats));
-    // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
-    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
-    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
+    // Where walls may run into the bank the rock starts behind them. At the back it only moves for a castle that goes that far, or a village that still may. units.ts keeps people inside the yard there.
+    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1), deep = this.rear = s.build.z0 < y.z0 && (!!s.village || [...bp.pieces.map(p => p.z - aabbHalf(obb(p))[2]), ...(bp.rubble ?? []).map(r => r.p[2] - Math.max(...r.dims) / 2)].some(z => z < y.z0)), back = deep ? s.build.z0 : y.z0;
+    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, back - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth, s.terrain.filter(t => t.as === 'hill'));
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const crag = (c: V3, h: V3, as?: string) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true, step: as === 'step' });
