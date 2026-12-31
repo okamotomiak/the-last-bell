@@ -77,7 +77,7 @@ export function copyBrush(p: Piece, ids: string[], bp: Blueprint, wall: Wall) {
     }
     const ties = bp.fastenings.filter(f => fasteningMembers(f).every(id => set.has(id)) &&
       (!f.rig?.lift || set.has(f.rig.lift)) && (!f.rig?.weight || set.has(f.rig.weight)));
-    const plan = new YardCopy(pieces, structuredClone(ties));
+    const plan = new YardCopy(pieces, structuredClone(ties), c[1] - h[1] > TOUCH);
     return { tool: 'logroll' as const, yaw: 0, roll: null, wall: { ...fresh, plan } };
   }
   const { kind, cut, sawn, pitch, spikes, rim, slate } = p;
