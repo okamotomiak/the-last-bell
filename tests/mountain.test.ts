@@ -168,3 +168,16 @@ test('pieces that an earlier wave broke and that still sit in their course stay 
     for (const l of [...g.s.links]) g.s.release(l, 'x', 1, 'Test'); assert.ok(g.s.touching(mid).length > 1); assert.ok(!fallen(g.us, mid)); mid.rb.setTranslation({ x: 0, y: .3, z: -3 }, true); g.step(60); assert.ok(fallen(g.us, mid), `${g.s.pos(mid)} from ${p}`);
   } finally { g.free(); }
 });
+
+test('small stones that lie about go first: the pieces a siege giant threw, and rocks off a pile, before anything new', () => {
+  for (const kg of [8, 24, 28]) { const g = stage(null, men(3)); try {
+    for (let i = 0; i < 6; i++) g.s.boulder([-1.5 + i * .6, .5, -2.8], [0, 0, 0], kg, 'raid', kg < 28 ? 'siegeGiant-9' : 'rocks-9'); g.step(90); const lie = g.s.bodies.filter(b => b.kind === 'boulder').map(b => b.id); target(g, 10); g.step(9 * HZ);
+    assert.ok(g.said(/took up/) >= 5, `${kg} kg: ${g.said(/took up/)} taken up`); const fresh = g.log.find(e => /broke a rock out/.test(e.observed)), last = g.log.findLast(e => /took up/.test(e.observed))!; assert.ok(!fresh || fresh.tick >= last.tick - 60); assert.ok(lie.length === 6);
+  } finally { g.free(); } }
+});
+
+test('on a wall he throws loose stones too while raiders stand right below', () => {
+  const bp = D('timber', Array.from({ length: 8 }, (_, k) => [-1.5, -.5, .5, 1.5].flatMap(x => [1.5, 2.01, 2.52, 3.03].map(z => ['stone', x, z, k] as Put))).flat(), 'iron') as Blueprint, g = stage(bp, [[KIND, 0, 2.2, 4]]); try {
+    for (let i = 0; i < 3; i++) g.s.boulder([-.9 + i * .9, 4.6, 2.9], [0, 0, 0], 24, 'raid', 'siegeGiant-9'); g.step(90); target(g, 7); target(g, 12); g.step(8 * HZ); assert.ok(g.said(/took up/) >= 2 && g.said(/threw a rock/) >= 2, g.told());
+  } finally { g.free(); }
+});
