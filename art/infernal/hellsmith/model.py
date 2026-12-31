@@ -1,11 +1,11 @@
 """The Hellsmith: the sculpt, a full skeleton in it, and the weights. Game coordinates: +Y up, +Z ahead, his right is -X.
 The sculpt strides and holds his hammer up. S are the joints there, A the turn that brings each into a plain upright stance,
 P the joints in that stance. The clips are made for the stance; Pose.mats puts A in front, so the sculpt itself is never bent twice."""
-import json
+import functools,io,json,subprocess
 from pathlib import Path
 import numpy as np
-from seams import mend
-ROOT=Path(__file__).resolve().parents[3]
+from seams import mend,smear,unsmear
+HERE=Path(__file__).resolve().parent;ROOT=HERE.parents[2]
 ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 nrm=lambda a:np.asarray(a,float)/np.linalg.norm(a)
 def Ry(a):a=np.radians(a);c,s=np.cos(a),np.sin(a);return np.array([[c,0,s],[0,1,0],[-s,0,c]])
@@ -46,11 +46,18 @@ def rest(n,p):
     """A point of the sculpt that belongs to joint n, in the stance."""
     return (np.asarray(p,float)-S[n])@A[n].T+P[n][1]
 
-def build():
+PLAIN=[]
+@functools.cache
+def _page():return subprocess.run(['git','show','f318564a:public/actors/infernal/hellsmith.webp'],cwd=ROOT,check=True,capture_output=True).stdout
+def page():
+    """the texture as it came; skin.py adds pieces below it"""
+    return io.BytesIO(_page())
+def build(painted=True):
     d=json.loads((ROOT/'build/infernal/hellsmith.json').read_text());old=[j[0] for j in d['joints']]
     p=np.reshape(d['p'],(-1,3));f=np.reshape(d['idx'],(-1,3));w=np.zeros((len(p),len(old)))
     for b,q in zip(np.reshape(d['bones'],(-1,4)).T,np.reshape(d['blend'],(-1,4)).T):w[np.arange(len(p)),b.astype(int)]+=q
-    p,uv,f,nn,w=mend(p,np.reshape(d['uv'],(-1,2)),f,np.reshape(d['n'],(-1,3)),w,picture=ROOT/'public/actors/infernal/hellsmith.webp')
+    p,uv,f,nn,w=mend(p,np.reshape(d['uv'],(-1,2)),f,np.reshape(d['n'],(-1,3)),w,picture=page())
+    p,uv,f,nn,w=unsmear(p,uv,f,nn,w,picture=page())
     x,y,z=p.T;O={k:w[:,i].copy() for i,k in enumerate(old)};W=np.zeros((len(p),len(NAMES)))
     def give(k,q):W[:,IX[k]]+=q
     # the left horn had been taken for a piece of the pack, and the apron for a piece of the bell
@@ -144,25 +151,57 @@ def build():
             _,ti,a,I=hit;s=(q-q.mean(0))*.85@I.T+np.array([1/3,1/3]);U=uv[f[ti]];pp.append(q);nn_.append(no);uu.append(U[0]+s[:,:1]*(U[1]-U[0])+s[:,1:]*(U[2]-U[0]));o=np.zeros((4,len(NAMES)));o[:,IX['hammer']]=1;ww.append(o);F.append(np.array([[n,n+1,n+2],[n,n+2,n+3]]));n+=4
     # what the cuts would lay open is closed from within: thighs under the apron, the left arm, the trunk
     from PIL import Image
-    shade=np.asarray(Image.open(ROOT/'public/actors/infernal/hellsmith.webp').convert('L'),float)
+    shade=np.asarray(Image.open(page()).convert('L'),float)
     big=np.linalg.norm(np.cross(p0[f0[:,1]]-p0[f0[:,0]],p0[f0[:,2]]-p0[f0[:,0]]),axis=1);mid=p0[f0].mean(1)
     def skin_at(at,kd_,r=.16,pc=35):
         c=np.flatnonzero((g0[f0]==kd_).all(1)&(np.linalg.norm(mid-at,axis=1)<r));c=c[big[c]>np.percentile(big[c],70)];q=np.clip(uv0[f0[c]].mean(1)*1024,0,1023).astype(int);l=shade[q[:,1],q[:,0]]
         return uv0[f0[c[np.abs(l-np.percentile(l,pc)).argmin()]]]
+    tint=np.asarray(Image.open(page()).convert('RGB'),float);t2=tint.shape[0]/1024
+    def plain(rgb,size=56,spread=11.):
+        """a square of the picture that is one even material of this colour, with its grain"""
+        a=int(size*t2);best=None
+        for y in range(0,tint.shape[0]-a,a//4):
+            for x in range(0,tint.shape[1]-a,a//4):
+                q=tint[y:y+a,x:x+a];g=q.mean(2);s4=[g[i*a//4:(i+1)*a//4,j*a//4:(j+1)*a//4].mean() for i in range(4) for j in range(4)]
+                c=4*np.abs(q.mean((0,1))-rgb).mean()+3*np.std(s4)+1.5*abs(g.std()-spread)+.4*(np.percentile(g,99.5)-np.percentile(g,.5)-5*spread if np.percentile(g,99.5)-np.percentile(g,.5)>5*spread else 0)
+                if best is None or c<best[0]:best=(c,x,y,q.mean((0,1)))
+        _,x,y,m_=best;print('plain',rgb,'->',x,y,m_.round(),'at',round(best[0],1));e_=a*.06;return np.array([x+e_,y+e_])/tint.shape[0],(a-2*e_)/tint.shape[0]
+    def lay(P_,st):
+        """places on such a square, for places on a surface: to and fro, so that it has no seam"""
+        st=np.asarray(st,float)%2;return P_[0]+np.where(st>1,2-st,st)*P_[1]
+    LEATHER=plain((74,46,38));STEEL=plain((158,138,136),24);SKIN=plain((140,42,32),32)
     def core(joint,a,b,e1,e2,rows,m,U,off=0.):
         nonlocal n
         u=np.asarray(b,float)-a;rows=[(rows[0][0],.01)]+rows+[(rows[-1][0],.01)]
         for i in range(m):
             for (h0,r0),(h1,r1) in zip(rows,rows[1:]):
                 a0,a1=2*np.pi*(i+off)/m,2*np.pi*(i+1+off)/m;no=np.array([np.cos(t)*e1+np.sin(t)*e2 for t in(a0,a1,a1,a0)]);q=np.array([a+u*h for h in(h0,h0,h1,h1)])+no*np.array([r0,r0,r1,r1])[:,None]
-                k=np.array([[.30,.30],[.36,.30],[.36,.36],[.30,.36]]);o=np.zeros((4,len(NAMES)));o[:,IX[joint]]=1;pp.append(q);nn_.append(no/np.linalg.norm(no,axis=1,keepdims=True));uu.append(U[0]+k[:,:1]*(U[1]-U[0])+k[:,1:]*(U[2]-U[0]));ww.append(o)
+                k=np.array([[.30,.30],[.36,.30],[.36,.36],[.30,.36]]);o=np.zeros((4,len(NAMES)));o[:,IX[joint]]=1;pp.append(q);nn_.append(no/np.linalg.norm(no,axis=1,keepdims=True));uu.append(lay(U,(q-a)@np.stack([u*3.6,(e1+e2)*0],1)+np.array([[0,2*round(11.3*np.linalg.norm(e1))*(i+d)/m] for d in(0,1,1,0)])/1.) );ww.append(o)
                 x_=np.cross(q[1]-q[0],q[2]-q[0]) if r1>.02 else np.cross(q[1]-q[0],q[3]-q[0]);out=no[0]+u*(1. if r1<.02 else -1. if r0<.02 else 0.)*5;t=np.array([[n,n+1,n+2],[n,n+2,n+3]]);F.append(t if x_@out>0 else t[:,::-1]);n+=4
-    TR=skin_at(np.array(LEG[-1][1])+[0,-.13,0],5,.16,55)
+    TR=LEATHER
     for s in(-1,1):
         hp,kn,_=(np.array(q) for q in LEG[s]);u=nrm(kn-hp);e1=nrm(np.cross(u,X));core('hip'+str(s),hp,kn,e1*.152,np.cross(u,e1)*.152,[(-.02,.5),(.06,.92),(.30,1.),(.62,1.02),(.95,.92),(1.12,.6)],10,TR)
         an=np.array(LEG[s][2],float);u=nrm(an-kn);e1=nrm(np.cross(u,X));core('knee'+str(s),kn,an,e1*.13,np.cross(u,e1)*.13,[(-.32,.5),(-.2,.85),(.05,1.),(.35,.95),(.6,.7)],10,TR)
-    a,e,_=(np.array(q) for q in ARM[1]);u=nrm(e-a);e1=nrm(np.cross(u,Z));core('arm1',a,e,e1*.125,np.cross(u,e1)*.125,[(-.35,.5),(-.15,.95),(.2,1.05),(.6,.95),(.95,.75)],10,skin_at(np.array([.66,1.12,-.22]),8,.16,70))
-    h_=np.array(ARM[1][2],float);u=nrm(h_-e);e1=nrm(np.cross(u,Z));core('elbow1',e,h_,e1*.1,np.cross(u,e1)*.1,[(-.1,.8),(.15,1.),(.6,1.),(1.,.8)],10,skin_at(np.array([.66,1.12,-.22]),8,.16,70))
+    # his left upper arm had grown together with the pack: it is the right one over again, mirrored
+    pa,ua,Wa=np.concatenate(pp),np.concatenate(uu),np.concatenate(ww);lead0=Wa.argmax(1);tone=np.asarray(Image.open(page()).convert('RGB'),float);tc=np.clip(ua[f].mean(1)*1024,0,1023).astype(int);tc=tone[tc[:,1],tc[:,0]];red=(tc[:,0]>1.75*tc[:,1])&(tc[:,0]>45);rosy=(tc[:,0]>1.42*tc[:,1])&(tc[:,2]>.62*tc[:,1])&(tc[:,0]>40)
+    RA_=[IX[k] for k in('clav-1','arm-1','elbow-1')];LA_=[IX[k] for k in('clav1','arm1','elbow1')];near=np.unique(pa.round(5),axis=0,return_inverse=True)[1].ravel();el,ha=(np.array(q,float) for q in ARM[-1][1:]);far_=((pa[f].mean(1)-el)@(ha-el))/((ha-el)@(ha-el))
+    take=np.flatnonzero(np.isin(lead0[f],RA_[1:]).all(1)&(far_<.3));a_=lumps(near[f[take]]);print('lumps',np.sort(np.bincount(a_))[::-1][:6]);take=take[np.bincount(a_)[a_]>=40]
+    vs,fi=np.unique(f[take],return_inverse=True);w_=Wa[vs][:,RA_];w_/=w_.sum(1,keepdims=True)
+    q=sum(w_[:,i:i+1]*rest(NAMES[k],pa[vs]) for i,k in enumerate(RA_));l_=[(P[NAMES[a]][1],P[NAMES[b]][1]) for a,b in zip(RA_,LA_)];q=sum(w_[:,i:i+1]*(a_[1]+(q-a_[0])*[-1,1,1]) for i,a_ in enumerate(l_))
+    M_=np.einsum('vi,ijk->vjk',w_,np.array([A[NAMES[k]] for k in LA_]));t_=sum(w_[:,i:i+1]*(P[NAMES[k]][1]-A[NAMES[k]]@S[NAMES[k]]) for i,k in enumerate(LA_));new=np.linalg.solve(M_,(q-t_)[...,None])[...,0]
+    o=np.zeros((len(vs),len(NAMES)));o[:,LA_]=w_;mf=fi.reshape(-1,3)[:,::-1];no=np.zeros_like(new);c_=np.cross(new[mf[:,1]]-new[mf[:,0]],new[mf[:,2]]-new[mf[:,0]])
+    ps=np.unique(new.round(5),axis=0,return_inverse=True)[1].ravel();ac=np.zeros((ps.max()+1,3))
+    for j in range(3):np.add.at(ac,ps[mf[:,j]],c_)
+    no=ac[ps];no/=np.maximum(np.linalg.norm(no,axis=1,keepdims=True),1e-9);print('mirrored arm:',len(mf),'triangles')
+    gone=np.isin(lead0[f],[IX['arm1']]).any(1)&~(red|rosy);sh,el,ha=(np.array(q,float) for q in ARM[1]);mc=pa[f].mean(1)
+    def off_(a_,b_):h=np.clip((mc-a_)@(b_-a_)/((b_-a_)@(b_-a_)),0,1)[:,None];return np.linalg.norm(mc-a_-h*(b_-a_),axis=1)
+    arm=np.isin(lead0[f],[IX['arm1'],IX['elbow1']]);fore=mc[:,2]>np.interp(mc[:,1],[el[1],sh[1]],[el[2],sh[2]])-.03;gone|=fore&np.isin(lead0[f],[IX['arm1']]).any(1);gone|=fore&arm.any(1)&~np.isin(lead0[f],[IX[k] for k in('arm1','elbow1','hand1','clav1','chest')]).all(1);print('arm radius',np.percentile(np.minimum(off_(sh,el),off_(el,ha))[arm.all(1)&~gone],[10,50,75,90,97]).round(3))
+    gone|=fore&arm.any(1)&((np.minimum(off_(sh,el),off_(el,ha))>.175)|(smear(pa,ua,f)[0]<.2)&(np.linalg.norm(np.cross(pa[f[:,1]]-pa[f[:,0]],pa[f[:,2]]-pa[f[:,0]]),axis=1)>4e-4));pl=np.unique(pa.round(5),axis=0,return_inverse=True)[1].ravel();was=lumps(pl[f])
+    for low in(50,50):keep=np.flatnonzero(~gone);a_=lumps(pl[f[keep]]);small=np.bincount(a_)[a_];gone[keep[(small<low)&(np.bincount(was)[was[keep]]>small)]]=True
+    F[0]=f[~gone]
+    pp.append(new-no*.012);uu.append(ua[vs]);nn_.append(no);ww.append(o);F.append(mf+n);n+=len(new)
+    a,e,_=(np.array(q) for q in ARM[1]);u=nrm(e-a);e1=nrm(np.cross(u,Z));core('arm1',a,e,e1*.1,np.cross(u,e1)*.1,[(-.4,.5),(-.2,.95),(.2,1.),(.5,.8)],10,SKIN)
+    h_=np.array(ARM[1][2],float);u=nrm(h_-e);e1=nrm(np.cross(u,Z));core('elbow1',e,h_,e1*.092,np.cross(u,e1)*.092,[(.1,.8),(.25,1.),(.75,1.),(1.,.9)],10,LEATHER)
     # the apron is open where his left glove lay on it: a piece of leather is let in, and goes with the leather beside it
     own=np.flatnonzero(np.isin(W.argmax(1),[i for i,k in enumerate(NAMES) if k[:5]=='skirt' or k in('pelvis','spine')])&(p[:,0]>.1)&(p[:,2]>.0));Us=skin_at(np.array([.12,.85,.30]),0,.2,40)
     AN=np.radians([21,28,35,42,49,56]);HY=[.60,.66,.72,.78,.84,.90,.96];RA=np.array([[.345,.36,.375,.39,.41,.435],[.34,.355,.37,.385,.405,.43],[.34,.35,.365,.385,.40,.42],[.335,.35,.36,.375,.39,.405],[.355,.36,.36,.36,.365,.38],[.37,.37,.365,.355,.355,.365],[.38,.38,.375,.375,.38,.385]])-.012
@@ -170,12 +209,31 @@ def build():
     ds=((sheet[:,:,None]-p[own])**2).sum(-1);nb=np.argsort(ds,-1)[...,:6];kw=1/(np.take_along_axis(ds,nb,-1)+1e-4);sw=(W[own[nb]]*kw[...,None]).sum(2)/kw.sum(-1)[...,None]
     for i in range(len(HY)-1):
         for j in range(len(AN)-1):
-            c=[(i,j),(i,j+1),(i+1,j+1),(i+1,j)];g=np.array([[(j+b)/5,(i+a)/6] for a,b in((0,0),(0,1),(1,1),(1,0))])*.42+.05;pp.append(np.array([sheet[q] for q in c]));nn_.append(np.array([dn[q] for q in c]));ww.append(np.array([sw[q] for q in c]));uu.append(Us[0]+g[:,:1]*(Us[1]-Us[0])+g[:,1:]*(Us[2]-Us[0]));F.append(np.array([[n,n+1,n+2],[n,n+2,n+3]]));n+=4
-    core('chest',np.array([0,1.02,-.03]),np.array([0,1.50,-.01]),_c@X*.32,_c@Z*.25,[(0,1.),(.5,1.),(.8,.92),(1.,.7)],14,skin_at(np.array([-.02,1.2,-.36]),0))
+            c=[(i,j),(i,j+1),(i+1,j+1),(i+1,j)];g=np.array([[(j+b)/5,(i+a)/6] for a,b in((0,0),(0,1),(1,1),(1,0))])*.42+.05;pp.append(np.array([sheet[q] for q in c]));nn_.append(np.array([dn[q] for q in c]));ww.append(np.array([sw[q] for q in c]));uu.append(lay(LEATHER,g*3));F.append(np.array([[n,n+1,n+2],[n,n+2,n+3]]));n+=4
+    def let_in(AN,HY,back=.012):
+        """a sheet that carries the leather on over a hole, as far out as the leather around it"""
+        nonlocal n
+        an=np.degrees(np.arctan2(p[own,0]-.04,p[own,2]+.03));rr=np.hypot(p[own,0]-.04,p[own,2]+.03);G=np.array([[[a,y] for a in AN] for y in HY],float);d=((G[:,:,None,0]-an)/57*.5)**2+(G[:,:,None,1]-p[own,1])**2;k=1/(d+3e-4)**2*(rr>.3);R=(k*rr).sum(-1)/k.sum(-1)
+        near_=d<.05**2;R=np.where((near_&(rr>.3)).any(-1),np.maximum(R,np.where(near_,rr,0).max(-1)-.02),R)-back;t=np.radians(G[...,0]);sh=np.stack([.04+R*np.sin(t),G[...,1],-.03+R*np.cos(t)],-1);no=np.stack([np.sin(t),0*t,np.cos(t)],-1)
+        ds=((sh[:,:,None]-p[own])**2).sum(-1);nb=np.argsort(ds,-1)[...,:6];kw=1/(np.take_along_axis(ds,nb,-1)+1e-4);sw=(W[own[nb]]*kw[...,None]).sum(2)/kw.sum(-1)[...,None]
+        for i in range(len(HY)-1):
+            for j in range(len(AN)-1):
+                c=[(i,j),(i,j+1),(i+1,j+1),(i+1,j)];pp.append(np.array([sh[q] for q in c]));nn_.append(np.array([no[q] for q in c]));ww.append(np.array([sw[q] for q in c]));uu.append(lay(LEATHER,[[np.radians(AN[b])*.5*3.6,HY[a]*3.6] for a,b in c]));F.append(np.array([[n,n+1,n+2],[n,n+2,n+3]]));n+=4
+    let_in([54,60,66,72,78,84],[.50,.55,.60,.65,.70,.75])
+    core('chest',np.array([0,1.02,-.03]),np.array([0,1.50,-.01]),_c@X*.32,_c@Z*.25,[(0,1.),(.5,1.),(.8,.92),(1.,.7)],14,LEATHER)
     p,uv,nn,W,f=(np.concatenate(q) for q in(pp,uu,nn_,ww,F))
+    lead0=W.argmax(1);t=p[f];mid_=t.mean(1);no=np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]);ar=np.linalg.norm(no,axis=1)/2;no/=np.maximum(ar[:,None]*2,1e-12);see=np.stack([tint[tuple((np.einsum('i,nij->nj',w_,uv[f])*tint.shape[0]).clip(0,tint.shape[0]-1).astype(int).T[::-1])] for w_ in((.34,.33,.33),(.8,.1,.1),(.1,.8,.1),(.1,.1,.8),(.45,.45,.1),(.45,.1,.45),(.1,.45,.45))]);c_=see.mean(0);sd=see.mean(2).std(0)
+    head=(lead0[f]==IX['hammer']).all(1)&(mid_[:,0]<-.93)&(mid_[:,1]>1.5)&(ar>.0003);steel=head&((no[:,0]<-.6)|(no[:,1]<-.6)|(no[:,2]<.5)&(c_[:,0]>1.45*c_[:,2])|(no[:,1]>.6)&(sd>26))
+    ang=np.degrees(np.arctan2(mid_[:,0]-.04,mid_[:,2]+.03));rad=np.hypot(mid_[:,0]-.04,mid_[:,2]+.03);sk=np.isin(lead0[f],[i for i,k in enumerate(NAMES) if k[:5]=='skirt' or k=='pelvis']).all(1);hide=sk&(ang>36)&(ang<96)&(mid_[:,1]>.5)&(mid_[:,1]<.80)&(rad>.3)&(ar>.0004)&((c_[:,0]>92)|(sd>20))
+    for sel,mat,sc in((steel,STEEL,7.),(hide,LEATHER,3.6)):
+        sel=np.flatnonzero(sel);PLAIN.extend(sel);print('painted plain:',len(sel));q=t[sel];ax=np.abs(no[sel]).argmax(1);st=np.stack([np.where((ax==0)[:,None],q[...,2],q[...,0]),np.where((ax==1)[:,None],q[...,2],q[...,1])],-1)*sc
+        st-=2*np.floor(st.min(1,keepdims=True)/2);m_=len(p);p=np.r_[p,q.reshape(-1,3)];nn=np.r_[nn,nn[f[sel]].reshape(-1,3)];W=np.r_[W,W[f[sel]].reshape(-1,len(NAMES))];uv=np.r_[uv,lay(mat,st.reshape(-1,2))];f=f.copy();f[sel]=np.arange(m_,m_+3*len(sel)).reshape(-1,3)
     W/=np.maximum(W.sum(1,keepdims=True),1e-9)
     # rough edges between groups are eased along the surface, the hard pieces kept
     o=np.argsort(-W,1)[:,:4];q=np.take_along_axis(W,o,1);q[q<.02]=0;q/=q.sum(1,keepdims=True);o[q==0]=0
+    s_=HERE/'skin.npz'
+    if painted and s_.exists(): # the triangles that skin.py painted, on their own pieces of the texture
+        s_=np.load(s_);uv=uv*[1,s_['scale']];k=s_['tri'];src=f[k].ravel();m_=len(p);f=f.copy();f[k]=np.arange(m_,m_+len(src)).reshape(-1,3);p=np.r_[p,p[src]];nn=np.r_[nn,nn[src]];o=np.r_[o,o[src]];q=np.r_[q,q[src]];uv=np.r_[uv,s_['uv'].reshape(-1,2)]
     return p,uv,f,o,q,nn
 _mesh=[]
 def cached():

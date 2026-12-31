@@ -19,17 +19,17 @@ def slam():
         .60: dict(px=-.04, py=-.0, pz=-.05, prx=-9, pry=-15, sx=-10, sy=-8, cx=-16, cy=-13, cz=-6, nx=7, ny=14, hx=4, hy=14, lh=.16, lz=.4, lheel=-14,
             ax=-.38, ay=1.7, az=.24, slide=.24, fold=0, wup=13, wback=20, rheel=6),
         .74: dict(px=.0, py=-.09, pz=.12, prx=8, pry=0, sx=6, sy=0, cx=6, cy=0, cz=0, nx=0, ny=2, hx=-4, hy=2, lh=0, lz=.5, lheel=-4, rheel=20,
-            ax=-.16, ay=1.62, az=.52, slide=.08, fold=.06, wup=6, wback=2),
-        .80: dict(ay=1.16, az=.72, ax=-.08),
-        h: dict(px=.03, py=-.37, pz=.12, prx=21, pry=2, sx=15, sy=0, cx=16, cy=-2, cz=2, nx=-12, ny=-3, hx=-14, hy=-4, lh=0, lz=.5, lheel=0, rheel=40,
-            ax=-.0, ay=.31, az=.58, slide=0, ls=-.17, fold=.4, wup=-3, wback=-4, office=-22),
-        h+.09: dict(px=.03, py=-.395, pz=.125, prx=22, sx=17, cx=18, nx=-14, hx=-15, ay=.30, az=.58, fold=.46, wup=-3, wback=0, office=6),
-        h+.24: dict(px=.02, py=-.37, pz=.12, prx=20, sx=15, cx=15, nx=-13, hx=-12, ay=.32, az=.57, rheel=38, lz=.5, lh=0, lheel=0, office=0),
-        h+.45: dict(px=0, py=-.17, pz=.08, prx=12, pry=12, sx=11, cx=9, cy=6, nx=-10, hx=-8, rheel=10, lh=.07, lz=.34, lheel=8, ax=-.2, ay=.74, az=.42, slide=0, fold=.42, wup=0),
+            ax=-0.22, ay=1.62, az=0.6, slide=0.0, fold=.06, wup=6, wback=2, ls=-0.44),
+        .80: dict(ay=1.2, az=0.84, ax=-0.32, slide=-0.18),
+        h: dict(px=.03, py=-.37, pz=0.01, prx=23, pry=2, sx=15, sy=0, cx=12.5, cy=-2, cz=2, nx=-12, ny=-3, hx=-14, hy=-4, lh=0, lz=.5, lheel=0, rheel=40,
+            ax=-0.38, ay=0.39, az=0.84, slide=-0.34, ls=-0.7, fold=.4, wup=-3, wback=-4, office=-22),
+        h+.09: dict(px=.03, py=-.395, pz=0.015, prx=23.5, sx=15.5, cx=13.5, nx=-14, hx=-15, ay=0.385, az=0.845, fold=.46, wup=-3, wback=0, office=6),
+        h+.24: dict(px=.02, py=-.37, pz=0.01, prx=22.5, sx=15, cx=12.5, nx=-13, hx=-12, ay=0.395, az=0.84, rheel=38, lz=.5, lh=0, lheel=0, office=0, slide=-0.34, ls=-0.7),
+        h+.45: dict(px=0, py=-.17, pz=0.07, prx=12.5, pry=12, sx=8.4, cx=8, cy=6, nx=-10, hx=-8, rheel=10, lh=.07, lz=.34, lheel=8, ax=-0.09, ay=1.0, az=0.76, slide=-0.03, fold=.42, wup=0, ls=-0.41),
         T: GUARD}
     ax = {0: GA, .16: ((-.5, .8, .3), (.1, 0, 1)), .30: ((-.42, .9, 0), F), .44: ((-.3, .86, -.42), (0, .5, .86)), .60: ((-.36, .3, -.88), (0, .95, .3)),
-        .70: ((-.16, .97, .16), (0, -.16, .98)), .79: ((-.04, .55, .84), (0, -.84, .55)), h: ((-.08, -.2, .97), (0, -.97, -.2)), h+.09: ((-.08, -.21, .97), (0, -.97, -.21)),
-        h+.24: ((-.08, -.2, .97), (0, -.97, -.2)), h+.45: ((-.3, .1, .92), (.1, -.99, .12)), T-.1: ((-.42, .72, .4), (0, -.35, .9)), T: GA}
+        .70: ((-.16, .97, .16), (0, -.16, .98)), .79: ((-.04, .55, .84), (0, -.84, .55)), h: ((0.2, -0.44, 0.95), (0, -.97, -.2)), h+.09: ((0.2, -0.45, 0.95), (0, -.97, -.21)),
+        h+.24: ((0.2, -0.44, 0.95), (0, -.97, -.2)), h+.45: ((-0.35, 0.11, 0.95), (.1, -.99, .12)), T-.1: ((-.42, .72, .4), (0, -.35, .9)), T: GA}
     return Clip('Strike', T, keys, axe=ax, hit=h)
 
 def backslam():
@@ -43,17 +43,17 @@ def backslam():
         .60: dict(px=.05, py=-.02, pz=-.0, prx=-7, pry=28, sx=-9, sy=10, cx=-13, cy=20, cz=7, nx=5, ny=-22, hx=3, hy=-22, rh=.16, rz=.32, rheel=-12,
             ax=.3, ay=1.52, az=.4, slide=.24, ls=-.2, fold=0, wup=13, wback=20, lheel=5),
         .74: dict(px=.0, py=-.1, pz=.16, prx=8, pry=6, sx=6, sy=2, cx=6, cy=4, cz=2, nx=0, ny=-8, hx=-4, hy=-4, rh=0, rz=.48, rheel=-4, lheel=20, lz=.12,
-            ax=.12, ay=1.5, az=.6, slide=.08, fold=.06, wup=6, wback=2, epx=-.9, epy=-.6, epz=-.15),
-        .80: dict(ay=1.14, az=.72, ax=.0),
-        h: dict(px=-.03, py=-.37, pz=.13, prx=21, pry=-8, sx=15, sy=-3, cx=16, cy=-4, cz=-3, nx=-12, ny=6, hx=-14, hy=8, rh=0, rz=.48, rheel=0, ryaw=-8, lheel=42, lz=.1,
-            ax=-.06, ay=.31, az=.58, slide=0, ls=-.17, fold=.4, wup=-3, wback=-4, office=-22),
-        h+.09: dict(py=-.385, prx=22, sx=17, cx=18, nx=-14, hx=-15, ay=.30, fold=.46, wup=-3, wback=0, office=6),
-        h+.24: dict(px=-.03, py=-.36, pz=.12, prx=20, pry=-9, sx=15, cx=15, nx=-13, hx=-12, ay=.32, az=.57, rz=.48, rh=0, rheel=0, lheel=40, lz=.1, office=0),
-        h+.45: dict(px=0, py=-.16, pz=.08, prx=12, pry=4, sx=10, cx=9, nx=-10, hx=-8, rh=.09, rz=.16, rheel=10, lheel=8, lz=.18, ax=-.24, ay=.74, az=.42, fold=.42, wup=0),
+            ax=0.02, ay=1.5, az=0.62, slide=0.0, fold=.06, wup=6, wback=2, epx=-.9, epy=-.6, epz=-.15, ls=-0.4),
+        .80: dict(ay=1.2, az=0.84, ax=-0.24, slide=-0.16),
+        h: dict(px=-.03, py=-.37, pz=0.13, prx=20, pry=-9, sx=13.4, sy=-3, cx=18, cy=-4, cz=-3, nx=-12, ny=6, hx=-14, hy=8, rh=0, rz=.48, rheel=0, ryaw=-8, lheel=42, lz=.1,
+            ax=-0.42, ay=0.5, az=0.81, slide=-0.31, ls=-0.71, fold=.4, wup=-3, wback=-4, office=-22),
+        h+.09: dict(py=-.385, prx=20.5, sx=14, cx=18.5, nx=-14, hx=-15, ay=0.495, fold=.46, wup=-3, wback=0, office=6),
+        h+.24: dict(px=-.03, py=-.36, pz=.12, prx=19.5, pry=-9, sx=13.4, cx=17.5, nx=-13, hx=-12, ay=0.505, az=0.805, rz=.48, rh=0, rheel=0, lheel=40, lz=.1, office=0, slide=-0.31, ls=-0.71),
+        h+.45: dict(px=0, py=-.16, pz=0.07, prx=12.5, pry=4, sx=8.4, cx=8, nx=-10, hx=-8, rh=.09, rz=.16, rheel=10, lheel=8, lz=.18, ax=-0.09, ay=1.0, az=0.76, fold=.42, wup=0, slide=-0.03, ls=-0.41),
         T: GUARD}
     ax = {0: GA, .15: ((-.1, .92, .36), (0, -.36, .93)), .30: ((.24, .95, .1), F), .44: ((.36, .86, -.32), (.1, .35, .93)), .60: ((.34, .78, -.52), (.1, .5, .86)),
-        .70: ((.24, .95, .16), (0, -.16, .98)), .79: ((.1, .55, .84), (0, -.84, .55)), h: ((.0, -.2, .97), (0, -.97, -.2)), h+.09: ((.0, -.21, .97), (0, -.97, -.21)),
-        h+.24: ((.0, -.2, .97), (0, -.97, -.2)), h+.45: ((-.2, .1, .94), (.1, -.99, .12)), T-.1: ((-.4, .72, .4), (0, -.35, .9)), T: GA}
+        .70: ((.24, .95, .16), (0, -.16, .98)), .79: ((.1, .55, .84), (0, -.84, .55)), h: ((0.27, -0.53, 0.95), (0, -.97, -.2)), h+.09: ((0.27, -0.54, 0.95), (0, -.97, -.21)),
+        h+.24: ((0.27, -0.53, 0.95), (0, -.97, -.2)), h+.45: ((-0.35, 0.11, 0.95), (.1, -.99, .12)), T-.1: ((-.4, .72, .4), (0, -.35, .9)), T: GA}
     return Clip('Strike2', T, keys, axe=ax, hit=h)
 
 def chop():
@@ -64,17 +64,17 @@ def chop():
         .16: dict(py=-.13, pry=-16, cy=-8, slide=.12, ax=-.38, ay=.8, az=.3),
         .50: dict(px=-.09, py=-.17, pz=-.09, prx=8, pry=-36, sx=8, sy=-16, cx=9, cy=-24, cz=-6, nx=-8, ny=34, hx=-6, hy=30, lheel=22, lh=0, lz=.2, rheel=0,
             ax=-.62, ay=1.02, az=.02, slide=.3, fold=.4, wup=4, wback=-8, office=6),
-        .62: dict(px=-.09, py=-.18, pz=-.07, pry=-40, sy=-18, cy=-27, ny=38, hy=32, lheel=6, lh=.05, lz=.26, ax=-.62, ay=1.03, az=-.02, slide=.32, fold=.36, wback=-8, wup=6),
-        .74: dict(px=-.01, py=-.17, pz=.05, prx=6, pry=-12, sx=7, sy=-6, cx=7, cy=-8, cz=0, ny=16, hy=12, lheel=0, rheel=16, lz=.36, lh=0, ax=-.42, ay=.94, az=.4, slide=.14, fold=.3, wback=-4, wup=0),
-        h: dict(px=.05, py=-.23, pz=.05, prx=13, pry=20, sx=11, sy=9, cx=11, cy=12, cz=4, nx=-5, ny=-14, hx=-6, hy=-16, rheel=34, lz=.36, ax=-.12, ay=.72, az=.4, slide=.02, ls=-.42, fold=.32, wup=-8, wback=-6, office=-12),
-        h+.07: dict(px=.05, py=-.24, pz=.05, pry=21, cy=13, ax=-.1, ay=.715, az=.405, fold=.38, wup=-6, office=5),
-        h+.22: dict(px=.05, py=-.24, pz=.05, pry=20, cy=11, cx=10, hx=-8, ax=-.13, ay=.72, az=.4, rheel=32, lz=.36, lh=0, office=0),
-        h+.36: dict(px=-.02, py=-.17, pz=-.02, prx=2, pry=8, sx=4, sy=2, cx=4, cy=2, ny=0, hy=0, rheel=8, lz=.26, lh=.04, ax=-.2, ay=.78, az=.36, slide=.06, fold=.42, wup=0),
+        .62: dict(px=-.09, py=-.18, pz=-.07, pry=-40, sy=-18, cy=-27, ny=38, hy=32, lheel=6, lh=.05, lz=.26, ax=-.62, ay=1.03, az=-.02, slide=.32, fold=.36, wback=-8, wup=6, two=1),
+        .74: dict(px=-.01, py=-.17, pz=.05, prx=6, pry=-12, sx=7, sy=-6, cx=7, cy=-8, cz=0, ny=16, hy=12, lheel=0, rheel=16, lz=.36, lh=0, ax=-.42, ay=.94, az=.4, slide=.14, fold=.3, wback=-4, wup=0, two=0, gx=0.42, gy=0.95, gz=0.45),
+        h: dict(px=.05, py=-.23, pz=0.04, prx=13, pry=20.5, sx=11, sy=9, cx=11, cy=12, cz=4, nx=-5, ny=-14, hx=-6, hy=-16, rheel=34, lz=.36, ax=-0.48, ay=0.73, az=0.5, slide=-0.16, ls=-.42, fold=.32, wup=-8, wback=-6, office=-12, two=0, gx=0.5, gy=0.92, gz=0.4),
+        h+.07: dict(px=.05, py=-.24, pz=0.04, pry=21.5, cy=13, ax=-0.48, ay=0.725, az=0.505, fold=.38, wup=-6, office=5, slide=-0.16, two=0, gx=0.5, gy=0.88, gz=0.4),
+        h+.22: dict(px=.05, py=-.24, pz=0.04, pry=20.5, cy=11, cx=10, hx=-8, ax=-0.48, ay=0.73, az=0.5, rheel=32, lz=.36, lh=0, office=0, slide=-0.16, two=0, gx=0.5, gy=0.92, gz=0.4),
+        h+.36: dict(px=-.02, py=-.17, pz=-.02, prx=2, pry=7, sx=4, sy=2, cx=4, cy=2, ny=0, hy=0, rheel=8, lz=.26, lh=.04, ax=-0.38, ay=0.95, az=0.69, slide=-0.13, fold=.42, wup=0, ls=-0.38, two=1),
         T: S}
     # the haft's line, then where the seal looks: the edge is opposite to it
     ax = {0: ((-.34, .62, .7), (-.6, -.7, .35)), .2: ((-.75, .55, .36), (-.4, -.8, .2)), .50: ((-.76, .4, -.52), (.3, -.5, -.8)), .62: ((-.72, .36, -.6), (.4, -.4, -.8)),
-        .70: ((-.95, .22, .1), (-.1, -.1, -1)), .78: ((-.75, .02, .66), (-.66, 0, -.75)), h: ((-.2, -.06, .97), (-.93, .1, -.33)), h+.07: ((-.18, -.065, .97), (-.93, .1, -.33)),
-        h+.22: ((-.2, -.05, .97), (-.93, .1, -.33)), h+.36: ((-.3, .1, .94), (-.93, -.1, -.3)), T-.12: ((-.34, .5, .78), (-.8, -.5, .1)), T: ((-.34, .62, .7), (-.6, -.7, .35))}
+        .70: ((-.95, .22, .1), (-.1, -.1, -1)), .78: ((-.75, .02, .66), (-.66, 0, -.75)), h: ((0.28, -0.08, 0.95), (-.93, .1, -.33)), h+.07: ((0.28, -0.08, 0.95), (-.93, .1, -.33)),
+        h+.22: ((0.28, -0.08, 0.95), (-.93, .1, -.33)), h+.36: ((-0.32, 0.08, 0.95), (-.93, -.1, -.3)), T-.12: ((-.34, .5, .78), (-.8, -.5, .1)), T: ((-.34, .62, .7), (-.6, -.7, .35))}
     c = Clip('Chop', T, keys, axe=ax, hit=h, edge=True); return c
 
 STAFF = ((.0, 1, .02), F)
