@@ -139,7 +139,9 @@ export function mountainBefore(us: Units) {
   for (const u of us.home) {
     if (!isMage(u)) continue; if (u.mem.step === 'ward' && able(u) && !u.b.gone && Number(u.mem.seen) >= t - 2) stops(us, u, done); if (!u.mem.stone) continue; const b = held(us, u), m = u.mem; if (!b || !able(u) || u.b.gone || Number(m.seen) < t - 2) { letDrop(us, u); if (!able(u)) m.step = null; continue; } if (done.has(b.id)) continue;
     const step = m.step as string, k = t - Number(m.from), p = S.pos(b), w = arr(b.rb.linvel());
-    if (step === 'heave') { steer(us, b, before(us, u, -.1, 1.05, .82), ROCK.mass * 90, 5); continue; }
+    if (step === 'heave') { // up before him, and over his head if it comes from beside or behind him
+      const c = Math.sin(u.yaw) * (p[0] - u.x) + Math.cos(u.yaw) * (p[2] - u.z), y = us.feet(u); steer(us, b, c > .4 ? before(us, u, -.1, 1.05, .82) : p[1] < y + 1.75 ? [p[0], y + 2.2, p[2]] : before(us, u, 0, 2.1, .8), ROCK.mass * 90, c > .4 ? 5 : 7); continue;
+    }
     const men = hands(us, b.id); if (men.some(o => o.mem.lead) && !m.lead) continue; done.add(b.id); const most = FORCE * men.length, far = dist(p, chest(us, u));
     if (step === 'aside') { if (far < GRIP && k >= 10) { const s = shoves(us, u, b); if (m.hx == null) [m.hx, m.hy, m.hz] = s; b.rb.applyImpulse(v(mul([+m.hx!, +m.hy!, +m.hz!], most / HZ)), true); } continue; }
     if (step === 'raise') { // out of whatever lies about it, with no more than it takes, and up to where he keeps it
@@ -160,10 +162,17 @@ export function mountainBefore(us: Units) {
 
 // ---- what he throws at ----
 type Mark = { id: string; at: V3; w: V3; person?: Person; engine?: Engine };
+/** Does a stone that leaves p at w pass all his own people for so many seconds? It leaves his hands truly and strays on its way, so mages may stand shoulder to shoulder. `self`: him too. */
+function misses(us: Units, u: Person, p: V3, w: V3, T: number, r: number, self = false): boolean {
+  const L2 = w[0] * w[0] + w[2] * w[2] || 1; for (const o of us.home) {
+    if ((o === u && !self) || o.b.gone || o.state === 'down') continue; const s = clamp(((o.x - p[0]) * w[0] + (o.z - p[2]) * w[2]) / L2, 0, T), y = p[1] + w[1] * s - G * s * s / 2, stray = .03 + .32 * Math.min(1, s * Math.sqrt(L2) / 3);
+    if (Math.hypot(p[0] + w[0] * s - o.x, p[2] + w[2] * s - o.z) < o.r + r + stray && Math.abs(y - o.y) < o.hh + o.r + r + stray * .6) return false;
+  } return true;
+}
 /** The speed that brings a stone from there to there, if his own people are not in its way and nothing solid is. */
 function line(us: Units, u: Person, p: V3, to: V3, speed: number, r: number, aim?: Body, own: Body = u.b): V3 | null {
   const S = us.sim, w = S.shots.solve(p, to, speed); if (!w) return null; const T = Math.hypot(to[0] - p[0], to[2] - p[2]) / Math.max(.1, Math.hypot(w[0], w[2]));
-  for (const o of us.home) { if (o === u || !able(o)) continue; const L2 = w[0] * w[0] + w[2] * w[2], s = clamp(((o.x - p[0]) * w[0] + (o.z - p[2]) * w[2]) / L2, 0, T + .1), y = p[1] + w[1] * s - G * s * s / 2; if (Math.hypot(p[0] + w[0] * s - o.x, p[2] + w[2] * s - o.z) < o.r + r + .35 && Math.abs(y - o.y) < o.hh + o.r + r + .2) return null; }
+  if (!misses(us, u, p, w, T + .1, r)) return null;
   const hit = S.engines.throwing.obstacle(p, w, [0, 0, 0], T, r * .8, { b: own } as Engine); return !hit || (aim && hit.b === aim) || hit.t > T - .06 ? w : null;
 }
 /** Where somebody will be when a stone gets there, as well as he can tell. */
@@ -237,7 +246,7 @@ export function mountain(us: Units, u: Person): boolean {
       if (pile) { pile.used++; pile.b.aux = pile.used / ROCKS.n; } S.emit('heave', u.id, `${label(u.id)} ${pile ? 'took a rock from the pile' : 'broke a rock out of the ground'}`, at, { other: n.id });
     });
     if (k === PUNCH && b) {
-      const p = S.pos(b), g = f ?? choose(us, u, ROCK.reach, ROCK.speed, .17, p), at = g ? aims(us, u, g, p, ROCK.speed) : before(us, u, 0, 0, 12), w = S.shots.solve(p, at, ROCK.speed) ?? mul(rot(yawQ(u.yaw), [0, .34, .94]), ROCK.speed); m.stone = null; b.rb.setLinvel(v(w), true); b.rb.setAngvel({ x: w[2] * .4, y: 1, z: -w[0] * .4 }, true); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} threw a rock${g ? ` at ${named(us, g)}` : ''}`, p, { other: b.id, power: ROCK.mass });
+      const p = S.pos(b), g = f && line(us, u, p, f.at, ROCK.speed, .17, f.engine?.b, b) ? f : choose(us, u, ROCK.reach, ROCK.speed, .17, p, b) ?? f, at = g ? aims(us, u, g, p, ROCK.speed) : before(us, u, 0, 0, 12), w = S.shots.solve(p, at, ROCK.speed) ?? mul(rot(yawQ(u.yaw), [0, .34, .94]), ROCK.speed); if (!misses(us, u, p, w, .6, .17, true)) { letDrop(us, u); return true; } /* somebody has stepped in the way */ m.stone = null; b.rb.setLinvel(v(w), true); b.rb.setAngvel({ x: w[2] * .4, y: 1, z: -w[0] * .4 }, true); S.engines.throwing.track(b, u.id, [0, 0, 0]); S.emit('fired', u.id, `${label(u.id)} threw a rock${g ? ` at ${named(us, g)}` : ''}`, p, { other: b.id, power: ROCK.mass });
     }
     return k < CRAFTS.heave ? true : ends(ROCK.rest * HZ);
   }
