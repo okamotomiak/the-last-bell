@@ -49,8 +49,8 @@ function figure(mesh, name) {
     const joints = Object.keys(JSON.parse(mesh.userData.pivots));
     const slots = joints.map(k => {
       if (/^(rider|basket|toll|strip|light|chapel)/.test(k)) return 0;
-      if (/^(head|ear|fuse)$/.test(k)) return 1;
-      if (/^(arm|elbow)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
+      if (/^(head|ear|jaw|fuse)/.test(k)) return 1;
+      if (/^(arm|elbow|wrist|wing|tip)/.test(k) || k.endsWith('F')) return k.includes('-') ? 4 : 3;
       if (/^(hip|knee|ankle)/.test(k)) return k.includes('-') ? 6 : 5;
       return 2;
     });
@@ -337,7 +337,7 @@ const only = process.argv.slice(2);
 for (const file of (await readdir('public/actors')).filter((f) => f.endsWith('.glb') && (!only.length || only.includes(f.slice(0, -4))))) {
   const name = file.slice(0, -4),
     mesh = (await load('actors/' + name)).children[0];
-  if (mesh.userData.pivots) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/'+(name==='imp'?'imp':'host')+'.webp')])) };
+  if (mesh.userData.pivots) mesh.material.map = { image: await createImageBitmap(new Blob([await readFile('public/actors/infernal/'+name+'.webp')])) };
   await plate(
     name,
     figure(mesh, name),

@@ -1,13 +1,14 @@
-"""Run node art/infernal/forms.mjs first, then blender -b -t 2 -P art/infernal/build.py from the project root.
-Authored in game coordinates (+Z forward, +Y up). Named pivots are consumed
-by the instanced animation palette in src/game/view/infernal.ts.
+"""Legacy comparison sculpts only. Run node art/infernal/forms.mjs first, then blender -b -t 2 -P art/infernal/build.py from the project root.
+Authored in game coordinates (+Z forward, +Y up). These pivots predate the fitted Host rigs.
 """
 import bpy, json, math, os
 from math import pi, sin, cos
 from mathutils import Vector as V
 from pathlib import Path
 
-out = Path(__file__).resolve().parents[2] / 'public/actors/infernal'
+cache = Path(__file__).resolve().parents[2] / 'build/infernal'
+out = cache / 'legacy'
+out.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 mat = bpy.data.materials.new('Host')
 mat.use_nodes = True
@@ -48,7 +49,7 @@ def save(name):
     obj['pivots']=json.dumps(rig,separators=(',',':'))
     bpy.context.view_layer.objects.active=obj
     obj.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out.parent/(name+'.glb')),use_selection=True,export_format='GLB',export_extras=True,export_attributes=True,export_image_format='NONE')
+    bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),use_selection=True,export_format='GLB',export_extras=True,export_attributes=True,export_image_format='NONE')
     print(name,len(vs),'vertices',len(rig),'pivots')
     bpy.data.objects.remove(obj,do_unlink=True)
 
@@ -129,7 +130,7 @@ def bat(m,b,span,high):
 # Retarget the existing game sculpts onto the Host's shared skeleton. Keep the
 # two dominant influences across each seam, including the quadruped's jaw.
 def sculpt(name,tile,w=0,bulk=1):
-    data=json.loads((out.parents[2]/'build/infernal'/(name+'.json')).read_text())
+    data=json.loads((cache/(name+'.json')).read_text())
     first=len(vs)
     dog=name=='warg'
     large=name=='troll'

@@ -8,6 +8,7 @@ import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { Batch } from './batch.ts';
 import { linkShape } from './chainArt.ts';
 import type { HostRig } from './infernal.ts';
+import { castHook } from './hostMotion.ts';
 
 const { sin, cos, PI, min, max } = Math;
 const ease = T.MathUtils.smoothstep;
@@ -70,7 +71,6 @@ export class InfernalEffects {
   private sparks=this.batch(new T.IcosahedronGeometry(1),flat(0xffb342,.94),32);
   private smoke=this.batch(new T.IcosahedronGeometry(1,1),flat(0x352925,.22),24);
   private links=this.batch(linkShape.clone(), new T.MeshStandardMaterial({color:0x74675a,metalness:.44,roughness:.48}),96);
-  private hook=this.batch(new T.TorusGeometry(.125,.035,5,12,1.53*PI),new T.MeshStandardMaterial({color:0xa29174,metalness:.4,roughness:.47}));
   private shoes=this.batch(boot(),new T.MeshStandardMaterial({color:0x382f2d,metalness:.3,roughness:.62}));
   private latch=this.batch(new T.TorusGeometry(.068,.02,5,8).scale(.8,1.4,1),new T.MeshStandardMaterial({color:0xb5762a,metalness:.44,roughness:.55}));
   constructor(group:T.Group, redraw:()=>void) {
@@ -136,11 +136,12 @@ export class InfernalEffects {
       if(k<.72)stamp(this.sparks,x+.4*k*cos(a),y+.12+1.6*k*(1-k),z+.4*k*sin(a),k,.027*(1-k));
     }
   }
-  private chain(k:number) {
-    // First third casts the hook. The rest of the pull follows the victim's
-    // real position, even when a post or another fighter gets in the way.
-    const cast=ease(k,0,1/3);
-    end.lerpVectors(start,end,cast); end.y+=sin(PI*cast)*.42;
+  // Position the hook before the skin and shadow palette is written.
+  aim(r:Recording,tick:number,rig:HostRig,world:T.Matrix4,e?:SimEvent) {
+    if(e?.infernal!=='hook' || !e.other || tick-e.tick>=HOOK.ticks || !bodyAt(r,e.other,tick))return;
+    castHook(rig,(tick-e.tick)/HOOK.ticks,end.fromArray(sampled).applyMatrix4(M.copy(world).invert()));
+  }
+  private chain() {
     const length=dir.subVectors(end,start).length();
     if(length<.04)return;
     Q.setFromUnitVectors(Y,dir.divideScalar(length));
@@ -150,16 +151,22 @@ export class InfernalEffects {
       p.copy(start).addScaledVector(dir,length*i/n);
       this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
     }
-    this.hook.put(M.compose(end,Q,scale.setScalar(1)));
   }
   draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig, world:T.Matrix4, e?:SimEvent) {
     if(code===ANIM.down || tick>=b.died)return;
     const m=world.elements, x=m[12],y=m[13],z=m[14], yaw=Math.atan2(m[8],m[10]);
     const age=e ? tick-e.tick : Infinity;
     if(b.type==='hellhound'){
-      p.set(-.83,.1,-.64).applyMatrix4(rig.joints.leash.matrix).applyMatrix4(world);
+      p.copy(rig.joints.tailEnd.origin).applyMatrix4(rig.joints.tailEnd.matrix).applyMatrix4(world);
       const angle=yaw+PI;
       this.mark(1,p.x+.25*cos(angle)-.35*sin(angle),ground(r,x,z,y),p.z-.25*sin(angle)-.35*cos(angle),angle,1.34);
+    } else if(b.type==='cinderborn' && code===ANIM.wall){
+      const wick=rig.joints.wick;
+      start.copy(wick.origin).applyMatrix4(wick.matrix).applyMatrix4(world);
+      for(let i=0;i<6;i++) {
+        const f=(tick*2+i*11)%31/31;
+        stamp(this.sparks,start.x+.14*f*sin(i*4),start.y+.32*f,start.z+.1*f*cos(i*4),i,.031*(1-f));
+      }
     } else if(b.type==='gargoyle' && (code===ANIM.wall || code===ANIM.roof || code===ANIM.strike)) {
       this.mark(3,x,ground(r,x,z,y),z,yaw,2.7+.42*cos(tick*8/HZ),1.95);
     } else if(e?.infernal==='soul' && age<2*HZ) {
@@ -169,16 +176,17 @@ export class InfernalEffects {
       const foot=fallen?fy-fallen.dims[0]-fallen.dims[1]:ground(r,fx,fz,fy);
       this.mark(0,x+(fx-x)*k-.5, max(0,y+(foot-y)*k)+.05,z+(fz-z)*k,0,k*1.7);
       if(age<HZ) {
-        end.set(-.38,.48,.16).applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
+        end.copy(rig.joints.chapel.origin);end.y-=.397;end.applyMatrix4(rig.joints.chapel.matrix).applyMatrix4(world);
         for(let i=0;i<6;i++) {
           const t=ease(age-i*2,0,HZ-10);
           stamp(this.sparks,fx+(end.x-fx)*t,fy+(end.y-fy)*t+.6*sin(t*PI),fz+(end.z-fz)*t,0,.061*sin(t*PI));
         }
       }
-    } else if(e?.infernal==='hook' && code===ANIM.pull && age<HOOK.ticks && e.other && bodyAt(r,e.other,tick)) {
-      start.set(.5,.72,.17).applyMatrix4(rig.joints.elbow1.matrix).applyMatrix4(world);
-      end.fromArray(sampled);
-      this.chain(age/HOOK.ticks);
+    } else if(b.type==='chainFiend' && code===ANIM.pull && rig.joints.tooth.offset.lengthSq()>.0001) {
+      start.copy(rig.joints.grip.origin).applyMatrix4(rig.joints.grip.matrix).applyMatrix4(world);
+      const hook=rig.joints.tooth;
+      end.copy(hook.origin).applyMatrix4(hook.matrix).applyMatrix4(world);
+      this.chain();
     } else if(e?.infernal==='call' && code===ANIM.shoot && age<CALL.ticks && e.other && bodyAt(r,e.other,tick)) {
       const k=age/CALL.ticks;
       for(let i=0;i<3;i++) {
