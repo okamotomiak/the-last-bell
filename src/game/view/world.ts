@@ -438,7 +438,7 @@ export class World {
     return face;
   }
   private scars?: THREE.InstancedMesh;
-  private lastMark?: SimEvent;
+  private lastMark?: SimEvent | null;
   /** Craters and burnt ground, and the clods thrown out of them. The middle and the radius of each crater are kept for the grass. */
   private craters?: Patches; private thrown?: Clods; private hollows: V3[] = []; private mouths: readonly V3[] = []; private pits: readonly V3[] = [];
   private get maxScars() { return this.s.id === 'long' ? SCAR_LIMIT : !this.fullFoliage ? 90 : 280; }
@@ -560,7 +560,7 @@ export class World {
     }
     const mesh = this.pool.mesh;
     mesh.geometry.dispose(); mesh.geometry = sheets(all); mesh.visible = all.length > 0;
-    this.lastMark = undefined;
+    this.lastMark = null; // nothing drawn so far counts
     this.groom(this.occupied);
   }
   private pool?: ReturnType<typeof waterSurface>;
