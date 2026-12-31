@@ -13,7 +13,7 @@ import { CAMPAIGN, chapter, orderOf, actOf } from '../../sim/campaign.ts';
 import { humanName } from '../names.ts';
 import { useMemo, useEffect, useRef, useState, type RefObject } from 'react';
 import { BUILDS, isBuild, buildCost } from '../../sim/fortifications.ts';
-import { ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runError, type Blueprint, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
+import { ROOF, spanOf, lockedCastle, pieceLabel, trapCapacity, trapDepletion, pieceCost, sizeOf, POST_HEIGHTS, riseShare, FASTEN_COST, SPEC, UNIT_KINDS, UNIT_SPEC, contacts, cost, isBow, isStone, isTrap, isWood, label, runIssue, type Blueprint, type RunIssue, type EngineType, type FastenKind, type Kind, type Scenario, type Unit } from '../../sim/model.ts';
 import { goalText, taskText } from '../../sim/goals.ts';
 import { survivalOnlyUnits, unlockAfter, waveLock } from '../../sim/unlocks.ts';
 import { healCost, repairCost, salvageValue } from '../../sim/survival.ts';
@@ -24,7 +24,7 @@ import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
 import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
-import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
+import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, removePiece, reroof, floorOf, spanFor, standing, type Tool } from '../editing.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
 import { subjectPicture, woodcut } from '../portraits.ts';
@@ -115,10 +115,25 @@ function Tile({ t, left, wave }: { t: Tool; left: number; wave?:number }) {
 export const choose = (e: { detail: number }, t: Tool) => { pickTool(t); if (!e.detail && isPlacing(t)) toYard(); };
 /** Phone: everything there is to build, folded away until it is asked for. */
 export function Shelf() { const drawer = useHud(h => h.drawer); return <button type="button" className="tile shelf" aria-expanded={drawer} onClick={() => flip('drawer')}>{drawer ? <Icon n="close" size={26} /> : <Icon n="hammer" size={32} />}<span>{drawer ? 'Close' : 'Build'}</span></button>; }
+/** Starts the siege. When one piece stands in the way, the first press goes to it and the next takes it away. */
+function Start({ issue, text, go }: { issue: RunIssue | null; text: string; go: () => void }) {
+  const { sel, bp } = usePick('sel', 'bp'), s = useScenario(), p = issue?.id ? bp.pieces.find(x => x.id === issue.id) : undefined;
+  if (!issue) return <button type="button" className="go start" onClick={go}>{text}</button>;
+  if (!p) return <button type="button" className="go start" disabled>{issue.error}</button>;
+  const name = pieceLabel(p.id, p).replace(/ \d+$/, '').toLowerCase(), here = sel === p.id, sell = here && issue.loose && !p.inactive;
+  const press = (e: { detail: number }) => {
+    if (e.detail > 1) return; // a double click only shows it
+    const g = useGame.getState();
+    if (sell) { g.edit(removePiece(p.id, s)); return g.set({ sel: null }); }
+    g.set({ tool: 'select', sel: p.id, squad: [] }); focusSelected();
+    g.say(issue.loose ? `This ${name} has nothing under it. ${p.gear ? 'Drag it to set it down' : 'Hang it on a wall edge'}, or take it away.` : issue.error);
+  };
+  return <button type="button" className="go start" onClick={press}>{issue.error}<small>{sell ? `Take the ${name} away` : 'Show me'}</small></button>;
+}
 export function Dock() {
   const tight = usePhone(), drawer = useHud(h => h.drawer);
   const drawing = useDrawing();
-  const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), err = runError(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), more = useFar(rail, s);
+  const { tool, bp, sv, sid, start } = usePick('tool', 'bp', 'sv', 'sid', 'start'), s = useScenario(), issue = runIssue(bp, s), live = modeOf(sid) === 'survival', left = live ? (sv?.credits ?? 0) : s.budget === null ? Infinity : s.budget - cost(bp), rail = useRef<HTMLDivElement>(null), more = useFar(rail, s);
   const [recent, remember] = useState<Tool[]>([]);
   useEffect(() => useGame.subscribe((next, prev) => {
     if (prev.sid !== next.sid) return remember([]);
@@ -152,7 +167,7 @@ export function Dock() {
         {groups.map(g => <div key={g.name} className="group" role="group" aria-label={g.name}><h3>{g.name}</h3><div>{g.kinds.map(t => <Tile key={t} t={t} left={left} wave={live?sv?.wave:undefined} />)}</div></div>)}
       </div>
       {more}
-      <button type="button" className="go start" disabled={!!err} onClick={start}>{err ?? (live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege')}</button>
+      <Start issue={issue} text={live ? `Begin wave ${sv?.wave ?? 1}` : 'Start siege'} go={start} />
     </section>
   );
 }
