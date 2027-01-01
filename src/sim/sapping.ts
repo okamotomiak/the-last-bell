@@ -268,8 +268,8 @@ export class Saps {
       if (h.fell !== undefined) { const k = t - h.fell; if (k % SAP.sink === 0 && k < SAP.gulps * SAP.sink) S.later(() => this.fall(h, h.by!, k === 0));
         // stones that wedge against their neighbours over the pit are dragged down, so that no arch is left hanging
         if (k > 6 && k < SAP.gulps * SAP.sink + 2 * HZ) for (const b of S.bodies) if (!b.gone && b.shifted && b.kind === 'stone') { const p = S.pos(b), l = b.rb.linvel(), off = Math.hypot(p[0] - h.to[0], p[2] - h.to[2]), jams = off > 1; if (l.y > -1.5 && p[1] > h.to[1] + .5 && off < GALLERY.wide + .5) { b.rb.wakeUp(); b.rb.setLinvel({ x: jams ? (h.to[0] - p[0]) / off * .9 : l.x, y: -1.5, z: jams ? (h.to[2] - p[2]) / off * .9 : l.z }, true); /* and in from the wall that stands, or it hangs there by a corner */ const w = b.rb.angvel(), a = p[0] * 7.1 + p[1] * 3.3; if (Math.hypot(w.x, w.z) < .8) b.rb.setAngvel({ x: 1.6 * Math.sin(a), y: w.y, z: 1.6 * Math.cos(a) }, true); /* and tipped over, or a column of them comes down as one post */ } }
-        // posts set close jam against each other: they are drawn down all the while
-        if (k > SAP.sink && k < SAP.gulps * SAP.sink && h.took?.size) for (const b of S.bodies) if (!b.gone && h.took.has(rootId(b.id)) && b.shifted) { const l = b.rb.linvel(); if (l.y > -1.4) b.rb.setLinvel({ x: l.x, y: -1.4, z: l.z }, true); } }
+        // Let broken stumps sink into the hole. An intact post can still be held up by a brace.
+        if (k > SAP.sink && k < SAP.gulps * SAP.sink && h.took?.size) for (const b of S.bodies) if (!b.gone && h.took.has(rootId(b.id)) && b.shifted && (b.kind !== 'log' || b.parent)) { const l = b.rb.linvel(); if (l.y > -1.4) b.rb.setLinvel({ x: l.x, y: -1.4, z: l.z }, true); } }
       if (h.sinks?.length) h.sinks = h.sinks.filter(b => { if (b.gone) return false; if (S.pos(b)[1] > h.to[1] - Math.max(...b.dims) * .6) return true; S.later(() => S.remove(b)); return false; });
       if (h.open >= 0) this.below(h);
       if (h.done) continue; const under = this.inside(h), ours = this.ours(h);
@@ -307,7 +307,7 @@ export class Saps {
     if (first) for (const l of [...S.links]) if (l.kind === 'mortar' && (over.has(l.b) || (l.a && over.has(l.a)))) S.release(l, by, 0, 'The ground gave way under it');
     for (const b of over) { const out = Math.min(.6, .18 * (S.pos(b)[1] - h.to[1])), l = b.rb.linvel(); b.rb.wakeUp(); b.shifted = true; b.rb.setLinvel({ x: dx * out, y: Math.min(l.y, 0), z: dz * out }, true); }
   }
-  /** What stood on the gallery goes down with it: stones sink away and those above lose their bed, posts snap at the foot. */
+  /** What stood on the gallery goes down with it: stones sink away and those above lose their bed, posts lose their footings. */
   private fall(h: Hole, by: string, first: boolean) {
     const S = this.us.sim, near = (b: Body, r: number, up: number) => { const q = nearest(S, b, [h.to[0], h.to[1] + .2, h.to[2]]); return Math.hypot(q[0] - h.to[0], q[2] - h.to[2]) < r && q[1] < h.to[1] + up; };
     const loose = S.bodies.filter(b => !b.gone && !b.frame && b.side !== 'raid' && b.kind !== 'unit' && (isPiece(b) || isRigid(b))), low = loose.filter(b => near(b, GALLERY.wide, .4)), above = new Set(loose.filter(b => near(b, GALLERY.wide + .6, 9)));
@@ -315,8 +315,18 @@ export class Saps {
     const timber = (b: Body) => b.kind === 'log' || b.kind === 'board'; if (first) h.took = new Set(low.filter(b => b.kind !== 'stone' && b.kind !== 'wedge').map(b => rootId(b.id)));
     const stood = (b: Body) => timber(b) && !!h.took?.has(rootId(b.id)); // not what falls in from above
     for (const b of low) if (b.kind === 'stone' || b.kind === 'wedge') { S.emit('fracture', b.id, `${label(b.id)} sank into the ground`, [S.pos(b)[0], h.to[1] - .55 /* its dust comes up from under, and does not hide the ones still falling */, S.pos(b)[2]], { other: by, inferred: 'Undermined' }); S.remove(b); }
-      else if (!first && stood(b)) S.remove(b); // the stumps and boards go down after
-      else if (first && (b.kind === 'log' || isRigid(b))) S.damage(b, 1, by, 'Undermined', [h.to[0], h.to[1] + .96, h.to[2]]); // where a pick would have cut it: at the very foot it stays standing on its stump
+      else if (!first && stood(b) && (b.kind !== 'log' || b.parent)) S.remove(b); // the stumps and boards go down after
+      else if (first && b.kind === 'log') {
+        // The gallery takes the ground away, not the timber or its braces.
+        // A tie to firm ground outside the pit can still catch the load.
+        for (const l of [...S.links]) if (!l.a && l.b === b && Math.hypot(l.pa[0] - h.to[0], l.pa[2] - h.to[2]) < GALLERY.wide)
+          S.release(l, by, 0, 'The ground gave way under the footing');
+        const [x, y, z] = S.pos(b), up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]);
+        if (up > .7 && b.rb.isDynamic()) {
+          const j = 2.2 * b.rb.mass() / h.long;
+          b.rb.applyImpulseAtPoint(v([j * (h.at[0] - h.to[0]), 0, j * (h.at[2] - h.to[2])]), v([x, y + .35 * b.dims[1], z]), true);
+        }
+      } else if (first && isRigid(b)) S.damage(b, 1, by, 'Undermined', [h.to[0], h.to[1] + .96, h.to[2]]);
     for (const b of above) if (!b.gone) { b.rb.wakeUp(); const up = rot(S.rotation(b), [0, 1, 0])[1]; if (b.kind !== 'log' || up < .7) b.shifted = true;
       if (b.kind === 'stone' || b.kind === 'wedge') { const l = b.rb.linvel(); if (near(b, GALLERY.wide * .7, 9) && l.y > -1.2) b.rb.setLinvel({ x: l.x, y: -1.2, z: l.z }, true); } } // columns jam between their neighbours: what hangs over the pit is drawn down
     if (first) { S.fortress?.undermine(h.to, GALLERY.wide, by); return; }

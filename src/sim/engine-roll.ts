@@ -1,4 +1,6 @@
 // Engines that roll: the ram and the siege tower. They go straight at what they chose, and whatever lies in the way stops them.
+import { hitStone, resistance, wallStone } from './stoneBreach.ts';
+import { ramWear } from './timberBreach.ts';
 import { inRect, label, type V3 } from './model.ts';
 import { add, arr, clamp, dist, qo, rot, sub, v, wrap, yawQ } from './math.ts';
 import { rise, WHEELS } from './hills.ts';
@@ -104,7 +106,17 @@ export class Roll {
     for (const b of all) {
       const q = S.pos(b), D = Math.hypot(q[0] - p[0], q[2] - p[2]), turn = Math.abs(wrap(Math.atan2(q[0] - p[0], q[2] - p[2]) - this.yaw(e))); let s = D + turn * 4; if (c.gap) { const far = beside(c.gap, q); if (far === Infinity || b.shifted || this.S.units.ladders.on(q)) continue; /* right beside the hole it would stand in front of it, so that comes last */ s = far + (far < 1.5 ? 5 : 0) + 2 * Math.abs((q[0] - p[0]) * c.gap.fz - (q[2] - p[2]) * c.gap.fx); }
       const up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]), tall = b.kind === 'log' ? b.dims[1] / 2 * up + b.dims[0] : b.dims[1] / 2;
-      if (ram) { const g = rise(S.s, q[0], q[2]); if (q[1] - tall - g > 1.2 || q[1] + tall - g < 0.8) continue; s += b.kind === 'gate' ? -100 : isWooden(b) ? -b.wear * 4 : 12 - b.wear * 8; }
+      if (ram) {
+        const g = rise(S.s, q[0], q[2]);
+        if (q[1] - tall - g > 1.2 || q[1] + tall - g < 0.8) continue;
+        // A gate is still first choice. For a wall, weigh the remaining blows
+        // against the distance to each possible breach.
+        if (b.kind === 'gate') s -= 100;
+        else if (b.kind === 'log') s += ((1 - b.wear) / ramWear(b) - 1 / .34) * S.T.woodStrength - b.wear;
+        else if (isWooden(b)) s -= b.wear * 4;
+        else if (wallStone(b)) s += 4 + resistance(S, b, .14 * e.rate).work / .14;
+        else s += 12 - b.wear * 8;
+      }
       else { const top = q[1] + tall - rise(S.s, q[0], q[2]); if (top < low || top > high || isRigid(b)) continue; }
       out.push({ b, p: q, s });
     }
@@ -182,7 +194,8 @@ export class Roll {
     if (b.parent?.startsWith('masonry-')) {
       S.emit('fracture',b.id,'The ram crushed a loose stone',at,{other:e.id,power});
       S.remove(b);
-    } else if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (isRigid(b) ? 0.145 / S.T.woodStrength : isWooden(b) ? 0.34 / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
+    } else if (wallStone(b)) hitStone(S, b, .14 * e.rate, e.id, 'Battered', at);
+    else if (b.kind === 'engine') { const o = this.E.find(b.id); if (o) this.E.damage(o, 0.5, e.id, 'Battered'); } else S.damage(b, (isRigid(b) ? 0.145 / S.T.woodStrength : isWooden(b) ? ramWear(b) / S.T.woodStrength : 0.14 / S.T.stoneStrength) * e.rate, e.id, 'Battered', at);
   }
   /** What it went for no longer stands there. */
   private fell(who: string) { const b = this.S.body(who); return b ? !!b.gone || b.shifted : !this.S.fortress?.targets([0, 0, 0], false).some(t => t.target === who); }

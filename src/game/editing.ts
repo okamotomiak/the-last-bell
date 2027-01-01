@@ -10,7 +10,7 @@ import { footOf, previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { stoneFloors } from '../sim/village.ts';
-import { BUILDS, LEG, canopy, corners, gallery, isBuild, timber, type Build, type Part, type Timberwork } from '../sim/fortifications.ts';
+import { BUILDS, LEG, canopy, corners, gallery, isBuild, PALE, timber, type Build, type Part, type Timberwork } from '../sim/fortifications.ts';
 import { BOARDS, EDGE, OVER, PILLAR, STOREY, THICK, rows, storey, type Side, type Storey } from '../sim/storeys.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
 export type Tool = Build | 'select' | Kind | FieldKind | 'arch' | 'fasten' | 'erase';
@@ -23,10 +23,10 @@ export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === '
 import { climb } from './stairs.ts';
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
-/** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
+/** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall with braces and a walkway or without. */
 type CopiedShape = Pick<Piece, 'kind' | 'cut' | 'sawn' | 'pitch' | 'spikes' | 'rim' | 'slate'>;
-export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
-export const WALL: Wall = { wide: 1, high: 1, posts: 4, braces: true, deck: false, steps: 0 };
+export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; braces: boolean; deck: boolean; /** timber shields along the front of the walkway */ shields?: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
+export const WALL: Wall = { wide: 1, high: 1, braces: true, deck: false, steps: 0 };
 /** Steps for stairs away from any wall: as chosen, or a standard flight. */
 const stepsFor = (b: Brush) => b.wall?.steps || 6;
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
@@ -243,7 +243,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if (b.tool === 'platform') return platform(b, from, to, bp, sc);
   if (b.tool === 'roof') return abreast(b, from, to, bp, sc, canopies);
   if (b.tool === 'hoarding') return abreast(b, from, to, bp, sc, hoarding);
-  if (b.tool === 'timberWall') { const w = b.wall ?? WALL, t = timber(w.posts, w.braces, w.deck); return fortification(t.parts, t.feet, from, bp, sc, b.lift, b.fastenWith); }
+  if (b.tool === 'timberWall') return timberWall(b, from, dx, dz, bp, sc);
   if (isBuild(b.tool)) { const g = fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift, b.fastenWith); if (b.tool === 'watchtower') { const group = nextSet(bp.pieces); for (const x of g) x.piece!.group = group; } return g; }
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift, b.wall?.arch);
@@ -349,6 +349,14 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
   return list.map(piece => ({ piece, error }));
 }
 
+/** A click sets a timber wall of four posts around the cursor. A drag draws one from post to post, its ends where the drag began and where the pointer is, and its braces on the side they were on before. */
+function timberWall(b: Brush, from: Spot, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost[] {
+  const { braces, deck, shields } = b.wall ?? WALL, L = Math.hypot(dx, dz), drawn = L > 0.6, n = !drawn ? 3 : L < 0.9 ? 1 : Math.ceil(L / PALE - 0.05), { parts, feet } = timber(n + 1, braces, deck, drawn ? Math.max(0.5, L / n) : PALE, shields);
+  if (!drawn) return fortification(parts, feet, from, bp, sc, b.lift, b.fastenWith);
+  // of the two ways it can face along this line the one nearer to the way it faced; for a line straight ahead a degree decides
+  const way = rad(from.yaw - 1), s = -dz * Math.sin(way) + dx * Math.cos(way) < 0 ? -1 : 1, yaw = ((Math.atan2(-dz * s, dx * s) * 180) / Math.PI + 360) % 360;
+  return fortification(parts, feet, { ...from, x: from.x + dx / 2, z: from.z + dz / 2, yaw: r3(yaw) }, bp, sc, b.lift, b.fastenWith);
+}
 /** The smallest a platform is dragged, how large it is for a click, and how many squares go in one drag, m. */
 const LEAST = 2, CLICK = 3, MANY = 48;
 /** The rectangle dragged out, drawn to what is there: on a floor the rows of posts under it, on the ground the edges of the platforms beside it. */

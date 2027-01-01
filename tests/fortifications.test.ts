@@ -246,7 +246,7 @@ for (const tool of tools.filter(t => t !== 'hoarding')) {
   });
 }
 
-test('a sized stone wall goes down with every stone square on the one below and stands; a timber wall follows its post count', () => {
+test('a sized stone wall goes down with every stone square on the one below and stands', () => {
   const s = SCENARIOS.sandbox, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, at = { x: 0, z: 0, yaw: 0, roll: 0 };
   const wall = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'mortar', wall: { ...WALL, wide: 4, high: 3 } }, at, at, bp, s);
   assert.equal(wall.length, 4 * 3); assert.ok(wall.every(g => !g.error));
@@ -256,19 +256,70 @@ test('a sized stone wall goes down with every stone square on the one below and 
   try { advance(sim, 210); for (const p of after.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.05, p.id); } } finally { sim.free(); }
   const dragged = ghosts({ tool: 'stone', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, wide: 2, high: 2 } }, at, { ...at, z: 2.76 }, bp, s);
   assert.equal(dragged.filter(g => !g.piece!.y || g.piece!.y < 0.3).length, 4, 'a drag sets the width');
-  for (const [posts, n] of [[2, 2 + 2 + 1], [6, 6 + 4 + 2], [8, 8 + 4 + 2]] as const) {
-    const t = ghosts({ tool: 'timberWall', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, posts } }, at, at, bp, s);
-    assert.equal(t.length, n); assert.ok(t.every(g => !g.error), String(posts));
+});
+
+const drawn = (to: [number, number], o: { yaw?: number; deck?: boolean; braces?: boolean; shields?: boolean } = {}) => {
+  const s = { ...SCENARIOS.sandbox, terrain: [], budget: null }, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, yaw = o.yaw ?? 0, at = { x: -3, z: 1, yaw, roll: 0 };
+  const g = ghosts({ tool: 'timberWall', yaw, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: o.braces ?? true, deck: o.deck ?? false, shields: o.shields } }, at, { ...at, x: -3 + to[0], z: 1 + to[1] }, bp, s);
+  return { s, bp, g, of: (k: string) => g.map(h => h.piece!).filter(p => p.kind === k) };
+};
+test('a timber wall is as long as it is dragged, from where the drag began to where it ends, with its braces on the near side', () => {
+  for (const deck of [false, true]) for (const [x, z] of [[0.7, 0], [1, 0], [2.5, 0], [6, 0], [-3.25, 0], [0, 4], [4, -3]] as [number, number][]) {
+    const w = drawn([x, z], { deck }), L = Math.hypot(x, z), front = w.of('post').filter(p => Math.abs((p.x + 3) * z - (p.z - 1) * x) / L < 0.03), name = `${x},${z} ${deck}`;
+    assert.deepEqual(w.g.flatMap(g => g.error ?? []), [], name);
+    for (const [ex, ez] of [[-3, 1], [-3 + x, 1 + z]]) assert.ok(front.some(p => Math.hypot(p.x - ex, p.z - ez) < 0.03), `${name}: a post at each end`);
+    const gap = L / (front.length - 1); assert.ok(gap >= 0.45 && gap <= 0.92, `${name}: posts ${gap.toFixed(2)} m apart`);
+    if (!z) for (const b of w.of('brace')) assert.ok(b.z < 1, `${name}: braces behind`);
   }
-  const decked = ghosts({ tool: 'timberWall', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: false, deck: true } }, at, at, bp, s);
-  assert.deepEqual(decked.map(g => g.piece!.kind).sort(), ['beam', 'plank', 'post', 'post', 'post', 'post']);
+  for (const b of drawn([5, 0], { yaw: 180 }).of('brace')) assert.ok(b.z > 1, 'turned around, the braces go to the other side');
+  assert.equal(drawn([0.25, 0]).of('post').length, 4, 'a click sets four posts');
+});
+test('a walkway on a timber wall holds a crowd along either edge, in any length', () => {
+  for (const [long, n] of [[0, 4], [1, 2], [5, 8]]) for (const braces of [true, false]) for (const edge of ['front', 'back']) {
+    const w = drawn([long, 0], { deck: true, braces }), bp = place(w.g, w.s)(w.bp), boards = w.of('plank'), lo = Math.min(...boards.map(p => p.x - p.cut![2] / 2)) + 0.2, hi = Math.max(...boards.map(p => p.x + p.cut![2] / 2)) - 0.2, z = boards[0].z + (edge === 'front' ? 1 : -1) * 0.62;
+    const units = Array.from({ length: n }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: lo + ((hi - lo) * i) / (n - 1), y: boards[0].y + 0.07, z, yaw: 0 }));
+    const sim = new Simulation(RAPIER, { ...bp, units }, { ...w.s, groups: [], impacts: [] }), name = `${long} m, ${braces ? 'braced' : 'bare'}, ${edge}`;
+    try {
+      advance(sim, 360);
+      assert.ok(sim.units.home.length === n && sim.units.home.every(u => sim.units.feet(u) > 2), `${name}: everybody is still up there`);
+      for (const p of bp.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.06, `${name}: ${p.id}`); }
+    } finally { sim.free(); }
+  }
+});
+test('timber shields stand along the front of a walkway in any length, tied down, without a gap between them', () => {
+  assert.equal(drawn([5, 0], { shields: true }).of('merlon').length, 0, 'none without a walkway');
+  for (const long of [0, 1, 2.5, 6, 9]) {
+    const w = drawn([long, 0], { deck: true, shields: true }), bp = place(w.g, w.s)(w.bp), up = w.of('merlon').sort((a, b) => a.x - b.x), deck = w.of('plank'), front = deck[0].z + deck[0].cut![0] / 2;
+    assert.deepEqual(w.g.flatMap(g => g.error ?? []), [], `${long}`); const end = (i: number, s: number) => up.at(i)!.x + s * up.at(i)!.cut![0] / 2, edge = (s: number) => Math.max(...deck.map(p => s * p.x + p.cut![2] / 2)); assert.ok(edge(-1) + end(0, -1) < 0.03 && edge(1) - end(-1, 1) < 0.03, `${long} m: from end to end`);
+    for (const [i, m] of up.entries()) {
+      assert.ok(front - m.z - 0.17 > -0.01 && front - m.z < 0.3, 'on the front edge'); if (i) { const gap = m.x - up[i - 1].x - (m.cut![0] + up[i - 1].cut![0]) / 2; assert.ok(gap > 0 && gap < 0.04, `${long} m: gap ${gap.toFixed(2)}`); }
+      assert.ok(bp.fastenings.some(f => [f.a, f.b].includes(m.id) && [f.a, f.b].some(id => id.startsWith('plank'))), `${m.id} is tied`);
+    }
+    const units = up.map((m, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: m.x, y: deck[0].y + 0.07, z: m.z - 0.5, yaw: 0 })), sim = new Simulation(RAPIER, { ...bp, units }, { ...w.s, groups: [], impacts: [] });
+    try { advance(sim, 360); for (const p of bp.pieces) assert.ok(!sim.body(p.id)!.shifted, `${long} m: ${p.id}`); assert.ok(sim.units.home.every(u => sim.units.feet(u) > 2)); } finally { sim.free(); }
+  }
+});
+test('archers shoot over the shields of a walkway and are hit less behind them', async () => {
+  const { yard, man, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const fight = (shields: boolean) => {
+    const y = yard([{ t: 0, count: 8, type: 'bowman' }], { duration: 30, posts: true }), b = plan(SCENARIOS.timber, timber(8, true, true, undefined, shields).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]));
+    for (const x of [-2, -0.7, 0.7, 2]) man(b, 'archer', x, -2.05, surfaceAt(x, -2.05, b.pieces, y.terrain)); for (const u of b.units) u.hp = 999;
+    const us = run(b, y).sim.units; return { hurt: us.home.reduce((n, u) => n + 999 - u.hp, 0), felled: us.list.filter(u => u.side === 'raid' && u.state === 'down').length };
+  };
+  const open = fight(false), behind = fight(true);
+  assert.ok(behind.felled >= 3 && behind.felled >= open.felled - 2, `they still shoot: ${behind.felled} down, ${open.felled} without shields`); assert.ok(behind.hurt < open.hurt / 2, `hit ${behind.hurt} against ${open.hurt}`);
+});
+test('a walkway takes a 110 kg stone at the top of its posts without coming apart', async () => {
+  const { yard, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const r = run(plan(SCENARIOS.timber, timber(4, true, true).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1, yaw, roll, cut]) as never), yard([], { duration: 8, impacts: [{ t: 3, from: [0, 2.5, 12], target: [0, 1.9, -1], mass: 110, flight: 0.9 }] }));
+  assert.equal(r.events.filter(e => e.type === 'release').length, 0);
 });
 
 test('wood crenels stand on a braced deck: a timber shield weighs what boards do, not a solid block', async () => {
-  const { yard, D, run } = await import('./people.lab.ts'), { timber, BUILDS } = await import('../src/sim/fortifications.ts');
-  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const { yard, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber, BUILDS } = await import('../src/sim/fortifications.ts');
+  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]);
   const crenels = BUILDS.woodCrenels.parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
-  const r = run(D('timber', [...wall, ...crenels] as never), yard([], { duration: 4 }));
+  const r = run(plan(SCENARIOS.timber, [...wall, ...crenels] as never), yard([], { duration: 4 }));
   assert.equal(r.events.filter((e) => e.type === 'release').length, 0, 'no tie gives way');
   assert.ok(r.sim.body('merlon-1')!.rb.mass() < 60, 'a timber shield is boards, not a solid block');
 });

@@ -1,7 +1,7 @@
 import { plan, type PutUnit, type Put } from '../src/sim/layout.ts';
 import { tickOf, type Command } from '../src/sim/tune.ts';
 import type { Simulation } from '../src/sim/sim.ts';
-import { timber } from '../src/sim/fortifications.ts';
+import { timber } from './old-timber.ts';
 import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '../src/sim/model.ts';
 
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
