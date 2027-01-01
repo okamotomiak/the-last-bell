@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { MOAT, boxObb, inRect, placementError, restY, surfaceAt, unitError, type Piece } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { scoreKey } from '../src/sim/armies.ts';
-import { applyResult, buy, newSurvival, parseSurvival, startingCredits, survivalScenario } from '../src/sim/survival.ts';
+import { applyResult, buy, groundWage, newSurvival, parseSurvival, startingCredits, survivalScenario, waveEarnings } from '../src/sim/survival.ts';
 import { GROUNDS, groundOf, type SurvivalMap } from '../src/sim/survivalMaps.ts';
 import { yardEdges, yardGrass } from '../src/game/view/roadsides.ts';
 
@@ -75,4 +75,27 @@ test('open grounds start with more credits, narrow ones with less, but Hard neve
     assert.ok(easy > normal && normal > hard && hard >= 210, id); assert.equal(startingCredits('normal', id), normal);
     assert.equal(parseSurvival(JSON.stringify(newSurvival('hard', 1, 'classic', false, id))).credits, hard);
   }
+});
+
+test('a hard ground pays extra for every wave held, in the share of the difficulty, and the recap says so', () => {
+  const held = (s: ReturnType<typeof newSurvival>, won = true) => applyResult(s, { won, reason: won ? 'The bell still stands' : 'The bell fell', tick: 4500, events: [], survey: s.blueprint });
+  assert.equal(groundWage('normal'), 0); assert.ok(GROUNDS.some(g => g.wage));
+  for (const g of GROUNDS) for (const d of ['easy', 'normal', 'hard'] as const) {
+    const s = newSurvival(d, 5, 'classic', false, g.id), plain = held(newSurvival(d, 5)).history[0], a = held(s), h = a.history[0], more = groundWage(d, g.id);
+    assert.equal(more, Math.round((g.wage ?? 0) * { easy: 1.45, normal: 1, hard: .72 }[d]));
+    assert.equal(h.earned, plain.earned + more, g.id); assert.equal(a.credits, s.credits + h.earned); assert.equal(h.ground, more || undefined);
+    assert.equal(waveEarnings(a, h)!.ground, more || undefined);
+    assert.deepEqual(parseSurvival(a).history, a.history);
+    assert.equal(held(a).history[1].ground, more || undefined); // and again for the next
+    assert.equal(held(s, false).history[0].earned, 0); // nothing for a wave that was lost
+  }
+});
+test('a save from before a ground paid extra, or from when it paid another amount, still loads, and made-up pay does not', () => {
+  const id = GROUNDS.find(g => g.wage)!.id, s = newSurvival('normal', 5, 'classic', false, id), a = applyResult(s, { won: true, reason: 'The bell still stands', tick: 4500, events: [], survey: s.blueprint });
+  const { ground, ...h } = a.history[0], save = (e: object) => parseSurvival({ ...a, history: [{ ...h, ...e }] }).history[0];
+  assert.equal(save({ earned: h.earned - ground! }).ground, undefined);
+  assert.equal(save({ earned: h.earned + 3, ground: ground! + 3 }).ground, ground! + 3);
+  assert.throws(() => save({}), /Invalid wave earnings/); // paid, but it does not say for what
+  assert.throws(() => save({ earned: h.earned + 900, ground: ground! + 900 }), /Invalid result/);
+  assert.throws(() => save({ ground: -5, earned: h.earned - ground! - 5 }), /Invalid result/);
 });
