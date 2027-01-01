@@ -263,8 +263,8 @@ function hardwareHint(g: Gear) {
     case 'smokePot': return 'Break it with a hard landing or a falling weight. Smoke blocks sight for both sides.';
     case 'brazier': return 'A standing bowl holds the coals. Tip or drop it onto wood or oil to start a fire.';
     case 'powderKeg': return 'Light the barrel to start a three-second fuse. Water can put it out.';
-    case 'pitch': return 'Tip to spill oil. A burning cask leaves a trail as it rolls.';
-    case 'water': return 'Tips or breaks to put out nearby fires.';
+    case 'pitch': return g.sealed ? 'Sealed. Break to spill oil, then light it.' : 'Tip to spill oil. A burning cask leaves a trail as it rolls.';
+    case 'water': return g.sealed ? 'Sealed. Break to put out nearby fires.' : 'Tips or breaks to put out nearby fires.';
     case 'dog': return 'Once loose, it attacks the nearest person it can see and reach on either side. Two or more loose dogs close together form a pack: they go for beasts first and spare your people.';
     case 'bear': return 'Once loose, it attacks the nearest person it can see and reach on either side. With nobody nearby, it runs away.';
   }

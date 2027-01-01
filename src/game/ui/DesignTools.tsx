@@ -38,6 +38,7 @@ import {
   type Fitting,
   type Gear,
   fitGear,
+  liquid,
   cartBrake,
   movingGear,
   triggers,
@@ -47,7 +48,7 @@ import {
   cordId,
 } from '../../sim/fittings.ts';
 import { RAIL_RATE, railCost, editRails, firstRun, railPoint, railProfile, startHeight, spans, trackIssue } from '../../sim/rail.ts';
-import { configureGear, spikeFace } from '../workshopEdits.ts';
+import { orientCask, configureGear, spikeFace } from '../workshopEdits.ts';
 import { canSpike, faceNames, spikeCost } from '../../sim/spikes.ts';
 const mass = (p: Piece) => (p.gear ? weightOfGear(p) : Math.round(weight(p.kind) * riseShare(p)));
 export const labels: Record<Tool, string> = {
@@ -487,7 +488,7 @@ function RailControls({ g, update }: { g: Gear; update: (g: Gear) => void }) {
   );
 }
 
-function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) => void; braked?: boolean }) {
+function GearSettings({ p, update, braked, orient }: { orient: (sideways: boolean) => void; p: Piece; update: (gear: Gear) => void; braked?: boolean }) {
   const g = p.gear!;
   const patch = (changes: Partial<Gear>) => update({ ...g, ...changes });
   const check = (key: 'lowAim' | 'fireBolt' | 'armor' | 'follow' | 'latch' | 'winch' | 'framed', name: string) => (
@@ -505,11 +506,11 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
     dog: 'Fast bite · 3 health. Alone it bites either side or runs away. Two or more together hunt as a pack and spare your people.',
     bear: 'Heavy swipe · 9 health. Pen it behind a gate. It attacks either side or flees if nobody is in reach.',
     alarm: 'Connect a trigger to ring the bell and raise its flag.',
-    water: 'Tip or break to douse fires. A cord adds a tipping stand. Leave room in front.',
+    water: 'Spilled water puts out nearby fires.',
     smokePot: 'Break it with a hard landing or a falling weight. Smoke blocks sight for both sides.',
     brazier: 'A standing bowl holds the coals. Tip or drop it onto wood or oil to start a fire.',
     powderKeg: 'Light the barrel to start a three-second fuse. Water can put it out.',
-    pitch: 'Tip to spill oil. A burning cask leaves a trail as it rolls.',
+    pitch: 'Light spilled oil with a brazier or fire bolt.',
     bow: 'One shot per raid. A fire bolt can ignite wood or spilled oil where it lands.',
     cart: g.drop === undefined ? 'Moving cover. Iron armor trades speed for protection.'
       : (braked ? 'Brake on. The trigger cord releases the cart.'
@@ -545,6 +546,18 @@ function GearSettings({ p, update, braked }: { p: Piece; update: (gear: Gear) =>
           <NumberStep label="End stop" value={g.stop!} min={0.1} max={g.travel!} change={(stop) => patch({ stop })} />
         </>
       )}
+      {liquid(g.kind) && <>
+        <div className="bench-row" role="group" aria-label="Cask lid">
+          <button className="btn" aria-pressed={!g.sealed} onClick={() => patch({ sealed: false })}>Open</button>
+          <button className="btn" aria-pressed={!!g.sealed} onClick={() => patch({ sealed: true })}>Sealed</button>
+        </div>
+        <div className="bench-row" role="group" aria-label="Cask position">
+          <button className="btn" aria-pressed={!p.roll && !p.pitch} onClick={() => orient(false)}>Upright</button>
+          <button className="btn" aria-pressed={Math.abs(p.roll ?? 0) === 90 && !p.pitch} onClick={() => orient(true)}>On side</button>
+        </div>
+        <small>{g.sealed ? 'Rolls without spilling. Break the cask to release its contents.' :
+          p.roll || p.pitch ? 'An open cask spills when tipped. Seal it before rolling.' : 'Tip to spill. A cord adds a tipping stand.'}</small>
+      </>}
       {g.kind === 'bow' && <>{check('fireBolt', 'Fire bolt')}{check('lowAim', 'Aim low')}</>}
       {g.kind === 'cart' && check('armor', 'Iron armor')}
       {g.kind === 'plate' && (
@@ -640,7 +653,7 @@ export function StockControls({ brush, set, footKind = 'iron' }: { footKind?: 'i
           Fit both ends with iron
         </label>
       )}
-      {p.gear && <GearSettings p={p} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
+      {p.gear && <GearSettings p={p} orient={(side) => set({ ...brush, tilt: side ? 90 : 0, lean: 0 })} update={(g) => set({ ...brush, settings: { ...brush.settings, [stock]: g } })} />}
       <Dimensions p={p} fit={fit} change={(i, n) => set(changeCut(brush, i, n))} />
       {canSpike(p) && !fit && <SpikeSides p={p} set={(face, on) => { const had = p.spikes ?? 0; set({ ...brush, spikes: { ...brush.spikes, [stock]: on ? had | (1 << face) : had & ~(1 << face) } }); }} />}
       {canRound(p) && <StoneShape round={!!brush.round} set={(round) => set({ ...brush, round, cuts: { ...brush.cuts, stone: undefined, block: undefined } })} />}
@@ -905,7 +918,7 @@ export function Selection({
           </div>
           {ids.length > 1 && <small>Move together. Size edits apply to matching parts.</small>}
           {p.gear && triggers(p.gear.kind) && <SignalSettings {...{ p, bp, activate, update, area }} />}
-          {p.gear && <GearSettings p={p} update={update} braked={cartBrake(p.id, bp.pieces)} />}
+          {p.gear && <GearSettings p={p} orient={(side) => apply(orientCask(bp, p, side), p.id)} update={update} braked={cartBrake(p.id, bp.pieces)} />}
           {!p.gear && p.kind === 'merlon' && (
             <div className="bench-row">
               <button className="btn" onClick={() => update(fitGear('slide'))}>

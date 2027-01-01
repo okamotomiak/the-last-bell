@@ -21,6 +21,7 @@ const near = (a: V3, p: Piece) => Math.hypot(a[0] - p.x, a[2] - p.z) < 0.02;
 /** The settings of a mechanism that differ from a new one, in words. */
 function settings(g: Gear): string {
   const say: string[] = [];
+  if (g.sealed) say.push('sealed');
   if (g.kind === 'plate') say.push('trip load ' + g.threshold + ' kg');
   if (g.kind === 'bow') say.push(...(g.fireBolt ? ['fire bolt'] : []), ...(g.lowAim ? ['aim low'] : []));
   if (g.kind === 'cart') say.push('track ' + g.travel + ' m', 'rail drop ' + (g.drop ?? 0) + ' m');
