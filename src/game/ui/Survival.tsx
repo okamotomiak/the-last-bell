@@ -65,9 +65,7 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
   return <div className="wave-room">
     <BuildIcon n="guard" size={32}/>
     {free > 0 ? <>Defender slots <b>{free} open</b></>
-      : free < 0 ? <>Shelter <b>{room} places</b></>
-      : more === null ? <>Defenders <b>At wave limit</b></>
-      : <>Next defender <b title="Build this much more in wood or stone to add a defender slot">
+      : <>Next defender <b title="Every 24 credits of standing structures adds one slot. Build this much more to recruit another defender.">
         <Icon n="coin" size={18}/>{more} <span className="sr-only">credits </span>in walls
       </b></>}
   </div>;

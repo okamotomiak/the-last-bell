@@ -213,13 +213,18 @@ function groupsFor(people: RaidBudget['people']): Group[] {
     .map(([type, count], i) => ({ type, t: i, count }));
 }
 
-/** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
-const CREW = { easy: 12, normal: 8, hard: 8 };
+const SHELTER_COST = 24;
 const pieceValue = (p: Piece) => p.cut || p.kind === 'roof' ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
-/** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
-export function lodging(s: SurvivalState): { room: number; more: number | null } {
-  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
-  return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
+/** Standing structures provide shelter. Survivors keep their places after a breach. */
+export function lodging(s: SurvivalState): { room: number; more: number } {
+  const base = s.difficulty === 'easy' ? 6 : 5;
+  const worth = s.blueprint.pieces.reduce((sum, p) => {
+    if (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat)) return sum;
+    return sum + pieceValue(p);
+  }, 0);
+  const room = base + Math.floor(worth / SHELTER_COST);
+  const next = Math.max(room, s.blueprint.units.length) + 1;
+  return { room, more: Math.ceil((next - base) * SHELTER_COST - worth) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
 const HOST_WARNING: Record<InfernalKind, string> = {
