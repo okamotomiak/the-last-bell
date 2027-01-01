@@ -211,6 +211,7 @@ test('only the holding reward compounds through wave 20, and old and new earning
     }
     s = clear(s);
   }
+  delete s.history[9].killCost;
   s.history[9].earned = Math.round(1.4 * (58 + 5 * 10)) + 20;
   assert.deepEqual(parseSurvival(JSON.stringify(s)).history, s.history);
   s.history[19].earned++;
@@ -224,7 +225,7 @@ test('earnings count raiders and enemy engines once, the finale allows endless p
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, 98 + 20); // wave 2 holding reward, two raiders and one enemy engine
+  assert.equal(s.history[1].earned, 98 + 18); // wave 2 holding reward, crew and footman and one enemy engine
   assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 15; n++) {
     assert.equal(s.won, false);
@@ -395,7 +396,7 @@ test('the price of a rebuild is broken down into lines that add up to it', () =>
   assert.equal(bill.left, 0);
 });
 
-test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {
+test('Survival saves a whole horde of kills with cost-based pay and still reads unpaid legacy hordes', () => {
   let s = newSurvival('hard',29,'zombies');
   while (s.wave < 40) s = clear(s);
   const sc = survivalScenario(s), total = count(sc);
@@ -405,11 +406,16 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   const next = parseSurvival(clear(s,events));
   assert.equal(next.history[39].down,total);
   assert.equal(next.history[39].bearsDown,5);
+  const unpaid = clear(s);
+  assert.equal(next.credits - unpaid.credits, Math.round(.72 * 1.4 * ((total - 5) * 3 + 5 * 15) / 2));
   const older = structuredClone(next);
+  delete older.history[39].killCost;
+  older.history[39].earned = unpaid.history[39].earned;
   delete older.history[39].bearsDown;
   older.history[39].down = 427;
   assert.equal(parseSurvival(older).history[39].down,427);
-  assert.equal(next.credits,clear(s).credits);
+  delete next.history[39].killCost;
+  next.history[39].earned = unpaid.history[39].earned;
   // Saves from before fewer of the dead came may hold as many as the points once bought, and no more.
   next.history[39].down = most; parseSurvival(next);
   next.history[39].down = most + 1;
@@ -470,4 +476,26 @@ test('an old mangonel can be moved and saved but cannot be copied before wave ei
   const read=parseSurvival(JSON.stringify(s));
   assert.equal(spend(read,{...read.blueprint,pieces:[{...p,x:3}]}),read.credits);
   assert.match(String(spend(read,{...read.blueprint,pieces:[p,{...p,id:'mangonel-2',x:3}]})),/after wave 7/);
+});
+
+test('Survival pays XP body costs once per kill, rounding the combined wave bounty', () => {
+  const kills = ['golem-1','golem-1','ladderman-2','batSwarm-1','dornak-1','bowman-1','infernalGolem-1','imp-1','guard-1'];
+  for (const [difficulty, scale] of [['easy',1.45],['normal',1],['hard',.72]] as const) {
+    const s = newSurvival(difficulty, 17);
+    const next = clear(s, kills.map(id => event('down', id)));
+    const points = 40 + 6 + 1 + 32 + 6 + 24 + 4;
+    assert.equal(next.history[0].killCost, points);
+    assert.equal(next.credits - clear(s).credits, Math.round(points / 2 * 1.4 * scale));
+    assert.deepEqual(parseSurvival(next).history, next.history);
+    next.history[0].killCost = 400;
+    assert.throws(() => parseSurvival(next), /Invalid defeated troop cost/);
+  }
+});
+
+test('flat-rate kill records still load alongside new cost-based records', () => {
+  const old = clear(start, [event('down','footman-1')]);
+  delete old.history[0].killCost;
+  const mixed = clear(old, [event('down','golem-1')]);
+  assert.equal(mixed.credits - clear(old).credits, 28);
+  assert.deepEqual(parseSurvival(mixed).history, mixed.history);
 });
