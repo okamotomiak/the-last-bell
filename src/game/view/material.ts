@@ -204,8 +204,10 @@ if (vBuild < 0.) discard;
     float b = texture(uN, P * 0.75 + seed).r, m = texture(uN, P * 0.035 + seed * 2.0).r;
     c *= 0.78 + 0.26 * n + 0.2 * b; c = mix(c, c * vec3(1.1, 1.0, 0.84), m);
     c = mix(c, vec3(0.2, 0.23, 0.13), 0.4 * smoothstep(0.62, 0.8, n) * smoothstep(0.3, 0.9, vWN.y));
-    float k = texture(uN, P * 0.085 + seed + 0.5).r + (b - 0.5) * 0.05;
-    c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, 0.006 + 0.028 * wear, abs(k - 0.5)));
+    // a crack is as wide as it is anywhere, also where the noise it follows is flat: there it would spread into a smudge
+    float k0 = texture(uN, P * 0.085 + seed + 0.5).r, steep = length(vec2(dFdx(k0), dFdy(k0))) / max(1e-5, max(length(dFdx(P)), length(dFdy(P)))), px = max(length(dFdx(P)), length(dFdy(P)));
+    float off = abs(k0 + (b - 0.5) * 0.05 - 0.5) / max(steep, 0.12), gape = (0.004 + 0.026 * wear) * smoothstep(0.28, 0.58, texture(uN, P * 0.21 + seed).r + (b - 0.5) * 0.3); // and it opens and closes along its way
+    c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, gape + px, off)) * min(1.0, 2.0 * gape / px) * smoothstep(0.03, 0.12, steep);
     #ifdef LB_SHOT
       // Fracture planes and exposed grains rotate with the projectile.
       vec3 bed = vec3(P.x, P.y + .34 * P.x - .2 * P.z, P.z);

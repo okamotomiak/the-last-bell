@@ -21,7 +21,7 @@ const CUT: Record<string, { color: T.Color; tint?: number; block?: true }> = {
   body_crenel: { ...LIMESTONE, block: true }, body_ringStone: { ...LIMESTONE }, Wedge: { ...LIMESTONE },
 };
 /** What the game shapes itself after all: a pit needs a real hole with stakes in it, and a lid one can see them through. */
-const OURS = new Set(['body_pitLid', 'body_pitHole']);
+const OURS = new Set(['body_pitLid', 'body_pitHole', 'body_broken']);
 let oak: T.MeshStandardMaterial | undefined;
 const builtWood = () => oak ??= woodMaterial('timber');
 /** The precise load-bearing profile. An irregular replacement mesh leaves holes between stones. */
