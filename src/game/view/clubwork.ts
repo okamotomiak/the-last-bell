@@ -23,7 +23,7 @@ export const blows = (code: number) => code === CLUBS.smash || code === CLUBS.sw
 export const clenched = (code: number, holds: number, right: boolean) => right && code === CLUBS.pound ? 1 : holds;
 
 export function takesClub(r: Recording | null | undefined, idx: Index | null | undefined, b: BodyMeta, tick: number, code: number) {
-  timberGrip.radius = club.slide = 0; blow.tool = undefined;
+  timberGrip.radius = club.slide = blow.inset = 0; blow.tool = undefined;
   club.on = club.fetching = club.reversed = false; club.log = undefined;
   club.low = 0; club.off = 2; club.high = 1.15; club.rad = .085; club.len = 1; club.since = 999;
   if (!r || !idx || b.slot < 0) return;

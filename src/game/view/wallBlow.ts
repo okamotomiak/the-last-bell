@@ -3,15 +3,16 @@
 import * as THREE from 'three';
 import { CLUBS, POUND, SMASH } from '../../sim/clubs.ts';
 import { clamp } from '../../sim/math.ts';
-import { ANIM, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
+import { ANIM, SAMPLE, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
+import { cutsIn, roomInCut } from './notch.ts';
 import { plantFeet } from './breachMotion.ts';
 import { legAt, mix, rowAt, seg, stand } from './footPoses.ts';
 import { GL, GR, GX, HP, HW, J, LE, LH, LK, LX, LZ, OX, PL, RE, RH, RK, RX, RZ, TP, TR, TY, WL, WR } from './people.ts';
 
 type Tool = 'fist' | 'log' | 'club' | 'axe';
 export const blow = {
-  tool: undefined as Tool | undefined, stone: false, alternate: false, height: 0, depth: 0, brace: 0,
+  tool: undefined as Tool | undefined, stone: false, alternate: false, height: 0, depth: 0, brace: 0, inset: 0,
   at: new THREE.Vector3(), back: new THREE.Vector3(), side: new THREE.Vector3(),
 };
 const worldUp = new THREE.Vector3(0, 1, 0), center = new THREE.Vector3(), axis = new THREE.Vector3();
@@ -38,11 +39,13 @@ export function wallTarget(r: Recording, idx: Index, actor: BodyMeta, tick: numb
     if (e) { position = e.pos; break; }
   }
   if (!position && (idx.note(actor.id, tick)?.state !== 'breach' || target.died <= tick)) return;
-  const before = Math.max(target.born, Math.min(tick, contact - 1));
+  // Keep the weapon aimed into the old cut throughout the stroke. Health
+  // interpolates between samples, so stay clear of the next damage sample.
+  const before = Math.max(target.born, Math.min(tick, contact - 2 * SAMPLE));
   if (!pose(r, slot, before, frameAt(r, before), sample)) return;
   const g = blow, foot = person[1] - actor.dims[0] - actor.dims[1];
   const scale = (actor.dims[0] + actor.dims[1]) / .87;
-  g.tool = tool; g.stone = target.kind === 'stone';
+  g.tool = tool; g.stone = target.kind === 'stone'; g.inset = 0;
   g.alternate = Math.round((contact - start.tick) / period - .55) % 2 === 1;
   center.fromArray(sample);
   g.at.fromArray(position ?? start.pos);
@@ -58,11 +61,20 @@ export function wallTarget(r: Recording, idx: Index, actor: BodyMeta, tick: numb
     g.brace = Math.max(0, center.y + Math.abs(axis.y) * target.dims[1] * .5 - g.at.y - .09);
     g.back.addScaledVector(axis, -axis.dot(g.back));
     if (g.back.lengthSq() < .01) g.back.fromArray(person).sub(g.at);
-    g.at.addScaledVector(g.back.normalize(), target.dims[0]);
+    g.back.normalize();
+    const worn = 1 - sample[9];
+    if (worn > .01 && !target.frame) {
+      const along = axis.dot(g.at) - axis.dot(center);
+      axis.copy(g.back).applyQuaternion(q.invert());
+      const cuts = cutsIn(r, idx, target, before, worn);
+      const width = tool === 'axe' ? .04 : tool === 'fist' ? .16 : tool === 'log' ? .24 : .19;
+      g.inset = Math.min(.27 * scale, roomInCut(cuts, target.dims[0], along, Math.atan2(axis.z, axis.x), width));
+    }
+    g.at.addScaledVector(g.back, target.dims[0]);
   }
   g.side.crossVectors(g.back, worldUp).normalize();
   g.height = (g.at.y - foot) / scale;
-  g.depth = Math.hypot(g.at.x - person[0], g.at.z - person[2]) / scale;
+  g.depth = (Math.hypot(g.at.x - person[0], g.at.z - person[2]) + g.inset) / scale;
 }
 
 // A hammer fist driven by the knees, with the other palm posted high.
@@ -149,7 +161,7 @@ export function atWall(out: THREE.Vector3, p: number, right: boolean) {
     return seg(p, .08, .31) * (1 - seg(p, .7, .90));
   }
   const check = recoil(p);
-  out.copy(at).addScaledVector(back, .145 + check * (stone ? .42 : .24));
+  out.copy(at).addScaledVector(back, .145 - blow.inset * (1 - check) + check * (stone ? .42 : .24));
   out.y += .07 + check * (stone ? .45 : .23);
   return seg(p, .413, .55) * (1 - seg(p, .64, .79));
 }
@@ -168,7 +180,8 @@ export function strikeWith(shaft: THREE.Matrix4, root: THREE.Matrix4, p: number,
   const reset = seg(p, .64, .8);
   const rebound = bite ? seg(p, .76, .90) : recoil(p) * (stone ? 1 : .42) + .55 * reset;
   const rim = axe ? -.035 : log ? .02 : .109;
-  strike.copy(at).addScaledVector(back, k * (rim + .13 * rebound));
+  const inset = stone ? 0 : blow.inset * seg(p, .44, .55) * (1 - seg(p, bite ? .76 : .55, bite ? .86 : .665));
+  strike.copy(at).addScaledVector(back, k * (rim + .13 * rebound) - inset);
   strike.y += k * .23 * rebound;
   let head;
   if (axe) {
@@ -212,7 +225,7 @@ export function strikeWith(shaft: THREE.Matrix4, root: THREE.Matrix4, p: number,
   // side and draw the hands back with it until the edge bites.
   const slide = log ? (length - head) * by : 0;
   towards.set(0, axe ? -.18 : 0, (log ? length - slide : head) / k).applyMatrix4(shaft);
-  const space = towards.sub(at).dot(back) / k;
+  const space = (towards.sub(at).dot(back) + inset) / k;
   const lead = .14 * (1 - seg(p, .39, .55)) + .09 * (bite ? seg(p, .76, .83) : seg(p, .55, .70));
   const correction = clamp(rim + lead - space, 0, .44) * seg(p, .37, .42) * (1 - seg(p, .8, .92));
   if (correction) shaft.setPosition(socket.addScaledVector(back, k * correction));

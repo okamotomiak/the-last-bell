@@ -13,6 +13,7 @@ import { J, LA, LH, LK, OZ, RA, RH, RK, TP } from '../src/game/view/people.ts';
 import { pryTimber } from '../src/game/view/breachMotion.ts';
 import { holdTimber, onTimber, timberGrip } from '../src/game/view/timberGrip.ts';
 import { beforePickup, club, clubPose, inHands, liftTimber, takesClub } from '../src/game/view/clubwork.ts';
+import { cutsIn, roomInCut } from '../src/game/view/notch.ts';
 import { atWall, blow, strikeWith, wallStance } from '../src/game/view/wallBlow.ts';
 
 const close = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, `${a} vs ${b}`);
@@ -56,7 +57,7 @@ test('hands spread along a crossbar even if it was built end for end', () => {
 
 // Play the real attack so the contact checks follow the simulation's
 // chosen target, attack cadence and pickup event, even across a rewind.
-type Attacker = 'siegeGiant' | 'pitLord' | 'chainFiend' | 'hellsmith';
+type Attacker = 'axeman' | 'siegeGiant' | 'pitLord' | 'chainFiend' | 'hellsmith';
 function startSiege(kind: 'rope' | 'iron', type: Attacker) {
   const bp = D('timber', [], null);
   for (let i = -4; i <= 4; i++) {
@@ -127,6 +128,39 @@ test('the giant alternates hands at the recorded cut on a standing post and brac
   }
   takesClub(r, idx, giant, hits[0].tick, ANIM.strike);
   assert.equal(blow.tool, undefined, 'duels never inherit a breach contact');
+});
+
+test('an axeman cuts the face he stands at and reaches deeper on each blow, also after seeking back', () => {
+  const { r, idx, actor } = siege('iron', 'axeman');
+  const hits = idx.exchanges.filter(e => e.from === actor.slot && e.result === 'chop');
+  assert.ok(hits.length >= 4);
+  const post = r.bodies[hits[0].to], a = new Float32Array(POSE);
+  const tip = (i: number) => {
+    const hit = hits[i];
+    assert.equal(hit.to, post.slot);
+    takesClub(r, idx, actor, hit.tick, ANIM.strike);
+    assert.equal(blow.tool, 'axe');
+    assert.ok(pose(r, post.slot, hit.tick + 3, frameAt(r, hit.tick + 3), a));
+    const cuts = cutsIn(r, idx, post, hit.tick + 3, 1 - a[9]);
+    assert.equal(cuts.length, 1);
+    const c = cuts[0];
+    const toward = new Vector3(Math.cos(c.side), 0, Math.sin(c.side)).applyQuaternion(new Quaternion().fromArray(a, 3));
+    assert.ok(toward.dot(blow.back) > .999, 'the notch faces the blade');
+    close(roomInCut(cuts, post.dims[0], c.at, c.side + Math.PI, .04), 0);
+    const shaft = new Matrix4();
+    strikeWith(shaft, new Matrix4(), .55, 1, 0);
+    const edge = new Vector3(0, -.18, .7).applyMatrix4(shaft);
+    const depth = edge.sub(blow.at).dot(blow.back) * -1;
+    close(depth, .035 + blow.inset);
+    return depth;
+  };
+  const first = tip(0), second = tip(1), fourth = tip(3);
+  close(first, .035);
+  assert.ok(second > first && fourth > second + .015);
+  close(tip(0), first);
+  close(tip(3), fourth);
+  takesClub(null, null, actor, 0, ANIM.move);
+  close(blow.inset, 0);
 });
 
 test('the edge, the maul and the end of a heavy log meet the target at impact, then spring clear', () => {
