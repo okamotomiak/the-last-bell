@@ -11,7 +11,7 @@ export const PALE = 0.7, WALK = 1.2;
 const r4 = (n: number) => +n.toFixed(4);
 /** A row of posts under beams that meet on top of a post, braces leaning on it from behind. Feet first.
  *  A walkway gets a second row of posts behind, a beam on each row and boards lying from one to the other: on a single beam whoever stood near its edge tipped it over.
- *  The braces then lean between the posts of the back row, under the floor. Shields stand along the front edge of the walkway, a gap to shoot through beside each. */
+ *  The braces then lean between the posts of the back row, under the floor. Shields stand side by side along the front edge of the walkway, low enough to shoot over. */
 export function timber(posts: number, braces = true, deck = false, pitch = PALE, shields = false): { parts: Part[]; feet: number } {
   const wide = (posts - 1) * pitch, x = (i: number) => r4(i * pitch - wide / 2) + 0, bays = Math.max(1, Math.ceil((posts - 1) / 3)), ends = Array.from({ length: bays + 1 }, (_, i) => Math.round((i * (posts - 1)) / bays));
   const up: Part[] = Array.from({ length: posts }, (_, i) => ['post', x(i), 0]), top: Part[] = [], lean: Part[] = [], rows = deck ? [0, -WALK] : [0];
@@ -22,7 +22,7 @@ export function timber(posts: number, braces = true, deck = false, pitch = PALE,
     const lo = x(ends[b]) - (b ? -0.01 : 0.2), hi = x(ends[b + 1]) + (b < bays - 1 ? -0.01 : 0.2), long = r4(hi - lo); top.push(['beam', r4((lo + hi) / 2) + 0, z, 0, 0, long === 2.5 ? undefined : [long, 0.3, 0.3]]);
   }
   if (deck) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 0.84)); for (let i = 0; i < n; i++) top.push(['plank', r4(((i + 0.5) * long) / n - long / 2) + 0, -WALK / 2, 90, 0, [WALK + 0.4, 0.14, r4(long / n - 0.02)]]); }
-  if (deck && shields) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 1.25)); for (let i = 0; i < n; i++) top.push(['merlon', r4(((i + 0.5) * long) / n - long / 2) + 0, 0.03]); }
+  if (deck && shields) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 0.78)); for (let i = 0; i < n; i++) top.push(['merlon', r4(((i + 0.5) * long) / n - long / 2) + 0, 0.03, 0, 0, [r4(long / n - 0.02), 1.12, 0.34]]); }
   return { parts: [...up, ...lean, ...top], feet: up.length + lean.length };
 }
 const wall = timber(4);

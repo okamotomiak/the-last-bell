@@ -286,18 +286,28 @@ test('a walkway on a timber wall holds a crowd along either edge, in any length'
     } finally { sim.free(); }
   }
 });
-test('timber shields stand along the front of a walkway in any length, tied down, with gaps to shoot through and room behind them', () => {
+test('timber shields stand along the front of a walkway in any length, tied down, without a gap between them', () => {
   assert.equal(drawn([5, 0], { shields: true }).of('merlon').length, 0, 'none without a walkway');
   for (const long of [0, 1, 2.5, 6, 9]) {
     const w = drawn([long, 0], { deck: true, shields: true }), bp = place(w.g, w.s)(w.bp), up = w.of('merlon').sort((a, b) => a.x - b.x), deck = w.of('plank'), front = deck[0].z + deck[0].cut![0] / 2;
-    assert.deepEqual(w.g.flatMap(g => g.error ?? []), [], `${long}`); assert.ok(up.length);
+    assert.deepEqual(w.g.flatMap(g => g.error ?? []), [], `${long}`); const end = (i: number, s: number) => up.at(i)!.x + s * up.at(i)!.cut![0] / 2, edge = (s: number) => Math.max(...deck.map(p => s * p.x + p.cut![2] / 2)); assert.ok(edge(-1) + end(0, -1) < 0.03 && edge(1) - end(-1, 1) < 0.03, `${long} m: from end to end`);
     for (const [i, m] of up.entries()) {
-      assert.ok(front - m.z - 0.17 > -0.01 && front - m.z < 0.3, 'on the front edge'); if (i) { const gap = m.x - up[i - 1].x - 0.76; assert.ok(gap > 0.3 && gap < 0.8, `${long} m: gap ${gap.toFixed(2)}`); }
+      assert.ok(front - m.z - 0.17 > -0.01 && front - m.z < 0.3, 'on the front edge'); if (i) { const gap = m.x - up[i - 1].x - (m.cut![0] + up[i - 1].cut![0]) / 2; assert.ok(gap > 0 && gap < 0.04, `${long} m: gap ${gap.toFixed(2)}`); }
       assert.ok(bp.fastenings.some(f => [f.a, f.b].includes(m.id) && [f.a, f.b].some(id => id.startsWith('plank'))), `${m.id} is tied`);
     }
     const units = up.map((m, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: m.x, y: deck[0].y + 0.07, z: m.z - 0.5, yaw: 0 })), sim = new Simulation(RAPIER, { ...bp, units }, { ...w.s, groups: [], impacts: [] });
     try { advance(sim, 360); for (const p of bp.pieces) assert.ok(!sim.body(p.id)!.shifted, `${long} m: ${p.id}`); assert.ok(sim.units.home.every(u => sim.units.feet(u) > 2)); } finally { sim.free(); }
   }
+});
+test('archers shoot over the shields of a walkway and are hit less behind them', async () => {
+  const { yard, man, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const fight = (shields: boolean) => {
+    const y = yard([{ t: 0, count: 8, type: 'bowman' }], { duration: 30, posts: true }), b = plan(SCENARIOS.timber, timber(8, true, true, undefined, shields).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]));
+    for (const x of [-2, -0.7, 0.7, 2]) man(b, 'archer', x, -2.05, surfaceAt(x, -2.05, b.pieces, y.terrain)); for (const u of b.units) u.hp = 999;
+    const us = run(b, y).sim.units; return { hurt: us.home.reduce((n, u) => n + 999 - u.hp, 0), felled: us.list.filter(u => u.side === 'raid' && u.state === 'down').length };
+  };
+  const open = fight(false), behind = fight(true);
+  assert.ok(behind.felled >= 3 && behind.felled >= open.felled - 2, `they still shoot: ${behind.felled} down, ${open.felled} without shields`); assert.ok(behind.hurt < open.hurt / 2, `hit ${behind.hurt} against ${open.hurt}`);
 });
 test('a walkway takes a 110 kg stone at the top of its posts without coming apart', async () => {
   const { yard, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
