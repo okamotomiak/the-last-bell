@@ -241,6 +241,23 @@ const ROW = [1, 3, 2, 4, 23, 5, 8, 6, 7, 9, 12, 10, 11, 13, 14, 15, 16, 43, 44];
 export function giantAct(rows: readonly (readonly number[])[], u: number, by = 1) {
   const x = clamp(u, 0, 1) * (rows.length - 1.001), i = Math.floor(x), f = x - i; for (let n = 0; n < ROW.length; n++) J[ROW[n]] = mix(J[ROW[n]], mix(rows[i][n], rows[i + 1][n], f) / 100, by);
 }
+// The hands stay on the yoke. Sink back as the beam winds up, then drive
+// through the legs on the downstroke. Preserve the stride while rolling.
+export function heaveRam(type: string, wind: number, hit: number, amp: number, time: number, seed: number) {
+  const giant = type === 'siegeGiant', brace = 1 - seg(amp, .04, .36);
+  const rock = Math.sin(time * (giant ? 3 : 4.8) + seed * 7);
+  const dip = wind * (giant ? .12 : .16) + hit * .055;
+  J[TP] = (giant ? .87 : .47) - wind * .17 + hit * .11 + .026 * rock;
+  J[HP] = -.38 * J[TP];
+  J[HY] = mix(J[HY], -.07 - dip, brace);
+  J[OZ] = (giant ? .06 : .1) - dip + .055 * hit;
+  J[TR] = rock * (giant ? .025 : .07);
+  J[TY] = (giant ? 1 : -1) * (.07 + .12 * wind);
+  J[RH] = mix(J[RH], -.65 - dip * 2, brace);
+  J[RK] = mix(J[RK], .82 + dip * 2, brace);
+  J[LH] = mix(J[LH], .13 - dip, brace);
+  J[LK] = mix(J[LK], .35 + dip * 3, brace);
+}
 /** Walking he lets his arms hang from the shoulders, heavy, and swing against the legs. The hands come after. */
 function hangs(gait: number, by: number) {
   for (const right of [true, false]) { const s = (right ? 1 : -1) * Math.cos(gait), late = (right ? 1 : -1) * Math.cos(gait - 1.1); J[right ? RX : LX] = mix(J[right ? RX : LX], -.04 + .66 * s, by); J[right ? RE : LE] = mix(J[right ? RE : LE], -.25 + .22 * late, by); J[right ? RY : LY] = mix(J[right ? RY : LY], 0, by); J[right ? RZ : LZ] = mix(J[right ? RZ : LZ], right ? -.23 : .23, by); }

@@ -1,3 +1,4 @@
+import { ramGrip } from './ramPush.ts';
 import { InfernalHost } from './infernal.ts';
 import { isInfernalKind } from '../../sim/roster.ts';
 import { hypot2, hypot3 } from '../hypot.ts';
@@ -1457,7 +1458,7 @@ export class Painter {
     const recorded = Math.floor(a[8] + 1e-3);
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
-    const pushing = recorded === ANIM.push || (recorded === ANIM.move && (b.type === 'crew' || b.type === 'siegeGiant' || b.type === 'troll') && this.idx?.note(b.id, s.tick)?.state === 'push');
+    const pushing = recorded === ANIM.push || (recorded === ANIM.move && this.idx?.note(b.id, s.tick)?.state === 'push');
     let code = pushing ? ANIM.push : recorded;
     // From the moment a hand goes to a ladder until it is back they carry, and nobody carries one that is out of reach.
     const hold = b.slot >= 0 && s.rec && b.side !== 'home' && (code === ANIM.move || code === ANIM.carry || (code === ANIM.climb && !this.rails.holding(b.slot))) ? this.rails.hold(b.slot) : undefined;
@@ -1593,8 +1594,11 @@ export class Painter {
     const tracked = hulk(b.type) && !down && !pen.ghost && !!this.idx?.barbs.length, alight = !!blaze && b.type !== 'warg';
     const bed = gets ? this.beds.get(b.id) : undefined, mine = bed || tracked || alight ? this.people.model(b.type!, seed) : undefined, nth = mine?.n ?? 0;
     const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? tossAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
+    const ram = this.people.ram = !down && pushing && !bar && s.rec && this.idx
+      ? ramGrip(s.rec, this.idx, b.id, b.type ?? '', V, s.tick) : undefined;
+    this.people.lowerForRam = (code === ANIM.setDown || code === ANIM.setStone) && !!this.idx?.note(b.id, s.tick)?.engine;
     this.people.leansOn = !down && s.rec && this.idx
-      ? pushing ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : careHands(s.rec, this.idx, b, a, code, s.tick)
+      ? pushing ? ram?.palms ?? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : careHands(s.rec, this.idx, b, a, code, s.tick)
       : undefined;
     const shooting = code === ANIM.shoot ? this.idx?.note(b.id, s.tick)?.reason : undefined;
     this.people.plunging = !!shooting?.startsWith('Rain of');
