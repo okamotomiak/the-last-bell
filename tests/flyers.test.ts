@@ -40,6 +40,14 @@ test('eagles stay for as long as anybody is left, however often they have struck
     assert.equal(least, 2, g.told()); assert.ok(g.said(/Struck by a giant eagle/) > 6 || foe.hp < 980, `${foe.hp}`); g.s.remove(foe.b); assert.ok(g.step(20 * HZ, () => !g.of('giantEagle').length), g.told());
   } finally { g.free(); }
 });
+test('eagles strike shield bearers and trolls only when nobody softer is in the open, and do not circle while one is left', () => {
+  const g = stage(null, [['guard', 0, -4]], { calls: { eagle: 1 } }); try {
+    const tough = (['shield', 'troll', 'footman', 'bowman'] as const).map((k, i) => { const u = g.us.recruit(k, i * 3 - 4, 9); u.hp = u.maxHp = 999; u.nerve = Infinity; g.us.root(u, 1e6); return u; }), [shield, troll, foot, covered] = tough;
+    g.s.roofOver = ((x: number, _y: number, z: number) => Math.hypot(x - covered.x, z - covered.z) < 1 ? {} : null) as typeof g.s.roofOver;
+    g.s.command({ type: 'summon', who: 'eagle' }); g.step(2); assert.deepEqual(g.of('giantEagle').map(e => e.mem.mark), [foot.id, foot.id], g.told()); g.step(10 * HZ); assert.ok(foot.hp < 999, g.told()); assert.equal(covered.hp, 999, g.told());
+    g.s.remove(foot.b); g.step(20 * HZ); assert.ok(shield.hp + troll.hp < 1998, g.told()); assert.equal(covered.hp, 999, g.told());
+  } finally { g.free(); }
+});
 test('a short pause between two groups does not send the eagles home, a long one does', () => {
   for (const [t, stay] of [[18, true], [90, false]] as const) { const g = stage(null, [['guard', 0, -4]], { calls: { eagle: 1 }, groups: [{ t: 0, count: 1, type: 'footman' }, { t, count: 1, type: 'footman' }] } as Parameters<typeof stage>[2]); try {
     g.s.command({ type: 'summon', who: 'eagle' }); g.step(30); for (const u of g.of('footman')) g.s.remove(u.b); g.step(14 * HZ); assert.equal(g.of('giantEagle').length, stay ? 2 : 0, `${t}: ${g.told()}`);
