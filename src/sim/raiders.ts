@@ -8,7 +8,7 @@ import { findPassages, tryCrawl, type Passage } from './crawling.ts';
 import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isBlade, isBow, isPlated, label, rolls, surfaceAt, type V3 } from './model.ts';
-import { arr, hash, rot, v } from './math.ts';
+import { clamp, arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
 import { CELL, LEVELS, type NavLink } from './nav.ts';
@@ -169,7 +169,10 @@ export class War {
     return (this.size[comp] ?? 0) * CELL * CELL / EACH - (this.held.get(comp) ?? 0);
   }
   /** The connected ground somebody is on. */
-  at(u: Person) { const n = this.sim.nav, c = n.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2); return c < 0 ? 0 : this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
+  at(u: Person) { const n = this.sim.nav, c = n.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2), Y = this.sim.s.yard;
+    // one of ours behind the yard can go wherever the ground at its edge leads
+    if (c < 0 && u.side === 'home' && u.z > Y.z1 - .5) return this.ground(clamp(u.x, Y.x0 + 1, Y.x1 - 1), Y.z1 - .6);
+    return c < 0 ? 0 : this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
   reach(u: Person) { const n = this.sim.nav, c = this.us.cell(u), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
   /** How many archers can see this cell. */
   seen(c: number) { let b = this.sight[this.tile[c]], k = 0; while (b) { b &= b - 1; k++; } return k; }

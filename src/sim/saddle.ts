@@ -49,8 +49,8 @@ export function saddles(us: Units) {
 function dismount(us: Units, u: Person, m: Person) { const S = us.sim; let at: V3 | null = null; for (const s of [1, -1]) for (const d of [.75, 1]) { const x = u.x + Math.cos(m.yaw) * s * d, z = u.z - Math.sin(m.yaw) * s * d, y = footing(us, u, x, z, us.feet(m) + 1.4, .3, .5); if (y !== null && !at) at = [x, y, z]; } if (!at) return false; u.b.rb.setTranslation({ x: at[0], y: at[1] + u.hh + u.r + .03, z: at[2] }, true); land(us, u); us.note(u, u.side === 'home' ? 'guard' : 'seek', 'Down from the saddle'); m.mem.rider = null; S.emit('recover', u.id, `${label(u.id)} got down`, at); return true; }
 /** Inside the yard, or in the camp behind it. */
 const lands = (us: Units, x: number, z: number) => { const Y = us.sim.s.yard; return us.sim.nav.cell(x, z) >= 0 || (x > Y.x0 + .6 && x < Y.x1 - .6 && z > Y.z1 - .5 && z < Y.z1 + CAMP); };
-/** Out there, or on the way in or out, it goes straight for where it is going. */
-const astray = (us: Units, m: Person, x = m.x, z = m.z) => m.type === 'griffin' && (us.sim.nav.cell(m.x, m.z) < 0 || us.sim.nav.cell(x, z) < 0);
+/** Out there, or on the way in or out, it or a horse of ours goes straight for where it is going. */
+const astray = (us: Units, m: Person, x = m.x, z = m.z) => (m.type === 'griffin' || m.side === 'home') && (us.sim.nav.cell(m.x, m.z) < 0 || us.sim.nav.cell(x, z) < 0);
 const send = (us: Units, m: Person, x: number, z: number, r: number, why: string) => {
   if (astray(us, m, x, z)) { const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz), k = Math.min(1, Math.max(0, d - r) / (d || 1)); if (m.goal) us.go(m, null); m.seat = d > r && lands(us, m.x + dx * k, m.z + dz * k) ? [m.x + dx / d * Math.min(1, d - r), m.y, m.z + dz / d * Math.min(1, d - r)] : null; return; }
   us.go(m, { x, z, r, why }, { links: false, ...(m.side === 'home' ? { map: us.sim.nav.homeDanger, fear: .2 } : {}) });
@@ -140,7 +140,7 @@ function open(us: Units, m: Person, x: number, z: number) { const n = us.sim.nav
 const rams = (us: Units, u: Person, m: Person, o: Person, harm: number, why: string) => o.mem.ride ? us.hurt(o, harm, u.id, why, 'cut') : bowl(us, u, m, o, harm, why);
 /** Rides at them, on through them, clear of them, and round for the next run. Whoever is hemmed in fights where they stand until there is a gap to ride out through. */
 function charge(us: Units, u: Person, m: Person) {
-  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), comp = us.war.at(m), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o));
+  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; if (m.side === 'home') m.seat = null; const all = enemies(us, u), comp = us.war.at(m), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o));
   // whoever can be got at before anyone who cannot, and not all at the same one
   const taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length + (S.nav.cell(m.x, m.z) >= 0 && S.nav.cell(o.x, o.z) >= 0 && us.war.ground(o.x, o.z, us.feet(o)) !== comp ? 60 : 0), prey = quarries(us, u, all);
   // somebody at the bell cannot wait for a run-up: the three nearest go for him where he stands, and stay on him
@@ -242,7 +242,7 @@ function prowl(us: Units, u: Person, g: Person, near: (o: Person) => boolean, he
   if (!walks) return false; send(us, g, walks.x, walks.z, 1.6, 'Closing in'); g.slow = 1.6; u.yaw += wrap(g.yaw - u.yaw) * .14; us.note(u, 'fight', `Riding at ${us.name(walks)}`); return true;
 }
 function griffin(us: Units, u: Person, g: Person) {
-  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride; if (g.type === 'griffin') g.seat = null;
+  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride; g.seat = null;
   if (w.order) w.passing = 0;
   if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
     w.order = 0; const x = +w.ox!, z = +w.oz!; let at: V3 | undefined;

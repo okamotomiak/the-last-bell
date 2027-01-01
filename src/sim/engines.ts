@@ -66,7 +66,7 @@ const HIT = 470, SHOT = 1.5; // N s that count as one hit; a stone or bolt strik
 export const ROCKS = { n: 8, mass: 28, reach: 2.2, drop: 1.2, gap: 72 };
 
 export class Engines {
-  sim: Simulation; list: Engine[] = []; throwing: Throw; rolling: Roll; private byBody = new Map<Body, Engine>(); private roofs = new Map<Engine, number>(); private strays: { u: Person; at: [number, number]; side: number; /** on the way out to wreck this one */ to?: Engine }[] = [];
+  sim: Simulation; list: Engine[] = []; throwing: Throw; rolling: Roll; private byBody = new Map<Body, Engine>(); private roofs = new Map<Engine, number>(); private strays: { u: Person; at: [number, number]; side: number; /** on the way out to wreck this one */ to?: Engine; /** or to this place, so near to it, as of this tick */ spot?: [number, number, number]; as?: number }[] = [];
   constructor(sim: Simulation) {
     this.sim = sim; this.throwing = new Throw(this); this.rolling = new Roll(this);
     for (const b of sim.bodies) if (b.kind === 'engine') this.enlist(b, b.type as EngineType, 'home', null);
@@ -179,13 +179,16 @@ export class Engines {
   /** Crews let go outside the yard have no ground there to plan a route on. They are led straight to its edge, seat by seat, and stepped aside when something is in the way. */
   /** Somebody of the castle goes on from the edge of the yard, straight to an engine that stands beyond it. */
   sortie(u: Person, e: Engine) { if (!this.strays.some(s => s.u === u)) this.strays.push({ u, at: [u.x, u.z], side: 0, to: e }); }
+  /** Out past the edge to somewhere, asked for again on every tick. */
+  venture(u: Person, spot: [number, number, number]) { let s = this.strays.find(s => s.u === u); if (!s) this.strays.push(s = { u, at: [u.x, u.z], side: 0 }); s.to = undefined; s.spot = spot; s.as = this.sim.tick; }
   outside(u: Person) { return this.strays.some(s => s.u === u); }
   private lead() {
     const S = this.sim, Y = S.nav.yard, near = (x: number, a: number, b: number) => Math.max(a + 0.4, Math.min(b - 0.4, x));
     this.strays = this.strays.filter(s => {
-      const u = s.u; if (u.engine) return false; if (u.b.gone || u.state === 'down') { u.seat = null; return false; } if (!able(u)) { u.seat = null; return true; } const [x, y, z] = S.units.at(u); if (s.to && (!s.to.alive || u.mem.job !== 'raid' || !S.orders.sally)) s.to = undefined; if (!s.to && S.nav.cell(x, z) >= 0) { u.seat = null; u.plannedAt = -1; u.next = S.tick + 1; return false; }
-      if (S.tick % 60 === 0) { s.side = Math.hypot(x - s.at[0], z - s.at[1]) < 0.3 ? (s.side > 0 ? -1 : 1) : 0; s.at = [x, z]; }
-      const to = s.to && nearest(S, s.to.b, [x, y, z]); if (to && Math.hypot(to[0] - x, to[2] - z) < 1.05) { u.seat = null; return true; } const dx = (to ? to[0] : near(x, Y.x0, Y.x1)) - x, dz = (to ? to[2] : near(z, Y.z0, Y.z1)) - z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d; u.seat = [x + ax * 0.6 + az * s.side * 0.9, y, z + az * 0.6 - ax * s.side * 0.9]; return true;
+      const u = s.u; if (u.engine) return false; if (u.b.gone || u.state === 'down') { u.seat = null; return false; } if (!able(u)) { u.seat = null; return true; } const [x, y, z] = S.units.at(u); if (s.to && (!s.to.alive || u.mem.job !== 'raid' || !(S.orders.sally || u.mem.attack === s.to.id))) s.to = undefined; const spot = s.as === S.tick ? s.spot : undefined; if (!s.to && !spot && S.nav.cell(x, z) >= 0) { u.seat = null; u.plannedAt = -1; u.next = S.tick + 1; return false; }
+      if (S.tick % 60 === 0) { s.side = Math.hypot(x - s.at[0], z - s.at[1]) < (spot ? .6 : 0.3) ? (s.side > 0 ? -1 : 1) : 0; s.at = [x, z]; }
+      if (spot && Math.hypot(spot[0] - x, spot[1] - z) <= spot[2]) { u.seat = null; S.units.root(u); return true; }
+      const to: V3 | undefined = spot ? [spot[0], y, spot[1]] : s.to && nearest(S, s.to.b, [x, y, z]); if (to && !spot && Math.hypot(to[0] - x, to[2] - z) < 1.05) { u.seat = null; return true; } const dx = (to ? to[0] : near(x, Y.x0, Y.x1)) - x, dz = (to ? to[2] : near(z, Y.z0, Y.z1)) - z, d = Math.hypot(dx, dz) || 1, ax = dx / d, az = dz / d; u.seat = [x + ax * 0.6 + az * s.side * 0.9, y, z + az * 0.6 - ax * s.side * 0.9]; return true;
     });
   }
   /** A docked engine on fire, its crew gone and nobody at the flames yet. */

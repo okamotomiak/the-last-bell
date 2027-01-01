@@ -41,6 +41,7 @@ export function keepUp(us: Units, u: Person) {
 /** Somewhere to walk to for it, or null when there is no way. Some engines stand beyond the edge of the yard. */
 export function wayTo(us: Units, u: Person, m: Mark): V3 | null {
   const n = us.sim.nav, Y = us.sim.s.yard, off = n.cell(m.x, m.z) < 0, x = off ? Math.max(Y.x0 + 1, Math.min(Y.x1 - 1, m.x)) : m.x, z = off ? Y.z1 - .6 : m.z;
+  if (m.person && off && n.cell(u.x, u.z) < 0) return [m.x, m.y, m.z]; // both of them out there
   if (m.person && !off) return us.war.at(m.person) === us.war.at(u) ? [x, m.y, z] : null;
   if (!m.engine || off) return us.war.ground(x, z) === us.war.at(u) ? [x, 0, z] : null;
   const c = us.war.beside(u, m.engine.b, [x, 0, z], c => us.war.comp[c] === us.war.at(u)); return c < 0 ? null : [n.x(c), n.height[c], n.z(c)];
