@@ -18,6 +18,10 @@ import { flyer } from './air.ts';
 export const SAP = { dig: 10 * HZ, prop: 5 * HZ, burn: 5 * HZ, fill: 4 * HZ, stroke: 48, down: 78, sink: 22, gulps: 12 } as const;
 /** Metres a second the gallery grows, how far out they start, how wide a stretch falls, and how near the mouth or the gallery a stone must land. */
 export const GALLERY = { pace: .5, out: 5, wide: 1.25, mouth: 1.3, roof: .8, deep: 1.9 } as const;
+/** The break a fallen gallery leaves in the ground, in metres: how deep it is, and half its width. The view draws the same. Then how far about it there
+ * is ground with a hole in it for what was dug under, and the collision groups of that: the flat ground lets go of whatever is of group UNDER alone. */
+export const PIT = { deep: .75, half: .95, about: 7, rim: .01 } as const;
+const UNDER = 0x4000ffff, HOLED = 0x40004000;
 /** Metres between the places two crews dig for, if there is room and at the least, between two posts, and from a gate to where a wall is dug at. */
 export const APART = { wide: 6, least: 3.2, post: 1.5, gate: 1.8 } as const;
 /** Your own men in a hole: how many at once, how near their post a hole must be for them to go in unasked, how near it an order has to land; then metres a second
@@ -60,6 +64,7 @@ export interface Hole {
   work: number; /** from when until when your own men were down there and nobody dug */ holds?: [number, number][]; /** ticks at which the first one went down, the props were in, and they were lit */ open: number; lit: number; fill: number; done: boolean; idle: number; /** when the ground gave way, and who dug there */ fell?: number; by?: string; /** the timber and gates that stood over the pit */ took?: Set<string>;
   /** who set the fire, who comes out of the mouth in what order, and a stone that is coming to rest in it */ torch?: string; men?: string[]; wedge?: { b: Body; from: V3; t: number };
   /** for the recording that follows: when they broke ground, how it ended, and where a mason broke in from above */ from?: number; end?: number; how?: string; over?: V3; since?: number;
+  /** whether the ground there has a real hole in it, for timber */ pit?: boolean;
   /** great stones on their way down into the pit, past whatever they had jammed against */ sinks?: Body[];
 }
 /** What to dig at: its near foot, the place to come out under, and its name. */
@@ -72,7 +77,7 @@ const gap = (a: { x: number; z: number }, x: number, z: number) => Math.hypot(a.
 export const grown = (h: { open: number; long: number; holds?: [number, number][] }, t: number) => h.open < 0 ? 0 : Math.min(1, Math.max(0, t - h.open - SAP.down - stood(h, t)) / HZ * GALLERY.pace / h.long);
 
 export class Saps {
-  list: Hole[] = []; private us: Units; private n = 0; /** until when they take it that no wall was built that keeps them out */ private bare = 0;
+  list: Hole[] = []; private laid: ReturnType<Units['sim']['earth']>[] = []; private us: Units; private n = 0; /** until when they take it that no wall was built that keeps them out */ private bare = 0;
   constructor(us: Units) { this.us = us; }
   private tell(h: Hole, step: NonNullable<import('./tune.ts').SimEvent['hole']>['step'], id: string, observed: string, at: V3, extra: { other?: string; inferred?: string } = {}, dug?: number) {
     const t = this.us.sim.tick; if (step === 'dig') { h.from = t; h.by = id; } else if (step === 'fill') { if (Math.hypot(at[0] - h.at[0], at[2] - h.at[2]) > .5) { h.over ??= at; h.since ??= t; } } else if (/fall|filled|crushed|left|cleared/.test(step)) { h.end = t; h.how = step; }
@@ -129,10 +134,11 @@ export class Saps {
   }
   /** Open ground on their own side, a gallery's length from the wall, with nothing but earth on the way: no moat, no rock, no other hole. */
   private spot(u: Person, p: V3): V3 | null {
-    const us = this.us, S = us.sim, n = S.nav, W = us.war, comp = W.at(u), a0 = Math.atan2(u.x - p[0], u.z - p[2]); let best = 1e9, out: V3 | null = null;
+    const us = this.us, S = us.sim, n = S.nav, W = us.war, comp = W.at(u), a0 = Math.atan2(u.x - p[0], u.z - p[2]); let best = 1e9, out: V3 | null = null; const rocks = (S.s.terrain ?? []).filter(b => b.as !== 'hill');
     for (let k = -5; k <= 5; k++) for (let d = 3; d <= 7; d += .5) {
       const a = a0 + k * .16, x = p[0] + Math.sin(a) * d, z = p[2] + Math.cos(a) * d, c = n.cell(x, z); if (c < 0 || W.comp[c] !== comp || n.blocked[1][c] || n.height[c] > n.base[c] + .15 || Math.abs(n.base[c] - p[1]) > .7 || W.risk(x, z) > 1) continue;
-      const s = Math.abs(d - GALLERY.out) + Math.abs(k) * .25 + gap(u, x, z) * .1; if (s >= best || this.list.some(h => !h.done && Math.hypot(h.at[0] - x, h.at[2] - z) < 2.2) || !this.earth([x, 0, z], p)) continue; best = s; out = [x, n.base[c], z];
+      const s = Math.abs(d - GALLERY.out) + Math.abs(k) * .25 + gap(u, x, z) * .1 + (rocks.some(b => Math.abs(x - b.c[0]) < b.h[0] + 1 && Math.abs(z - b.c[2]) < b.h[2] + 1) ? 2 : 0); // half of it in a cliff only if there is nowhere else
+      if (s >= best || this.list.some(h => !h.done && Math.hypot(h.at[0] - x, h.at[2] - z) < 2.2) || !this.earth([x, 0, z], p)) continue; best = s; out = [x, n.base[c], z];
     }
     return out;
   }
@@ -307,6 +313,17 @@ export class Saps {
     if (first) for (const l of [...S.links]) if (l.kind === 'mortar' && (over.has(l.b) || (l.a && over.has(l.a)))) S.release(l, by, 0, 'The ground gave way under it');
     for (const b of over) { const out = Math.min(.6, .18 * (S.pos(b)[1] - h.to[1])), l = b.rb.linvel(); b.rb.wakeUp(); b.shifted = true; b.rb.setLinvel({ x: dx * out, y: Math.min(l.y, 0), z: dz * out }, true); }
   }
+  /** Real ground with holes in it, for the timber that was dug under. All else still goes by the flat ground. It is laid anew for every break, or the
+   * ground about one would close the next. Only where the ground is level, and not beside water, which has holes of its own. */
+  private opened(h: Hole): boolean {
+    if (h.pit !== undefined) return h.pit; const S = this.us.sim, { deep, half, about, rim } = PIT, [x, y, z] = h.to;
+    if (S.s.hills || Math.abs(y) > .2 || (S.s.moats ?? []).some(r => r.x1 > x - about && r.x0 < x + about && r.z1 > z - about && r.z0 < z + about)) return h.pit = false;
+    h.pit = true; for (const c of this.laid) S.w.removeCollider(c, true); this.laid = []; const at = this.list.filter(k => k.pit).map(k => k.to), lines = (i: 0 | 2) => [...new Set(at.flatMap(p => [-about, -half, half, about].map(d => p[i] + d)))].sort((a, b) => a - b), xs = lines(0), zs = lines(2);
+    const box = (x0: number, x1: number, z0: number, z1: number, top: number) => this.laid.push(S.earth(S.R.ColliderDesc.cuboid((x1 - x0) / 2, .5, (z1 - z0) / 2).setTranslation((x0 + x1) / 2, top - .5, (z0 + z1) / 2).setFriction(S.grip(.8)).setCollisionGroups(HOLED)));
+    for (let j = 1; j < zs.length; j++) for (let i = 1, from = 1; i < xs.length; i++) { const hole = (k: number) => at.some(p => Math.abs((xs[k] + xs[k - 1]) / 2 - p[0]) < half && Math.abs((zs[j] + zs[j - 1]) / 2 - p[2]) < half);
+      if (i + 1 < xs.length && hole(i + 1) === hole(i)) continue; box(xs[from - 1], xs[i], zs[j - 1], zs[j], hole(i) ? -deep : -rim); from = i + 1; }
+    return true;
+  }
   /** What stood on the gallery goes down with it: stones sink away and those above lose their bed, posts lose their footings. */
   private fall(h: Hole, by: string, first: boolean) {
     const S = this.us.sim, near = (b: Body, r: number, up: number) => { const q = nearest(S, b, [h.to[0], h.to[1] + .2, h.to[2]]); return Math.hypot(q[0] - h.to[0], q[2] - h.to[2]) < r && q[1] < h.to[1] + up; };
@@ -319,6 +336,7 @@ export class Saps {
       else if (first && b.kind === 'log') {
         // The gallery takes the ground away, not the timber or its braces.
         // A tie to firm ground outside the pit can still catch the load.
+        if (this.opened(h)) b.col.setCollisionGroups(UNDER); // and it does not go on standing on ground that is no longer there
         for (const l of [...S.links]) if (!l.a && l.b === b && Math.hypot(l.pa[0] - h.to[0], l.pa[2] - h.to[2]) < GALLERY.wide)
           S.release(l, by, 0, 'The ground gave way under the footing');
         const [x, y, z] = S.pos(b), up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]);

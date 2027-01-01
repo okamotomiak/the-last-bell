@@ -5,13 +5,13 @@ import * as THREE from 'three';
 import { Batch, HOME, pen } from './batch.ts';
 import { boulderGeo, COL } from './shapes.ts';
 import { fitKit, loadKit } from './field-kit.ts';
-import { DELVE, ENTER, FILLING, GALLERY, grown, SAP } from '../../sim/sapping.ts';
+import { DELVE, ENTER, FILLING, GALLERY, grown, PIT, SAP } from '../../sim/sapping.ts';
 import { HZ, type SimEvent } from '../../sim/tune.ts';
 import type { V3 } from '../../sim/model.ts';
 import { frameAt, indexOf, pose, POSE, type Recording } from '../recording.ts';
 import { hash } from '../../sim/math.ts';
 import { live } from './live.ts';
-import { Clods, Patches } from './earth.ts';
+import { Clods, hollowMaterial, Patches } from './earth.ts';
 
 /** How deep he stands in it by the time he goes under. */
 const SUNK = .8;
@@ -107,7 +107,7 @@ const HEAVED = [['#57402a', '#4d3925', '#5d462e'], ['#4c4524', '#544a28', '#463c
 const KNOCK = 30, FIRST = 30, KNOCKS = 9;
 const knocked = (hitAt: number) => hitAt < FIRST ? { n: 0, age: -1 } : { n: Math.min(KNOCKS, Math.floor((hitAt - FIRST) / KNOCK) + 1), age: hitAt - FIRST - (Math.min(KNOCKS, Math.floor((hitAt - FIRST) / KNOCK) + 1) - 1) * KNOCK };
 /** The mouths that are really open: the ground and the grass leave them out, and one looks down into the earth (x, y, z, how wide). */
-const MOUTHS = 8, mouths = { value: Array.from({ length: MOUTHS }, () => new THREE.Vector4()) };
+const MOUTHS = 12, mouths = { value: Array.from({ length: MOUTHS }, () => new THREE.Vector4()) };
 function pierce(m: THREE.Material) {
   const was = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + '-pits';
   m.onBeforeCompile = (s, gl) => { was.call(m, s, gl); s.uniforms.mouths = mouths;
@@ -121,24 +121,28 @@ function pierce(m: THREE.Material) {
       for (int i = 0; i < ${MOUTHS}; i++) if (mouths[i].w > 0. && abs(mouthAt.y - mouths[i].y) < .7 && distance(mouthAt.xz, mouths[i].xz) < mouths[i].w) discard;`); };
   m.needsUpdate = true;
 }
-/** Down the side of a pit: how wide it is there, how far down (of its depth), and its colour. */
-const SIDE = [[1.04, .012, '#5f4833'], [.97, -.09, '#4d3a29'], [.9, -.3, '#36281c'], [.86, -.62, '#1f1610'], [.8, -1, '#150f0a'], [0, -1, '#0d0906']] as const, ROUNDS = 13;
-function shaft() {
-  const at: number[] = [], col: number[] = [], c = new THREE.Color(), p = (i: number, j: number) => { const a = (j % ROUNDS) / ROUNDS * 6.283 + i * .2, w = SIDE[i][0] * (i ? 1 + .07 * (hash(i * 31 + j % ROUNDS, 57) - .5) : 1); return [Math.sin(a) * w, SIDE[i][1], Math.cos(a) * w]; };
-  for (let i = 0; i + 1 < SIDE.length; i++) for (let j = 0; j < ROUNDS; j++) for (const [n, q] of [[p(i, j), p(i + 1, j), p(i, j + 1)], [p(i, j + 1), p(i + 1, j), p(i + 1, j + 1)]].entries()) for (const v of q) { at.push(...v); c.set(SIDE[i][2]).lerp(new THREE.Color(SIDE[i + 1][2]), .5).multiplyScalar(.8 + .4 * hash(i * 40 + j * 2 + n, 58)); col.push(c.r, c.g, c.b); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return g;
+/** Down the side of a hole: how wide it is there and how far down (of its depth). First the one they dig, then the break where a wall went down, which
+ * is as wide and as deep as the one the timber falls into (PIT in sapping.ts). */
+const SHAFT = [[1.05, .02], [1, -.03], [.95, -.12], [.9, -.3], [.86, -.55], [.83, -.8], [.74, -.95], [.4, -1], [0, -1]] as const, BREAK = [[1.05, .03], [1, -.04], [.96, -.2], [.91, -.45], [.85, -.7], [.77, -.88], [.62, -.97], [.3, -1], [0, -.97]] as const, ROUNDS = 30, FALLEN = 1.2;
+function bowl(side: readonly (readonly [number, number])[], rough: number, key: number) {
+  const at: number[] = [], tri: number[] = [], last = side.length - 1, n = (i: number, j: number) => i * ROUNDS + j % ROUNDS;
+  for (let i = 0; i <= last; i++) for (let j = 0; j < ROUNDS; j++) { const a = j / ROUNDS * TURN, [w, y] = side[i], k = i && i < last ? rough : 0, lump = .6 * Math.sin(a * 3 + key + i * .5) + .4 * Math.sin(a * 7 + key * 2 - i) + (hash(i * 31 + j, key) - .5), r = w * (1 - k * (.5 + .5 * lump)); at.push(Math.sin(a) * r, y + (i > 1 && i < last ? k * .5 * (hash(i * 17 + j, key + 1) - .5) : 0), Math.cos(a) * r); }
+  for (let i = 0; i < last; i++) for (let j = 0; j < ROUNDS; j++) tri.push(n(i, j), n(i, j + 1), n(i + 1, j), n(i, j + 1), n(i + 1, j + 1), n(i + 1, j)); // it is looked at from within
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(tri); g.computeVertexNormals(); return g;
 }
+/** How far down the break is, so far from its middle. */
+const low = (r: number) => PIT.deep * (1 - seg(r / FALLEN, .74, 1));
 /** Layers of dark in a pit, one under the other: whoever goes down is lost in them by and by. */
 const GLOOM = [.3, .5, .7, .9, 1.15, 1.45];
 export class HoleArt {
-  group = new THREE.Group(); private clods = new Clods({ heaps: 1000, clods: 2800, crumbs: 2600 }); private strewn = new Patches(280); private pits = new Patches(HOLES); private lumps: THREE.InstancedMesh; private fire: THREE.InstancedMesh; private stone: THREE.InstancedMesh; private shade: THREE.InstancedMesh; private round = new Batch(boulderGeo(), { cap: ROUND }); private turf: THREE.Mesh; private side: THREE.InstancedMesh; private gloom: THREE.InstancedMesh; private ng = 0; private open = 0; private seen = 0; private nt = 0; private ns = 0; private nsh = 0; private n = 0; private nf = 0; private last: Recording | null = null; private was = ''; /** where nothing grows any more: middle, radius, middle. A new list each time it changes */ mouths: readonly V3[] = [];
+  group = new THREE.Group(); private clods = new Clods({ heaps: 1000, clods: 2800, crumbs: 2600 }); private strewn = new Patches(280); private pits = new Patches(HOLES); private lumps: THREE.InstancedMesh; private fire: THREE.InstancedMesh; private stone: THREE.InstancedMesh; private shade: THREE.InstancedMesh; private round = new Batch(boulderGeo(), { cap: ROUND }); private turf: THREE.Mesh; private side: THREE.InstancedMesh; private basin: THREE.InstancedMesh; private gloom: THREE.InstancedMesh; private ng = 0; private nm = 0; private nb = 0; private open = 0; private seen = 0; private nt = 0; private ns = 0; private nsh = 0; private n = 0; private nf = 0; private last: Recording | null = null; private was = ''; /** where nothing grows any more: middle, radius, middle. A new list each time it changes */ mouths: readonly V3[] = [];
   constructor() {
     const g = new THREE.IcosahedronGeometry(1, 0), c = new THREE.CircleGeometry(1, 11).rotateX(-Math.PI / 2);
     this.lumps = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), CAP);
     this.lumps.setColorAt(0, EARTH[0]); this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false }), FIRE); this.fire.setColorAt(0, FLAME[0]); this.fire.onBeforeRender = () => burning(this.fire, .5); this.stone = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: ROCK, roughness: 1, flatShading: true }), BLOCKS);
     this.shade = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: .5, depthWrite: false }), 8);
-    this.side = new THREE.InstancedMesh(shaft(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), MOUTHS); this.gloom = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#0b0705', transparent: true, opacity: .3, depthWrite: false }), MOUTHS * GLOOM.length);
-    for (const m of [this.lumps, this.fire, this.stone, this.shade, this.side, this.gloom]) { m.count = 0; m.visible = false; m.frustumCulled = false; m.raycast = () => {}; m.receiveShadow = true; this.group.add(m); } this.lumps.castShadow = this.stone.castShadow = true; this.pits.mesh.renderOrder = 2; this.group.add(this.strewn.mesh, this.pits.mesh, this.clods.group, this.round.mesh);
+    this.side = new THREE.InstancedMesh(bowl(SHAFT, .09, 3), hollowMaterial(), MOUTHS); this.basin = new THREE.InstancedMesh(bowl(BREAK, .1, 8), this.side.material, MOUTHS); this.gloom = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#0b0705', transparent: true, opacity: .3, depthWrite: false }), MOUTHS * GLOOM.length);
+    for (const m of [this.lumps, this.fire, this.stone, this.shade, this.side, this.basin, this.gloom]) { m.count = 0; m.visible = false; m.frustumCulled = false; m.raycast = () => {}; m.receiveShadow = true; this.group.add(m); } this.lumps.castShadow = this.stone.castShadow = true; this.pits.mesh.renderOrder = 2; this.group.add(this.strewn.mesh, this.pits.mesh, this.clods.group, this.round.mesh);
     const skin = new THREE.BufferGeometry(); for (const a of ['position', 'color']) skin.setAttribute(a, new THREE.BufferAttribute(new Float32Array(SKIN * 3), 3).setUsage(THREE.DynamicDrawUsage));
     this.turf = new THREE.Mesh(skin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide /* the skin is wound inside out and a crack is not: a crack in a wall throws no shadow on it */ })); this.turf.frustumCulled = false; this.turf.raycast = () => {}; this.turf.receiveShadow = this.turf.castShadow = true; this.group.add(this.turf); if (typeof document !== 'undefined') loadKit('yard').then(kit => fitKit(kit, 'body', { boulder: this.round })).catch(() => {}); // the textured rock the painter draws with
   }
@@ -174,8 +178,11 @@ export class HoleArt {
   }
   /** A mouth one can look into, `deep` metres down to where he stands. */
   private mouth(at: V3, r: number, deep: number, seed: number) { if (r < .05) return; if (this.open >= MOUTHS) return this.pit(at, r, deep, seed);
-    this.side.setMatrixAt(this.open, M.compose(P.set(at[0], at[1], at[2]), Q.identity(), S.set(r, deep, r))); mouths.value[this.open++].set(at[0], at[1], at[2], r);
+    this.side.setMatrixAt(this.nm++, M.compose(P.set(at[0], at[1], at[2]), Q.identity(), S.set(r, deep, r))); mouths.value[this.open++].set(at[0], at[1], at[2], r);
     for (const y of GLOOM) if (y < deep) this.gloom.setMatrixAt(this.ng++, M.compose(P.set(at[0], at[1] - y, at[2]), Q.identity(), S.set(r * .97, 1, r * .97))); }
+  /** Where the ground fell in, open too, so that whatever stands or lies in it is seen down to its foot. */
+  private fell(at: V3, k: number, seed: number) { const r = FALLEN * k; if (r < .05) return; if (this.open >= MOUTHS) return this.pit(at, r, PIT.deep * k, seed, .02);
+    this.basin.setMatrixAt(this.nb++, M.compose(P.set(at[0], at[1], at[2]), Q.setFromAxisAngle(UP, seed * TURN), S.set(r, PIT.deep * k, r))); mouths.value[this.open++].set(at[0], at[1], at[2], r); }
   /** The ground and the grass of the yard as it is now (it is built anew now and then) learn to leave the mouths out. */
   private pierced() { let top: THREE.Object3D = this.group; while (top.parent) top = top.parent;
     top.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material; if (m?.customProgramCacheKey && o !== this.pits.mesh && (o.name.startsWith('Grass ') || m.customProgramCacheKey().includes('-ground-contact') || m.customProgramCacheKey().startsWith('earth-patch') /* earth strewn about it, and old craters */ || (o as THREE.Mesh).geometry.type === 'CircleGeometry' && (m as THREE.MeshStandardMaterial).alphaMap /* the bruises of the turf */) && !m.customProgramCacheKey().includes('-pits')) pierce(m); }); }
@@ -184,7 +191,7 @@ export class HoleArt {
     let i = 0; for (const b of r.bodies) {
       if (!b || b.kind !== 'stone' || b.slot < 0 || b.died <= d.end || b.died > d.end + SAP.gulps * SAP.sink || b.died > tick || this.ns >= BLOCKS) continue;
       if (!pose(r, b.slot, b.died - 1, frameAt(r, b.died - 1), B) || Math.hypot(B[0] - d.to[0], B[2] - d.to[2]) > 2.2) continue;
-      const k = b.slot * 13, age = (tick - b.died) / HZ, rest = d.to[1] + .08 + .16 * hash(k, 51) * (i++ % 3), y = Math.max(rest, B[1] - 4.9 * age * age), down = Math.max(0, Math.min(1, (B[1] - y) / Math.max(.05, B[1] - rest)));
+      const k = b.slot * 13, age = (tick - b.died) / HZ, rest = d.to[1] + .08 - low(Math.hypot(B[0] + (hash(k, 52) - .5) * .9 - d.to[0], B[2] + (hash(k, 53) - .5) * 1.5 - d.to[2])) + .16 * hash(k, 51) * (i++ % 3), y = Math.max(rest, B[1] - 4.9 * age * age), down = Math.max(0, Math.min(1, (B[1] - y) / Math.max(.05, B[1] - rest)));
       M.compose(P.set(B[0] + (hash(k, 52) - .5) * .9 * down, y, B[2] + (hash(k, 53) - .5) * 1.5 * down), Q.setFromEuler(E.set((hash(k, 54) - .5) * 1.1 * down, hash(k, 55) * 6.28 * down, (hash(k, 56) - .5) * 1.1 * down)), S.set(b.dims[0] * .9, b.dims[1] * .9, b.dims[2] * .9)); this.stone.setMatrixAt(this.ns++, M);
     }
   }
@@ -241,7 +248,7 @@ export class HoleArt {
     // most of the time nobody digs, and everything lies as it did a moment ago
     const all = r ? [...holesOf(r)].filter(d => tick >= d.from).slice(-16) : [], state = all.map(d => `${d.at[0]},${d.at[2]},${dugAt(d, tick).toFixed(3)},${tick > d.end ? d.how : ''}${this.rests(r!, d, tick) ? '' : tick}`).join(';');
     if (state === this.was && (r === this.last || !state)) { this.keeps(); return; } this.was = state; this.last = r;
-    this.n = this.nf = this.ns = this.nsh = this.ng = this.open = 0; this.nt = 0; this.round.begin(); this.round.mesh.castShadow = true; this.clods.begin(); this.strewn.begin(); this.pits.begin(); const bare: V3[] = []; let key: number;
+    this.n = this.nf = this.ns = this.nsh = this.ng = this.open = this.nm = this.nb = 0; this.nt = 0; this.round.begin(); this.round.mesh.castShadow = true; this.clods.begin(); this.strewn.begin(); this.pits.begin(); const bare: V3[] = []; let key: number;
     if (r) for (const d of all) { // the oldest grow over, and leave the earth to the new
       key = hash(d.at[0] * 7.3 + d.at[2], 31) * 1e5 | 0; const seed = hash(key, 17),  [x, y, z] = d.at, dug = dugAt(d, tick), gone = tick - d.end, far2 = reaches(d), late = gone - far2 * RUNS /* at the mouth */, over = (d.how === 'filled' || d.how === 'crushed') && late >= 0 ? seg(late, 0, d.how === 'filled' ? 40 : 14) : 0, sx = (d.to[0] - x) / d.long, sz = (d.to[2] - z) / d.long;
       this.mouth(d.at, (.42 + .24 * dug) /* open from the first spadeful: he is never shin deep in whole turf */ * (d.how === 'crushed' ? 1 - seg(late, 12, 34) : 1 - over) * seg(dug, 0, .1), .1 + sunk(d, tick) + (d.open >= 0 ? 1.4 * seg(tick, d.open, d.open + 20) : 0), seed);
@@ -348,17 +355,17 @@ export class HoleArt {
           for (let j = 0; j < 14; j++) { const o = s + j * .16, f = .6 + .4 * Math.sin(tick * .4 + j * 2); if (o < d.long) this.flame(x + sx * o, y + (d.to[1] - y) * o / d.long + .12, z + sz * o, .05 * f * by, .12 * f * by, key + 2200 + j); }
         }
         if (d.how === 'fall' && gone > 0) this.rubble(r, d, tick);
-        if (d.how === 'fall' && gone > 0) { const k = seg(gone, 0, 45); bare.push([d.to[0], 1.5, d.to[2]]); this.pit(d.to, 1.2 * k, .75 * k, hash(key, 19), .02); this.strewn.put('strewn', d.to[0], d.to[1] + .012, d.to[2], 1.25 * k, 0, seed); this.ring(d.to[0], d.to[1], d.to[2], 1.3, .15, key + 1500, () => 1, () => k); }
+        if (d.how === 'fall' && gone > 0) { const k = seg(gone, 0, 45); bare.push([d.to[0], 1.5, d.to[2]]); this.fell(d.to, k, hash(key, 19)); this.strewn.put('strewn', d.to[0], d.to[1] + .012, d.to[2], 1.25 * k, 0, seed); this.ring(d.to[0], d.to[1], d.to[2], 1.3, .15, key + 1500, () => 1, () => k); }
       }
     }
     if (bare.length !== this.mouths.length || bare.some((m, i) => m.some((v, k) => v !== this.mouths[i][k]))) this.mouths = bare;
     this.round.end(); this.clods.end(); this.strewn.end(); this.pits.end(); for (let i = this.open; i < MOUTHS; i++) mouths.value[i].w = 0; this.keeps();
     this.turf.geometry.setDrawRange(0, this.nt); this.turf.visible = this.nt > 0; if (this.nt) for (const a of Object.values(this.turf.geometry.attributes)) a.needsUpdate = true;
-    for (const [m, n] of [[this.lumps, this.n], [this.fire, this.nf], [this.stone, this.ns], [this.shade, this.nsh], [this.side, this.open], [this.gloom, this.ng]] as const) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
+    for (const [m, n] of [[this.lumps, this.n], [this.fire, this.nf], [this.stone, this.ns], [this.shade, this.nsh], [this.side, this.nm], [this.basin, this.nb], [this.gloom, this.ng]] as const) { m.count = n; m.visible = n > 0; if (n) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } }
   }
   /** The yard is built anew now and then, also while nothing stirs in the holes. */
   private keeps() { if (!this.open) this.seen = 0; else if (!(this.seen++ % 30)) this.pierced(); }
-  dispose() { for (const m of [this.round, this.clods, this.strewn, this.pits]) m.dispose(); for (const m of [this.turf, this.lumps, this.fire, this.stone, this.shade, this.side, this.gloom]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); if (m instanceof THREE.InstancedMesh) m.dispose(); } }
+  dispose() { for (const m of [this.round, this.clods, this.strewn, this.pits]) m.dispose(); for (const m of [this.turf, this.lumps, this.fire, this.stone, this.shade, this.side, this.basin, this.gloom]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); if (m instanceof THREE.InstancedMesh) m.dispose(); } }
 }
 /** Puffs that belong to no event: earth that trickles off the head of the ridge, and the smoke of the props. */
 export function stirs(r: Recording, tick: number, puff: (p: V3, secs: number, key: number, what: 'earth' | 'smoke') => void) {
