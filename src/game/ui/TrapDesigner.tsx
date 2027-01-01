@@ -435,9 +435,9 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     storeParts({ source: bp, ids });
     message('Copied ' + countLabel(ids.length, 'part') + '. Press Ctrl+V or ⌘V to paste.');
   }
-  function paste() {
-    if (!clipboard) return warn('Copy parts first with Ctrl+C or ⌘C.');
-    const result = pasteParts(bp, clipboard, view.view === 'Side', yard);
+  function paste(clip = clipboard) {
+    if (!clip) return warn('Copy parts first with Ctrl+C or ⌘C.');
+    const result = pasteParts(bp, clip, view.view === 'Side', yard);
     if (typeof result === 'string') return warn(result);
     if (!edit(result.bp, result.ids[0])) return;
     set((current) => ({ ...current, group: result.ids }));
@@ -484,6 +484,11 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     inspect(false);
   }
   function copy(p: Piece) {
+    if (ids.length > 1 && ids.includes(p.id) && !tracing) {
+      const clip = { source: bp, ids };
+      storeParts(clip);
+      return paste(clip);
+    }
     if (p.gear?.kind === 'ring') return warn('Tie a rope to another rope to make a join.');
     const k = p.gear?.kind ?? (p.sawn ? 'sawn' : (p.kind as Stock));
     activate(k);
@@ -492,7 +497,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
       stock: k,
       ...(p.gear && { settings: { ...brush.settings, [k]: { ...p.gear, cords: undefined } } }),
       postHeight: k === 'post' ? sizeOf(p)[1] : brush.postHeight,
-      cuts: { ...brush.cuts, [k]: sizeOf(p) },
+      cuts: { ...brush.cuts, [k]: [...sizeOf(p)] },
+      rim: p.rim && [...p.rim],
       round: !!p.round,
       spikes: { ...brush.spikes, [k]: p.spikes },
       manual: k === 'brace',
@@ -757,7 +763,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         else if (tool === 'wedge' || (stock && tool !== 'arch' && canTilt(brushPart(bp, brush)))) configure({ ...brush, tilt: tilt(brush.tilt ?? 0) });
         else if (!stock && part && canTilt(part)) apply(tiltPart(bp, part, tilt(part.roll ?? 0)), part.id);
       } else if (action === 'remove' && selected) remove(selected);
-      else if (action === 'copy' && part && !part.tree) copy(part);
+      else if (action === 'copy' && part && !part.tree) { if (!e.repeat) copy(part); }
       else if (action === 'snap') latch(!snap);
       else if (action === 'raise' || action === 'lower') lift((e.shiftKey ? 0.05 : 0.25) * (action === 'raise' ? 1 : -1));
       else if ((e.key === 'Enter' && onControl(e.target as HTMLElement)) || !commands.current?.(action ?? e.key, e.shiftKey))
@@ -959,7 +965,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </button>
             )}
             {!tracing && part && <button className="btn" aria-keyshortcuts="Control+c Meta+c" onClick={copyParts}>Copy</button>}
-            {!tracing && clipboard && <button className="btn" aria-keyshortcuts="Control+v Meta+v" onClick={paste}>Paste</button>}
+            {!tracing && clipboard && <button className="btn" aria-keyshortcuts="Control+v Meta+v" onClick={() => paste()}>Paste</button>}
           </>}
           guide={step && !testing ? {parts:tracing!.pieces, preview:target>=0 ? step.preview : undefined,
             points:step.targets, target, place:placeMark} : undefined}

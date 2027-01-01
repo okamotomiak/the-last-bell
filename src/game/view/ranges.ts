@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { groundUnder, isBow, type Blueprint, type OBB, type Scenario, type Unit, type V3 } from '../../sim/model.ts';
 import { AIM, SIGHT, aimError, bowReach } from '../../sim/ranges.ts';
+import { ROCK } from '../../sim/craft.ts';
 import { kitOf, shotSpread } from '../../sim/engine-throw.ts';
 import { FAN } from '../../sim/volley.ts';
 import { alive, frameAt, indexOf, pose, POSE, rootId, type Recording } from '../recording.ts';
@@ -16,8 +17,9 @@ const rad = Math.PI / 180;
 /** An arrow has to find a man this wide. */
 const MAN = 0.35;
 
-export function bowFan(type: string, raid: boolean, at: V3, feet: number, rain: number, career?: Unit['career'], rides = false): Fan | null {
-  if (!isBow(type)) return null; const who: keyof typeof AIM = type === 'mountedArcher' ? 'saddle' : raid || rides ? 'raid' : 'post', hi = who === 'post' ? bowReach(type, feet - 0.05, rain, career) : SIGHT, miss = (d: number) => d * aimError(who, d) / MAN;
+export function bowFan(type: string, raid: boolean, at: V3, feet: number, rain: number, career?: Unit['career'], rides = false, equipment?: string): Fan | null {
+  if (type === 'mountainMage') return { x: at[0], z: at[2], lo: ROCK.near, hi: ROCK.reach, yaw: 0, half: Math.PI, raid, miss: [.3, 1] }; /* a rock is as wide as a head, and he throws it as he would by hand */
+  if (!isBow(type)) return null; const who: keyof typeof AIM = type === 'mountedArcher' ? 'saddle' : raid || rides ? 'raid' : 'post', hi = who === 'post' ? bowReach(type, feet - 0.05, rain, career, equipment) : SIGHT, miss = (d: number) => d * aimError(who, d) / MAN;
   return { x: at[0], z: at[2], lo: 0, hi, yaw: 0, half: Math.PI, raid, miss: [miss(hi / 2), miss(hi)] };
 }
 export function engineFan(type: string, raid: boolean, x: number, z: number, yaw: number): Fan | null {
@@ -26,11 +28,11 @@ export function engineFan(type: string, raid: boolean, x: number, z: number, yaw
 }
 /** Of what is selected in the yard. */
 export const fansBuilt = (bp: Blueprint, picked: ReadonlySet<string>, rain: number): Fan[] => !picked.size ? [] : [
-  ...bp.units.filter(u => picked.has(u.id)).map(u => bowFan(u.kind, false, [u.x, u.y, u.z], u.y, rain, u.career)),
+  ...bp.units.filter(u => picked.has(u.id)).map(u => bowFan(u.kind, false, [u.x, u.y, u.z], u.y, rain, u.career, false, u.equipment)),
   ...bp.pieces.filter(p => picked.has(p.id) && !p.inactive).map(p => engineFan(p.kind, false, p.x, p.z, p.yaw * rad))].filter(f => !!f);
 /** Of what is in hand. */
 export const fansInHand = (ghosts: readonly Ghost[], rain: number): Fan[] => ghosts.filter(g => !g.error).map(({ piece: p, unit: u }) =>
-  u ? bowFan(u.kind, false, [u.x, u.y, u.z], u.y, rain, u.career) : p ? engineFan(p.kind, false, p.x, p.z, p.yaw * rad) : null).filter(f => !!f);
+  u ? bowFan(u.kind, false, [u.x, u.y, u.z], u.y, rain, u.career, false, u.equipment) : p ? engineFan(p.kind, false, p.x, p.z, p.yaw * rad) : null).filter(f => !!f);
 
 const buf = new Float32Array(POSE), Q = new THREE.Quaternion(), V = new THREE.Vector3();
 /** Of whoever is selected while a siege runs or is watched again, on either side. */
@@ -38,7 +40,7 @@ export function fansLive(r: Recording, tick: number, sel: string | null, squad: 
   if (!sel || !r.frames.length) return []; const out: Fan[] = [], ix = indexOf(r), fi = frameAt(r, tick);
   for (const id of new Set([sel, ...squad])) {
     const slot = ix.slot.get(id), b = slot === undefined ? undefined : r.bodies[slot]; if (!b || rootId(b.id) !== id || !b.type || !alive(b, tick) || !pose(r, b.slot, tick, fi, buf)) continue; let f: Fan | null = null; const raid = b.side === 'raid';
-    if (b.kind === 'unit') { if (!b.animal && !isDown(r, id, tick)) f = bowFan(b.type, raid, [buf[0], buf[1], buf[2]], buf[1] - 0.85, rain, bp.units.find(u => u.id === id)?.career, /(on|from) the Dornak$|^Holding on$/.test(ix.note(id, tick)?.reason ?? '')); }
+    if (b.kind === 'unit') { if (!b.animal && !isDown(r, id, tick)) f = bowFan(b.type, raid, [buf[0], buf[1], buf[2]], buf[1] - 0.85, rain, bp.units.find(u => u.id === id)?.career, /(on|from) the Dornak$|^Holding on$/.test(ix.note(id, tick)?.reason ?? ''), (ix.equippedAt.get(id) ?? Infinity) <= tick ? b.type : bp.units.find(u => u.id === id)?.equipment); }
     else if (b.kind === 'engine') { V.set(0, 0, 1).applyQuaternion(Q.set(buf[3], buf[4], buf[5], buf[6])); f = engineFan(b.type, raid, buf[0], buf[2], Math.atan2(V.x, V.z)); }
     if (f) out.push(f);
   }

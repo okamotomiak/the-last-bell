@@ -72,7 +72,7 @@ export function search(typed: string): Hit[] {
 // ---- what beats what ----
 /** The defences across the top, and the words that name them on a raider's page. */
 export const ANSWERS: Record<string, RegExp> = {
-  longbow: /longbow|rain of arrows/i, archer: /archer|arrow|shoot|focus/i, crossbow: /crossbow|bolt/i, guard: /guard|sally|sword|defender/i, pikeman: /pike/i, vanguard: /vanguard/i, demolitionist: /demolitionist|barrel/i, mason: /mason|mend/i, dog: /dog/i, ballista: /ballista|bolt/i, mangonel: /mangonel|stones/i,
+  longbow: /longbow|rain of arrows/i, archer: /archer|arrow|shoot|focus/i, crossbow: /crossbow|bolt/i, guard: /guard|sally|sword|defender/i, pikeman: /pike/i, vanguard: /vanguard/i, demolitionist: /demolitionist|barrel/i, mountainMage: /mountain mage/i, mason: /mason|mend/i, dog: /dog/i, ballista: /ballista|bolt/i, mangonel: /mangonel|stones/i,
   rocks: /rocks/i, caltrops: /caltrops/i, pit: /pit/i, snare: /snare/i, logroll: /log/i, oil: /fire/i, stone: /stone|wall/i,
 };
 type Row = [stops: string, wasted?: string];
@@ -81,12 +81,12 @@ const CHART: Record<string, Row> = {
   footman: ['archer guard caltrops pit logroll'], axeman: ['archer rocks stone'], shield: ['crossbow ballista mangonel caltrops pit snare logroll', 'archer'], ladderman: ['archer guard'], crew: ['archer guard'], torch: ['archer mason stone'], orc: ['archer caltrops'], zombie: ['guard'],
   bowman: ['archer guard stone'], orcbow: ['archer'], mountedArcher: ['pit stone'], captain: ['crossbow guard ballista pit snare'], blackKnight: ['crossbow knight ballista pit snare rocks'], necromancer: ['archer'],
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
-  troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
+  troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist mountainMage'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],
   imp: ['archer guard caltrops'], hellhound: ['guard pikeman snare'], cinderborn: ['archer crossbow', 'guard'], chainFiend: ['archer crossbow'],
   gargoyle: ['crossbow', 'caltrops'], succubus: ['archer longbow'], hellsmith: ['archer crossbow'], infernalGolem: ['ballista mangonel'],
   soulReaper: ['archer crossbow'], pitLord: ['ballista mangonel', 'guard'],
-  catapult: ['archer guard ballista mangonel stone demolitionist'], trebuchet: ['archer guard demolitionist'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone demolitionist'], tower: ['archer guard demolitionist'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
+  catapult: ['archer guard ballista mangonel stone demolitionist mountainMage'], trebuchet: ['archer guard demolitionist mountainMage'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone demolitionist'], tower: ['archer guard demolitionist'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
 };
 export type Mark = 'stops' | 'wasted';
 export const mark = (raider: string, answer: string): Mark | null => { const [yes, no] = CHART[raider] ?? ['']; return yes.split(' ').includes(answer) ? 'stops' : no?.split(' ').includes(answer) ? 'wasted' : null; };

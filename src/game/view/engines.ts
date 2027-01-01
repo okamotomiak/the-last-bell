@@ -26,7 +26,18 @@ const kit = (f: (k: Kit) => void) => { const k = new Kit(); f(k); return k.done(
 const E = new THREE.Euler(0, 0, 0, 'YXZ'), L = new THREE.Matrix4(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), Q = new THREE.Quaternion(), SC = new THREE.Vector3(), D = new THREE.Vector3();
 /** out = parent × (move, then turn). Turns apply as yaw, then pitch, then roll. */
 export function joint(out: THREE.Matrix4, parent: THREE.Matrix4, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, k = 1) {
-  L.makeRotationFromEuler(E.set(rx, ry, rz)); if (k !== 1) L.scale(SC.set(k, k, k)); L.setPosition(x, y, z); return out.multiplyMatrices(parent, L);
+  if (k !== 1) { L.makeRotationFromEuler(E.set(rx, ry, rz)).scale(SC.set(k, k, k)).setPosition(x, y, z); return out.multiplyMatrices(parent, L); }
+  // The same sums as those three calls in the same order, to the last bit. Most joints turn about one axis or none, and this is asked for some fifty times a person.
+  const a = rx === 0 ? 1 : Math.cos(rx), b = rx === 0 ? rx : Math.sin(rx), c = ry === 0 ? 1 : Math.cos(ry), d = ry === 0 ? ry : Math.sin(ry), e = rz === 0 ? 1 : Math.cos(rz), f = rz === 0 ? rz : Math.sin(rz), ce = c * e, cf = c * f, de = d * e, df = d * f;
+  const p = parent.elements, o = out.elements, p0 = p[0], p1 = p[1], p2 = p[2], p3 = p[3], p4 = p[4], p5 = p[5], p6 = p[6], p7 = p[7], p8 = p[8], p9 = p[9], p10 = p[10], p11 = p[11], p12 = p[12], p13 = p[13], p14 = p[14], p15 = p[15];
+  let u = ce + df * b, v = a * f, w = cf * b - de;
+  o[0] = p0 * u + p4 * v + p8 * w + p12 * 0; o[1] = p1 * u + p5 * v + p9 * w + p13 * 0; o[2] = p2 * u + p6 * v + p10 * w + p14 * 0; o[3] = p3 * u + p7 * v + p11 * w + p15 * 0;
+  u = de * b - cf; v = a * e; w = df + ce * b;
+  o[4] = p0 * u + p4 * v + p8 * w + p12 * 0; o[5] = p1 * u + p5 * v + p9 * w + p13 * 0; o[6] = p2 * u + p6 * v + p10 * w + p14 * 0; o[7] = p3 * u + p7 * v + p11 * w + p15 * 0;
+  u = a * d; v = -b; w = a * c;
+  o[8] = p0 * u + p4 * v + p8 * w + p12 * 0; o[9] = p1 * u + p5 * v + p9 * w + p13 * 0; o[10] = p2 * u + p6 * v + p10 * w + p14 * 0; o[11] = p3 * u + p7 * v + p11 * w + p15 * 0;
+  o[12] = p0 * x + p4 * y + p8 * z + p12; o[13] = p1 * x + p5 * y + p9 * z + p13; o[14] = p2 * x + p6 * y + p10 * z + p14; o[15] = p3 * x + p7 * y + p11 * z + p15;
+  return out;
 }
 /** Stamps a unit shape stretched between two world points. */
 export function span(b: Batch, p: THREE.Vector3, q: THREE.Vector3, r: number) {
@@ -360,13 +371,14 @@ export class EngineArt {
   private fittedWeight = false;
   group = new THREE.Group(); private f: Record<string, Batch> = {}; private p = {} as Record<Part, Batch>; cord = new Batch(cordGeo(), { cap: 128 });
   constructor() {
-    for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); this.group.add(...this.all.map(b => b.mesh));
+    for (const k in frames) this.f[k] = new Batch(frames[k](), { cap: 6 }); for (const k in parts) this.p[k as Part] = new Batch(parts[k as Part](), { cap: 16, mat: k === 'flag' || k === 'pouch' ? fxCloth : undefined }); for (const b of [...Object.values(this.f), ...Object.values(this.p), this.fittings, this.links, this.cord]) b.bounded = true; this.group.add(...this.all.map(b => b.mesh));
   }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'engine', this.f);
     fitKit(kit, 'part', this.p);
     this.fittedWeight = kit.has('part_weight');
   }
+  /** The older wheels and ram of public/retinue.glb, which the yard no longer fetches: the kit has finer ones. */
   install(models: import('./retinue.ts').Retinue) {
     for (const name of ['ramWheels', 'towerWheels', 'catapultWheels']) {
       const model = models.get(name);
@@ -375,6 +387,8 @@ export class EngineArt {
     const log = models.get('ramLog');
     if (log) this.p.ramLog.install(log);
   }
+  /** Whatever has its model in the kit. */
+  get kitted() { return [...Object.values(this.f), ...Object.values(this.p)]; }
   get all() { return [...Object.values(this.f), ...Object.values(this.p), ...Object.values(this.packs), ...this.towers.values(), this.fittings, this.links, this.cord]; }
   private m = new THREE.Matrix4(); private n = new THREE.Matrix4();
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number) { pen.tint(rope); span(this.cord, a, b, r); }

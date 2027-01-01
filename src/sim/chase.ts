@@ -3,7 +3,7 @@
 // there and aim it. When the target is down, gone or running away, they go back to their post. See "Commands" in DESIGN.md.
 import { flyer } from './air.ts';
 import type { Engine } from './engines.ts';
-import { isBow, label, type V3 } from './model.ts';
+import { isShooter, label, type V3 } from './model.ts';
 import { loaded } from './demolition.ts';
 import { mountOf } from './saddle.ts';
 import { reroute } from './travel.ts';
@@ -22,7 +22,7 @@ function markOf(us: Units, id: string): Mark | null {
 /** The one this soldier was told to attack, while there is still something to attack. */
 export function chased(us: Units, u: Person): Mark | null {
   if (!u.mem.attack) return null; const m = markOf(us, u.mem.attack as string);
-  if (!m || (m.person?.state === 'retreat' && !isBow(u.type))) { u.mem.attack = null; if (u.goal) us.go(u, null); if (u.mem.job !== 'dodge') u.mem.job = ''; return null; }
+  if (!m || (m.person?.state === 'retreat' && !isShooter(u.type))) { u.mem.attack = null; if (u.goal) us.go(u, null); if (u.mem.job !== 'dodge') u.mem.job = ''; return null; }
   return m;
 }
 /** Somewhere to walk to for it, or null when there is no way. Some engines stand beyond the edge of the yard. */
@@ -37,11 +37,11 @@ const NEVER: Readonly<Record<string, string>> = { mason: 'Masons do not attack',
 function unfit(us: Units, u: Person, m: Mark): string | null {
   if (u.engine) return null; if (NEVER[u.type]) return NEVER[u.type]; if (loaded(u)) return 'He has the barrel in his arms'; if (flyer(u)) return 'They pick their own targets';
   if (u.type === 'griffinKnight' && mountOf(us, u)) return m.engine ? 'Griffin knights go for people, not engines' : null;
-  return isBow(u.type) || wayTo(us, u, m) ? null : us.high(u) ? 'No way down. Build stairs' : 'No way to them';
+  return isShooter(u.type) || wayTo(us, u, m) ? null : us.high(u) ? 'No way down. Build stairs' : 'No way to them';
 }
 /** What this one goes for when shown `m`: whoever fights by hand on foot cannot reach a rider on a Dornak from below, so they go for the beast, and a vanguard climbs up to him. */
 function aimOf(us: Units, u: Person, m: Mark): Mark {
-  const o = m.person?.mem.ride ? us.find(m.person.mem.ride as string) : undefined; return o?.type === 'dornak' && !u.engine && !isBow(u.type) && !flyer(u) && !mountOf(us, u) && markOf(us, o.id) || m;
+  const o = m.person?.mem.ride ? us.find(m.person.mem.ride as string) : undefined; return o?.type === 'dornak' && !u.engine && !isShooter(u.type) && !flyer(u) && !mountOf(us, u) && markOf(us, o.id) || m;
 }
 /** An order to attack one raider or engine. Returns what to say, or null when nobody can. */
 export function attack(us: Units, ids: string[], id: string, run = false): string | null {

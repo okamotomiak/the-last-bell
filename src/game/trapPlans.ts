@@ -4,10 +4,11 @@ import {
   lockedCastle, stopError,
   wheels, FASTEN_COST, SPEC, TOUCH, cutError, aabbHalf, cableError, cleanRig, controlAt, fasteningMembers, groundUnder, hooked, payoutError,
   isKind, isTrap, nextId, nextSet, obb, parseBlueprint, placementError, runError, suspensionError, touch, unitError, wireError,
-  type Blueprint, type Fastening, type Piece, type Scenario,
+  isStone, restY, surfaceAt,
+  type Blueprint, type FastenKind, type Fastening, type Piece, type Scenario,
 } from '../sim/model.ts';
 import { buildLock, constructionIssue, type BuildingSupplies } from '../sim/village.ts';
-import type { Ghost, Spot } from './editing.ts';
+import { NO_HOLD, tie as fasten, within, type Ghost, type Spot } from './editing.ts';
 import { load, save, storage } from './storage.ts';
 
 /** Local coordinates, with the cursor between the two suspension posts or at the release timber. */
@@ -21,6 +22,22 @@ export interface TrapPlan {
   fastenings: Fastening[];
 }
 
+// Only created from the active yard. A saved plan can't opt out of the trap
+// library's narrower part restrictions by including a flag in its JSON.
+export class YardCopy implements TrapPlan {
+  name: string;
+  pieces: Piece[];
+  fastenings: Fastening[];
+  /** It stood on something when it was copied, so its posts have no stakes of their own. */
+  raised: boolean;
+  constructor(pieces: Piece[], fastenings: Fastening[], raised = false) {
+    this.raised = raised;
+    this.name = pieces.length > 1 ? 'Group × ' + pieces.length : SPEC[pieces[0].kind].name;
+    this.pieces = pieces;
+    this.fastenings = fastenings;
+  }
+}
+
 const key = 'trap-plans-v1';
 const title = (s: string) => s.trim().slice(0, 40).trimEnd();
 const base = (p: Piece) => p.y - aabbHalf(obb(p))[1];
@@ -28,6 +45,21 @@ export const trapFoot = (p: Piece) => !p.sling && !p.mounted && Math.abs(base(p)
 const top = (p: Piece) => p.y + aabbHalf(obb(p))[1];
 const eligible = (p: Piece) => !p.fixed && isKind(p.kind) && ['wood', 'stone', 'trap'].includes(SPEC[p.kind].mat);
 const round = (n: number) => +n.toFixed(6);
+/** What a copied group stands on: its lowest pieces, never a load on ropes or a rack on hooks. */
+export const footOf = (pieces: Piece[]) => { const low = pieces.filter(trapFoot); return low.length ? low : [pieces.reduce((a, p) => (base(p) < base(a) ? p : a))]; };
+/** Lies across things and may reach out past them. Posts and stones need something under each. */
+const laid = (p: Piece) => p.kind === 'beam' || p.kind === 'plank' || p.kind === 'brace' || p.kind === 'wedge';
+/** The height a copied group stands at, like a single piece: on whatever is under its feet. Lift below zero goes beneath that. */
+function standOn(feet: Piece[], all: Piece[], sc: Scenario, lift: number) {
+  const steady = feet.filter(p => p.kind !== 'brace' && p.kind !== 'wedge'), on = steady.length ? steady : feet;
+  const highest = (rest: Piece[]) => Math.max(...on.map(p => restY(p, rest, sc.terrain) - aabbHalf(obb(p))[1]));
+  let rest = all, floor = highest(rest);
+  if (lift < 0) {
+    const roof = all.filter(q => !isTrap(q.kind) && Math.abs(top(q) - floor) < 0.04 && on.some(p => highest([]) < floor - 0.04 && restY(p, [q], []) - aabbHalf(obb(p))[1] > floor - 0.04));
+    if (roof.length) { const low = Math.min(...roof.map(base)); rest = all.filter(q => top(q) < low - 0.04); floor = highest(rest); }
+  }
+  return { rest, floor };
+}
 
 // Never let a stale id bind to an unrelated piece with the same name in the next yard.
 export function validTrapPlan(plan: TrapPlan) {
@@ -170,9 +202,11 @@ export function extractTrap(bp: Blueprint, selectedId: string, name: string): Tr
   return validTrapPlan(plan) ? plan : null;
 }
 
-export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario, supplies?: BuildingSupplies):
+export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, bp: Blueprint, sc: Scenario, supplies?: BuildingSupplies,
+    how: { on?: number; lift?: number; kind?: FastenKind } = {}):
     { ghosts: Ghost[]; next: Blueprint; error: string | null; uneven?: { first: number; other: number; rise: number } } {
-  if (!validTrapPlan(plan) || ![at.x, at.z, at.yaw].every(Number.isFinite))
+  const copying = plan instanceof YardCopy;
+  if ((!copying && !validTrapPlan(plan)) || ![at.x, at.z, at.yaw].every(Number.isFinite))
     return { ghosts: [], next: bp, error: 'This trap blueprint is incomplete' };
   const a = at.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
   const ids = new Map<string, string>();
@@ -180,14 +214,18 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
   for (const p of plan.pieces) {
     const id = nextId(p.kind, [...bp.pieces, ...pieces]);
     ids.set(p.id, id);
-    pieces.push({ ...p, id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
+    pieces.push({ ...(copying ? structuredClone(p) : p), id, x: round(at.x + p.x * c + p.z * s), z: round(at.z + p.z * c - p.x * s),
       yaw: ((p.yaw + at.yaw) % 360 + 360) % 360 });
   }
   const foot = pieces.find(trapFoot);
   // A completely loose design falls from its drawn height above the
   // surface under its lowest part, even when placed on a raised plateau.
   const datum = foot ?? pieces.reduce((low, p) => base(p) < base(low) ? p : low);
-  const floor = groundUnder(obb(datum), sc.terrain);
+  // A copy goes on what is built there, as a single piece does. A saved trap keeps to the ground.
+  const feet = copying ? footOf(pieces) : [], lift = Math.max(0, how.lift ?? 0);
+  const stand = copying ? standOn(feet, within(bp.pieces, how.on), sc, how.lift ?? 0) : null;
+  const floor = stand ? stand.floor + lift : groundUnder(obb(datum), sc.terrain);
+  const aloft = !!stand && floor > groundUnder(obb(datum), sc.terrain) + TOUCH;
   let error = mechanismLock(plan.pieces, sc.survivalWave);
   let uneven;
   for (const p of pieces) {
@@ -196,7 +234,7 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
       const { left, right, rear } = p.sling;
       p.sling = { ...p.sling, left: ids.get(left)!, right: ids.get(right)!, ...(rear && { rear: ids.get(rear)! }) };
     }
-    if (!uneven && trapFoot(p)) {
+    if (!uneven && !aloft && trapFoot(p)) {
       const rise = groundUnder(obb(p), sc.terrain) - floor;
       if (Math.abs(rise) >= TOUCH) {
         uneven = { first: pieces.indexOf(datum), other: pieces.indexOf(p), rise };
@@ -206,8 +244,10 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     p.y = round(p.y + floor);
   }
   const taken = new Set(bp.fastenings.map(f => f.id)), joints=new Map<string,string>();
-  const fastenings = plan.fastenings.map(f => {
+  const fastenings = plan.fastenings.flatMap(f => {
     const timber = pieces.find(p => p.id === ids.get(f.a))!;
+    // Stakes stay behind when the copy goes up on something.
+    if (stand && f.b === 'ground' && !f.rig && !f.cable && base(timber) > groundUnder(obb(timber), sc.terrain) + TOUCH) return [];
     const stem = (timber.sling ? 'hold-' : f.cable ? 'cable-' : 'tie-') + timber.id;
     let id = stem;
     for (let i = 2; taken.has(id); i++) id = stem + '-' + i;
@@ -242,16 +282,33 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
       }
       tie.rig = rig;
     }
-    return tie;
+    return [tie];
   });
   const managed=(plan.workshop&&plan.resetAfterRaid)||plan.pieces.some(p=>p.gear)||!!(plan.workshop && (plan.pieces.some(p=>p.cut)||plan.fastenings.some(f=>f.cable?.material)));
   const set=nextSet(bp.pieces);
-  let serial=1;while(bp.pieces.some(p=>p.assembly==='rig-'+serial))serial++;
+  const rigs = new Map<string, string>();
+  const used = new Set(bp.pieces.map(p => p.assembly));
+  let serial = 1;
+  function newRig(key: string) {
+    if (!rigs.has(key)) {
+      while (used.has('rig-' + serial)) serial++;
+      rigs.set(key, 'rig-' + serial++);
+    }
+    return rigs.get(key)!;
+  }
   for(const p of pieces){
     if(p.gear)p.gear=remapGear(p.gear,ids,joints,([x,y,z])=>[round(x*c+z*s),y,round(z*c-x*s)]);
-    delete p.motion;delete p.inactive;delete p.assembly;delete p.group;delete p.designName;
-    if(managed){p.assembly='rig-'+serial;p.designName=title(plan.name);}
-    else if(pieces.length>1)p.group=set;
+    delete p.motion; delete p.inactive; delete p.group;
+    if (copying) {
+      // Player groups can contain several independently resettable traps.
+      if (p.assembly) p.assembly = newRig(p.assembly);
+      if (pieces.length > 1) p.group = set;
+    } else if (managed) {
+      p.assembly = newRig('plan'); p.designName = title(plan.name);
+    } else {
+      delete p.assembly; delete p.designName;
+      if (pieces.length > 1) p.group = set;
+    }
   }
   if ((lockedCastle(sc) || bp.pieces.some(p => p.fixed)) && fastenings.length) error ??= 'No new fastenings in this castle';
   // Reuse import rules for allowed parts, suspension geometry and physical fastening contacts.
@@ -261,6 +318,22 @@ export function previewTrap(plan: TrapPlan, at: Pick<Spot, 'x' | 'z' | 'yaw'>, b
     } catch (e) {
       error = e instanceof Error ? e.message : 'Invalid trap blueprint';
     }
+  }
+  if (stand) {
+    // Tied to what it now stands on or against. Traps keep just the ties they were drawn with.
+    const own = new Set(pieces.map(p => p.id)), all = [...bp.pieces, ...pieces];
+    const trap = pieces.some(p => p.assembly || p.sling || p.cargo || p.gear), fixed = lockedCastle(sc) || bp.pieces.some(p => p.fixed);
+    const ties = error || trap || fixed ? [] : fasten([...own], all, [...bp.fastenings, ...fastenings], sc, how.kind ?? 'rope')
+      .filter(f => (f.b === 'ground' ? (plan as YardCopy).raised : own.has(f.a) !== own.has(f.b)));
+    if (aloft || lift) {
+      const held = new Set(ties.filter(f => f.b !== 'ground').map(f => (own.has(f.a) ? f.a : f.b)));
+      if (!lift) for (const p of feet) if (Math.abs(restY(p, stand.rest, sc.terrain) - p.y) < 0.04) held.add(p.id);
+      const joined = new Set(held);
+      for (const id of joined) for (const f of fastenings) if (!f.cable && !f.rig && f.b !== 'ground') { if (f.a === id) joined.add(f.b); if (f.b === id) joined.add(f.a); }
+      if (!feet.every(p => (laid(p) ? joined : held).has(p.id))) error ??= lift ? NO_HOLD : 'Part of the group has nothing under it';
+      if (!lift && feet.some(p => isStone(p.kind) && base(p) - surfaceAt(p.x, p.z, stand.rest, sc.terrain) > 0.04)) error ??= 'Part of the base hangs over the edge';
+    }
+    fastenings.push(...ties);
   }
   const next = { ...bp, pieces: [...bp.pieces, ...pieces], fastenings: [...bp.fastenings, ...fastenings] };
   for (const p of pieces) error ??= placementError(p, p.mounted ? next.pieces : bp.pieces, sc, bp.rubble);

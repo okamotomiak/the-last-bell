@@ -1,3 +1,4 @@
+import { canEquip, equipment } from './equipment.ts';
 import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
@@ -16,7 +17,7 @@ import { blame, readIntel, learn, type Intel } from './scouting.ts';
 import { chief, committed, counter, decoys, FEINT, feints, isRig, muster, readCastle, scout, shunned, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
 import { mechanismLock, survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { groundOf, readMap, type SurvivalMap } from './survivalMaps.ts';
-import { fresh, readCareer, readHeld } from './veterans.ts';
+import { DRILLS, fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
 import type { Call } from './saddle.ts';
 import { timeOf, type SimEvent } from './tune.ts';
@@ -34,7 +35,7 @@ export interface SurvivalState {
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   /** achievements of this siege, each with the wave that earned it */ feats?: Feats;
-  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
+  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number; /** kinds of those who reached a new level, one for each. Only where there were any */ rose?: string[] }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   pending?:ResetBill[];
@@ -308,6 +309,15 @@ export function preview(s: SurvivalState) {
   return { list, warning: brief, joining: joining(s.army ?? 'classic', s.wave, false) };
 }
 
+export function outfit(s: SurvivalState, id: string): SurvivalState {
+  const u = s.blueprint.units.find(x => x.id === id);
+  if (s.over || !u || u.equipment || !canEquip(u.kind)) return s;
+  const equipmentKind = u.kind, cost = equipment[equipmentKind].cost;
+  if (s.credits < cost) return s;
+  const units = s.blueprint.units.map(x => x === u ? {...x, equipment:equipmentKind} : x);
+  return balance({...s, blueprint:{...s.blueprint, units}}, s.credits - cost);
+}
+
 function balance(s: SurvivalState, credits: number): SurvivalState {
   credits = +credits.toFixed(8);
   const score = s.history.reduce((sum, h) => sum + (h.won ? 100 : 0) + h.down * 5 + h.wrecked * 40, featPoints(s.feats));
@@ -334,6 +344,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
+  const raised = new Set(events.findLast(e => e.raised && e.tick <= tick)?.raised), rose = survey.units.filter(u => raised.has(u.id)).map(u => u.kind);
   // Count the horde in the battle record without introducing a new bounty.
   const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + (intact ? 20 : 0) : 0;
   const ammoSpent=result.survey.supply?.spent ?? 0;
@@ -369,7 +380,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   if (won) blueprint.units = blueprint.units.map(u => ({ ...u, career:u.career ?? fresh(), held: (u.held ?? 0) + 1 }));
   const bearsDown = s.army === 'zombies' ? [...down].filter(id => id.startsWith('zombear-')).length : undefined;
-  const entry = { wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
+  const entry = { wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length, ...(won && rose.length && { rose }) };
   // Preserve the pre-workshop save shape when there is no invoice.
   const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
@@ -496,6 +507,11 @@ export const canAfford = (s: SurvivalState, after: Blueprint) => typeof spend(s,
 export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string {
   const credits = spend(s, after);
   if (typeof credits === 'string') return credits;
+  // Copies and imported formations cannot duplicate a paid item.
+  const issued = new Map(s.blueprint.units.map(u => [u.id,u.equipment]));
+  if (after.units.some(u => u.equipment !== issued.get(u.id))) {
+    after = {...after, units:after.units.map(u => ({...u,equipment:issued.get(u.id)}))};
+  }
   const ids = new Set(after.pieces.map(p => p.id));
   let broken = s.broken;
   // A player can take down an old support while a spent rack is still on
@@ -647,7 +663,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
       return h.earned === reward || h.earned === reward + 20;
     };
     if (h.won ? !paid() && !paid(1.4) && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
-    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
+    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
   });
   const map = readMap(s.map), bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
@@ -670,6 +686,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   });
   blueprint.units.forEach((u, i) => {
     const { hp, wounds } = bp.units[i], held = readHeld(bp.units[i].held, s.wave - 1); if (held) u.held = held; u.career = readCareer(bp.units[i].career,held);
+    if (canEquip(u.kind) && bp.units[i].equipment === u.kind) u.equipment = u.kind;
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
     const w = readScars(wounds); if (hp !== undefined && Math.ceil(hp) < UNIT_SPEC[u.kind].hp) { u.hp = Math.ceil(hp); if (w?.length) u.wounds = w; } // whole hits only, and nobody in full health is wounded

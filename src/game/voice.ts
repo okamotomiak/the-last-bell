@@ -77,10 +77,18 @@ export const DWARF = {
     back: ['He is sending it back!', 'Not at me! Not at me!'],
     boom: ['Now that was a bang.', 'Lovely. Just lovely.'],
   },
+  /** he has the demolitionist's voice, and of his lines those that are true of him too */
+  mountainMage: {
+    yes: ['What is it?'],
+    go: ['Going. Do not rush me.', 'On my way.', 'Mind your backs.'],
+    no: ['No way there.', 'Cannot be done from here.'],
+    ready: ['Ready when you are.'],
+    together: ['We go together.'],
+  },
 } as const;
 type Shout = 'leap' | 'latch' | 'thrown' | 'kill' | 'fuse' | 'back' | 'boom';
 /** The lines of a dwarf, and the name his recordings go by. */
-const dwarf = (id: string | null | undefined) => id?.startsWith('vanguard-') ? { file: 'd1', name: 'Vanguard', lines: DWARF.vanguard as Partial<Record<string, readonly string[]>> } : id?.startsWith('demolitionist-') ? { file: 'd2', name: 'Demolitionist', lines: DWARF.demolitionist as Partial<Record<string, readonly string[]>> } : null;
+const dwarf = (id: string | null | undefined) => id?.startsWith('vanguard-') ? { file: 'd1', name: 'Vanguard', lines: DWARF.vanguard as Partial<Record<string, readonly string[]>> } : id?.startsWith('demolitionist-') ? { file: 'd2', name: 'Demolitionist', lines: DWARF.demolitionist as Partial<Record<string, readonly string[]>> } : id?.startsWith('mountainMage-') ? { file: 'd2', name: 'Mountain mage', lines: DWARF.mountainMage as Partial<Record<string, readonly string[]>> } : null;
 /** What shield bearers yell from the yard. Two voices, one per take, recorded as r-<cue>-<line>-<voice>.mp3. */
 export const RAIDER = {
   form: ['Testudo! Lock shields!', 'Turtle formation! Shields up!', 'Lock shields! Stay close!'],

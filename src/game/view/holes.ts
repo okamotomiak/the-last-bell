@@ -1,5 +1,6 @@
 // Where sappers dig: the hole and its spoil, the ridge of earth that creeps to the wall over their gallery, and the pit that opens under it.
 // All of it follows from the recorded events and the tick, so a jump in the replay shows the same.
+import { burning } from './airGlow.ts';
 import * as THREE from 'three';
 import { Batch, HOME, pen } from './batch.ts';
 import { boulderGeo, COL } from './shapes.ts';
@@ -134,12 +135,12 @@ export class HoleArt {
   constructor() {
     const g = new THREE.IcosahedronGeometry(1, 0), c = new THREE.CircleGeometry(1, 11).rotateX(-Math.PI / 2);
     this.lumps = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), CAP);
-    this.lumps.setColorAt(0, EARTH[0]); this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false }), FIRE); this.fire.setColorAt(0, FLAME[0]); this.stone = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: ROCK, roughness: 1, flatShading: true }), BLOCKS);
+    this.lumps.setColorAt(0, EARTH[0]); this.fire = new THREE.InstancedMesh(new THREE.ConeGeometry(1, 1, 5).translate(0, .5, 0), new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, opacity: .72, blending: THREE.AdditiveBlending, depthWrite: false }), FIRE); this.fire.setColorAt(0, FLAME[0]); this.fire.onBeforeRender = () => burning(this.fire, .5); this.stone = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: ROCK, roughness: 1, flatShading: true }), BLOCKS);
     this.shade = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: .5, depthWrite: false }), 8);
     this.side = new THREE.InstancedMesh(shaft(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), MOUTHS); this.gloom = new THREE.InstancedMesh(c, new THREE.MeshBasicMaterial({ color: '#0b0705', transparent: true, opacity: .3, depthWrite: false }), MOUTHS * GLOOM.length);
     for (const m of [this.lumps, this.fire, this.stone, this.shade, this.side, this.gloom]) { m.count = 0; m.visible = false; m.frustumCulled = false; m.raycast = () => {}; m.receiveShadow = true; this.group.add(m); } this.lumps.castShadow = this.stone.castShadow = true; this.pits.mesh.renderOrder = 2; this.group.add(this.strewn.mesh, this.pits.mesh, this.clods.group, this.round.mesh);
     const skin = new THREE.BufferGeometry(); for (const a of ['position', 'color']) skin.setAttribute(a, new THREE.BufferAttribute(new Float32Array(SKIN * 3), 3).setUsage(THREE.DynamicDrawUsage));
-    this.turf = new THREE.Mesh(skin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide /* the skin is wound inside out and a crack is not: a crack in a wall throws no shadow on it */ })); this.turf.frustumCulled = false; this.turf.raycast = () => {}; this.turf.receiveShadow = this.turf.castShadow = true; this.group.add(this.turf); if (typeof document !== 'undefined') loadKit().then(kit => fitKit(kit, 'body', { boulder: this.round })).catch(() => {}); // the textured rock the painter draws with
+    this.turf = new THREE.Mesh(skin, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true, side: THREE.DoubleSide, shadowSide: THREE.BackSide /* the skin is wound inside out and a crack is not: a crack in a wall throws no shadow on it */ })); this.turf.frustumCulled = false; this.turf.raycast = () => {}; this.turf.receiveShadow = this.turf.castShadow = true; this.group.add(this.turf); if (typeof document !== 'undefined') loadKit('yard').then(kit => fitKit(kit, 'body', { boulder: this.round })).catch(() => {}); // the textured rock the painter draws with
   }
   /** Rows of points across the ridge, joined into flat facets. */
   private skin(rows: V3[][], key: number) {

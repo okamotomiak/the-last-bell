@@ -71,7 +71,9 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
-  | 'infernal' | 'steam' | 'trip'
+  | 'infernal'
+  | 'steam' | 'trip'
+  | /** a mage breaks a rock out of the ground, stops the stone `other` in the air, turns it aside or lets it down, and what strength he has left */ 'heave' | 'halt' | 'swerve' | 'settle' | 'might'
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
   | 'fall' | 'recover' | 'reroute' | 'blocked' | 'capture-start' | 'capture-lost' | 'captured' | 'retreat' | 'spawn' | 'win' | 'lose'
   | 'chop' | 'breach' | 'muster' | 'ladder-up' | 'ladder-down' | 'climb' | 'docked' | 'fired' | /** a giant takes up a pole or drops it */ 'grab' | 'wrecked' | /** an engine lost one of its parts */ 'part' | 'manned' | 'ignite' | 'burnt' | 'doused'
@@ -81,6 +83,7 @@ export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
   /** Host replay cues. Throw position is the landing mark, power the occupied seats left or souls collected. */
   infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'call' | 'stamp';
+  equipped?: UnitKind;
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */
   breakaway?: import('./breakaway.ts').Breakaway;
@@ -92,6 +95,8 @@ export interface SimEvent {
   cloud?: import('./smoke.ts').Cloud;
   smokeBomb?: true;
   steam?: import('./steam.ts').SteamUse;
+  /** What strength that leaves a mage, of 100. */
+  might?: number;
   /** Who, and their orders from the present one on. */
   queue?: { ids: string[]; legs: import('./line.ts').Leg[] };
   /** Which way a giant's handful of broken stone flies. */
@@ -103,6 +108,8 @@ export interface SimEvent {
   /** What a block of locked shields does. other is the most wanted person sheltered in it, if any. */
   testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
+  /** Everybody who reached a new level in the wave that has just been held. */
+  raised?: string[];
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
   hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** one of yours went down after them, a blow fell there, they dig on, and the last of them is dead */ 'enter' | 'clash' | 'resume' | 'cleared' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; holds?: [number, number][]; end?: number; how?: string; over?: V3; since?: number } };
   /** What a stone looks like without the corner it just lost. */
@@ -143,7 +150,7 @@ export interface Exchange {
 // Optional channels keep old recordings readable. Spikes are new maxima
 // between sampled frames, in triples of tick, body slot and fraction.
 export type LineGauge = [id:string, current:number, peak:number, peakTick:number, fatigue:number];
-export interface Frame { bends?:Record<number,import('./timber.ts').Bow>; spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
+export interface Frame { traverse?: Record<number, number>; bends?:Record<number,import('./timber.ts').Bow>; spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
@@ -159,7 +166,8 @@ export function ropeKey(f?: Fastening | null) {
 }
 export type Command =
   | { type: 'summon'; who: 'horn' | 'eagle' }
-  | {type:'promote'; id:string; path:number; at:number}
+  | {type:'equip'; id:string}
+  | {type:'promote'; id:string; /** which of the two specialties */ path:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
   | { type:'road'; action:RoadOrder }
@@ -175,4 +183,4 @@ export type Command =
   // the Long Siege
   | import('./villagers.ts').VillageOrder
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
-  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };
+  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | /** other stairs in the place of these ones */ { type: 'restep'; id: string; piece: Piece } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

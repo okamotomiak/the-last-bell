@@ -1,9 +1,11 @@
 // What someone is about that their recorded act does not tell: an orc has just won, the captain's nerve goes, a sack comes up on a
 // shoulder. All of it is read from the recording at one tick, so a replay, a pause and a jump show the same. See folkPoses.ts.
+import { hypot2 } from '../hypot.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
+import { cheering } from './cheer.ts';
 import { FILLING, fillingSince, holesOf } from './holes.ts';
 
 const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'mason', 'villager', 'powderGoblin', 'torch', 'sapper', 'necromancer']);
@@ -16,7 +18,9 @@ const BACK = 240;
 
 /** Fills act for the next one drawn. */
 export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
-  forget(); const type = b.type ?? '', note = idx.note(b.id, tick);
+  forget();
+  if (b.side === 'home' && b.slot >= 0) { const u = cheering(r, b.id, b.slot, tick); if (u !== undefined && pose(r, b.slot, tick, frameAt(r, tick), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { act.cue = 'cheer'; act.u = u; return; } }
+  const type = b.type ?? '', note = idx.note(b.id, tick);
   const loots = b.side === 'raid' && !!note && /^(Grabbing what|Running off with)/.test(note.reason); if (!KINDS.has(type) && !loots) return;
   const fi = frameAt(r, tick), o = b.slot * STRIDE; if (b.slot < 0 || !pose(r, b.slot, tick, fi, at)) return;
   // since when they do this, and what they did before
@@ -31,20 +35,20 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
     const wall = idx.notes.get(b.id)?.find(n => n.state === 'breach'), from = Math.max(won + 24, wall && wall.tick <= tick ? wall.tick : -Infinity), t = tick - from;
     if (t >= 0 && t < 126 && doing === ANIM.move) set('roar', t, 126);
   } else if (type === 'captain') { if (doing !== ANIM.move) return;
-    const slow = (i: number) => { const a = r.frames[i - 4], c = r.frames[i]; return Math.hypot(c.xf[o] - a.xf[o], c.xf[o + 2] - a.xf[o + 2]) / QP * 60 / Math.max(1, c.tick - a.tick) < .35; };
+    const slow = (i: number) => { const a = r.frames[i - 4], c = r.frames[i]; return hypot2(c.xf[o] - a.xf[o], c.xf[o + 2] - a.xf[o + 2]) / QP * 60 / Math.max(1, c.tick - a.tick) < .35; };
     if (there(fi - 4)) { const still = slow(fi); let k = fi; while (there(k - 4) && slow(k) === still) k--; if (there(k - 4)) act[still ? 'still' : 'off'] = tick - r.frames[k].tick; }
     if (!note) return; const t = tick - note.tick;
     if (note.state === 'retreat') t < 100 ? set('about', t, 150) : set('lower', t - 100); else if (note.state === 'hesitate') set('lower', t);
     else {
       // While he stands, those near him keep their nerve: he calls out to them as soon as one gets a fright, and for a few seconds more.
-      const calls: number[] = []; for (const x of idx.raiders) if (alive(x, tick) && pose(r, x.slot, tick, fi, other) && Math.hypot(other[0] - at[0], other[2] - at[2]) < 14) for (const n of idx.notes.get(x.id) ?? []) if ((n.state === 'regroup' || n.reason === 'Scared, but pressing on' || n.reason === 'Taking cover for a moment') && n.tick <= tick && tick - n.tick < 1200) calls.push(n.tick);
+      const calls: number[] = []; for (const x of idx.raiders) if (alive(x, tick) && pose(r, x.slot, tick, fi, other) && hypot2(other[0] - at[0], other[2] - at[2]) < 14) for (const n of idx.notes.get(x.id) ?? []) if ((n.state === 'regroup' || n.reason === 'Scared, but pressing on' || n.reason === 'Taking cover for a moment') && n.tick <= tick && tick - n.tick < 1200) calls.push(n.tick);
       calls.sort((a, b) => a - b); let first = Infinity, until = -1; for (const c of calls) { if (c > until) first = c; until = c + 330; } if (tick > until) first = Infinity;
       if (first < Infinity) set('rally', tick - first); else if (note.state === 'muster' && t < 150) set('turn', t, 150);
     }
   } else if (type === 'powderGoblin') {
     const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h;
     // Whoever is in his way, just ahead or beside him, is shouldered aside.
-    if (doing === ANIM.move) for (const x of idx.raiders) { if (x === b || !alive(x, tick) || !pose(r, x.slot, tick, fi, other)) continue; const d = Math.hypot(other[0] - at[0], other[2] - at[2]); if (d < 1.1 && 1.1 - d > act.u * .5) { act.cue = 'shove'; act.u = Math.min(1, (1.1 - d) / .5); } }
+    if (doing === ANIM.move) for (const x of idx.raiders) { if (x === b || !alive(x, tick) || !pose(r, x.slot, tick, fi, other)) continue; const d = hypot2(other[0] - at[0], other[2] - at[2]); if (d < 1.1 && 1.1 - d > act.u * .5) { act.cue = 'shove'; act.u = Math.min(1, (1.1 - d) / .5); } }
   } else if (type === 'torch') { if (doing === ANIM.strike && note?.state === 'breach') set('light', act.since); }
   else if (type === 'shield' || type === 'sapper' || type === 'necromancer') { act.now = tick; const h = idx.hurts.get(b.id)?.findLast(t => t <= tick); if (h !== undefined) act.hit = tick - h; }
   else if (type === 'ladder') {

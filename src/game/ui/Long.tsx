@@ -25,7 +25,7 @@ import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
 import { halls, train } from '../squad.ts';
 import { calm } from '../view/live.ts';
 import { GROUPS } from '../siege.ts';
-import { Shelf, FastenMore, choose, useFar, useInSight } from './Build.tsx';
+import { StairSize, Shelf, FastenMore, choose, useFar, useInSight } from './Build.tsx';
 import { AgainButtons, AgainCards } from './Again.tsx';
 import { useHud } from './hud.ts';
 import { usePhone, B, Kbd, Menu, Meter, Seg, usePick, useTick } from './bits.tsx';
@@ -77,7 +77,7 @@ export function LongStatus() {
 }
 
 // ---- dock ----
-const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist'];
+const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'vanguard', 'demolitionist', 'mountainMage'];
 type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },
@@ -115,7 +115,7 @@ function mending(r: Recording, L: Ledger, only?: string): Price {
     if (wear <= 0.03) continue;
     const part = r.blueprint.pieces.find(piece => piece.id === b.id);
     if (part && !withinArea(L.area, part.x, part.z)) continue;
-    p = add(p, part?.cut ? priceOf({ pieces: [part] }) : PRICE[b.type],
+    p = add(p, part?.cut || part?.rise ? priceOf({ pieces: [part] }) : PRICE[b.type],
       wear * 0.6 * (!part?.cut && b.type === 'post' ? postShare(b.dims[1]) : 1));
   }
   return p;
@@ -181,6 +181,15 @@ function Hall({ id, L }: { id: string; L: Ledger }) {
   </>;
 }
 /** Workers, repairs and taking down, for whatever is selected. */
+/** Stairs that stand can still take more or fewer steps while the siege goes on. */
+function LiveStairs({ id, L }: { id: string; L: Ledger }) {
+  const { bp, say, set } = usePick('bp', 'say', 'set'), p = bp.pieces.find(q => q.id === id); if (!p || p.cut) return null;
+  return <StairSize p={p} go={q => {
+    const lack = short(L.stock, { wood: (PRICE.stairs.wood ?? 0) * (riseShare(q) - riseShare(p)) }); if (lack) return say(`Not enough ${lack}`);
+    const to = { ...q, id: 'stairs-' + (1 + Math.max(L.used.stairs ?? 0, ...bp.pieces.filter(o => o.kind === 'stairs').map(o => +o.id.split('-')[1]))) };
+    if (order({ type: 'restep', id, piece: to })) set({ bp: { ...bp, pieces: bp.pieces.map(o => o.id === id ? to : o) }, sel: to.id });
+  }} />;
+}
 function Handle({ r, L }: { r: Recording; L: Ledger }) {
   useTick(); const sel = useGame(g => g.sel), b = r.bodies.find(x => x?.id === sel), set = useGame(g => g.set); if (!sel || !b || b.side === 'raid' || b.frame || b.kind === 'bell' || !alive(b, player.cursor) || !b.type) return null;
   if (b.kind === 'unit') return isDown(r, b.id, player.cursor) ? null : b.type === 'villager'
@@ -192,7 +201,7 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
   const cost = site?.expanded ? add(PRICE[k], HOUSE_UPGRADE.price)
     : original?.cut ? priceOf({pieces:[original]})
     : k === 'post' ? times(PRICE.post, postShare(b.dims[1]))
-    : original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[k];
+    : original?.tree || original?.sling || (original?.rise && !b.parent) ? priceOf({pieces:[original]}) : PRICE[k];
   // Fragments have individual salvage shares known only to the simulation.
   const back = isWreck(b.id) || b.parent ? {} : L.fullRefunds?.includes(sel) ? cost : times(cost, 0.5 * (1 - wear));
   const burning = k === 'house' && indexOf(r).fires.get(sel)?.some(([from, to]) => from <= player.cursor && player.cursor < to);
@@ -221,6 +230,7 @@ function Handle({ r, L }: { r: Recording; L: Ledger }) {
         : 'Waiting for a free worker')}
     </small>}
     {wear > 0.03 && b.kind !== 'engine' && !b.parent && <div className="gauge"><span>Condition</span><Meter v={1 - wear} tone={wear > 0.5 ? 'bad' : 'warm'} label="Condition" /></div>}
+    {k === 'stairs' && !b.parent && !isWreck(sel) && <LiveStairs id={sel} L={L} />}
     <div className="tools">{GOODS.some(g => (fix[g] ?? 0) > 0.2) && <button type="button" className="btn" disabled={!!short(L.stock, fix)} onClick={() => order({ type: 'mend', id: sel })}><Icon n="repair" size={18} /><Cost p={fix} have={L.stock} /></button>}<button type="button" className="btn sell" title="Undamaged new pieces return their full cost for ten seconds. Later refunds depend on wear." onClick={() => { order({ type: 'sell', id: sel }); set({ sel: null }); }}><Icon n="erase" size={18} /><span>{isWreck(sel) ? 'Clear rubble' : `Sell ${SPEC[k].name.toLowerCase()}`}</span>{GOODS.some(g => (back[g] ?? 0) >= 1) ? <span>· +{priceText(Object.fromEntries(GOODS.map(g => [g, Math.floor(back[g] ?? 0)])))}</span> : null}</button></div>
   </>;
 }

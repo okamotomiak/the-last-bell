@@ -162,7 +162,7 @@ class Formation extends Batch {
     this.rig=clips??new HostRig(JSON.parse(actor.userData.pivots));
     this.poses={value:palette(this.rig.order.length,16)};
     this.shadow.onBeforeCompile=depth.onBeforeCompile;
-    animate(surface,this.poses,false);
+    animate(surface,this.poses,false,false);
     // Preserve the mesh's actual orange fissures at night. Keep the same
     // shadow and instancing paths, without adding an emissive texture.
     const skinned=surface.onBeforeCompile;
@@ -176,7 +176,7 @@ class Formation extends Batch {
         totalEmissiveRadiance += cinder * (.5 * max(0., -vS.x) * hot);
       `);
     };
-    animate(this.shadow,this.poses,true);
+    animate(this.shadow,this.poses,true,false);
     this.mesh.customDepthMaterial=this.shadow;
   }
   stamp(m:T.Matrix4,floor?:number,contact=0) {

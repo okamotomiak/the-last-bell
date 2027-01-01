@@ -1,6 +1,7 @@
 // How people stand, strike, ward off and take a blow at arm's length. Everything follows from the recorded exchange and the
 // moment in it, so a replay shows the same after a jump. Lengths are metres of a person of ordinary size. While a pose is put
 // together the weapon and the shield are kept in a frame that looks at the opponent, so turning the hips does not swing them.
+import { hypot2, hypot3 } from '../hypot.ts';
 import type { Duel } from './duels.ts';
 import { BLOWS as OLD, STEPS } from './blows-data.ts';
 import { BLOWS as NEW } from './folk-data.ts';
@@ -77,7 +78,7 @@ function recorded(out: Float32Array, clip: keyof typeof BLOWS, p: number) {
 }
 /** Bends a leg so the sole is on the ground this far ahead of the hip while the hip is this much lower than upright. */
 function leg(right: boolean, z: number, low: number, heel: number) {
-  const h = ANKLE - low, d = Math.min(THIGH + SHIN - .003, Math.hypot(z, h));
+  const h = ANKLE - low, d = Math.min(THIGH + SHIN - .003, hypot2(z, h));
   const knee = PI - Math.acos(clamp((THIGH * THIGH + SHIN * SHIN - d * d) / (2 * THIGH * SHIN), -1, 1));
   const thigh = -Math.atan2(z, h) - Math.acos(clamp((THIGH * THIGH + d * d - SHIN * SHIN) / (2 * THIGH * d), -1, 1));
   F[right ? RH : LH] = thigh; F[right ? RK : LK] = knee; F[right ? RA : LA] = heel - thigh - knee;
@@ -342,7 +343,7 @@ function draw(w: Arms, half: number, t: number) {
 const off = new Float32Array(3);
 /** The way out for a point too near to something at the origin: rather to the side of b than straight, so it never flips from one side to the other. */
 function away(x: number, y: number, z: number, bx: number, by: number, bz: number, want: number) {
-  let nx = x + bx, ny = y + by, nz = z + bz; const n = Math.max(.02, Math.hypot(nx, ny, nz)); nx /= n; ny /= n; nz /= n;
+  let nx = x + bx, ny = y + by, nz = z + bz; const n = Math.max(.02, hypot3(nx, ny, nz)); nx /= n; ny /= n; nz /= n;
   const along = x * nx + y * ny + z * nz, t = Math.sqrt(Math.max(0, along * along - x * x - y * y - z * z + want * want)) - along;
   off[0] = nx * t; off[1] = ny * t; off[2] = nz * t;
 }
@@ -361,14 +362,14 @@ export function clear(G: number[], C: number[], type: string, k: number, left: n
     const lo = part ? .56 : 0, hi = part ? .64 : .5, want = (part ? .12 + free : .16) + fat;
     let best = want, nx = 0, ny = 0, nz = 0;
     for (let i = 0; i <= 10; i++) {
-      const l = butt + (w.tip - butt) * i / 10, x = gx + ux * l, y = gy + uy * l, z = gz + uz * l, dy = y - clamp(y, lo, hi), far = Math.hypot(x, dy, z);
+      const l = butt + (w.tip - butt) * i / 10, x = gx + ux * l, y = gy + uy * l, z = gz + uz * l, dy = y - clamp(y, lo, hi), far = hypot3(x, dy, z);
       if (far < best) { best = far; nx = x; ny = dy; nz = z; }
     }
     if (best < want) { away(nx, ny, nz, -.1, 0, .22 + free, want); gx += off[0]; gy += off[1]; gz += off[2]; }
   }
   for (let s = -1; s < 2; s += 2) {
     if (s > 0 && !left) break;
-    const l = s < 0 ? w.edge ? HAFT[0] : slid : left, x = gx + ux * l - s * .25, y = gy + uy * l - .48, z = gz + uz * l, far = Math.hypot(x, y, z);
+    const l = s < 0 ? w.edge ? HAFT[0] : slid : left, x = gx + ux * l - s * .25, y = gy + uy * l - .48, z = gz + uz * l, far = hypot3(x, y, z);
     // A spear is couched behind the shoulder as well as ahead of it. A fist on the edge of there goes the short way out: always sent ahead, it was thrown forward and back again in a single tick.
     const ahead = type === 'guard' ? 1 - far / .24 : 1;
     if (far < .24) { away(x, y, z, 0, -.1 * ahead, .25 * ahead, .24); gx += off[0]; gy += off[1]; gz += off[2]; }
@@ -515,7 +516,7 @@ const grope = (t: number, own: number) => Math.max(0, Math.sin(t * (1.1 + .6 * o
 /** Puts a claw on the board it comes down on, at the height of the chest and no further, and lets it bounce off. far: from the shoulder to
     the wood. out: how far down it has come, near: how far the elbow is bent for it by now. */
 function slap(s: boolean, far: number, near: number, out: number, bounce: number) {
-  const rise = 1.14 - HIP + F[HY] - SHOULDER * Math.cos(J[TP]), to = Math.max(.1, far - .07 * bounce), bend = 2 * Math.acos(clamp(Math.hypot(to, rise) / REACH, .3, .99)), X = s ? RX : LX, E = s ? RE : LE;
+  const rise = 1.14 - HIP + F[HY] - SHOULDER * Math.cos(J[TP]), to = Math.max(.1, far - .07 * bounce), bend = 2 * Math.acos(clamp(hypot2(to, rise) / REACH, .3, .99)), X = s ? RX : LX, E = s ? RE : LE;
   J[E] = mix(J[E], -bend, near); J[X] = mix(J[X], -PI / 2 - Math.atan2(rise, to) - J[TP] + bend * .5 - .3 * bounce, out); J[s ? RZ : LZ] *= 1 - .8 * out; J[s ? WR : WL] = mix(J[s ? WR : WL], -.5, near);
 }
 /** No claw goes through a shield. A hand that would come out behind it stops on the wood at the height it is at, and the elbow gives. far: how far ahead of the feet the wood is. */
@@ -523,7 +524,7 @@ function stops(s: boolean, far: number, t: number) {
   const X = s ? RX : LX, E = s ? RE : LE, up = -(J[X] + J[TP]), lift = up - J[E], half = REACH / 2;
   const room = far - F[OZ] - .48 * Math.sin(J[TP]) - (s ? .25 : -.25) * Math.sin(J[TY] + F[OW]), z = half * (Math.sin(up) + Math.sin(lift)), y = -half * (Math.cos(up) + Math.cos(lift));
   if (z <= room) return;
-  const to = Math.max(.02, room), long = clamp(Math.hypot(to, y), REACH * .3, REACH * .99), bend = 2 * Math.acos(long / REACH);
+  const to = Math.max(.02, room), long = clamp(hypot2(to, y), REACH * .3, REACH * .99), bend = 2 * Math.acos(long / REACH);
   J[E] = mix(J[E], -bend, t); J[X] = mix(J[X], -(Math.atan2(to, -y) - bend / 2) - J[TP], t);
 }
 /** However far it bows, its arms hang down or reach on ahead. They never stand out behind its back. */
@@ -531,7 +532,7 @@ function trails() { const most = .12 - J[TP]; for (const X of [RX, LX]) J[X] -= 
 /** A hand takes hold of something, far ahead of the feet, high above the ground and aside, to the left. */
 function takes(s: boolean, far: number, high: number, aside: number, t: number) {
   const z = Math.max(.05, far - F[OZ] - SHOULDER * Math.sin(J[TP]) - (s ? .22 : -.22) * Math.sin(J[TY] + F[OW])), y = high - (HIP - F[HY] + SHOULDER * Math.cos(J[TP]));
-  const bend = 2 * Math.acos(clamp(Math.hypot(z, y) / REACH, .35, .99)), X = s ? RX : LX, E = s ? RE : LE;
+  const bend = 2 * Math.acos(clamp(hypot2(z, y) / REACH, .35, .99)), X = s ? RX : LX, E = s ? RE : LE;
   J[E] = mix(J[E], -bend, t); J[X] = mix(J[X], -(Math.atan2(z, -y) - bend / 2) - J[TP], t);
   const yaw = J[TY] + F[OW], from = F[OX] + (s ? -.22 : .22) * Math.cos(yaw) - SHOULDER * Math.sin(J[TR]) + SHOULDER * Math.sin(J[TP]) * Math.sin(yaw);
   J[s ? RZ : LZ] = mix(J[s ? RZ : LZ], clamp(1.2 * (Math.atan2(aside - from, z + .06) - yaw), -.9, .9), t);
@@ -545,12 +546,12 @@ export function mauled(d: Duel, seed: number, tick: number, armed: boolean) {
   J[TP] += by * k * (.2 * z - .1 * P[6] - .04); J[TR] -= by * k * (.4 * x + .13 * writhe); J[TY] += by * k * .26 * writhe; J[HP] -= by * k * (.46 + .13 * toss); J[HW] += by * k * .42 * toss; J[HP] += by * k * .12 * writhe; J[OX] += by * k * .1 * x; J[OZ] += by * k * .08 * z;
   if (armed) return;
   for (const s of [true, false]) {
-    const i = s ? 2 : 0, w = by * Math.min(1, 1.7 * Math.hypot(P[i], P[i + 1])), X = s ? RX : LX, Z = s ? RZ : LZ, E = s ? RE : LE, Y = s ? RY : LY, side = s ? -1 : 1;
+    const i = s ? 2 : 0, w = by * Math.min(1, 1.7 * hypot2(P[i], P[i + 1])), X = s ? RX : LX, Z = s ? RZ : LZ, E = s ? RE : LE, Y = s ? RY : LY, side = s ? -1 : 1;
     // nobody has this arm: he fends off with it
     const free = by * (1 - w) * (.5 + .5 * Math.max(P[7], .4)); J[X] = mix(J[X], -1.15 - .3 * writhe * side, free); J[Z] = mix(J[Z], side * .25, free); J[E] = mix(J[E], -1.25 + .45 * toss * .5, free);
     if (w <= .01) continue;
     // drawn out straight while it hangs back on him, and let sink with a bent elbow while it bites
-    const strain = clamp((Math.hypot(P[i], P[i + 1]) - .45) / .5, 0, 1), way = Math.atan2(P[i], P[i + 1]) - side * .3 /* past its shoulder, not through its chest */ - J[TY], drop = .52 - .4 * strain + .12 * writhe * side, flat = Math.sqrt(1 - drop * drop);
+    const strain = clamp((hypot2(P[i], P[i + 1]) - .45) / .5, 0, 1), way = Math.atan2(P[i], P[i + 1]) - side * .3 /* past its shoulder, not through its chest */ - J[TY], drop = .52 - .4 * strain + .12 * writhe * side, flat = Math.sqrt(1 - drop * drop);
     J[Z] = mix(J[Z], Math.asin(clamp(Math.sin(way) * flat, -.98, .98)) - J[TR], w); J[X] = mix(J[X], -Math.atan2(Math.cos(way) * flat, drop) - J[TP], w); J[E] = mix(J[E], -.3 - .7 * (1 - strain), w); J[Y] *= 1 - w;
   }
   // first the one knee gives and then the other, and they drag him up again

@@ -13,7 +13,7 @@ let pending: Promise<void> | undefined;
 /** Never fails: without its maps a stone is drawn in one plain colour. */
 export function loadCut(): Promise<void> {
   if (typeof document === 'undefined') return Promise.resolve();
-  const get = async (name: string, colour: boolean) => { const t = await new THREE.TextureLoader().loadAsync(`/stone/${name}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; if (colour) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const get = async (name: string, colour: boolean) => { const t = await new THREE.TextureLoader().loadAsync(`/stone/${name}.webp`); t.wrapS = t.wrapT = THREE.RepeatWrapping; if (colour) { t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; } return t; };
   return pending ??= Promise.all([get('cut', true), get('cut-relief', false), get('cut-growth', false)]).then(([color, relief, growth]) => { cut.cutGrowth.value = growth; cut.cutColor.value = color; cut.cutRelief.value = relief; cut.cutReady.value = true; })
     .catch(error => { pending = undefined; console.warn('Using plain stone', error); });
 }

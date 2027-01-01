@@ -44,3 +44,6 @@ next-env.d.ts
 /mac/node_modules/
 /mac/dist/
 /mac/saves.gen.mjs
+
+# recorded battles of the graphics benchmark
+/tools/graphics-bench/cache/

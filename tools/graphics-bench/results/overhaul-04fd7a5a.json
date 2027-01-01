@@ -1,0 +1,84 @@
+{
+ "build": "claude/graphics-overhaul 04fd7a5a",
+ "note": "each scene: one entry a round, 8 frames, a fixed wait of 60 s before the first, times are software-rendered",
+ "low": {
+  "men200": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"low","size":[960,540],"fps":0.65,"low1":0.64,"frameMs":1549.1,"cpuMs":17.3,"cpuP95":23.1,"gpuMs":1531.8,"coldWorstMs":1601.8,"coldWorstCpu":41.3,"calls":144,"tris":1417186,"by":{"1024x1024":[46,426819],"960x540":[98,988817]},"texMB":208.7,"bufMB":21.1,"programs":58,"uploadKB":718,"netMB":33.45,"firstMs":1814,"cam":[10,16,27,0,0.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"low","size":[960,540],"fps":0.64,"low1":0.64,"frameMs":1552.1,"cpuMs":19.19,"cpuP95":22.7,"gpuMs":1532.9,"coldWorstMs":1573.1,"coldWorstCpu":34.5,"calls":144,"tris":1417186,"by":{"1024x1024":[46,426819],"960x540":[98,988817]},"texMB":208.7,"bufMB":21.1,"programs":58,"uploadKB":718,"netMB":33.45,"firstMs":1568,"cam":[10,16,27,0,0.5,3],"errors":[]}
+  ],
+  "castle": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"low","size":[960,540],"fps":0.37,"low1":0.37,"frameMs":2695.1,"cpuMs":7.96,"cpuP95":9.1,"gpuMs":2687.2,"coldWorstMs":2687.9,"coldWorstCpu":14.1,"calls":100,"tris":684467,"by":{"1024x1024":[22,52283],"960x540":[78,632391]},"texMB":188.7,"bufMB":44,"programs":61,"uploadKB":165,"netMB":37.94,"firstMs":1833,"cam":[14,16,20,0,2,-8],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"low","size":[960,540],"fps":0.37,"low1":0.37,"frameMs":2726.3,"cpuMs":7.99,"cpuP95":9,"gpuMs":2718.3,"coldWorstMs":2765.6,"coldWorstCpu":30.8,"calls":100,"tris":684467,"by":{"1024x1024":[22,52283],"960x540":[78,632391]},"texMB":188.7,"bufMB":44,"programs":61,"uploadKB":165,"netMB":37.94,"firstMs":1817,"cam":[14,16,20,0,2,-8],"errors":[]}
+  ]
+ },
+ "medium": {
+  "men200": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.6,"low1":0.6,"frameMs":1657.4,"cpuMs":19.21,"cpuP95":23.1,"gpuMs":1638.2,"coldWorstMs":1670.2,"coldWorstCpu":50.2,"calls":164,"tris":1470041,"by":{"1024x1024":[46,429657],"960x540":[112,1038822]},"texMB":251.9,"bufMB":21.2,"programs":42,"uploadKB":734,"netMB":33.45,"firstMs":1550,"cam":[10,16,27,0,0.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.62,"low1":0.62,"frameMs":1602.9,"cpuMs":14.54,"cpuP95":16.1,"gpuMs":1588.4,"coldWorstMs":1645.6,"coldWorstCpu":29.9,"calls":164,"tris":1470041,"by":{"1024x1024":[46,429657],"960x540":[112,1038822]},"texMB":251.9,"bufMB":21.2,"programs":42,"uploadKB":734,"netMB":33.45,"firstMs":1664,"cam":[10,16,27,0,0.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.61,"low1":0.6,"frameMs":1636.8,"cpuMs":20.8,"cpuP95":54.3,"gpuMs":1616,"coldWorstMs":1681.6,"coldWorstCpu":32.1,"calls":164,"tris":1470041,"by":{"1024x1024":[46,429657],"960x540":[112,1038822]},"texMB":251.9,"bufMB":21.2,"programs":42,"uploadKB":734,"netMB":33.45,"firstMs":1792,"cam":[10,16,27,0,0.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.61,"low1":0.6,"frameMs":1638.2,"cpuMs":16.68,"cpuP95":19.1,"gpuMs":1621.5,"coldWorstMs":1724.5,"coldWorstCpu":65.2,"calls":164,"tris":1470041,"by":{"1024x1024":[46,429657],"960x540":[112,1038822]},"texMB":251.9,"bufMB":21.2,"programs":42,"uploadKB":734,"netMB":33.45,"firstMs":1633,"cam":[10,16,27,0,0.5,3],"errors":[]}
+  ],
+  "closeup": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.64,"low1":0.63,"frameMs":1568.4,"cpuMs":12.08,"cpuP95":13.4,"gpuMs":1556.3,"coldWorstMs":1585.4,"coldWorstCpu":32,"calls":115,"tris":793231,"by":{"1024x1024":[38,283723],"960x540":[76,509102]},"texMB":245.1,"bufMB":20.7,"programs":40,"uploadKB":391,"netMB":36.01,"firstMs":1481,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.65,"low1":0.64,"frameMs":1546.5,"cpuMs":12.16,"cpuP95":13.7,"gpuMs":1534.4,"coldWorstMs":1610,"coldWorstCpu":78.6,"calls":115,"tris":793231,"by":{"1024x1024":[38,283723],"960x540":[76,509102]},"texMB":245.1,"bufMB":20.7,"programs":40,"uploadKB":391,"netMB":36.01,"firstMs":1638,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.65,"low1":0.64,"frameMs":1539.9,"cpuMs":11.77,"cpuP95":13.7,"gpuMs":1528.2,"coldWorstMs":1613.7,"coldWorstCpu":79.7,"calls":115,"tris":793231,"by":{"1024x1024":[38,283723],"960x540":[76,509102]},"texMB":245.1,"bufMB":20.7,"programs":40,"uploadKB":391,"netMB":36.01,"firstMs":1559,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"medium","size":[960,540],"fps":0.64,"low1":0.63,"frameMs":1558.5,"cpuMs":11.58,"cpuP95":13,"gpuMs":1546.9,"coldWorstMs":1602.8,"coldWorstCpu":34.2,"calls":115,"tris":793231,"by":{"1024x1024":[38,283723],"960x540":[76,509102]},"texMB":245.1,"bufMB":20.7,"programs":40,"uploadKB":391,"netMB":36.01,"firstMs":1495,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]}
+  ]
+ },
+ "high": {
+  "empty": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":1.05,"low1":1.05,"frameMs":949.2,"cpuMs":3.18,"cpuP95":4.2,"gpuMs":946,"coldWorstMs":951.3,"coldWorstCpu":4.4,"calls":62,"tris":378041,"by":{"2048x2048":[2,3867],"960x540":[59,374172]},"texMB":274.3,"bufMB":7.2,"programs":38,"uploadKB":1,"netMB":30.43,"firstMs":1097,"cam":[3.6,9.4,14.2,0,0,0],"errors":[]}
+  ],
+  "men50": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.72,"low1":0.71,"frameMs":1388.1,"cpuMs":10.63,"cpuP95":11.9,"gpuMs":1377.4,"coldWorstMs":1517,"coldWorstCpu":100.2,"calls":143,"tris":908187,"by":{"2048x2048":[36,162756],"960x540":[106,746113]},"texMB":345.1,"bufMB":18,"programs":44,"uploadKB":383,"netMB":34.42,"firstMs":1518,"cam":[6,9,17,0,0.5,3],"errors":[]}
+  ],
+  "men100": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.66,"low1":0.65,"frameMs":1514.6,"cpuMs":12.7,"cpuP95":13.7,"gpuMs":1501.9,"coldWorstMs":1650.3,"coldWorstCpu":31,"calls":164,"tris":1230557,"by":{"2048x2048":[46,268991],"960x540":[117,962861]},"texMB":350.8,"bufMB":20.7,"programs":44,"uploadKB":507,"netMB":34.77,"firstMs":1521,"cam":[8,12,21,0,0.5,3],"errors":[]}
+  ],
+  "men200": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.53,"low1":0.52,"frameMs":1883.7,"cpuMs":16.1,"cpuP95":22.8,"gpuMs":1867.6,"coldWorstMs":2006,"coldWorstCpu":30.1,"calls":194,"tris":1961334,"by":{"2048x2048":[51,456035],"960x540":[135,1505642]},"texMB":361,"bufMB":22.2,"programs":46,"uploadKB":742,"netMB":34.77,"firstMs":1731,"cam":[10,16,27,0,0.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.53,"low1":0.53,"frameMs":1883.8,"cpuMs":15.95,"cpuP95":17.6,"gpuMs":1867.8,"coldWorstMs":2019.6,"coldWorstCpu":35.8,"calls":194,"tris":1961334,"by":{"2048x2048":[51,456035],"960x540":[135,1505642]},"texMB":361,"bufMB":22.2,"programs":46,"uploadKB":742,"netMB":34.77,"firstMs":1691,"cam":[10,16,27,0,0.5,3],"errors":[]}
+  ],
+  "castle": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.31,"low1":0.3,"frameMs":3278.6,"cpuMs":11.53,"cpuP95":14.2,"gpuMs":3267,"coldWorstMs":3297.6,"coldWorstCpu":24.9,"calls":213,"tris":1550030,"by":{"2048x2048":[22,61173],"960x540":[105,909555],"608x336":[78,579672]},"texMB":375.8,"bufMB":47.5,"programs":47,"uploadKB":186,"netMB":39.26,"firstMs":1811,"cam":[14,16,20,0,2,-8],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.31,"low1":0.31,"frameMs":3218.3,"cpuMs":13.56,"cpuP95":26.5,"gpuMs":3204.7,"coldWorstMs":3349.3,"coldWorstCpu":22.7,"calls":213,"tris":1550030,"by":{"2048x2048":[22,61173],"960x540":[105,909555],"608x336":[78,579672]},"texMB":375.8,"bufMB":47.5,"programs":47,"uploadKB":186,"netMB":39.26,"firstMs":1851,"cam":[14,16,20,0,2,-8],"errors":[]}
+  ],
+  "towers": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.56,"low1":0.56,"frameMs":1772.5,"cpuMs":10.6,"cpuP95":11.1,"gpuMs":1761.9,"coldWorstMs":1873.6,"coldWorstCpu":22.2,"calls":164,"tris":1250479,"by":{"2048x2048":[37,263448],"960x540":[119,982341]},"texMB":465.6,"bufMB":54,"programs":50,"uploadKB":433,"netMB":44.08,"firstMs":1709,"cam":[15,11,20,0,2.5,3],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.56,"low1":0.55,"frameMs":1798.9,"cpuMs":11.6,"cpuP95":13,"gpuMs":1787.3,"coldWorstMs":1919.8,"coldWorstCpu":36.4,"calls":164,"tris":1250479,"by":{"2048x2048":[37,263448],"960x540":[119,982341]},"texMB":465.6,"bufMB":54,"programs":50,"uploadKB":433,"netMB":44.08,"firstMs":1702,"cam":[15,11,20,0,2.5,3],"errors":[]}
+  ],
+  "collapse": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.74,"low1":0.74,"frameMs":1349,"cpuMs":8.39,"cpuP95":9.2,"gpuMs":1340.6,"coldWorstMs":1508.8,"coldWorstCpu":18.1,"calls":121,"tris":901657,"by":{"2048x2048":[25,175183],"960x540":[88,726579]},"texMB":289.1,"bufMB":43.2,"programs":47,"uploadKB":266,"netMB":30.98,"firstMs":1469,"cam":[7,6,14,0,1.6,-1],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.71,"low1":0.7,"frameMs":1401.1,"cpuMs":10.97,"cpuP95":12.9,"gpuMs":1390.1,"coldWorstMs":1716.8,"coldWorstCpu":21.3,"calls":121,"tris":901657,"by":{"2048x2048":[25,175183],"960x540":[88,726579]},"texMB":289.1,"bufMB":43.2,"programs":47,"uploadKB":266,"netMB":30.98,"firstMs":1747,"cam":[7,6,14,0,1.6,-1],"errors":[]}
+  ],
+  "giants": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.67,"low1":0.64,"frameMs":1499.2,"cpuMs":8.97,"cpuP95":14.1,"gpuMs":1490.3,"coldWorstMs":1552.1,"coldWorstCpu":21.2,"calls":100,"tris":825992,"by":{"2048x2048":[18,97690],"960x540":[82,729633]},"texMB":337.8,"bufMB":21.2,"programs":49,"uploadKB":393,"netMB":36.27,"firstMs":1059,"cam":[6,5,14,0,1.6,4],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.68,"low1":0.67,"frameMs":1466.8,"cpuMs":7.98,"cpuP95":11.7,"gpuMs":1458.8,"coldWorstMs":1628.8,"coldWorstCpu":15.4,"calls":100,"tris":825992,"by":{"2048x2048":[18,97690],"960x540":[82,729633]},"texMB":337.8,"bufMB":21.2,"programs":49,"uploadKB":393,"netMB":36.27,"firstMs":1196,"cam":[6,5,14,0,1.6,4],"errors":[]}
+  ],
+  "fire": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.65,"low1":0.65,"frameMs":1537.4,"cpuMs":12.14,"cpuP95":14.5,"gpuMs":1525.3,"coldWorstMs":1646.8,"coldWorstCpu":23.1,"calls":135,"tris":990986,"by":{"2048x2048":[28,183413],"960x540":[100,804802]},"texMB":364.1,"bufMB":13.9,"programs":50,"uploadKB":299,"netMB":31.68,"firstMs":1471,"cam":[8,8,15,0,1,0],"errors":[]}
+  ],
+  "water": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.56,"low1":0.54,"frameMs":1798.9,"cpuMs":8.91,"cpuP95":10.3,"gpuMs":1790,"coldWorstMs":2100.2,"coldWorstCpu":15,"calls":180,"tris":970894,"by":{"2048x2048":[12,40382],"960x540":[104,713527],"592x272":[56,221205]},"texMB":361.2,"bufMB":11.9,"programs":48,"uploadKB":142,"netMB":33.71,"firstMs":1288,"cam":[7,7,13,0,0,1],"errors":[]}
+  ],
+  "long": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.61,"low1":0.59,"frameMs":1628.9,"cpuMs":9.37,"cpuP95":9.9,"gpuMs":1619.6,"coldWorstMs":1826.3,"coldWorstCpu":19.1,"calls":174,"tris":626964,"by":{"2048x2048":[22,44399],"960x540":[145,582720]},"texMB":395.3,"bufMB":20.6,"programs":47,"uploadKB":183,"netMB":32.13,"firstMs":1501,"cam":[16,18,26,0,0,0],"errors":[]}
+  ],
+  "closeup": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.56,"low1":0.54,"frameMs":1797.6,"cpuMs":12.07,"cpuP95":15,"gpuMs":1785.5,"coldWorstMs":1872,"coldWorstCpu":17.7,"calls":136,"tris":1298740,"by":{"2048x2048":[42,296008],"960x540":[94,1009667]},"texMB":428.9,"bufMB":31.7,"programs":44,"uploadKB":394,"netMB":42.33,"firstMs":1373,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.55,"low1":0.54,"frameMs":1819,"cpuMs":12.75,"cpuP95":14.7,"gpuMs":1806.2,"coldWorstMs":1893,"coldWorstCpu":17.8,"calls":136,"tris":1298740,"by":{"2048x2048":[42,296008],"960x540":[94,1009667]},"texMB":428.9,"bufMB":31.7,"programs":44,"uploadKB":394,"netMB":42.33,"firstMs":1577,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]}
+  ],
+  "giantface": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.62,"low1":0.61,"frameMs":1610.3,"cpuMs":6.25,"cpuP95":8.7,"gpuMs":1604,"coldWorstMs":1746.7,"coldWorstCpu":9.9,"calls":77,"tris":943572,"by":{"2048x2048":[14,100894],"960x540":[62,835691]},"texMB":355.3,"bufMB":23,"programs":49,"uploadKB":380,"netMB":38.04,"firstMs":1043,"cam":[-3.8618036114698686,2.35,8.99934628685276,-1.059,2.1,10.924],"errors":[]},
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.61,"low1":0.61,"frameMs":1630.8,"cpuMs":6.55,"cpuP95":9,"gpuMs":1624.2,"coldWorstMs":1787.2,"coldWorstCpu":16.7,"calls":77,"tris":943572,"by":{"2048x2048":[14,100894],"960x540":[62,835691]},"texMB":355.3,"bufMB":23,"programs":49,"uploadKB":380,"netMB":38.04,"firstMs":982,"cam":[-3.8618036114698686,2.35,8.99934628685276,-1.059,2.1,10.924],"errors":[]}
+  ],
+  "build": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"high","size":[960,540],"fps":0.31,"low1":0.31,"frameMs":3185.9,"cpuMs":7.12,"cpuP95":7.6,"gpuMs":3178.8,"coldWorstMs":3248.8,"coldWorstCpu":14,"calls":187,"tris":1455774,"by":{"2048x2048":[15,41205],"960x540":[95,864265],"608x336":[69,550280]},"texMB":364,"bufMB":46.4,"programs":47,"uploadKB":134,"netMB":39.19,"firstMs":1866,"cam":[14,16,20,0,2,-8],"errors":[]}
+  ]
+ },
+ "ultra": {
+  "closeup": [
+   {"gpu":"ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)","q":"ultra","size":[960,540],"fps":0.41,"low1":0.4,"frameMs":2429.6,"cpuMs":12.83,"cpuP95":14.1,"gpuMs":2416.8,"coldWorstMs":2851.9,"coldWorstCpu":27,"calls":134,"tris":2253723,"by":{"4096x4096":[37,404121],"960x540":[96,1840168]},"texMB":632.8,"bufMB":47.4,"programs":44,"uploadKB":392,"netMB":50.45,"firstMs":1485,"cam":[0.839129958857934,1.5,3.665096523340148,-1.008,1.25,3.2199999999999998],"errors":[]}
+  ]
+ }
+}

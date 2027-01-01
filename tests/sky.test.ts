@@ -103,3 +103,11 @@ test('a failed reflection does not hide water or alter the impact buffer', () =>
     water.dispose();
   }
 });
+
+test('water follows the sky that draws it now, not the one that drew it first', () => {
+  const water = waterMesh(new T.PlaneGeometry(1, 1), 'moat', SKY.day, 'high'), mat = water.mesh.material as T.ShaderMaterial;
+  const before = { airDome: { value: new T.Texture() } }, now = { airDome: { value: new T.Texture() } };
+  for (const sky of [before, now]) water.reflectSky({} as T.WebGLRenderer, new T.Scene(), new T.PerspectiveCamera(), sky, 2);
+  assert.equal(mat.uniforms.airDome, now.airDome);
+  water.dispose();
+});

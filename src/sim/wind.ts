@@ -4,9 +4,10 @@ import { clamp } from './math.ts';
 import { isBow } from './model.ts';
 import { HZ } from './tune.ts';
 import { able, tall, type Person, type Units } from './units.ts';
+import { mods, GAIN } from './veterans.ts';
 
 /** Seconds a fresh soldier lasts with one raider in reach. */
-export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
+export const LASTS: Partial<Record<Person['type'], number>> = { pikeman: 30, guard: 20, griffinKnight: 20, vanguard: 25, demolitionist: 25, mountainMage: 20, knight: 15, /** on foot */ reliefCavalry: 15, mason: 15,
   footman: 20, axeman: 15, shield: 20, captain: 25, blackKnight: 15, orc: 20, stealthGrappler: 20 };
 /** Raiders this close tire them, and those a step farther off a little less. Nobody rests with one inside `rest`. */
 export const NEAR = { reach: 2.2, close: 3.4, rest: 7, high: 2 };
@@ -35,7 +36,7 @@ export const windOf = (v: number) => v < SPENT ? 'spent' : v < WINDED ? 'winded'
 const rate = (us: Units) => us.sim.T.tiring * (us.sim.realm ? LONG_SHARE : us.sim.s.tiring ?? 1);
 export const spent = (us: Units, u: Person) => rate(us) > 0 && tires(u) && u.stamina < SPENT;
 export const weary = (us: Units, u: Person) => { const w = rate(us) > 0 && tires(u) ? windOf(u.stamina) : 'fresh'; return w === 'fresh' ? FRESH : TIRED[w]; };
-export const jar = (us: Units, u: Person, by = JAR) => { if (tires(u)) u.stamina = clamp(u.stamina - by * rate(us), 0, 1); };
+export const jar = (us: Units, u: Person, by = JAR) => { if (tires(u)) u.stamina = clamp(u.stamina - by * rate(us) / (1 + GAIN.wind * mods(u.type, u.career).wind), 0, 1); };
 
 /** Rest in the back ranks of a formation, as a share of rest away from raiders. Letting them step up to relieve the front was tried in
  * some sixty battles and lost walls sooner: every rank ended up spent, and it takes fresh points behind the first to stop a charge. */
@@ -63,7 +64,7 @@ export function tire(us: Units, u: Person, pace: number) {
   else {
     if (u.mem.press === undefined || us.sim.tick % 6 === u.i % 6) u.mem.press = press(us, u);
     const n = Number(u.mem.press);
-    by = n > 0 && u.mem.ride ? 0 : n > 0 ? -T * (.35 + .65 * n) / LASTS[u.type]! : pace > RUN ? -.022 : n < 0 ? -n / REST : 0;
+    by = n > 0 && u.mem.ride ? 0 : n > 0 ? -T * (.35 + .65 * n) / (LASTS[u.type]! * (1 + GAIN.wind * mods(u.type, u.career).wind)) : pace > RUN ? -.022 : n < 0 ? -n / REST : 0;
   }
   if (running(u) && pace > 1.4) { by = Math.min(by, -SPRINT.cost); u.mem.ran = 1; }
   u.stamina = clamp(u.stamina + by / HZ, 0, 1); if (u.mem.run && u.stamina < SPENT) u.mem.run = 0;

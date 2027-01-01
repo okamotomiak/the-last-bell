@@ -13,7 +13,7 @@ export type Kind =
 /** Buildings of the Long Siege. Villagers work in them. */
 export type BuildingKind = 'house' | 'lumber' | 'quarry' | 'farm' | 'store' | 'study' | 'healer' | 'pile' | 'barracks';
 export type FastenKind = 'rope' | 'iron' | 'mortar';
-export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'villager';
+export type UnitKind = 'archer' | 'longbow' | 'guard' | 'mason' | 'crossbow' | 'knight' | 'pikeman' | 'griffinKnight' | 'vanguard' | 'demolitionist' | 'mountainMage' | 'villager';
 export type RaiderType = 'warg' | 'zombie' | 'zombear' | 'orc' | 'orcbow' | 'troll' | 'golem' | 'dornak' | 'footman' | 'axeman' | 'shield' | 'ladder' | 'bowman' | 'captain' | 'blackKnight' | 'crew' | 'torch'
   | 'sapper' | 'stealthGrappler' | 'mountedArcher' | 'batSwarm' | 'powderGoblin' | 'siegeGiant' | 'necromancer' | 'harpy' | 'wyvern' | InfernalKind | Helper;
 /** They come with somebody else or answer a call, and are never placed or hired by themselves. */
@@ -108,7 +108,7 @@ export function withWheels(c: Cable, path: Wheel[]): Cable {
 export type JointStops = ({ min: number; max: number } | { axes: V3 }) & { free?: true };
 export interface Fastening { stops?: JointStops; hinge?: true; pivot?: true; cable?: Cable; rig?: Rig; id: string; a: string; b: string; kind: FastenKind } // b may be 'ground'
 /** A defender. y is the height of the surface they stand on. */
-export interface Unit { career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
+export interface Unit { equipment?: UnitKind; career?: import('./veterans.ts').Career; id: string; /** Original ID before training or standing down, for presentation only. */ nameId?: string; kind: FieldKind; x: number; y: number; z: number; yaw: number; hp?: number; /** wind left in a saved Long Siege, missing when fresh */ wind?: number; wounds?: Scar[]; /** waves they have lived through */ held?: number }
 /** Something left lying or leaning after a survival wave, at any angle. */
 export interface Rubble { wreckPart?:'bow'|'stave'|'wheel'|'deck'|import('./wreckage.ts').BitName|import('./ruins.ts').RuinName; /** Whole loose piece or the owner of debris on a live save. */ recovered?:string; fragmentOf?:string; custom?: true; round?: true; rim?: Piece['rim']; spikes?: number; /** what is left of a stone that broke */ shard?: import('./shards.ts').Shard; id: string; from: Kind; kind: 'log' | 'board' | 'stone' | 'wedge'; dims: V3; p: V3; q: Q4; cut: [boolean, boolean]; ends?: import('./tears.ts').Ends; wear: number }
 /** Long Siege resumes a running mechanism, including its real resting
@@ -234,11 +234,12 @@ export const SPEC: Record<Kind, Spec> = {
   wedge: { size: [0.57, 0.5, 0.5], cost: 5, name: 'Arch stone', pitch: 1, mat: 'stone', shape: 'wedge', blurb: 'Seven of these make an arch that holds itself up.' },
   gate: { size: [2.4, 2.2, 0.24], cost: 16, name: 'Gate', pitch: 2.42, mat: 'wood', shape: 'gate', blurb: 'Slides up and down on your order.' },
   bridge: { size: [2.4, 0.2, 3], cost: 18, name: 'Drawbridge', pitch: 2.42, mat: 'wood', shape: 'bridge', blurb: 'Crosses a moat. Raise it on your order.' },
+  // Only in castles from before the stairs could be set to any height. Not in the build bar any more.
   steps: { size: [1.2, 1.2, 1.2], cost: 5, name: 'Short stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Up to a low wall, 0.8 to 1.6 m. Raiders can use them too.' },
-  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck they are aimed at, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
+  stairs: { size: [1.2, 2.4, 2.4], cost: 9, name: 'Stairs', pitch: 1.22, mat: 'wood', shape: 'stairs', blurb: 'Fit themselves to the wall or deck beside them, 0.8 to 4 m, or take as many steps as you set. Raiders can use them too.' },
   roof: { size: [2, 0.7, 2], cost: 8, name: 'Roof', pitch: 2.02, mat: 'wood', shape: 'board', blurb: 'Keeps arrows and flying raiders off whoever stands under it. Heavy stones break it. Nobody can walk on it.', mass: 140 }, // boards and rafters, not a solid block
   ballista: { size: [0.9, 0.9, 1.3], cost: 30, name: 'Ballista', pitch: 1.2, mat: 'engine', shape: 'engine', blurb: 'Flat, fast bolts. Needs a guard or mason beside it.' },
-  mangonel: { size: [1.1, 0.9, 1.6], cost: 39, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
+  mangonel: { size: [1.1, 0.9, 1.6], cost: 35, name: 'Mangonel', pitch: 1.4, mat: 'engine', shape: 'engine', blurb: 'Throws 60 kg stones. Kicks hard against what it stands on.' },
   volley: { size: [1.9, 1.3, 2.3], cost: 54, name: 'Volley cart', pitch: 2.4, mat: 'engine', shape: 'engine', blurb: 'Ten crossbows that go off together. A volley knocks people down and stops a charge. Very slow to wind again.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
   caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
@@ -273,6 +274,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   griffinKnight: { cost: 42, name: 'Griffin knight', hp: 5, blurb: 'Flies at raiders, lands on top of them and knocks them flat, then goes round with a spear as long as a pike and finishes those who are down. Select it in battle to send it anywhere.' },
   vanguard: { cost: 40, name: 'Dwarven vanguard', hp: 6, blurb: 'Hunts trolls, giants and golems. Swings behind them to hack at the neck or strikes a limb with both axes. In pairs or threes they pull a giant’s head down, pin its arms or trip a golem. Boards a Dornak to fight its bowmen. Chains attacks and climbs walls while he has steam. Longer pulls cost more.' },
   demolitionist: { cost: 45, name: 'Dwarven demolitionist', hp: 6, blurb: 'Carries one barrel of powder for each wave. Select him in battle and press a siege engine or a raider: his steam cables pull him in beside it, he sets the barrel down with the fuse burning, and the cables drag him clear before it blows up. The blast hurts your own people and walls as well. Afterwards he only has a hand axe.' },
+  mountainMage: { cost: 55, name: 'Dwarven mountain mage', hp: 4, blurb: 'Breaks rocks out of the ground and throws them, picks up fallen stones, and stops a catapult’s stone in the air to send it back. Two of them together stop even a trebuchet’s. Every move takes strength, which comes back while he rests. New rocks come only out of natural ground: on a wall or in a paved court he needs a rock pile beside him. On planks he can do nothing, and he is weak up close.' },
   villager: { cost: 0, name: 'Villager', hp: 2, blurb: 'Finds work where it’s needed, gains skill and helps neighbours survive raids.' },
 };
 /** Pieces for every mode. Buildings belong to the Long Siege alone. */
@@ -283,6 +285,8 @@ export const isBuilding = (k: string | undefined): k is BuildingKind => !!k && S
 export const UNIT_KINDS: UnitKind[] = ['archer', 'guard', 'mason'];
 /** Shoots from a distance. */
 export const isBow = (k: string | undefined) => k === 'archer' || k === 'longbow' || k === 'crossbow' || k === 'bowman' || k === 'orcbow' || k === 'mountedArcher';
+/** Fights from where he stands, with a bow or without one. */
+export const isShooter = (k: string | undefined) => isBow(k) || k === 'mountainMage';
 /** Holds a gap and fights hand to hand. */
 /** On foot in plate with a long sword in both hands, for the castle or against it. */
 export const isKnight = (k: string | undefined) => k === 'knight' || k === 'blackKnight';
@@ -338,7 +342,7 @@ export const cost = (b: Pick<Blueprint, 'pieces' | 'fastenings'> & { units?: Uni
   (b.pieces.some(p => p.fixed) ? 0 : b.fastenings.reduce((s, f) => s + fasteningCost(f,b.pieces), 0)) + // beside a fixed castle there is nothing to tie
   (b.units ?? []).reduce((s, u) => s + UNIT_SPEC[u.kind].cost, 0);
 
-const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', blackKnight: 'Black knight', vanguard: 'Dwarven vanguard', demolitionist: 'Dwarven demolitionist', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
+const SPOKEN: Record<string, string> = { volley: 'Volley cart', stealthGrappler: 'Grappler', mountedArcher: 'Mounted archer', batSwarm: 'Bat', powderGoblin: 'Powder goblin', siegeGiant: 'Siege giant', bastion: 'Stone siege tower', griffinKnight: 'Griffin knight', blackKnight: 'Black knight', vanguard: 'Dwarven vanguard', demolitionist: 'Dwarven demolitionist', mountainMage: 'Dwarven mountain mage', reliefCavalry: 'Relief knight', giantEagle: 'Giant eagle', bayHorse: 'Bay horse', zombear: 'Zombie bear', orcbow: 'Orc archer', pile: 'Stockpile', wedge: 'Arch stone', block: 'Great stone', plank: 'Deck', merlon: 'Timber shield', bridge: 'Drawbridge', sand: 'Sand bed', logroll: 'Log roll', rocks: 'Rock pile', steps: 'Short stairs', ladderman: 'Ladder carrier', shield: 'Shield bearer', torch: 'Torchbearer', lumber: 'Woodcutters', quarry: 'Stone yard', store: 'Storehouse', study: 'Workshop' };
 /** Left over from an enemy engine in the Long Siege. Worth nothing: only villagers bring in goods. */
 export const isWreck = (id: string) => id.startsWith('wreck-');
 export function pieceLabel(id: string, piece?: Piece) {
@@ -572,6 +576,10 @@ export function restY(p: Piece, pieces: Piece[], terrain: Box[]): number {
     }
   return y + half;
 }
+/** How far a fitting may sit above or below what carries it. The workshop
+ * moves in steps of 2.5 cm, so a part drawn one step up lands right on that
+ * step. The rest is room for rounding when a trap is moved or saved. */
+const SEAT = .03;
 /** A contact switch has its own bracket. Barrels can fall. Other fittings
  * need solid ground or a real supporting piece under their mounting plate.
  * null means self-supported. An empty list means the base is in midair. */
@@ -614,7 +622,7 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
   if (!p.gear || p.inactive || p.gear.kind === 'contact' || ring(p.gear.kind) || looseGear(p.gear.kind)) return null;
   const shape = obb(p), base = shape.c[1] - aabbHalf(shape)[1];
   if (p.gear.drop || p.gear.endHeight || (p.gear.sections && trestles(p).length)) {
-    if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - .025) return [];
+    if (base < (p.gear.drop ?? 0) + (p.gear.endHeight ?? 0) - SEAT) return [];
     const legs: Piece[] = [];
     for (const [x, y, z] of trestles(p)) {
       const support = pieces.find(q => {
@@ -627,11 +635,11 @@ export function fixtureFeet(p: Piece, pieces: Piece[], terrain: Box[]): Piece[] 
     }
     return legs;
   }
-  if (base <= groundUnder(shape, terrain) + .025) return null;
+  if (base <= groundUnder(shape, terrain) + SEAT) return null;
   return pieces.filter(q => {
     if (q === p || q.id === p.id || q.inactive || q.gear || q.sling || q.tree || isTrap(q.kind)) return false;
     const host = obb(q);
-    return Math.abs(host.c[1] + aabbHalf(host)[1] - base) <= .025 && overlaps(flat(shape),flat(host));
+    return Math.abs(host.c[1] + aabbHalf(host)[1] - base) <= SEAT && overlaps(flat(shape),flat(host));
   });
 }
 export const footError = (p: Piece, pieces: Piece[], terrain: Box[]) =>
@@ -819,6 +827,7 @@ function postError(u: Unit, pieces: Piece[], s: Scenario): string | null {
   const nearBox = (t: Box, m: number) => Math.hypot(Math.max(0, Math.abs(u.x - t.c[0]) - t.h[0]), Math.max(0, Math.abs(u.z - t.c[2]) - t.h[2])) <= m;
   if (u.kind === 'archer' || u.kind === 'longbow' || u.kind === 'crossbow') return onTop ? null : 'Archers shoot from the castle. Put them on a deck, wall or tower.';
   if (u.kind === 'guard' || u.kind === 'knight' || u.kind === 'vanguard' || u.kind === 'demolitionist') return onTop || (up < 0.05 && built.some(q => canLift(q) && near(q, 2))) ? null : 'Guards hold the walls or a gate. Put them up top, or next to a gate.';
+  if (u.kind === 'mountainMage') return onTop || up < .05 && built.some(q => near(q, 3.5)) ? null : 'A mountain mage fights from the castle. Put him on stone or on the ground beside your walls.';
   if (u.kind === 'pikeman') return onTop || (up < .05 && built.some(q => near(q, 3.5))) ? null : 'Pikemen hold the ways into the castle. Put them within a few steps of a wall or a gate.';
   return built.some(q => near(q, 2)) || made.some(t => nearBox(t, 2)) ? null : 'Masons work beside the castle. Put them next to something you built.';
 }
@@ -1096,23 +1105,26 @@ export function suspensionError(pieces: Piece[]): string | null {
   return null;
 }
 
-/** Reasons a blueprint may be saved but not run. */
-export function runError(b: Blueprint, s: Scenario): string | null {
+/** Why a blueprint may be saved but not run. `id` is the piece to look at. `loose` when taking that one piece away is enough to settle it. */
+export interface RunIssue { error: string; id?: string; loose?: true }
+export function runIssue(b: Blueprint, s: Scenario): RunIssue | null {
   for (const f of b.fastenings) {
-    const issue = hingeError(b.pieces, f, s);
-    if (issue) return issue;
+    const error = hingeError(b.pieces, f, s);
+    if (error) return { error, id: f.a };
   }
   const unsupported = suspensionError(b.pieces);
-  if (unsupported) return unsupported;
+  if (unsupported) return { error: unsupported };
   for (const part of b.pieces) if (part.gear) {
-    const why = footError(part,b.pieces,s.terrain);
-    if (why) return why;
+    const error = footError(part,b.pieces,s.terrain);
+    if (error) return { error, id: part.id, loose: true };
   }
-  if (b.pieces.some(p => p.mounted && !hooked(p, b.pieces, s.terrain))) return 'Reattach or remove the unsupported log roll';
-  if (s.budget !== null && cost(b) > s.budget) return `Over budget by ${cost(b) - s.budget} credits`;
-  if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return `Only ${s.stoneSupply} stones in supply`;
+  const rack = b.pieces.find(p => p.mounted && !hooked(p, b.pieces, s.terrain));
+  if (rack) return { error: 'Reattach or remove the unsupported log roll', id: rack.id, loose: true };
+  if (s.budget !== null && cost(b) > s.budget) return { error: `Over budget by ${cost(b) - s.budget} credits` };
+  if (b.pieces.reduce((sum,p)=>sum+stoneUnits(p),0) > s.stoneSupply) return { error: `Only ${s.stoneSupply} stones in supply` };
   return null;
 }
+export const runError = (b: Blueprint, s: Scenario): string | null => runIssue(b, s)?.error ?? null;
 /** Drops fastenings whose pieces no longer touch. */
 export function pruneFastenings(pieces: Piece[], f: Fastening[], terrain: Box[]): Fastening[] {
   const t = new Set(contacts(pieces, terrain).map(c => pairKey(c.a, c.b)));

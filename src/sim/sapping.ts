@@ -25,7 +25,7 @@ export const APART = { wide: 6, least: 3.2, post: 1.5, gate: 1.8 } as const;
 export const DELVE = { most: 3, near: 3, aim: 1.4, over: .7, pace: 1, reach: 1.05, room: .75, rungs: 26, down: 40, blow: 60, pick: 72, parry: .4 } as const;
 /** Down in a sapper's hole, on either side. Villagers hide in houses, which is something else. */
 export const burrowed = (u: Person) => typeof u.mem.hidden === 'string' && u.mem.hidden.startsWith('hole-');
-const NEVER = new Set(['mason', 'villager', 'zombie', 'warg']), DWARF = new Set(['vanguard', 'demolitionist']);
+const NEVER = new Set(['mason', 'villager', 'zombie', 'warg']), DWARF = new Set(['vanguard', 'demolitionist', 'mountainMage']);
 /** Whoever fights by hand, on his own feet, and is no bigger than a man. */
 const suits = (us: Units, u: Person) => u.side === 'home' && able(u) && !u.b.animal && !isBow(u.type) && !NEVER.has(u.type) && !isMount(u.type) && !flyer(u) && u.size < 2 && !u.engine && !u.mem.ride && !u.climb && !u.leap && !loaded(u) && !us.high(u);
 /** Ticks the digging stood still, because somebody had come down after them. */

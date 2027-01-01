@@ -18,7 +18,7 @@ export function loadBlood() {
   if (typeof document === 'undefined') return;
   return (pending ??= (async () => {
     const loader = new T.TextureLoader();
-    const names = ['opacity.jpg', 'basecolor.jpg', 'normal.jpg', 'mask.png', 'color.png', 'rough.png'];
+    const names = ['opacity.jpg', 'basecolor.jpg', 'normal.jpg', 'mask.webp', 'color.webp', 'rough.webp'];
     const results = await Promise.allSettled(names.map((name) => loader.loadAsync('/fx/blood/' + name)));
     if (results.some((result) => result.status === 'rejected')) {
       for (const result of results) if (result.status === 'fulfilled') result.value.dispose();
@@ -159,25 +159,26 @@ function coat(source: T.Material, key: string, tip: number) {
   const person = key === 'actor',
     shield = shields.has(key),
     reach = weapons[key];
-  const surface = person ? 'body' : shield ? 'shield' : reach ? 'blade' : 'gear';
-  mat.customProgramCacheKey = () =>
-    source.customProgramCacheKey() + '-stain-' + surface + (reach ? reach + '-' + tip : '');
+  // One program for all that is carried. What it is, and how long a blade, are uniforms.
+  const what = { uStain: { value: shield ? 1 : reach ? 2 : 0 }, uReach: { value: new T.Vector2(tip, reach ?? 0) } };
+  mat.customProgramCacheKey = () => source.customProgramCacheKey() + '-stain-' + (person ? 'body' : 'kit');
   mat.onBeforeCompile = (s, r) => {
     source.onBeforeCompile.call(source, s, r);
     s.uniforms.tLarge = bloodMaps.tLarge;
     s.uniforms.tFine = bloodMaps.tFine;
+    if (!person) Object.assign(s.uniforms, what);
     s.vertexShader =
       'attribute vec4 iStain; varying vec4 spl; varying vec3 bindP;\n' +
       s.vertexShader.replace('void main() {', 'void main() { spl=iStain; bindP=position;');
     s.fragmentShader =
-      'uniform sampler2D tLarge,tFine; varying vec4 spl; varying vec3 bindP;\n' +
+      'uniform sampler2D tLarge,tFine; uniform int uStain; uniform vec2 uReach; varying vec4 spl; varying vec3 bindP;\n' +
       s.fragmentShader.replace(
         '#include <lights_physical_fragment>',
         `
     if(spl.x>0.){
       vec3 q=bindP;
-      vec2 pt=${person ? 'vec2(q.x+.31*q.z,q.y-.67+.14*q.z)*1.82' : shield ? 'q.xy' : reach ? 'vec2(q.y+.55*q.x,q.z)*3.2' : 'vec2(q.x+.46*q.z,q.y-.31*q.z)*1.4'};
-      float face=${person ? 'smoothstep(-.073,.048,q.z)' : shield ? 'smoothstep(-.064,.012,q.z)' : '1.'};
+      vec2 pt=${person ? 'vec2(q.x+.31*q.z,q.y-.67+.14*q.z)*1.82' : 'uStain==1?q.xy:uStain==2?vec2(q.y+.55*q.x,q.z)*3.2:vec2(q.x+.46*q.z,q.y-.31*q.z)*1.4'};
+      float face=${person ? 'smoothstep(-.073,.048,q.z)' : 'uStain==1?smoothstep(-.064,.012,q.z):1.'};
       float coverage=0., wet=0., count=0.;
       for(int i=0;i<6;i++){
         float code=mod(floor(spl[i/2]/(i%2==0?1.:4096.)),4096.);
@@ -186,8 +187,8 @@ function coat(source: T.Material, key: string, tip: number) {
         bool dealt=part>6.5;
         float show=clamp(1.-.25*(clock-508.),0.,1.);
         float damp=max(.12,min(1.,clock/508.));
-        ${reach ? 'if(!dealt)continue;' : ''}
-        float weight=show*${person ? '(dealt?.44:.53)' : shield ? '(dealt?.54:.38)' : reach ? '1.' : '.42'};
+        ${person ? '' : 'if(uStain==2&&!dealt)continue;'}
+        float weight=show*${person ? '(dealt?.44:.53)' : '(uStain==1?(dealt?.54:.38):uStain==2?1.:.42)'};
         count+=weight;
         float v=spl.w*21.53+float(i)*3.89, cs=cos(v), sn=sin(v);
         vec2 st=mat2(cs,sn,-sn,cs)*pt+vec2(sin(v*4.),cos(v*7.))*.22;
@@ -213,14 +214,12 @@ function coat(source: T.Material, key: string, tip: number) {
           ? `amount*=.33+.67*smoothstep(.1,.49,q.y);
         amount*=1.-.38*smoothstep(.84,.96,q.y);
         amount=min(amount,.69);`
-          : shield
-            ? 'amount*=.82;'
-            : reach
-              ? `
+          : `
+      if(uStain==2){
         float edge=texture2D(tFine,pt*.39).r;
-        float zone=smoothstep(.0,.13,q.z-(${tip.toFixed(5)})+${reach.toFixed(3)}*(.48+.12*min(4.,count))+.075*edge+.085*sin(pt.y*13.+pt.x*9.));
-        amount=zone*max(coverage,.51+.25*sin(pt.y*12.+pt.x*29.))*min(count,1.);`
-              : 'amount*=.78;'
+        float zone=smoothstep(.0,.13,q.z-uReach.x+uReach.y*(.48+.12*min(4.,count))+.075*edge+.085*sin(pt.y*13.+pt.x*9.));
+        amount=zone*max(coverage,.51+.25*sin(pt.y*12.+pt.x*29.))*min(count,1.);
+      } else amount*=uStain==1?.82:.78;`
       }
       vec3 stain=mix(vec3(.039,.003,.002),vec3(.192,.005,.003),wet)*(.68+.48*diffuseColor.g);
       diffuseColor.rgb=mix(diffuseColor.rgb,stain,amount*.95);

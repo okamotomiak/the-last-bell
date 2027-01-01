@@ -80,7 +80,8 @@ export function snapFrame(
       clearance >= 0.4 &&
       (Math.abs(below - h[1]) < 0.001 || (mode === 'fitPost' && q.kind === 'plank'));
     if (support) {
-      offer(align(0), clearance / 2, align(2), -1, sized(p, 1, clearance));
+      const fit = mode === 'fitPost';
+      offer(align(0), fit ? clearance / 2 : h[1], align(2), -1, fit ? sized(p, 1, clearance) : p);
     } else if (!outside) {
       const rise = Math.abs(p.y - above);
       if (rise < (axis === 1 ? 0.001 : reach)) offer(align(0), above, align(2), rise);

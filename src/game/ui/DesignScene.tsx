@@ -8,13 +8,11 @@ import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
 import { anchorShift, alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
 import { Painter, pieceThing, stillThings, makeTies } from '../view/painter.ts';
-import { loadKit } from '../view/field-kit.ts';
-import { loadRetinue } from '../view/retinue.ts';
-import { loadStonewatch } from '../view/stonewatch.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
 import { drawLine, strands } from '../view/ropeBreak.ts';
 import { anchorTree, disposeSuspensionArt } from '../view/suspensionArt.ts';
+import { letGo, onLoan } from '../view/letGo.ts';
 import { Particles } from '../view/particles.ts';
 import { calm } from '../view/live.ts';
 import { useGame } from '../store.ts';
@@ -91,7 +89,7 @@ type Props = {
 };
 
 function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario, site?: Site) {
-  const r = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' });
+  const r = onLoan(new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }));
   r.setPixelRatio(background ? 1 : Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
   r.toneMappingExposure = 1.14;
@@ -148,30 +146,6 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   let active = true,
     redraw = () => {};
   painter.workshop(()=>active,()=>redraw());
-  const wood = loadStonewatch()
-    .then((k) => {
-      if (active) {
-        painter.install(k);
-        redraw();
-      }
-    })
-    .catch(() => {});
-  const people = loadRetinue()
-    .then((k) => {
-      if (active) {
-        painter.people.install(k);
-        redraw();
-      }
-    })
-    .catch(() => {});
-  Promise.all([loadKit(), wood, people])
-    .then(([kit]) => {
-      if (active) {
-        painter.installKit(kit);
-        redraw();
-      }
-    })
-    .catch(() => {});
   const Y = new T.Vector3(0, 1, 0),
     delta = new T.Vector3(),
     mid = new T.Vector3(),
@@ -323,7 +297,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
       cord.dispose();
       cord.geometry.dispose();
       cord.material.dispose();
-      r.dispose();
+      letGo(r);
     },
   };
 }

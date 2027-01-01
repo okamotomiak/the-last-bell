@@ -118,8 +118,9 @@ function smash(us: Units, u: Person, o: Person) {
   const S = us.sim, m = u.mem, at = weakness(us, o), dir: V3 = [at[0] - u.x, -.8, at[2] - u.z], how = `Smashed by ${label(u.id)}'s axes`;
   if (swatted(us, u, o)) return thrown(us, u, o, 'Swatted out of the air', 3.6);
   S.emit('slam', u.id, `${label(u.id)} smashed into ${us.name(o)}`, at, { power: .42, other: o.id }); m.struck = Number(m.struck ?? 0) + 1;
-  if (o.type === 'golem') us.batter(o, WRECK.harm, u.id, how, 'blow', at, dir, WRECK.force, `${u.id}/${m.struck}`);
-  else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, WRECK.harm, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
+  const edged = u.equipment === 'vanguard', damage = edged ? 4 : WRECK.harm;
+  if (o.type === 'golem') us.batter(o, damage, u.id, how, 'blow', at, dir, WRECK.force * (edged ? 1.35 : 1), `${u.id}/${m.struck}`);
+  else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, damage, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
 }
 
 /** Clear of the edge he leaves with his heels as well, or he would come down on it again. */

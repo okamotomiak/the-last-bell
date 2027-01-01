@@ -47,32 +47,56 @@ export function shardMesh(s: Shard, fine = true): ShardMesh {
   return out;
 }
 
+/** The row of a place that is empty: every corner of what stood there falls on one point, so nothing of it is drawn. */
+const NOWHERE = new Float32Array(ROW); NOWHERE[15] = 1;
+/** Where a shard stands in the buffers: from which corner on, how many, and the colour that is on the card. `seen` is the last picture it was in. */
+interface Place { shard: Shard | null; at: number; n: number; raw: number[]; r: number; g: number; b: number; R: number; G: number; B: number; seen: number; /** the same shard once more */ twin: number }
+// Every shard keeps its place for as long as it is there. While a wall comes down some go and others come with nearly every picture, and
+// then only the new ones have to be sent. One that goes leaves a hole, and the rest close up once there are too many holes.
 export class ShardArt {
-  readonly mesh: THREE.Mesh; private want: Shard[] = []; private tints: number[] = []; private have: Shard[] = []; private worn: number[] = []; private made = new WeakMap<Shard, ShardMesh>();
+  readonly mesh: THREE.Mesh; private places: Place[] = []; private of = new Map<Shard, number>(); private made = new WeakMap<Shard, ShardMesh>(); private turn = 0; private n = 0; private fresh = 0; /** corners in use, those of them that belong to nobody any more, and how many fit in */ private size = 0; private holes = 0; private room = 0;
   private rows = 64; private data = new Float32Array(this.rows * ROW); private where = { value: this.texture() }; fine = true; private was = true;
   constructor() {
     const { surface, shadow } = shardMaterials(this.where);
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), surface); this.mesh.customDepthMaterial = shadow; this.mesh.castShadow = this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.visible = false; this.mesh.matrixAutoUpdate = false; this.mesh.raycast = () => {};
+    (this.mesh as THREE.Mesh & { boundingSphere: THREE.Sphere }).boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); // or three would go through every corner to sort it, each time they change
   }
   private texture() { const t = new THREE.DataTexture(this.data, ROW / 4, this.rows, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }
-  begin() { this.want.length = this.tints.length = 0; }
+  begin() { this.turn++; this.n = this.fresh = 0; }
   /** `m` is where the middle of the whole stone would be. The colour is that of the pen, and the only thing about a shard that may not change from picture to picture. */
   put(s: Shard, m: THREE.Matrix4) {
-    const i = this.want.length; if (i >= this.rows) { this.rows *= 2; const old = this.data; this.data = new Float32Array(this.rows * ROW); this.data.set(old); this.where.value.dispose(); this.where.value = this.texture(); }
-    this.want.push(s); this.data.set(m.elements, i * ROW); this.data.set([pen.wear, pen.scorch, pen.seed, pen.sel, pen.ghost, pen.fire, -99, pen.heat === HOME ? 0 : pen.heat], i * ROW + 16); this.tints.push(pen.r, pen.g, pen.b);
+    const { places, turn } = this; let i = this.of.get(s) ?? -1, last = -1; while (i >= 0 && places[i].seen === turn) { last = i; i = places[i].twin; }
+    if (i < 0) { i = places.length; places.push({ shard: s, at: -1, n: 0, raw: [], r: -1, g: -1, b: -1, R: 0, G: 0, B: 0, seen: turn, twin: -1 }); if (last < 0) this.of.set(s, i); else places[last].twin = i; this.fresh++; }
+    if (i >= this.rows) { this.rows *= 2; const old = this.data; this.data = new Float32Array(this.rows * ROW); this.data.set(old); this.where.value.dispose(); this.where.value = this.texture(); }
+    const p = places[i]; p.seen = turn; p.R = pen.r; p.G = pen.g; p.B = pen.b; this.n++; const d = this.data, e = m.elements, o = i * ROW; for (let k = 0; k < 16; k++) d[o + k] = e[k];
+    d[o + 16] = pen.wear; d[o + 17] = pen.scorch; d[o + 18] = pen.seed; d[o + 19] = pen.sel; d[o + 20] = pen.ghost; d[o + 21] = pen.fire; d[o + 22] = -99; d[o + 23] = pen.heat === HOME ? 0 : pen.heat;
   }
   end() {
-    const n = this.want.length; this.mesh.visible = n > 0; if (!n) return; this.where.value.needsUpdate = true;
-    if (this.was === this.fine && n === this.have.length && this.want.every((s, i) => s === this.have[i]) && this.tints.every((c, i) => Math.abs(c - this.worn[i]) < .004)) return;
-    if (this.was !== this.fine) this.made = new WeakMap(); this.was = this.fine; this.have = [...this.want]; this.worn = [...this.tints];
-    const shapes = this.have.map(s => { let g = this.made.get(s); if (!g) this.made.set(s, g = shardMesh(s, this.fine)); return g; }), size = shapes.reduce((a, g) => a + g.raw.length, 0);
-    const pos = new Float32Array(size * 3), nor = new Float32Array(size * 3), col = new Float32Array(size * 3), half = new Float32Array(size * 3), kind = new Float32Array(size * 4), id = new Float32Array(size); let o = 0;
-    shapes.forEach((g, i) => {
-      pos.set(g.pos, o * 3); nor.set(g.nor, o * 3); const { of } = this.have[i];
-      for (let j = 0; j < g.raw.length; j++, o++) { const raw = g.raw[j], k = raw ? 1.16 : 1; for (let c = 0; c < 3; c++) { col[o * 3 + c] = this.worn[i * 3 + c] * k; half[o * 3 + c] = raw ? 0 : of[c] / 2; } kind[o * 4] = S.stone; kind[o * 4 + 1] = 1; id[o] = i; }
+    const { n, turn } = this; this.mesh.visible = n > 0; if (!n) return; this.where.value.needsUpdate = true;
+    let changed = this.fresh > 0, off = false; for (const p of this.places) if (p.seen !== turn) { if (p.shard) { this.leaves(p); changed = true; } } else if (!(Math.abs(p.R - p.r) < .004 && Math.abs(p.G - p.g) < .004 && Math.abs(p.B - p.b) < .004)) off = true;
+    if (this.was !== this.fine) { this.made = new WeakMap(); this.was = this.fine; this.closeUp(); } else if (this.holes > Math.max(20000, this.size / 3) || this.places.length > 64 + 3 * n) this.closeUp(); else if (!changed && !off) return;
+    const from = this.size; for (const p of this.places) if (p.shard && p.at < 0) { let g = this.made.get(p.shard); if (!g) this.made.set(p.shard, g = shardMesh(p.shard, this.fine)); p.at = this.size; p.n = g.raw.length; p.raw = g.raw; this.size += p.n; }
+    const { size } = this; if (size > this.room) this.grow(size, from); const { position, normal, aCol, aHalf, aId } = this.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>, pos = position.array, nor = normal.array, col = aCol.array, half = aHalf.array, id = aId.array;
+    this.places.forEach((p, i) => {
+      if (!p.shard) return; const isNew = p.at >= from, dyed = p.r !== p.R || p.g !== p.G || p.b !== p.B; if (!isNew && !dyed) return; const { raw, at } = p; p.r = p.R; p.g = p.G; p.b = p.B;
+      for (let j = 0, o = at * 3; j < raw.length; j++, o += 3) { const k = raw[j] ? 1.16 : 1; col[o] = p.r * k; col[o + 1] = p.g * k; col[o + 2] = p.b * k; }
+      if (!isNew) { if (raw.length) { aCol.addUpdateRange(at * 3, raw.length * 3); aCol.needsUpdate = true; } return; } // a little darker or paler than before
+      const g = this.made.get(p.shard)!, { of } = p.shard; pos.set(g.pos, at * 3); nor.set(g.nor, at * 3); for (let j = 0; j < raw.length; j++) { const o = at + j; for (let c = 0; c < 3; c++) half[o * 3 + c] = raw[j] ? 0 : of[c] / 2; id[o] = i; }
     });
-    const geo = new THREE.BufferGeometry(); for (const [k, a, c] of [['position', pos, 3], ['normal', nor, 3], ['aCol', col, 3], ['aHalf', half, 3], ['aS', kind, 4], ['aId', id, 1]] as const) geo.setAttribute(k, new THREE.BufferAttribute(a, c));
-    this.mesh.geometry.dispose(); this.mesh.geometry = geo;
+    this.mesh.geometry.setDrawRange(0, size); if (size > from) for (const a of [position, normal, aCol, aHalf, aId]) { a.addUpdateRange(from * a.itemSize, (size - from) * a.itemSize); a.needsUpdate = true; }
+  }
+  private leaves(p: Place) { const i = this.places.indexOf(p); if (this.of.get(p.shard!) === i) this.of.delete(p.shard!); p.shard = null; p.twin = -1; this.holes += p.n; this.data.set(NOWHERE, i * ROW); }
+  /** Everybody still there moves up, and all of it is built and sent again. */
+  private closeUp() {
+    const { data } = this; this.of.clear(); this.size = this.holes = 0; let k = 0;
+    this.places.forEach((p, i) => { if (!p.shard) return; if (i !== k) data.copyWithin(k * ROW, i * ROW, (i + 1) * ROW); this.places[k] = p; p.at = p.twin = -1; const first = this.of.get(p.shard); if (first === undefined) this.of.set(p.shard, k); else { let l = this.places[first]; while (l.twin >= 0) l = this.places[l.twin]; l.twin = k; } k++; }); this.places.length = k;
+  }
+  /** Room for so many corners and half as many again, with the first `keep` of them brought along. */
+  private grow(size: number, keep: number) {
+    const old = this.mesh.geometry, geo = new THREE.BufferGeometry(); this.room = Math.max(4096, Math.ceil(size * 1.5));
+    for (const [k, c] of [['position', 3], ['normal', 3], ['aCol', 3], ['aHalf', 3], ['aS', 4], ['aId', 1]] as const) { const a = new THREE.BufferAttribute(new Float32Array(this.room * c), c); a.setUsage(THREE.DynamicDrawUsage); if (keep) (a.array as Float32Array).set((old.attributes[k].array as Float32Array).subarray(0, keep * c)); geo.setAttribute(k, a); }
+    const kind = geo.attributes.aS.array; for (let o = 0; o < this.room; o++) { kind[o * 4] = S.stone; kind[o * 4 + 1] = 1; } // the same for all of them
+    old.dispose(); this.mesh.geometry = geo;
   }
   dispose() { this.mesh.geometry.dispose(); this.where.value.dispose(); (this.mesh.material as THREE.Material).dispose(); this.mesh.customDepthMaterial?.dispose(); }
 }

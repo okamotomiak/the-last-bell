@@ -1,10 +1,11 @@
 // Pieces that move as one. Pure functions, like the rest of editing.
 import {
-  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, surfaceAt, suspensionError, wireError, isStone, unitError,
+  TOUCH, aabbHalf, cableError, contacts, controlAt, fasteningMembers, footError, isTrap, nextSet, obb, pairKey, pieceLabel, placementError, restY, sizeOf, spanOf, surfaceAt, suspensionError, wireError, isStone, unitError,
   type Blueprint, type Fastening, type OBB, type Piece, type Scenario, type Unit, type V3,
 } from '../sim/model.ts';
 import { remapGear } from '../sim/fittings.ts';
-import { NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
+import { YardCopy } from './trapPlans.ts';
+import { type Wall, NO_HOLD, attached, dragged, foothold, hangs, nudged, removePiece, seat, snapped, tie, turned, type Aim, type Ghost } from './editing.ts';
 
 type Edit = (b: Blueprint) => Blueprint;
 const r3 = (v: number) => +v.toFixed(3) + 0;
@@ -60,6 +61,36 @@ export function boundsOf(list: Piece[]): OBB {
   for (const p of list) { const o = obb(p), h = aabbHalf(o); for (const k of [0, 1, 2]) { lo[k] = Math.min(lo[k], o.c[k] - h[k]); hi[k] = Math.max(hi[k], o.c[k] + h[k]); } }
   return { c: [0, 1, 2].map(k => (lo[k] + hi[k]) / 2) as V3, h: [0, 1, 2].map(k => (hi[k] - lo[k]) / 2) as V3, ax: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] };
 }
+// Keep ordinary pieces on the regular brush for snapping, dragging rows and
+// auto-fastening. Assemblies need a single placement with their own joints.
+export function copyBrush(p: Piece, ids: string[], bp: Blueprint, wall: Wall) {
+  const fresh = { ...wall, wide: 1, high: 1, plan: undefined, shape: undefined,
+    postHeight: undefined, round: undefined, deadfall: undefined, swing: undefined };
+  if (ids.length > 1 || p.gear || p.sling || p.cargo) {
+    const set = whole(ids, bp);
+    const pieces = structuredClone(bp.pieces.filter(q => set.has(q.id)));
+    if (pieces.some(q => q.fixed || q.tree)) return 'Leave trees and fixed pieces out of the copy.';
+    const { c, h } = boundsOf(pieces);
+    for (const q of pieces) {
+      q.x -= c[0]; q.y -= c[1] - h[1]; q.z -= c[2];
+      delete q.wear; delete q.warp; delete q.inactive; delete q.motion;
+    }
+    const ties = bp.fastenings.filter(f => fasteningMembers(f).every(id => set.has(id)) &&
+      (!f.rig?.lift || set.has(f.rig.lift)) && (!f.rig?.weight || set.has(f.rig.weight)));
+    const plan = new YardCopy(pieces, structuredClone(ties), c[1] - h[1] > TOUCH);
+    return { tool: 'logroll' as const, yaw: 0, roll: null, wall: { ...fresh, plan } };
+  }
+  const { kind, cut, sawn, pitch, spikes, rim, slate } = p;
+  const shape = cut || pitch || spikes || rim ? structuredClone({
+    kind, ...(cut && { cut }), ...(sawn && { sawn }), ...(pitch && { pitch }),
+    ...(spikes && { spikes }), ...(rim && { rim }), ...(slate && { slate }),
+  }) : undefined;
+  return { tool: kind, yaw: p.yaw, roll: p.roll ?? null, wall: {
+    ...fresh, shape, round: p.round, postHeight: p.postHeight,
+    ...(kind === 'roof' && { span: spanOf(p), slate, bare: false }),
+    steps: kind === 'stairs' ? (p.rise ?? 6) : wall.steps,
+  } };
+}
 /** True when these are one group already, no more and no less. */
 export const grouped = (ids: string[], bp: Blueprint) => ids.length > 1 && members(ids[0], bp).length === ids.length && members(ids[0], bp).every(i => ids.includes(i));
 export const group = (ids: string[]): Edit => b => {
@@ -80,7 +111,9 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
   const moved = mine.map(p => ({ ...p, ...at(p.x, p.z), yaw: (p.yaw + yaw + 360) % 360 }));
 
   // Whatever stood on the ground or on something else has to stand on something level again.
-  const gap = mine.map(p => p.y - restY(p, rest, sc.terrain)), low = Math.min(...gap), feet = gap.map(g => g < Math.max(low, 0) + 0.05);
+  // A plate left hanging on its own comes down onto whatever is below.
+  const drops = mine.length === 1 && !!footError(mine[0], bp.pieces, sc.terrain);
+  const gap = mine.map(p => (drops ? 0 : p.y - restY(p, rest, sc.terrain))), low = Math.min(...gap), feet = gap.map(g => g < Math.max(low, 0) + 0.05);
   const rise = moved.map((p, i) => r3(restY(p, rest, sc.terrain) - (mine[i].y - gap[i]))).filter((_, i) => feet[i]);
   let error: string | null = null;
   if (Math.max(...rise) - Math.min(...rise) > 0.04) error = 'The group needs level ground';
@@ -94,6 +127,8 @@ export function shift(ids: string[], by: Step, bp: Blueprint, sc: Scenario): Gho
     if (yaw && p.gear) p.gear = remapGear(p.gear, new Map(bp.pieces.map(q => [q.id, q.id])), new Map(bp.fastenings.map(f => [f.id, f.id])), ([x, y, z]) => { const [u, v] = spin(x, z); return [u, y, v]; });
     if (!by.lift && feet[i] && low < 0.05 && isStone(p.kind) && p.y - sizeOf(p)[1] / 2 - surfaceAt(p.x, p.z, rest, sc.terrain) > 0.04) error ??= 'Part of the base hangs over the edge';
     error ??= placementError(p, p.mounted ? pieces : rest, sc, bp.rubble);
+    // A move that would leave a fitting in midair says so now, not when the siege should start. One that hung there before may go anywhere.
+    if (p.gear && !footError(mine[i], bp.pieces, sc.terrain)) error ??= footError(p, pieces, sc.terrain);
   });
 
   // Joints inside the group go along unchanged, turned with it. Joints to the rest hold only where the two still touch.

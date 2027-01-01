@@ -2,21 +2,21 @@
 // The ground itself is flat and stays whole. What lies below it is worked out for each pixel, by following the line of sight down into the hole.
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
-import { sheet } from './field.ts';
+import { swap } from './field.ts';
+import { Sheets, sheet } from './sheet.ts';
 import { uniforms } from './material.ts';
 import { pitted } from './pitfall.ts';
 
 const LAYERS = 5;
 /** snow is 1 on maps where snow lies: it settles on whatever faces up. */
 export const earth = { earthColor: { value: null as T.DataArrayTexture | null }, earthRelief: { value: null as T.DataArrayTexture | null }, earthReady: { value: false }, earthSnow: { value: 0 }, uN: uniforms.uN };
-let pending: Promise<void> | undefined;
-function load() {
-  if (typeof Image === 'undefined') return;
-  pending ??= Promise.all([sheet('/fx/earth.jpg', LAYERS), sheet('/fx/earth-relief.jpg', LAYERS)]).then(([color, relief]) => {
-    color.colorSpace = T.SRGBColorSpace; color.anisotropy = relief.anisotropy = 4; color.needsUpdate = true;
-    earth.earthColor.value = color; earth.earthRelief.value = relief; earth.earthReady.value = true;
-  }).catch(error => { pending = undefined; console.warn('Broken ground stays plain', error); });
-}
+const ground = new Sheets(async () => {
+  const [color, relief] = await Promise.all([sheet('/fx/earth.jpg', LAYERS, 512, true), sheet('/fx/earth-relief.jpg', LAYERS)]);
+  color.anisotropy = 4; const old = swap([earth.earthColor, color], [earth.earthRelief, relief]); earth.earthReady.value = true; return old;
+});
+let asked = false;
+/** Fetched when the first clod is drawn, or once the yard has nothing else to do. */
+export function loadEarth() { asked = true; return ground.load().catch(error => { setTimeout(() => { asked = false; }, 10000); console.warn('Broken ground stays plain', error); }); }
 const HEAD = /* glsl */ `
 uniform highp sampler2DArray earthColor, earthRelief; uniform highp sampler3D uN; uniform bool earthReady; uniform float earthSnow;
 vec3 soilColor(vec2 uv, float layer) { return earthReady ? texture(earthColor, vec3(uv, layer)).rgb : layer < .5 ? vec3(.052, .032, .02) : layer > 3.5 ? vec3(.03, .025, .022) : vec3(.2, .14, .085); }
@@ -90,7 +90,7 @@ const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.
 export class Clods {
   group = new T.Group(); private kinds: { mesh: T.InstancedMesh; rock: T.InstancedBufferAttribute; n: number }[];
   constructor(cap: { heaps: number; clods: number; crumbs: number }) {
-    load(); const hard = lumpMaterial(false), soft = lumpMaterial(true);
+    const hard = lumpMaterial(false), soft = lumpMaterial(true);
     const make = (g: T.BufferGeometry, m: T.Material, n: number) => { const rock = new T.InstancedBufferAttribute(new Float32Array(n), 1); g.setAttribute('iRock', rock); const mesh = new T.InstancedMesh(g, m, n); mesh.setColorAt(0, C.set('#fff')); mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false; mesh.raycast = () => {}; mesh.castShadow = mesh.receiveShadow = true; this.group.add(mesh); return { mesh, rock, n: 0 }; };
     this.kinds = [...[1, 2, 3, 4].map(i => make(clod(i, i > 2 ? 1 : 2, 11 + i), hard, Math.ceil(cap.clods * .3))), make(clod(5, 0, 6), hard, cap.crumbs), make(heap(), soft, cap.heaps)];
     this.kinds[4].mesh.castShadow = false; // crumbs are too small for one to be seen
@@ -104,7 +104,7 @@ export class Clods {
   /** One clod, w across to either side. It sinks in by a third. */
   clod(x: number, y: number, z: number, w: number, key: number) { this.add(w < .045 ? 4 : (w < .09 ? 2 : 0) + Math.floor(hash(key, 11) * 2), x, y + w * .22, z, w, w * (.6 + .3 * hash(key, 8)), key, 1); }
   heap(x: number, y: number, z: number, w: number, h: number, key: number) { this.add(5, x, y, z, w, h, key, 0); }
-  end() { for (const { mesh, rock, n } of this.kinds) { mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = rock.needsUpdate = true; } }
+  end() { for (const { mesh, rock, n } of this.kinds) { mesh.count = n; mesh.visible = n > 0; if (n && !asked) void loadEarth(); if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = rock.needsUpdate = true; } }
   dispose() { for (const { mesh } of this.kinds) { mesh.geometry.dispose(); (mesh.material as T.Material).dispose(); mesh.dispose(); } }
 }
 
@@ -189,7 +189,7 @@ function patchMaterial() {
 export class Patches {
   mesh: T.InstancedMesh; private how: T.InstancedBufferAttribute; private fade: T.InstancedBufferAttribute; private n = 0; readonly cap: number;
   constructor(cap: number) {
-    load(); this.cap = cap; const rings = [.4, .72, .88, 1.04, 1.25, 1.62, REACH], N = 28, pos: number[] = [0, 0, 0], tri: number[] = [];
+    this.cap = cap; const rings = [.4, .72, .88, 1.04, 1.25, 1.62, REACH], N = 28, pos: number[] = [0, 0, 0], tri: number[] = [];
     for (const r of rings) for (let j = 0; j < N; j++) { const a = j / N * 2 * Math.PI; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < N; j++) { const k = (j + 1) % N; tri.push(0, 1 + k, 1 + j); for (let i = 0; i < rings.length - 1; i++) { const a = 1 + i * N; tri.push(a + j, a + k, a + N + j, a + k, a + N + k, a + N + j); } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => +(i % 3 === 1)), 3)); g.setIndex(tri);
@@ -201,6 +201,6 @@ export class Patches {
   put(what: keyof typeof LIES, x: number, y: number, z: number, radius: number, deep: number, seed: number, fade = 1) {
     if (this.n >= this.cap || radius < .03 || fade <= 0) return; this.mesh.setMatrixAt(this.n, M.makeScale(radius, 1, radius).setPosition(x, y, z)); this.how.setXYZW(this.n, LIES[what], radius, deep, seed); this.fade.array[this.n++] = fade;
   }
-  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n) this.mesh.instanceMatrix.needsUpdate = this.how.needsUpdate = this.fade.needsUpdate = true; }
+  end() { this.mesh.count = this.n; this.mesh.visible = this.n > 0; if (this.n && !asked) void loadEarth(); if (this.n) this.mesh.instanceMatrix.needsUpdate = this.how.needsUpdate = this.fade.needsUpdate = true; }
   dispose() { this.mesh.geometry.dispose(); (this.mesh.material as T.Material).dispose(); this.mesh.dispose(); }
 }

@@ -17,6 +17,8 @@ export const unitPortrait = (type: string) => toolbarUnits.has(type) ? `/ui/unit
 export const CUTS = ['iron', 'tackle', 'griffin', 'mortar', 'hinge', 'ring', 'smokePot', 'brazier', 'powderKeg', 'tree', 'swing-stone', 'swing-deck', 'villager', 'warhorse', 'bayHorse', 'catapult', 'trebuchet', 'bolt', 'raidVolley', 'ram', 'tower', 'bastion', 'ladder', 'wounds', 'morale', 'tiring', 'formations', 'promotions'];
 /** The woodcut of a thing by its name: hardware, a load on ropes, a tree. */
 export const woodcut = (name: string) => `/ui/${CUTS.includes(name) ? 'guide' : 'build'}/${name}.webp`;
+/** The ink mark of a group in the build bar: 'Engines & Traps' is in EnginesTraps.webp. */
+export const categoryPicture = (name: string) => `/ui/categories/${name.replace(/\W/g, '')}.webp`;
 export const buildPicture = (kind: string) => unitPortrait(kind) ?? (['powderKeg', 'brazier', 'smokePot'].includes(kind) ? woodcut(kind) : `/ui/build/${kind}.webp`);
 // Designer names predate the split between a round log and a sawn beam.
 // Keep the saved tool keys intact and translate at the artwork boundary.

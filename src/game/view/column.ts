@@ -5,6 +5,7 @@ import { carts, chapter, gateX, roadZ } from '../../sim/campaign.ts';
 import { hash } from '../../sim/math.ts';
 import { Batch, pen } from './batch.ts';
 import { newWalk, type PeopleArt } from './people.ts';
+import type { Part } from './field-kit.ts';
 import type { Retinue } from './retinue.ts';
 import { placeOf } from './places.ts';
 
@@ -29,6 +30,8 @@ export class Column {
   get millTowers() {
     return chapter(this.s.id) === 2;
   }
+  /** The wheels of the carts and of the mill, which siege engines have too, are in the file of the castle as well. */
+  readonly parts: Part[] = ['castle'];
   installKit(kit: Retinue) {
     const turn = Math.PI / 2;
     const at = new T.Object3D();

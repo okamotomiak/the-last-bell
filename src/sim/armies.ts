@@ -39,7 +39,7 @@ export function bodyCost(type: RaiderType) {
 export const dornaksIn = (n: number) => n < 9 || n % 3 ? 0 : n < 24 ? 1 : 2;
 export const bearsIn = (n: number) => n < 4 ? 0 : Math.min(5, 1 + Math.floor((n - 4) / 3));
 export const MACHINE_COST = {
-  ballista: 18, ram: 20, volley: 24, catapult: 24, tower: 32, trebuchet: 38, bastion: 38,
+  ballista: 18, ram: 20, volley: 24, catapult: 20, tower: 32, trebuchet: 36, bastion: 38,
 } as const satisfies Record<Machine, number>;
 
 // Survival fields a second ballista hand. Crew are paid exactly once.

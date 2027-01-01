@@ -5,6 +5,7 @@ import { bodyKind, PARTS, type BodyKind } from '../../sim/wounds.ts';
 import { gearAt, KNIVES } from '../../sim/grapplerGear.ts';
 import type { Recording } from '../recording.ts';
 import { BOILER } from '../../sim/steam.ts';
+import { MIGHT } from '../../sim/craft.ts';
 import type { BodyMeta } from '../../sim/tune.ts';
 import { treatment } from '../trials.ts';
 import { Icon } from './icons.tsx';
@@ -87,16 +88,30 @@ function Diagram({ kind, portrait, fire, hp, status, rows, warning, inactive }: 
   );
 }
 
-export function SteamGauge({ value = BOILER.capacity }: { value?: number }) {
+export function SteamGauge({ most = BOILER.capacity, value = most }: { value?: number; most?: number }) {
   const points = Math.floor(value);
   return <div className="steam-gauge" role="meter" aria-label="Steam" aria-valuenow={points} aria-valuemin={0}
-    aria-valuemax={BOILER.capacity} title="Longer pulls use more steam. The boiler refills between pulls.">
+    aria-valuemax={most} title="Longer pulls use more steam. The boiler refills between pulls.">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
       <path d="M4 12C7 9 1 8 4 5M9 12C13 8 5 6 9 2M14 12C17 9 11 8 14 5M2 15H16" />
     </svg>
     <strong>Steam</strong>
-    <span className="steam-track"><i style={{ width: (value * 100 / BOILER.capacity) + '%' }} /></span>
-    <span className="num">{points} / {BOILER.capacity}</span>
+    <span className="steam-track"><i style={{ width: (value * 100 / most) + '%' }} /></span>
+    <span className="num">{points} / {most}</span>
+  </div>;
+}
+
+/** The strength of a mountain mage. */
+export function MightGauge({ value = MIGHT.full }: { value?: number }) {
+  const points = Math.floor(value);
+  return <div className="steam-gauge might-gauge" role="meter" aria-label="Strength" aria-valuenow={points} aria-valuemin={0}
+    aria-valuemax={MIGHT.full} title="Every rock and every stone he stops takes strength. It comes back while he rests.">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+      <path d="M2 15 7 4l3 5 2-3 4 9ZM7 4l1 5-2 6M12 6l-1 9" />
+    </svg>
+    <strong>Strength</strong>
+    <span className="steam-track"><i style={{ width: (value * 100 / MIGHT.full) + '%' }} /></span>
+    <span className="num">{points} / {MIGHT.full}</span>
   </div>;
 }
 

@@ -1,4 +1,6 @@
-import { promote as choose, readCareer } from '../sim/veterans.ts';
+import { specialize, readCareer } from '../sim/veterans.ts';
+import { outfit } from '../sim/survival.ts';
+import { graphics, isPreset, lower, readFine, type Graphics, type Preset } from './graphics.ts';
 import { scoreKey, type Army } from '../sim/armies.ts';
 import { earned } from './feats.ts';
 import { chapter } from '../sim/campaign.ts';
@@ -24,6 +26,7 @@ import { linked, unpack } from './share.ts';
 import { spares } from './editing.ts';
 import { readOwn, type Own } from './keys.ts';
 import type { Clip } from './view/director.ts';
+import { arrivals } from './arrivals.ts';
 import { dialWords, isFoe, firstBreak, whyFell } from './story.ts';
 
 export type Phase = 'build' | 'run' | 'review';
@@ -48,7 +51,7 @@ export interface Draft { name: string; at: number; bp: Blueprint; siege?: Siege 
 export interface Done { stars: number; cost: number; v: number }
 export interface Lab { rec: Recording; dials: Record<string, number> }
 const ORDERS0 = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false, open: [] as string[] };
-const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge', 'pauseOnBell'] as const;
+const PREFS = ['sound', 'music', 'voice', 'shake', 'overlay', 'quality', 'fine', 'auto', 'calm', 'big', 'snap', 'reducedFX', 'gore', 'own', 'single', 'lessons', 'minimap', 'edge', 'pauseOnBell'] as const;
 
 export interface State {
   screen: Screen;
@@ -156,7 +159,10 @@ export interface State {
   star: string | null;
   /** the highlights being shown, or null */
   reel: Clip[] | null;
-  quality: 'low' | 'medium' | 'high';
+  /** the graphics preset the player chose, what they set differently one by one, and whether the game may go lower by itself */
+  quality: Preset; fine: Partial<Graphics>; auto: boolean;
+  /** how many presets the game has given up on this visit. Not stored. */
+  drop: number;
   /** touch: a ghost is waiting for Place, Turn or Cancel. See view/editor.tsx */
   pending: boolean;
   /** what the piece in hand would stand on, and how high */
@@ -180,6 +186,8 @@ export interface State {
   loaded: boolean;
   /** the yard being prepared behind the cover, or null */
   entering: string | null;
+  /** the yard behind the title, for whoever goes to one next: not begun, being got ready, or complete */
+  behind: 'none' | 'begun' | 'done';
   tag: ReturnType<typeof import('./preview.ts').preview>;
   set: (p: Partial<State>) => void;
   pref: (p: Partial<Pick<State, (typeof PREFS)[number]>>) => void;
@@ -226,7 +234,8 @@ export interface State {
   brink: { survival: SurvivalState | null; long: Long | null };
   /** Starts the lost siege over at wave 1 with that castle, its people and its stores. As practice, at the wave that was lost, and then it never counts as a best. */
   retry: (mode: 'survival' | 'long', practice?: boolean) => void;
-  promote: (id:string,path:number,at:number) => void;
+  equip: (id:string) => void;
+  promote: (id:string,path:number) => void;
   bespeak: (who: Call) => void;
   mend: (id?: string) => void;
   heal: (id?: string) => void;
@@ -346,7 +355,7 @@ export const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(po
 export const small = () => typeof innerWidth !== 'undefined' && (innerHeight < 560 || innerWidth < 700);
 const has = (flag: string) => typeof location !== 'undefined' && new URLSearchParams(location.search).has(flag);
 /** Resolves once the browser has shown what was last set. A hidden tab draws nothing, so it does not wait for ever. */
-const painted = () => new Promise<void>(r => { if (typeof requestAnimationFrame === 'undefined') return r(); setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => r())); });
+export const painted = () => new Promise<void>(r => { if (typeof requestAnimationFrame === 'undefined') return r(); setTimeout(r, 400); requestAnimationFrame(() => requestAnimationFrame(() => r())); });
 // Keep the original key for existing Sandbox saves. A location owns the
 // defensive build, while its opposing army is shared across the three maps.
 const yardKey = (sid: string, siege: Siege) =>
@@ -371,7 +380,7 @@ export const useGame = create<State>((set, get) => {
     screen: 'title', phase: 'build', sid: 'timber', bp: SCENARIOS.timber.starter, past: [], future: [], tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', wall: WALL, sel: null, squad: [], adding: false,
     rec: null, best: null, runs: [], last: null, log: [], playing: true, speed: 1, siege: SIEGE0, ground: null, dials: {}, slot: 'a', lab: { a: null, b: null }, sv: null, long: null, early: { survival: null, long: null }, brink: { survival: null, long: null }, ledger: null, longBests: {}, rev: 0, ideas: false, ending: null, skipping: false, rush: null, patient: false, snap: true, locked: false, leaving: null, resume: true, bests: {}, progress: {}, drafts: [], note: '',
     orders: ORDERS0, aiming: false, charging: false, placing: false, up: null, shake: true, sound: true, music: 35, voice: 80, said: null, overlay: false, raidPaths: false, side: false, home: 0, calm: false, big: false, reducedFX: false, gore: true, own: {}, single: true, minimap: true, edge: false, pauseOnBell: false, stand: '', guide: '', isolate: false, cinema: false, cam: 'free', star: null, reel: null,
-    quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
+    behind: 'none', quality: coarse() && Math.min(innerWidth, innerHeight) < 700 ? 'low' : 'high', fine: {}, auto: true, drop: 0, pending: false, panel: !small(), dialog: null, lessons: true, taught: [], did: [], played: false, seen: [], news: null, hint: null, toast: null, storageOk: true, loaded: false, entering: null, filming: false, filmed: 0, tag: null,
     set: p => set(p),
     pref: p => { set(p); keep('prefs', Object.fromEntries(PREFS.map(k => [k, get()[k]]))); },
     scenario: () => {
@@ -442,9 +451,9 @@ export const useGame = create<State>((set, get) => {
         if (!long) { set({ screen: show ? 'long' : 'title', ...(show ? {} : { sid: 'timber', bp: SCENARIOS.timber.starter }) }); return; } bp = wholeYard(long.blueprint); Object.assign(used, long.village.used);
       } else if (raw) try { const d = readDesign(raw, own, get().journey); bp = d.bp; said = d.note; } catch { /* a damaged save falls back to the starter */ }
       const v = SCENARIOS[home]?.version ?? 1, ok = (r?: Recording) => (r && r.scenario?.version === v && readable(r) ? r : null), a = ok(last), b = ok(best);
-      // building the yard holds the page for a moment, so a cover is on screen before it starts and until it has been drawn
-      const cover = show && get().loaded && !n; if (cover) { set({ entering: m === 'survival' ? 'Survival' : m === 'long' ? 'The Long Siege' : m === 'simulator' ? 'Simulator' : SCENARIOS[home]?.name ?? '' }); await painted(); if (mine !== opening) return; void (async () => { await painted(); await painted(); await painted(); if (mine === opening) set({ entering: null }); })(); }
-      row = ''; set({ up: null, sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, swing:undefined, deadfall:undefined, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, did: [], last: null, tag: null, panel: !small(), screen: show ? 'play' : 'title', ...(show ? { played: true } : {}) });
+      // building the yard holds the page for a moment, so a cover is on screen before it starts and until everything in it has arrived and been drawn
+      const cover = show && get().loaded; if (cover) { set({ entering: m === 'survival' ? 'Survival' : m === 'long' ? 'The Long Siege' : m === 'simulator' ? 'Simulator' : SCENARIOS[home]?.name ?? '' }); await painted(); if (mine !== opening) return; void (async () => { await painted(); await painted(); await painted(); await arrivals.until(20000); if (mine === opening) set({ entering: null }); })(); }
+      row = ''; set({ up: null, sid: id, bp, sv, long, wall:{...get().wall, plan:undefined, shape:undefined, swing:undefined, deadfall:undefined, postHeight:undefined}, arrival: !!n && show && get().screen === 'campaign' && get().journey.screen === 'before', ledger: null, ideas: false, locked, leaving: null, siege: own, ground: null, dials: dials && typeof dials === 'object' ? dials : {}, past: [], future: [], phase: 'build', sel: null, tool: 'select', yaw: 0, roll: null, lift: 0, fastenWith: 'rope', rec: null, best: b, runs: [b, a].filter(r => r !== null), log: Array.isArray(log) ? log : [], drafts: Array.isArray(drafts) ? drafts : [], note: typeof note === 'string' ? note : '', side: false, cinema: false, isolate: false, ending: null, aiming: false, hint: null, news: null, did: [], last: null, tag: null, panel: !small(), screen: show ? 'play' : 'title', ...(show ? { played: true } : {}) });
       if(show&&n){
         const {journey,checkpoint}=get()
         checkpoint({stop:n,screen:'yard',page:0,begun:journey.begun.includes(n)?journey.begun:[...journey.begun,n]})
@@ -529,16 +538,26 @@ export const useGame = create<State>((set, get) => {
       void enterLong(long).then(() => { set({ playing: false }); say(`Wave ${long.village.wave + 1} again, with the village you had. ${practice ? 'Practice does not count for your best.' : 'Paused, so you can build first.'}`); });
     },
     heal: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = heal(s.sv, id); if (sv === s.sv) return s.say('Not enough credits to heal them'); remember({ sv, bp: sv.blueprint }); },
-    promote: (id,path,at) => {
+    equip: id => {
+      const s = get();
+      if (s.ledger && modeOf(s.sid) === 'long') {
+        if (order({type:'equip', id})) saveNow();
+        return;
+      }
+      if (!s.sv || s.locked || s.phase !== 'build' || s.sid !== 'survival') return;
+      const sv = outfit(s.sv,id);
+      if (sv !== s.sv) remember({sv, bp:sv.blueprint});
+    },
+    promote: (id,path) => {
       const s = get();
       if (s.ledger && modeOf(s.sid)==='long') {
-        if (order({type:'promote',id,path,at})) saveNow();
+        if (order({type:'promote',id,path})) saveNow();
         return;
       }
       if (!s.sv || s.locked || s.phase!=='build') return;
       const u = s.bp.units.find(x => x.id===id);
       if (!u || u.kind==='villager') return;
-      const career = choose(readCareer(u.career,u.held),path,at);
+      const career = specialize(readCareer(u.career,u.held),path);
       if (!career) return;
       const bp = {...s.bp,units:s.bp.units.map(x=>x===u?{...x,career}:x)};
       remember({sv:{...s.sv,blueprint:bp},bp});
@@ -573,6 +592,10 @@ export const useGame = create<State>((set, get) => {
     wipe: async () => { await forgetAll(); location.reload(); },
   };
 });
+/** The preset in use: the player's, less what the game gave up to keep pace. */
+export const presetOf = (s: Pick<State, 'quality' | 'drop'>) => lower(s.quality, s.drop);
+graphics.use(presetOf(useGame.getState()));
+useGame.subscribe((s, was) => { if (s.quality !== was.quality || s.drop !== was.drop || s.fine !== was.fine) graphics.use(presetOf(s), s.fine); });
 const pick = (p: unknown) => {
   const x = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>, out: Partial<State> = {};
   for (const k of PREFS) {
@@ -580,7 +603,8 @@ const pick = (p: unknown) => {
     if (k === 'music' || k === 'voice') {
       if (typeof v === 'number' && v >= 0 && v <= 100) out[k] = v;
     } else if (k === 'own') out.own = readOwn(v);
-    else if (k === 'quality' ? v === 'low' || v === 'medium' || v === 'high' : typeof v === 'boolean') Object.assign(out, { [k]: v });
+    else if (k === 'fine') out.fine = readFine(v);
+    else if (k === 'quality' ? isPreset(v) : typeof v === 'boolean') Object.assign(out, { [k]: v });
   }
   return out;
 };

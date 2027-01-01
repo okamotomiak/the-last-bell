@@ -21,7 +21,7 @@ async function unbg(n, img = src(n)) {
 }
 for (const f of fs.readdirSync(A).filter(f => /^ico_.*\.png$/.test(f))) await sharp(await (await unbg(f.slice(0, -4))).png().toBuffer()).resize(128, 128).webp({ quality: 80, alphaQuality: 90 }).toFile(`${out}icons/${f.slice(4, -4)}.webp`);
 const has = n => fs.existsSync(`${A}/${n}.png`), states = ['', '_on', '_hover']; // plain, selected, hover
-for (const g of ['Structure', 'Bracing', 'Access', 'Defenses', 'Units']) for (const t of states) if (has(`med${g}${t}`)) {
+for (const g of ['Structure', 'Access', 'Defenses', 'Units']) for (const t of states) if (has(`med${g}${t}`)) {
   const b = await src(`med${g}${t}`).trim({ threshold: 30 }).resize(96, 96).ensureAlpha().composite([{ input: round(96), blend: 'dest-in' }]).png().toBuffer();
   await sharp(b).webp({ quality: 82 }).toFile(`${out}medals/${g}${t}.webp`);
 }

@@ -16,6 +16,11 @@ export function cleanRounds(raw?: Quiver) {
   }
   return q;
 }
+/** Is there one to be had, in store or for money? */
+export function hasShot(s: Simulation, kind: Shot): boolean {
+  const v = s.s.id === 'long' ? s.realm?.s : undefined, bank = s.supply; if (!v && !bank) return true;
+  return !!(v ?? bank!).rounds?.[kind] || (v ? v.stock[PACKS[kind][2]] : bank!.credits) >= PACKS[kind][1];
+}
 // Pay only on release. Shared partial packs survive wave changes and saving.
 export function spendShot(s: Simulation, kind: Shot, id: string, recover = false) {
   const v = s.s.id === 'long' ? s.realm?.s : undefined, bank = s.supply;

@@ -1,3 +1,4 @@
+import { canEquip, equipment } from './equipment.ts';
 import { assignWork, type Trade, type Worker, type Workplace } from './staffing.ts';
 import { affinity, JOBS, levelOf, paceOf, practise, REMEMBER, remember, RESERVE, TRADES, TRAINING, villager, withinArea, workArea, type Job, type VillageOrder, type WorkRow } from './villagers.ts';
 import { Rescue } from './rescue.ts';
@@ -9,7 +10,7 @@ import { ENGINE_LIMIT, joining } from './armies.ts';
 import { rearm } from './demolition.ts';
 import { captureTraps, assessTraps, selectRigs, resetPieces, resetTotal, type Pattern, type ResetBill } from './trapRestoration.ts';
 import { animal, canLift, cordIssue,pruneCords } from './fittings.ts';
-import { cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
+import { RISE, riseShare, cableError, fasteningKey, wheels, fasteningMembers, wireError, suspensionError, SPEC, sizeOf, postShare, isBow, isBuilding, isTrap, isWreck, label, placementError, type BuildingKind, type Kind, type Piece, type RaiderType, type UnitKind, type Unit, type V3 } from './model.ts';
 import { add as plus, axisQ, dist, hash, mul, qinv, qmul, rot, sub, v } from './math.ts';
 import { rebuildBatches, throwsFire } from './survival.ts';
 import { ANIM, HZ, ropeKey, type Command, type RopeEdit } from './tune.ts';
@@ -26,7 +27,7 @@ import { march, standing } from './defenders.ts';
 import { bodyKind, limpOf, gripOf } from './wounds.ts';
 import { learn, observe } from './scouting.ts';
 import { chief, decoys, FEINT, feints, scout, shunned } from './commander.ts';
-import { promote } from './veterans.ts';
+import { specialize } from './veterans.ts';
 import { add, HOUSE_UPGRADE, houseRoom, trainingPrice, forecast, holds, stageOf, yieldOf, SCAR_LIMIT, type Scar, ARMS, LINE, BASE, GOODS, PRICE, SITE, TIE, gapAfter, buildLock, lockOf, tiePrice, materialPrice, priceOf, short, tieLock, times, waveOf, IDEAS, HELP, open, type Good, type Ledger, type Price, type Village, type Wave } from './village.ts';
 
 interface Place { b: Body; kind: BuildingKind; staff: Person[]; /** wear at the last look, to tell what burnt or broke since */ was: number; /** a barracks: the villager on the way to their gear, or putting it on */ recruit?: Person | null }
@@ -252,10 +253,20 @@ export class Realm {
     const S = this.sim, s = this.s; this.dirty = true;
     if (c.type === 'priority' || c.type === 'autoWork' || c.type === 'area' || c.type === 'alarm' ||
         c.type === 'upkeep' || c.type === 'refugees' || c.type === 'admit') return this.villageOrder(c);
+    if (c.type === 'equip') {
+      const u = S.units.find(c.id);
+      if (!u || u.side !== 'home' || !canEquip(u.type) || u.equipment || u.state === 'down' || u.b.gone || S.result) return;
+      const item = equipment[u.type];
+      if (this.pay({wood:item.cost})) {
+        u.equipment = u.type;
+        S.emit('order',u.id,item.name + ' equipped',[u.x,u.y,u.z],{equipped:u.type});
+      }
+      return;
+    }
     if (c.type === 'promote') {
       const u = S.units.find(c.id);
       if (!u?.career || u.state === 'down' || u.b.gone) return;
-      const next = promote(u.career,c.path,c.at);
+      const next = specialize(u.career,c.path);
       if (next) u.career = next;
       return;
     }
@@ -263,6 +274,7 @@ export class Realm {
     else if (c.type === 'build') this.build(c.pieces, c.fastenings, c.units);
     else if (c.type === 'editRope') this.editRope(c);
     else if (c.type === 'sell') this.sell(c.id);
+    else if (c.type === 'restep') this.restep(c.id, c.piece);
     else if (c.type === 'clear') {
       const jam = this.jams.get(c.id);
       if (jam) { jam.clearing = true; this.dispatch(); }
@@ -526,8 +538,24 @@ export class Realm {
     const cost = kind === 'house' && this.s.sites[id]?.expanded ? add(PRICE.house, HOUSE_UPGRADE.price) :
       original?.cut ? priceOf({pieces:[original]}) :
       kind === 'post' && !b.parent ? times(PRICE.post, postShare(b.dims[1])) :
-      original?.tree || original?.sling ? priceOf({pieces:[original]}) : PRICE[kind];
+      original?.tree || original?.sling || (original?.rise && !b.parent) ? priceOf({pieces:[original]}) : PRICE[kind];
     if (fresh) this.refund(cost); else if (!isWreck(b.id)) this.gain(times(cost, REFUND * (1 - b.wear) * (b.parent ? this.share(b) : 1))); S.emit('salvage', id, `${label(id)} was taken down`, S.pos(b)); this.drop(b); S.refresh();
+  }
+  /** Puts stairs of another height where these ones stand. More steps cost what they add. Fewer give back as much as selling them would. */
+  private restep(id: string, piece: Piece) {
+    const S = this.sim, b = S.body(id), now = S.survey('live'), was = now.pieces.find(p => p.id === id), n = piece.rise ?? 6; if (S.result || !b || b.gone || b.side === 'raid' || !was) return;
+    if (was.kind !== 'stairs' || was.cut || piece.kind !== 'stairs' || piece.cut || !Number.isInteger(n) || n < RISE.min || n > RISE.max || S.body(piece.id)) return this.no('These stairs cannot be changed');
+    if (this.ownsTrapPart(id)) return this.no('Wait for the raid to end before changing this trap');
+    if (b.wear > 0.03 || b.fire > 0.02) return this.no('Repair the stairs first');
+    if (now.fastenings.some(f => fasteningMembers(f).includes(id))) return this.no('Untie the stairs first');
+    const e = placementError(piece, now.pieces.filter(p => p.id !== id), S.s, now.rubble) ?? this.crowded(piece); if (e) return this.no(e, [piece.x, piece.y, piece.z]);
+    const more = (PRICE.stairs.wood ?? 0) * (riseShare(piece) - riseShare(was)), bought = this.bought.get(id), fresh = this.fullRefund(b);
+    if (more > 0 ? !this.pay({ wood: more }) : false) return;
+    if (more < 0) { if (fresh) this.refund({ wood: -more }); else this.gain({ wood: -more * REFUND }); }
+    this.drop(b); S.raise(piece); this.bought.delete(id); if (fresh && bought !== undefined) this.bought.set(piece.id, bought);
+    this.s.used.stairs = Math.max(this.s.used.stairs ?? 0, +piece.id.split('-')[1]); S.built([piece], []);
+    const kept = this.s.castle?.pieces, at = kept?.findIndex(p => p.id === id) ?? -1; if (kept && at >= 0) kept[at] = piece;
+    S.emit('built', piece.id, `${label(piece.id)} went up`, [piece.x, piece.y, piece.z]); this.clear([piece]); S.refresh(); this.assign();
   }
   /** How much of a whole piece a broken part is. */
   private share(b: Body) {
@@ -541,7 +569,7 @@ export class Realm {
   private drop(b: Body) { const p = this.places.get(b.id); if (p) this.close(p); delete this.s.repairs![b.id]; this.jams.delete(b.id); this.sim.discard(b); }
   costToMend(b: Body): Price { const k = b.type as Kind;
     const original = this.sim.bp.pieces.find(p=>p.id===b.id);
-    if(original?.cut) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
+    if(original?.cut || original?.rise) return b.wear > .02 ? times(materialPrice(original),b.wear*.6) : {};
     return PRICE[k] && b.wear > 0.02 ? times(PRICE[k], b.wear * 0.6 * (k === 'post' ? postShare(b.dims[1]) : 1)) : {}; }
   private mend(id: string | null) {
     const S = this.sim;
@@ -745,8 +773,11 @@ export class Realm {
     const S = this.sim, s = this.s; if (S.result) return; s.time += 1 / HZ; s.next -= 1 / HZ; this.weather();
     if (s.next <= 0) this.wave(); if (this.show && S.tick === this.show.at) S.units.war.feint(this.show.side); if (S.tick % 12 === 5 && this.pendingRaiders) this.admit();
   }
+  /** A raid is on, and whoever learns something in it is honoured once it is over. */
+  private manned = false;
   after() {
     const S = this.sim, t = S.tick, s = this.s; if (S.result) return;
+    if (this.manned && t % 6 === 0 && !this.fighting()) { this.manned = false; S.units.honours(); }
     if(s.raidPattern&&t%6===0&&!this.fighting())this.finishRaid();
     if (this.folds.length) this.folds = this.folds.filter(f => { if (!f.b.gone && t >= f.at) f.go(); return !f.b.gone && t < f.at; });
     if (t % 15 === 3) this.watch();
@@ -1036,7 +1067,7 @@ export class Realm {
     });
     s.castle = { pieces, ties };
     const fresh = joining(s.army ?? 'classic', w.n, true);
-    rearm(S.units); S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
+    rearm(S.units); this.manned = true; S.emit('wave', 'bell', `Wave ${w.n}${w.big ? ', a large one' : ''}${fresh && '. ' + fresh}`, [0, 0, S.s.entry.z0], { power: size });
   }
   private get pendingRaiders() { return this.queue.length + (this.s.zombieReserve ?? 0); }
   private admit() {
@@ -1185,7 +1216,7 @@ export class Realm {
   private carry(u: Person) {
     const S = this.sim, U = S.units, due = (S.tick + u.i) % 30 === 0, good = u.mem.good as Good; let to = this.places.get(u.mem.drop as string); if (!to || due) { to = this.depot(u.x, u.z) ?? undefined; u.mem.drop = to?.b.id ?? null; }
     if (S.tick < Number(u.mem.lift)) { U.root(u); u.pose = ANIM.carry; u.face = null; U.note(u, 'work', `Picking up ${good}`); return; }
-    const B = S.s.bell, dest: V3 = to ? this.door(to.b, u.i) : [B[0], 0, B[2] + 1.4], why = `Carrying ${good} to ${to ? label(to.b.id) : 'the bell'}`, r = to ? 0.7 : 1.1; u.mem.at = null; u.mem.job = ''; u.face = null; u.pose = ANIM.carry; u.slow = 0.86;
+    const B = S.s.bell, dest: V3 = to ? this.door(to.b, u.i) : [B[0], 0, B[2] + 1.4], why = `Carrying ${good} to ${to ? label(to.b.id) : 'the bell'}`, r = to ? 0.7 : 1.1; u.mem.at = null; u.mem.job = ''; u.face = null; u.pose = ANIM.carry; u.slow = u.equipment === 'villager' ? .86 * 1.25 : .86;
     if (Math.hypot(u.x - dest[0], u.z - dest[2]) > r) { U.go(u, { x: dest[0], z: dest[2], r: r * 0.6, why }, { map: S.nav.homeDanger, fear: 1 }); U.note(u, 'return', why); return; }
     const n = Number(u.mem.load); U.go(u, null); this.gain({ [good]: n }); u.mem.load = 0; this.dirty = true; S.emit('delivered', u.id, `Set down ${Math.round(n)} ${good}`, dest, { other: to?.b.id ?? 'bell', power: n });
   }

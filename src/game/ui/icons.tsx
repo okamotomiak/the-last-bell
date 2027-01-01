@@ -1,5 +1,5 @@
 import { isInfernalKind } from '../../sim/roster.ts';
-import { buildPicture, subjectPicture } from '../portraits.ts';
+import { buildPicture, categoryPicture, subjectPicture } from '../portraits.ts';
 import type { CSSProperties } from 'react';
 
 // Rows in the shared woodcut sheet. Percentage offsets measure the distance
@@ -21,7 +21,7 @@ cuts.forEach((row, y) => row.forEach((name, x) => {
   positions.set(name, `${100 * x / (row.length - 1)}% ${100 * y / (cuts.length - 1)}%`);
 }));
 
-for (const [key, source] of [['longbow', 'archer'], ['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['bastion', 'tower'], ['necromancer', 'bell'], ['volley', 'ballista'], ['vanguard', 'axeman'], ['demolitionist', 'fire'], ['sand', 'quarry'], ['moat', 'pit'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
+for (const [key, source] of [['longbow', 'archer'], ['pikeman', 'guard'], ['sapper', 'hammer'], ['stealthGrappler', 'footman'], ['mountedArcher', 'bowman'], ['powderGoblin', 'fire'], ['siegeGiant', 'rock'], ['bastion', 'tower'], ['necromancer', 'bell'], ['volley', 'ballista'], ['vanguard', 'axeman'], ['demolitionist', 'fire'], ['mountainMage', 'rock'], ['sand', 'quarry'], ['moat', 'pit'], ['merlon', 'post'], ['timberWall', 'brace'], ['woodCrenels', 'gate'], ['stoneCrenels', 'hold'], ['watchtower', 'tower'], ['warg', 'sally'], ['orc', 'axeman'], ['orcbow', 'bowman'], ['zombie', 'people'], ['troll', 'hammer'], ['golem', 'stone']]) {
   positions.set(key, positions.get(source) ?? positions.get('footman')!);
 }
 
@@ -77,7 +77,7 @@ export function UnitIcon({ n, size }: { n: string; size: number }) {
 export const BuildIcon = ({ n, size = 48 }: { n: string; size?: number }) =>
   <img className="build-icon" src={buildPicture(n)} alt="" width={size} height={size} draggable={false} />;
 export const CategorySymbol = ({ name }: { name: string }) =>
-  <img className="category-symbol" src={`/ui/categories/${name}.webp`} alt="" width={36} height={36} draggable={false} />;
+  <img className="category-symbol" src={categoryPicture(name)} alt="" width={36} height={36} draggable={false} />;
 export function DifficultyIcon({ level }: { level: 'easy' | 'normal' | 'hard' }) {
   return <Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[level]} size={34} />;
 }

@@ -6,7 +6,7 @@ import {
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
 
 import type { BuildingSupplies } from '../sim/village.ts';
-import { previewTrap, type TrapPlan } from './trapPlans.ts';
+import { footOf, previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
 import { stoneFloors } from '../sim/village.ts';
@@ -20,21 +20,23 @@ export const isUnitTool = (t: Tool): t is FieldKind => Object.hasOwn(UNIT_SPEC, 
 export const isPlacing = (t: Tool) => isPieceTool(t) || isUnitTool(t) || t === 'arch' || isBuild(t);
 
 /** What the cursor is over. n is the face normal, id the piece or defender, or null for land. */
+import { climb } from './stairs.ts';
 export interface Aim { x: number; y: number; z: number; n: V3; id: string | null }
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall of so many posts. */
-export interface Wall { arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
+type CopiedShape = Pick<Piece, 'kind' | 'cut' | 'sawn' | 'pitch' | 'spikes' | 'rim' | 'slate'>;
+export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; posts: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
 export const WALL: Wall = { wide: 1, high: 1, posts: 4, braces: true, deck: false, steps: 0 };
-/** Steps for stairs: as chosen, or as many as reach a top this high, or a standard flight. */
-const stepsFor = (b: Brush, top?: number) => b.wall?.steps || (top === undefined ? 6 : Math.min(RISE.max, Math.max(RISE.min, Math.round(top / RISE.step))));
+/** Steps for stairs away from any wall: as chosen, or a standard flight. */
+const stepsFor = (b: Brush) => b.wall?.steps || 6;
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
-export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** how high the pointer was: floors well above that are not in the way */ on?: number }
-export interface Ghost { mortared?: boolean; assembly?: { base: Blueprint; next: Blueprint }; piece?: Piece; unit?: Unit; error: string | null }
+export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** why nothing fits here */ error?: string; /** how high the pointer was: floors well above that are not in the way */ on?: number }
+export interface Ghost { mortared?: boolean; assembly?: { base: Blueprint; next: Blueprint; copied?: boolean }; piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
 /** Half width and depth on the ground. */
-const ext = (kind: Kind, yaw: number, roll = 0): [number, number] => { const h = aabbHalf(obb({ kind, x: 0, y: 0, z: 0, yaw, roll })); return [h[0], h[2]]; };
+const ext = (kind: Kind, yaw: number, roll = 0, shape?: CopiedShape): [number, number] => { const h = aabbHalf(obb({ ...shape, kind, x: 0, y: 0, z: 0, yaw, roll })); return [h[0], h[2]]; };
 /** Ground grid in metres, and how far a piece is pulled to line up with another one. */
 export const GRID = 0.25; const PULL = 0.3;
 /** Yards whose walls may run into the bank at the sides, and whether something this wide at x already meets it. */
@@ -48,15 +50,15 @@ const steps = (sc: Scenario, from: Spot, to: Spot, half: number, pitch: number, 
 /** An end this close to the bank is drawn to it: anyone could squeeze through what is left. */
 const SQUEEZE = 0.8;
 /** Lines a piece up: flush against rock and neighbours, then in line with them at their own spacing, then on the ground grid. Slides in at the edge of the yard. */
-export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: Piece[], sc: Scenario, skip?: string, roll = 0, free = false): [number, number] {
+export function snapped(kind: Kind, yaw: number, x: number, z: number, pieces: Piece[], sc: Scenario, skip?: string, roll = 0, free = false, shape?: CopiedShape): [number, number] {
   if (kind === 'moat') { // in line with the water that is there, or it would not join up. The first one goes in the middle, so that a row reaches both sides alike
     const s = SPEC.moat.pitch, by = pieces.filter(p => p.kind === 'moat' && p.id !== skip && Math.hypot(p.x - x, p.z - z) < 9).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0], cx = by?.x ?? (sc.build.x0 + sc.build.x1) / 2;
     return [r3(cx + grid(x - cx, s)), r3(by ? by.z + grid(z - by.z, s) : grid(z, 0.5))];
   }
-  if (free) return [r3(grid(x, 0.01)), r3(grid(z, 0.01))]; const h = ext(kind, yaw, roll), at = [x, z], out = [grid(x, GRID), grid(z, GRID)], near = [PULL, PULL], trap = isTrap(kind);
+  if (free) return [r3(grid(x, 0.01)), r3(grid(z, 0.01))]; const h = ext(kind, yaw, roll, shape), at = [x, z], out = [grid(x, GRID), grid(z, GRID)], near = [PULL, PULL], trap = isTrap(kind);
   const pull = (i: number, c: number, weak = 0) => { const d = Math.abs(c - at[i]) + weak; if (d < near[i]) { near[i] = d; out[i] = c; } };
   for (const p of pieces) {
-    if (p.id === skip || isTrap(p.kind) !== trap) continue; const q = ext(p.kind, p.yaw, p.roll), c = [p.x, p.z];
+    if (p.id === skip || isTrap(p.kind) !== trap) continue; const q = ext(p.kind, p.yaw, p.roll, p), c = [p.x, p.z];
     for (const i of [0, 1]) {
       const j = 1 - i, away = Math.abs(c[j] - at[j]); if (Math.abs(c[i] - at[i]) > 4 || away > 6) continue; pull(i, c[i], away * 0.015); if (away > q[j] + h[j] + 0.1) continue;
       for (const s of [-1, 1]) { pull(i, c[i] + s * (q[i] + h[i] + 0.01)); if (kind === 'post' && p.kind === 'post') pull(i, c[i] + s * SPEC.post.pitch); }
@@ -79,22 +81,6 @@ function lean(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
   for (let t = 2.2; t > 0; t -= 0.02) { const p: Piece = { id: '', kind: 'brace', x: x0 + nx * t, y: 0, z: z0 + nz * t, yaw, roll }; p.y = restY(p, [], sc.terrain); const q = obb(p); if (near.some(o => overlaps(q, o))) break; best = { x: r3(p.x), z: r3(p.z), yaw, roll }; if (near.some(o => touch(q, o))) break; }
   return best;
 }
-/** Stairs slide in from the side you point at until their top step meets the wall or the edge of the deck. */
-function climb(b: Brush, a: Aim, hit: Piece, sc: Scenario, all: Piece[]): Spot {
-  const o = obb(hit); let n = a.n; if (Math.abs(n[1]) > 0.5) { let most = -1; for (const i of [0, 2] as const) { const k = (a.x - o.c[0]) * o.ax[i][0] + (a.z - o.c[2]) * o.ax[i][2], e = 1 - Math.max(0, o.h[i] - Math.abs(k)); if (e > most) { most = e; n = o.ax[i].map(v => v * (k < 0 ? -1 : 1)) as V3; } } }
-  const L = Math.hypot(n[0], n[2]) || 1, nx = n[0] / L, nz = n[2] / L, yaw = (deg(Math.atan2(-nx, -nz)) + b.yaw) % 360, kind = b.tool as Kind, turn = Math.abs(nx) > 0.9 || Math.abs(nz) > 0.9, x0 = turn && Math.abs(nx) < 0.5 && !b.free ? grid(a.x) : a.x, z0 = turn && Math.abs(nz) < 0.5 && !b.free ? grid(a.z) : a.z;
-  const top = o.c[1] + aabbHalf(o)[1], ground = surfaceAt(x0, z0, [], sc.terrain), deck = kind === 'stairs' ? surfaceAt(x0 + nx * 1.2, z0 + nz * 1.2, all, sc.terrain, 0.12, top - RISE.min * RISE.step + 0.05) : ground;
-  const land = (base: number): Spot => {
-  const rise = kind === 'stairs' ? stepsFor(b, top - base) : undefined, high = base + (rise ?? 6) * RISE.step;
-  const flat = (p: Piece) => { const q = obb(p); return { ...q, c: [q.c[0], 0, q.c[2]] as V3, h: [q.h[0], 1, q.h[2]] as V3 }; }, near = all.filter(p => !isTrap(p.kind) && p.kind !== 'brace' && Math.hypot(p.x - hit.x, p.z - hit.z) < 5 && p.y + aabbHalf(obb(p))[1] > base + 0.02 && p.y - aabbHalf(obb(p))[1] < Math.max(high, top) - 0.02).map(flat); let best = { x: x0, z: z0 };
-  for (let t = 3; t > -1; t -= 0.02) { const p = { x: x0 + nx * t, z: z0 + nz * t }, q = flat({ id: '', kind, ...p, y: 0, yaw, rise }); if (near.some(o => overlaps(q, o))) break; best = p; }
-  return { x: r3(best.x), z: r3(best.z), yaw, roll: 0, rise, ...(base > ground + 0.03 && { on: base }) };
-  };
-  // from the floor in front of it where that has room for all of the stairs, else from the ground
-  if (deck > ground + 0.95) { const s = land(deck), p: Piece = { id: '', kind, x: s.x, z: s.z, yaw: s.yaw, y: 0, rise: s.rise }; p.y = deck + sizeOf(p)[1] / 2; if (footing(p, all, sc.terrain)) return s; }
-  return land(ground);
-}
-
 function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, yaw: number): Spot | null {
   const terrain = !hit && sc.terrain.find(t => rampart(t) && [a.x, a.y, a.z].every((v, i) => Math.abs(v - t.c[i]) <= t.h[i] + 0.002));
   const wall = hit && rackSupport(hit.kind) ? obb(hit) : terrain ? boxObb(terrain) : null;
@@ -149,7 +135,24 @@ export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: st
   const hit = a.id ? bp.pieces.find(p => p.id === a.id) : undefined, on = hit && Math.abs(a.n[1]) < 0.5 ? Math.max(a.y, hit.y + aabbHalf(obb(hit))[1]) : a.y;
   return within(bp.pieces, on).length < bp.pieces.length ? { ...s, on } : s;
 }
+/** A copied group lines up as one block with what is beside it. Over something it could stand on, its feet go square on that. */
+function copySpot(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, plan: YardCopy): Spot {
+  const c = Math.cos(rad(b.yaw)), s = Math.sin(rad(b.yaw)), hit = a.id ? bp.pieces.find(p => p.id === a.id) : undefined, side = Math.abs(a.n[1]) < 0.5, feet = footOf(plan.pieces), at = (x: number, z: number): Spot => ({ x: r3(x), z: r3(z), yaw: b.yaw, roll: 0 });
+  const all = plan.pieces.map(p => { const h = aabbHalf(obb(p)); return [p.x - h[0], p.x + h[0], p.z - h[2], p.z + h[2]]; }), size: V3 = [0, 1, 0]; for (const i of [0, 2]) size[i] = r3(Math.max(...all.map(v => v[i + 1])) - Math.min(...all.map(v => v[i])));
+  let { x, z } = a;
+  // timber that lies flat goes on top of a post aimed at anywhere, anything else in front of what it is aimed at
+  if (hit && side) { if (hit.kind === 'post' && feet.every(p => p.kind === 'beam' || p.kind === 'plank')) { x = hit.x; z = hit.z; } else { const h = aabbHalf(obb({ kind: 'plank', cut: size, x: 0, y: 0, z: 0, yaw: b.yaw })); x += a.n[0] * h[0]; z += a.n[2] * h[2]; } }
+  if (b.free) return at(x, z);
+  if (plan.pieces.every(p => isTrap(p.kind))) return at(grid(x, GRID), grid(z, GRID));
+  const [sx, sz] = snapped('plank', b.yaw, x, z, bp.pieces, sc, undefined, 0, false, { kind: 'plank', cut: size }), out = [sx, sz];
+  if (hit && b.lift >= 0) {
+    const under = bp.pieces.filter(p => !isTrap(p.kind) && p.kind !== 'roof' && p.kind !== 'brace' && Math.abs(p.y + aabbHalf(obb(p))[1] - (side ? hit.y + aabbHalf(obb(hit))[1] : a.y)) < 0.04).map(p => ({ c: [p.x, p.z], h: aabbHalf(obb(p)) })), near = [PULL, PULL], from = [x, z];
+    for (const p of feet) { const o = [p.x * c + p.z * s, p.z * c - p.x * s], h = aabbHalf(obb({ ...p, yaw: p.yaw + b.yaw })); for (const u of under) { const d = [0, 1].map(i => u.c[i] - o[i] - from[i]); if ([0, 1].some(i => Math.abs(d[i]) > u.h[i * 2] + h[i * 2])) continue; for (const i of [0, 1]) if (Math.abs(d[i]) < near[i]) { near[i] = Math.abs(d[i]); out[i] = from[i] + d[i]; } } }
+  }
+  return at(out[0], out[1]);
+}
 function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
+  if (b.tool === 'logroll' && b.wall?.plan instanceof YardCopy) return copySpot(b, a, bp, sc, b.wall.plan);
   if (b.tool === 'logroll' && (b.wall?.swing || b.wall?.plan || b.wall?.deadfall))
     return {x: b.free ? a.x : grid(a.x, GRID), z: b.free ? a.z : grid(a.z, GRID), yaw:b.yaw, roll:0};
   const hit = a.id ? bp.pieces.find(p => p.id === a.id && p.id !== skip) : undefined, side = Math.abs(a.n[1]) < 0.5, roll = b.roll ?? 0;
@@ -170,9 +173,9 @@ function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): S
     return { x, z, yaw: b.yaw, roll: 0 };
   }
   if (b.tool === 'arch') { const [x, z] = snapped('stone', b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free); return { x, z, yaw: b.yaw, roll: 0 }; }
-  const kind = b.tool as Kind, wood = kind === 'beam' || kind === 'plank';
-  if (kind === 'brace') { if (hit && side && !isTrap(hit.kind)) return lean(b, a, hit, sc, bp.pieces); const r = b.roll ?? 45, [x, z] = snapped(kind, b.yaw, a.x, a.z, bp.pieces, sc, skip, r, b.free); return { x, z, yaw: b.yaw, roll: r }; }
-  if (isStairs(kind) && hit && !isTrap(hit.kind) && !isStairs(hit.kind)) return climb(b, a, hit, sc, bp.pieces);
+  const kind = b.tool as Kind, shape = b.wall?.shape?.kind === kind ? b.wall.shape : undefined, wood = kind === 'beam' || kind === 'plank';
+  if (kind === 'brace') { if (!shape && hit && side && !isTrap(hit.kind)) return lean(b, a, hit, sc, bp.pieces); const r = b.roll ?? 45, [x, z] = snapped(kind, b.yaw, a.x, a.z, bp.pieces, sc, skip, r, b.free, shape); return { x, z, yaw: b.yaw, roll: r }; }
+  if (isStairs(kind)) { const fit = climb(b, a, hit, bp, sc); if (fit) return fit; }
   if (kind === 'bridge') for (const near of waterOf(sc, bp.pieces)) if (inRect(near, a.x, a.z, 1.2)) {
     // over every section that joins on, from bank to bank
     const m = 'id' in near ? acrossWater(waterOf(sc, bp.pieces), Math.min(near.x1, Math.max(near.x0, a.x)), Math.min(near.z1, Math.max(near.z0, a.z)))! : near;
@@ -182,13 +185,13 @@ function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): S
   // a beam or deck aimed anywhere on a post goes on its top
   if (hit && wood && hit.kind === 'post') {
     // the post already carries the end of one: carry on from there instead of stacking a second on top
-    const e = ext(kind, b.yaw), i = e[0] > e[1] ? 0 : 1, at = [hit.x, hit.z], q = e[0] === e[1] ? undefined : bp.pieces.find(p => p.kind === kind && (p.yaw - b.yaw) % 180 === 0 && Math.abs([p.x, p.z][1 - i] - at[1 - i]) < 0.3 && Math.abs([p.x, p.z][i] - at[i]) < e[i] + 0.2), d = q ? at[i] - [q.x, q.z][i] : 0;
+    const e = ext(kind, b.yaw, roll, shape), i = e[0] > e[1] ? 0 : 1, at = [hit.x, hit.z], q = e[0] === e[1] ? undefined : bp.pieces.find(p => p.kind === kind && (p.yaw - b.yaw) % 180 === 0 && Math.abs([p.x, p.z][1 - i] - at[1 - i]) < 0.3 && Math.abs([p.x, p.z][i] - at[i]) < e[i] + 0.2), d = q ? at[i] - [q.x, q.z][i] : 0;
     if (q && Math.abs(d) > e[i] - 0.6) at[i] = [q.x, q.z][i] + Math.sign(d) * 2 * e[i];
     // near the edge it slides in until it fits, still resting on the post
-    const B = sc.build, lo = [B.x0, B.z0][i] + e[i], hi = [B.x1, B.z1][i] - e[i]; if (lo < hi && e[0] !== e[1]) at[i] = Math.min(hi, Math.max(lo, at[i])); return { x: r3(at[0]), z: r3(at[1]), yaw: b.yaw, roll: 0 };
+    const B = sc.build, lo = [B.x0, B.z0][i] + e[i], hi = [B.x1, B.z1][i] - e[i]; if (lo < hi && e[0] !== e[1]) at[i] = Math.min(hi, Math.max(lo, at[i])); return { x: r3(at[0]), z: r3(at[1]), yaw: b.yaw, roll: shape ? roll : 0 };
   }
-  let { x, z } = a; if (side && !(wood && hit && hit.kind === 'beam')) { const e = ext(kind, b.yaw, roll); x += a.n[0] * e[0]; z += a.n[2] * e[1]; }
-  const [sx, sz] = snapped(kind, b.yaw, x, z, bp.pieces, sc, skip, roll, b.free); return { x: sx, z: sz, yaw: b.yaw, roll: kind === 'wedge' ? roll : 0 };
+  let { x, z } = a; if (side && !(wood && hit && hit.kind === 'beam')) { const e = ext(kind, b.yaw, roll, shape); x += a.n[0] * e[0]; z += a.n[2] * e[1]; }
+  const [sx, sz] = snapped(kind, b.yaw, x, z, bp.pieces, sc, skip, roll, b.free, shape); return { x: sx, z: sz, yaw: b.yaw, roll: shape || kind === 'wedge' ? roll : 0 };
 }
 /** One thing for a click, a row for a drag, a course for a dragged rectangle of stones. */
 /** Lift below zero means under: the piece goes beneath what it would rest on, onto whatever is under that. */
@@ -199,9 +202,9 @@ export function restUnder(p: Piece, all: Piece[], terrain: Scenario['terrain']):
 }
 export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
   if (b.tool === 'logroll' && b.wall?.plan) {
-    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc, b.supplies);
+    const {ghosts, next, error} = previewTrap(b.wall.plan, to, bp, sc, b.supplies, { on: to.on, lift: b.lift, kind: b.fastenWith });
     if (!ghosts.length) return [{error: error || 'Invalid trap blueprint'}];
-    if (!error) ghosts[0].assembly = { base: bp, next };
+    if (!error) ghosts[0].assembly = { base: bp, next, copied: b.wall.plan instanceof YardCopy };
     return ghosts;
   }
   if (b.tool === 'logroll' && b.wall?.deadfall) {
@@ -273,7 +276,8 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
     return out;
   }
   if (!isPieceTool(b.tool)) return out;
-  const kind = b.tool, ball = b.wall?.round && canRound({ kind }) ? roundStone({ id: '', kind, x: 0, y: 0, z: 0, yaw: 0 }).cut : undefined, e = ball ? [ball[0] / 2, ball[0] / 2] : ext(kind, from.yaw, from.roll), px = kind === 'post' || kind === 'moat' ? SPEC[kind].pitch : e[0] * 2 + 0.02, pz = kind === 'post' || kind === 'moat' ? SPEC[kind].pitch : e[1] * 2 + 0.02, spots: [number, number][] = [];
+  const kind = b.tool, shape = b.wall?.shape?.kind === kind ? b.wall.shape : undefined;
+  const ball = b.wall?.round && canRound({ kind }) ? shape?.cut ?? roundStone({ id: '', kind, x: 0, y: 0, z: 0, yaw: 0 }).cut : undefined, e = ball ? [ball[0] / 2, ball[0] / 2] : ext(kind, from.yaw, from.roll, shape), px = kind === 'post' || kind === 'moat' ? SPEC[kind].pitch : e[0] * 2 + 0.02, pz = kind === 'post' || kind === 'moat' ? SPEC[kind].pitch : e[1] * 2 + 0.02, spots: [number, number][] = [];
   if (kind === 'moat') { const nx = Math.min(24, Math.round(Math.abs(dx) / px)), nz = Math.min(24, Math.round(Math.abs(dz) / pz)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) spots.push([from.x + Math.sign(dx) * i * px, from.z + Math.sign(dz) * j * pz]); }
   else if (kind === 'stone' || kind === 'block') { const nx = Math.min(24, steps(sc, from, { ...to, z: from.z }, e[0], px, 0.35)), nz = Math.min(24, Math.floor(Math.abs(dz) / pz + 0.35)); for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) spots.push([from.x + Math.sign(dx) * i * px, from.z + Math.sign(dz) * j * pz]); }
   else if (kind === 'bridge' || kind === 'wedge') spots.push([from.x, from.z]);
@@ -285,11 +289,11 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   }
   const all = [...bp.pieces]; let n = +nextId(kind, all).split('-')[1];
   for (const [x, z] of spots) {
-    const piece: Piece = { id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw };
+    const piece: Piece = { ...(shape && structuredClone(shape)), id: `${kind}-${n}`, kind, x: r3(x), y: 0, z: r3(z), yaw: from.yaw };
     if (kind === 'post' && b.wall?.postHeight && b.wall.postHeight !== SPEC.post.size[1]) piece.postHeight = b.wall.postHeight;
     if (ball) { piece.cut = [...ball]; piece.round = true; }
     if (from.roll) piece.roll = from.roll; if (kind === 'stairs') { const r = from.rise ?? stepsFor(b); if (r !== 6) piece.rise = r; } if (kind === 'moat') { piece.yaw = 0; piece.y = SPEC.moat.size[1] / 2; } else piece.y = r3(under && !isTrap(kind) ? restUnder(piece, within(all, from.on), sc.terrain) : restY(piece, within(all, from.on), sc.terrain) + (isTrap(kind) ? 0 : b.lift));
-    const error = placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
+    const error = from.error ?? placementError(piece, all, sc, bp.rubble); out.push({ piece, error }); if (!error) { all.push(piece); n++; }
   }
   return out;
 }

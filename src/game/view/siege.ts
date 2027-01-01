@@ -4,6 +4,9 @@ import { suspension, WheelTrack } from './axles.ts';
 import * as T from 'three';
 import { loader } from './gltf.ts';
 import { Batch } from './batch.ts';
+import { Reach } from './cull.ts';
+import { chooses, lend, print } from './yardLod.ts';
+import { lists } from './lod.ts';
 import { animate } from './actors.ts';
 import { depth, modelMaterial } from './material.ts';
 import { Breakaway, loadPhysics, type Segment, type Fragment } from './wreck.ts';
@@ -30,6 +33,9 @@ const point = V(),
   local = M(),
   identity = M();
 const none = new T.Matrix4().makeScale(0, 0, 0);
+const box = new T.Box3(),
+  part = new T.Box3(),
+  around = new T.Box3();
 const track = new Float32Array(POSE),
   prior = new Float32Array(POSE);
 const smooth = T.MathUtils.smoothstep;
@@ -148,6 +154,8 @@ export class SiegeBatch extends Batch {
   private generation = 0;
   private record?: Recording;
   private falls = new Map<SimEvent, Fall>();
+  /** Around every part of each engine, wherever it has come to lie. */
+  private reach = new Reach();
   type: SiegeKind;
   /** The measures of a siege tower, which comes in several heights. */
   readonly look?: TowerLook;
@@ -164,7 +172,8 @@ export class SiegeBatch extends Batch {
     this.requested = true;
     const id = this.generation;
     try {
-      const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + (this.look?.model ?? this.type) + '.glb'), loadPhysics()]);
+      const model = this.look?.model ?? this.type;
+      const [asset, R] = await Promise.all([loader.loadAsync('/siege/' + model + '.glb'), loadPhysics(), lists('siege/' + model)]);
       const part = asset.scene.children[0] as T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
       const { geometry: g, material: surface } = part;
       if (id !== this.generation) {
@@ -200,16 +209,26 @@ export class SiegeBatch extends Batch {
       g.setAttribute('aCol', new T.BufferAttribute(tone, 3));
       g.setAttribute('aOff', new T.BufferAttribute(new Float32Array(3 * n), 3));
       g.addGroup(0, g.index.count, 0);
+      const of = print(g),
+        [view, cast] = await Promise.all(['view ', 'cast '].map((k) => lists('siege/' + model, k + of)));
+      if (view && cast) lend(g, view.lists, cast.lists);
+      if (id !== this.generation) {
+        g.dispose();
+        disposeSurface(surface);
+        return;
+      }
       // Keep the tower's baked relief and iron finish, and the old finish on plain engines.
       surface.side = T.DoubleSide;
       if (!surface.roughnessMap) surface.roughness = 0.8;
       this.surface = surface;
-      animate(modelMaterial(surface), this.texture, false);
+      animate(modelMaterial(surface), this.texture, false, false);
       this.shadow.onBeforeCompile = depth.onBeforeCompile;
-      animate(this.shadow, this.texture, true);
+      animate(this.shadow, this.texture, true, false);
       this.mesh.customDepthMaterial = this.shadow;
-      this.install({ geometry: g, materials: [surface] });
-      g.dispose();
+      this.install({ geometry: g, materials: [surface] }, true);
+      this.mesh.boundingSphere = this.reach;
+      this.mesh.frustumCulled = true;
+      chooses(this.mesh, this.reach);
       for (const g of groups) this.matrices.set(g.label, M());
       this.R = R;
       this.segments = groups;
@@ -348,9 +367,35 @@ export class SiegeBatch extends Batch {
     for (const f of this.falls.values()) f.motion.dispose();
     this.falls.clear();
   }
+  private bounds() {
+    const { reach, segments, n } = this,
+      poses = this.texture.value.image.data as Float32Array;
+    if (reach.each.length < n * 4) reach.each = new Float32Array(n * 8);
+    reach.n = n;
+    reach.r = 0;
+    around.makeEmpty();
+    for (let i = 0; i < n; i++) {
+      box.makeEmpty();
+      for (const [j, { center, size: s }] of segments.entries()) {
+        base.fromArray(poses, (i * size + j) * 16);
+        const wide = base.getMaxScaleOnAxis();
+        if (wide) box.union(part.setFromCenterAndSize(point.copy(center).applyMatrix4(base), axis.setScalar(s.length() * wide)));
+      }
+      if (box.isEmpty()) box.expandByPoint(point.set(0, 0, 0));
+      box.getCenter(point).toArray(reach.each, i * 4);
+      reach.each[i * 4 + 3] = 1;
+      reach.r = Math.max(reach.r, box.getSize(axis).length() / 2);
+      around.union(box);
+    }
+    around.getCenter(reach.center);
+    // A blow shakes a machine a little beyond its parts.
+    reach.radius = around.getSize(axis).length() / 2 + 0.3;
+  }
   override end() {
     super.end();
-    if (this.n) this.texture.value.needsUpdate = true;
+    if (!this.n) return;
+    this.texture.value.needsUpdate = true;
+    if (this.segments.length) this.bounds();
   }
   override dispose() {
     this.clearFalls();

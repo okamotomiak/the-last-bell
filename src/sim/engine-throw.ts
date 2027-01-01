@@ -9,39 +9,44 @@ import { able, type Person } from './units.ts';
 import type { Part } from './wounds.ts';
 import { flank, heart, lies, vast } from './golem.ts';
 import type { Engine, Engines, Lane } from './engines.ts';
-import { evade } from './saddle.ts';
 import { ARROW, judged } from './shots.ts';
 import { FAN, HALT, HOLD, bowAt, order } from './volley.ts';
 import { duck } from './panic.ts';
 import { LOAD, cast, hookFor, table } from './trebuchet.ts';
 import { CLEAR, Siegecraft } from './siegecraft.ts';
 import { burrowed } from './sapping.ts';
+import { ROCK } from './craft.ts';
+import { isMage } from './mountain.ts';
 
 /** How a shot is laid: where it leaves, how fast, for how long it flies, and the kilos in a trebuchet's box. */
 interface Way { from: V3; vel: V3; T: number; load?: number }
 /** A chosen shot. The crew can still change its aim until release. */
-export interface Pick { who: string | null; to: V3; way: Way; noted: V3 }
+export interface Pick { who: string | null; to: V3; way: Way; marks?: V3[] }
 /** A trebuchet whose hook has been knocked off: the arm is on its way round, and nothing can call the stone back. */
 export interface Swinging { at: number; from: V3; vel: V3; mass: number; to: V3; T: number; who: string | null }
 interface Flying { b: Body; /** burning */ hot?: true; by: string; acc: V3; vel: V3; people: number; hit: number; through?: Set<string>; /** what the crew will see of it: how far it carried for how far it was meant to, and how far round it went */ saw?: { far: number; side: number } }
-interface Kit { cad: number; mass: number; /** ticks between choosing and loosing */ lead: number; /** the angle at which the arm meets its stop, or 0 for a flat shot */ pitch: number; /** a bolt's speed, or the most the ropes can give a stone */ speed: number; flat?: boolean; min: number; max: number; arc: number; /** how badly the crew judges a distance it has not tried */ eye: number; up: number; r: number }
+interface Kit { cad: number; mass: number; /** degrees per second */ turn: number; /** the angle at which the arm meets its stop, or 0 for a flat shot */ pitch: number; /** a bolt's speed, or the most the ropes can give a stone */ speed: number; flat?: boolean; min: number; max: number; arc: number; /** how badly the crew judges a distance it has not tried */ eye: number; up: number; r: number }
 const rad = Math.PI / 180;
 /** An iron head bites into a golem, so all of its force goes into the crack. A round stone glances off. */
 const BITE = 1.25;
 export const KIT: Partial<Record<EngineType, Kit>> = {
-  catapult: { cad: 8, mass: 140, lead: 60, pitch: 45, speed: 27, min: 4, max: 34, arc: 180, eye: 0.12, up: 1.3, r: 1.6 },
-  trebuchet: { cad: 16, mass: 340, lead: 24, pitch: 50, speed: 0, min: 8, max: 72, arc: 180, eye: 0.14, up: 2.3, r: 2.2 },
-  ballista: { cad: 6, mass: 18, lead: 100, pitch: 0, speed: 38, flat: true, min: 2, max: 40, arc: 180, eye: 0.08, up: 0.15, r: 0.7 },
-  mangonel: { cad: 9, mass: 60, lead: 45, pitch: 45, speed: 17, min: 9, max: 24, arc: 45, eye: 0.1, up: 1, r: 1.3 },
-  volley: { cad: 15, mass: 1, lead: 70, pitch: 0, speed: ARROW.speed, flat: true, min: 3, max: 24, arc: 25, eye: 0.08, up: 0.5, r: 1.6 },
+  catapult: { cad: 8, mass: 140, turn: 10, pitch: 45, speed: 27, min: 4, max: 34, arc: 180, eye: 0.12, up: 1.3, r: 1.6 },
+  trebuchet: { cad: 16, mass: 340, turn: 5, pitch: 50, speed: 0, min: 8, max: 72, arc: 180, eye: 0.14, up: 2.3, r: 2.2 },
+  ballista: { cad: 6, mass: 18, turn: 30, pitch: 0, speed: 38, flat: true, min: 2, max: 40, arc: 90, eye: 0.08, up: 0.15, r: 0.7 },
+  mangonel: { cad: 9, mass: 60, turn: 15, pitch: 45, speed: 17, min: 9, max: 24, arc: 45, eye: 0.1, up: 1, r: 1.3 },
+  volley: { cad: 15, mass: 1, turn: 35, pitch: 0, speed: ARROW.speed, flat: true, min: 3, max: 24, arc: 25, eye: 0.08, up: 0.5, r: 1.6 },
 };
 /** The raiders swing theirs right round by the shafts, and shoot from beyond the reach of archers. */
 export const RAID_VOLLEY: Kit = { ...KIT.volley!, arc: 180, max: 36 };
-export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, lead: 25, speed: 34, max: 26, arc: 50 };
+export const HOME_BALLISTA: Kit = { ...KIT.ballista!, cad: 7, speed: 34, max: 30 };
 /** A ballista's stock tips this far up and down on its stand, in degrees. */
 export const TIP = 15;
 /** What an engine of this side throws, how far and how far round. Nothing for one that does not throw. */
 export const kitOf = (type: string, side?: 'raid' | 'home') => side !== 'raid' && type === 'ballista' ? HOME_BALLISTA : side === 'raid' && type === 'volley' ? RAID_VOLLEY : KIT[type as EngineType];
+/** Raiders step out of the way of a shot this many ticks before it goes, not for all the time the engine is wound. */
+const ASIDE = 100;
+/** A crew that loses its mark in smoke holds the shot this many ticks, then unlocks and starts again. */
+const PATIENCE = 4 * HZ;
 /** How many ticks of a trebuchet's swing the picture gets. */
 const KEEP = 220;
 /** Shots without effect before a crew tries something else. */
@@ -83,22 +88,64 @@ export class Throw {
     // Leave a quarter metre for the carriage to settle and recoil.
     return distance >= K.min && distance <= K.max - 0.25 && !!this.lay(e, K, bell);
   }
+  /** Seconds until it is wound. */
+  private toWind(e: Engine, K: Kit) { return e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0; }
   private wind(): V3 { const w = this.S.weather.wind; return [w[0] * WIND, 0, w[1] * WIND]; }
+
+  // Turn before winding. Refresh the mark during a long swing and once
+  // more at alignment. Only a locked shot goes into the firing lanes.
+  private train(e: Engine, K: Kit): Pick | null {
+    const S = this.S, step = K.turn * rad / HZ;
+    const at = S.pos(e.b), forward = rot(S.rotation(e.b), [0, 0, 1]);
+    const yaw = Math.atan2(forward[0], forward[2]), current = e.traverse ?? 0;
+    const bearing = (p: V3) => wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw);
+    // Full-circle mounts can cross the back seam. Limited mounts turn through the front.
+    const delta = (p: V3) => K.arc === 180 ? wrap(bearing(p) - current) : bearing(p) - current;
+    if (!e.training || (S.tick + e.i) % 12 === 0 || Math.abs(delta(e.training.to)) <= step) {
+      e.training = this.choose(e, K, bearing);
+      if (!e.training) { e.next = S.tick + 20; return null; }
+    }
+    const remaining = delta(e.training.to);
+    e.traverse = current + clamp(remaining, -step, step);
+    if (Math.abs(remaining) > step) return null;
+    const locked = e.training;
+    e.training = null;
+    return locked;
+  }
 
   // ---- the working cycle ----
   work(e: Engine) {
-    const S = this.S, K = this.kit(e); if (this.E.lame(e)) { e.b.aux = 0; e.pick = e.burst = e.swinging = null; return; } if (e.swinging) return this.follow(e, K); if (e.burst) return this.ripple(e, K); if (e.spec?.shots?.length) return this.scripted(e, K);
+    const S = this.S, K = this.kit(e); if (this.E.lame(e)) { e.b.aux = 0; e.training = null; e.pick = e.burst = e.swinging = null; return; } if (e.swinging) return this.follow(e, K); if (e.burst) return this.ripple(e, K); if (e.spec?.shots?.length) return this.scripted(e, K);
     if (S.tick < SETTLE || !e.rate) { e.b.aux = clamp((e.work - 0.1) / 0.85, 0, 1); return; }
     const total = K.cad * HZ, left = (1 - e.work) * total;
-    if (left <= K.lead && !e.pick) {
-      if (S.tick < e.next) return; e.pick = this.choose(e, K); if (!e.pick) { e.next = S.tick + 20; return; } this.tell(e, e.pick, S.tick + Math.ceil(left / e.rate));
+    if (!e.pick) {
+      if (S.tick < e.next) return;
+      e.pick = this.train(e, K);
+      if (!e.pick) return;
+      if (e.type === 'volley') {
+        const point = e.pick.to;
+        e.pick.marks = Array.from({ length: FAN.bows }, (_, i) =>
+          this.laid(e, K, point, i, k => S.rand(e.i * 101 + 7, (e.shots + 1) * 64 + i * 5 + k)));
+      }
+      this.tell(e, e.pick, S.tick + Math.ceil(left / e.rate));
     }
     e.work = Math.min(1, e.work + e.rate / total); e.b.aux = clamp((e.work - 0.1) / 0.85, 0, 1);
     if (e.work < 1 || S.tick < e.next || !e.pick) return;
-    if (e.side === 'raid' && e.type !== 'volley' && this.crowded(e, K, e.pick.to)) { // own people in the way: wait a little, then look elsewhere
-      if (e.held++ < 240) return; e.held = 0; e.avoid = e.pick.to; const other = this.choose(e, K); e.avoid = null; if (other && !this.crowded(e, K, other.to)) { e.pick = other; e.next = S.tick + 45; this.tell(e, other, e.next); return; }
-    }
-    e.held = 0; this.loose(e, K, e.pick); e.pick = null;
+    // A stone crew can wait for friends to clear the lane, but cannot redirect a wound shot.
+    if (e.side === 'raid' && !K.flat && this.crowded(e, K, e.pick.to) && e.held++ < 240) return;
+    if (this.veiled(e, K, e.pick)) { if (++e.veil > PATIENCE) { e.held = e.veil = 0; e.work = 0; e.pick = null; } return; }
+    e.held = e.veil = 0;
+    this.loose(e, K, e.pick);
+    // Keep the lock if payment for the shot failed.
+    if (e.work < 1 || e.swinging || e.burst) e.pick = null;
+  }
+  /** Smoke hides the people it is locked on: from the bow of a flat engine, or for a thrower from everybody on its side. */
+  private veiled(e: Engine, K: Kit, k: Pick) {
+    const S = this.S, U = S.units, b = k.who ? S.body(k.who) : undefined; if (b && b.kind !== 'unit') return false;
+    if (K.flat) return S.shots.shrouded(add(S.pos(e.b), [0, e.b.dims[1] / 2 + K.up, 0]), k.to);
+    if (!b || (e.side === 'raid' && e.type === 'trebuchet')) return false; // the same exceptions as for choosing a mark
+    const eyes = U.list.filter(u => u.side === e.side && able(u) && u.state !== 'retreat'), mark: V3 = [k.to[0], k.to[1] + 0.3, k.to[2]];
+    return eyes.length > 0 && eyes.every(u => S.shots.shrouded(U.eye(u), mark));
   }
   /** Puzzle shots: exact target, exact moment, or not at all. */
   private scripted(e: Engine, K: Kit) {
@@ -110,12 +157,12 @@ export class Throw {
     }
     if (e.rate && next < Infinity) { const span = Math.min(K.cad * HZ, next - prev) * 0.85; e.b.aux = clamp(1 - (next - S.tick - 4) / span, 0, 1); }
   }
-  private tell(e: Engine, k: Pick, fireAt: number) { k.noted = k.to; this.S.aim({ tick: this.S.tick, id: e.id, fireAt, from: k.way.from, target: k.to, flight: k.way.T, side: e.side }); }
+  private tell(e: Engine, k: Pick, fireAt: number) { this.S.aim({ tick: this.S.tick, id: e.id, fireAt, from: k.way.from, target: k.to, flight: k.way.T, side: e.side }); }
   /** Every stone it was given has been thrown. */
   spent(e: Engine) { const L = e.spec?.shots; return this.E.lame(e) || !!L?.length && L.every(s => tickOf(s.t) - Math.round(s.flight * HZ) < this.S.tick); }
   lanes(): Lane[] {
     const S = this.S, out = this.coming.filter(l => l.eta >= S.tick && this.E.find(l.id)); this.coming = out; const more: Lane[] = [];
-    for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.flat, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.way.T * HZ) }); }
+    for (const e of this.E.list) if (e.alive && e.pick && e.rate) { const K = this.kit(e); if (((1 - e.work) * K.cad * HZ) / e.rate > ASIDE) continue; more.push({ id: e.id, side: e.side, from: this.muzzle(e, e.pick.to), to: e.pick.to, r: K.r, flat: !!K.flat, eta: Math.round(Math.max(S.tick + ((1 - e.work) * K.cad * HZ) / e.rate, e.next) + e.pick.way.T * HZ) }); }
     return more.length ? [...out, ...more] : out;
   }
 
@@ -158,15 +205,28 @@ export class Throw {
   }
 
   // ---- choosing ----
-  private choose(e: Engine, K: Kit): Pick | null {
+  private choose(e: Engine, K: Kit, bearing: (p: V3) => number): Pick | null {
     const last = e.last ? this.S.body(e.last) : undefined; if (last && !isWooden(last) && isPiece(last) && dist(this.S.pos(last), last.home) < 0.3) e.baffled = Math.min(5, e.baffled + 1);
     if (e.side === 'raid' && last && isPiece(last) && e.mark) this.learn(e, last); e.last = null;
     const list = e.type === 'volley' ? this.crowds(e, K) : e.side === 'home' ? this.homeTargets(e, K) : this.raidTargets(e, K), from0 = this.S.pos(e.b); let blocked = false, hidden = false;
-    for (const t of list.slice(0, 10)) {
-      if (e.avoid && (dist(e.avoid, t.p) < 2.5 || this.crowded(e, K, t.p))) continue; const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]); 
+    // Price a change of target in seconds. Keep the tactical ordering for close
+    // calls and give the current mark a head start to prevent repeated reversals.
+    const focus = e.side === 'home' ? toldCrew(this.S.units, e) : null;
+    const ranked = list.map((t, rank) => {
+      const angle = bearing(t.p), offset = angle - (e.traverse ?? 0);
+      const seconds = Math.abs(K.arc === 180 ? wrap(offset) : offset) / (K.turn * rad);
+      const tracking = e.training && (t.b ? t.b.id === e.training.who : !e.training.who && dist(t.p, e.training.to) < 0.5);
+      const category = t.b?.kind === list[0].b?.kind ? 0 : 2;
+      const cost = focus && t.b?.id === focus ? -Infinity : seconds + category + 0.4 * rank - (tracking ? 0.9 : 0);
+      return { t, angle, cost };
+    }).filter(m => Math.abs(m.angle) <= K.arc * rad).sort((a, b) => a.cost - b.cost);
+    for (const { t } of ranked.slice(0, 10)) {
+      const D = Math.hypot(t.p[0] - from0[0], t.p[2] - from0[2]);
       if (D < K.min || D > K.max) continue;
+      // Check the firing lane before winding. Once the string is drawn the shot is committed.
+      if (e.side === 'raid' && e.type !== 'volley' && this.crowded(e, K, t.p)) continue;
       if (!this.known(e, K, t.p, t.b)) { hidden = true; continue; } const way = this.arc(e, K, t.p, t.b); if (!way) { blocked = true; continue; }
-      return { who: t.b?.id ?? null, to: t.p, way, noted: t.p };
+      return { who: t.b?.id ?? null, to: t.p, way };
     }
     if ((blocked || hidden) && e.side === 'home' && this.S.tick - e.told > 1200) { e.told = this.S.tick; this.S.emit('blocked', e.id, `${label(e.id)} has no clear shot`, from0, { inferred: blocked ? 'Something stands in the way of every target in reach' : K.flat ? 'The crew cannot see a target from there. It has to stand higher, or have an open line. Smoke hides targets too' : 'Nobody on your side can see a target for it. An archer up high would do' }); }
     return null;
@@ -239,9 +299,12 @@ export class Throw {
   private homeTargets(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), U = S.units, out: { b: Body | null; p: V3; s: number }[] = [], own = K.flat ? [] : this.standing().map(b => S.pos(b));
     const put = (b: Body, s: number, low = false) => {
-      // aim where it seems it will be by the time the shot arrives. A crew guesses once for every shot, so the mark holds still while they wind. An engine or a golem comes on slow and steady: no guessing there
+      // The crew guesses once, before it winds, where a target will be when the shot gets there. After that the aim is locked.
       let p = S.pos(b); const u = b.kind === 'unit' ? U.of(b) : undefined, lv = b.rb.linvel(), T = K.flat ? dist(p, at) / K.speed : 1.6, g = (n: number) => S.rand(e.i * 101 + 7, e.shots * 8 + n);
-      const lead = (T + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0)) * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1); p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
+      let lead = (T + this.toWind(e, K)) * (u && !vast(u) ? judged(g(6), g(7), !K.flat) : 1);
+      // somebody who comes on is met at the edge of its reach, not where he would be too close for it
+      const far = (t: number) => Math.hypot(p[0] + lv.x * t - at[0], p[2] + lv.z * t - at[2]), near = K.min + 0.5, full = lead; if (far(0) > near) for (let n = 9; n >= 0 && far(lead) < near; n--) lead = (full * n) / 10;
+      p = [p[0] + lv.x * lead, u && lies(u) ? heart(u) : low ? p[1] - 0.6 : p[1], p[2] + lv.z * lead];
       if (u && vast(u)) p = add(p, flank(u));
       const D = Math.hypot(p[0] - at[0], p[2] - at[2]); if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad) return;
       if (this.friends(p, K.flat ? 0.6 : 2.6) || own.some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 1.5)) return; out.push({ b, p, s });
@@ -258,7 +321,7 @@ export class Throw {
   private crowds(e: Engine, K: Kit): { b: Body | null; p: V3 }[] {
     const S = this.S, U = S.units, at = S.pos(e.b), f = rot(S.rotation(e.b), [0, 0, 1]), yaw = Math.atan2(f[0], f[2]), home = e.side === 'home', want = home ? toldCrew(U, e) : null, ramp = home ? null : this.craft.landing(), foes = this.people(home ? 'raid' : 'home').filter(u => !u.mem.hidden && u.pose !== ANIM.hide), out: { b: Body | null; p: V3; s: number }[] = [];
     for (const k of this.knots(foes)) {
-      const u = U.of(k.b!)!, lv = u.b.rb.linvel(), T = dist(k.p, at) / K.speed + (e.work < 1 ? ((1 - e.work) * K.cad) / (e.rate || 1) : 0), lead = vast(u) ? T : T * judged(S.rand(e.i * 101 + 7, e.shots * 8 + 6), S.rand(e.i * 101 + 7, e.shots * 8 + 7), false);
+      const u = U.of(k.b!)!, lv = u.b.rb.linvel(), T = dist(k.p, at) / K.speed + this.toWind(e, K), lead = vast(u) ? T : T * judged(S.rand(e.i * 101 + 7, e.shots * 8 + 6), S.rand(e.i * 101 + 7, e.shots * 8 + 7), false);
       const p: V3 = [k.p[0] + lv.x * lead, lies(u) ? heart(u) : k.p[1], k.p[2] + lv.z * lead], D = Math.hypot(p[0] - at[0], p[2] - at[2]);
       if (D < K.min || D > K.max || Math.abs(wrap(Math.atan2(p[0] - at[0], p[2] - at[2]) - yaw)) > K.arc * rad || (home && this.friends(p, .6)) || (home && u.id !== want && D > (k.n >= HOLD.many ? HOLD.near : HOLD.last))) continue;
       out.push({ b: u.b, p, s: home && u.id === want ? 100 : 10 + 1.6 * k.n + (ramp && Math.hypot(p[0] - ramp.to[0], p[2] - ramp.to[2]) < CLEAR ? 6 : 0) - (vast(u) ? 12 : 0) - (u.type === 'villager' ? 4 : 0) - D * .08 });
@@ -269,25 +332,20 @@ export class Throw {
 
   // ---- loosing ----
   private loose(e: Engine, K: Kit, k: Pick) {
-    const S = this.S, b = k.who ? S.body(k.who) : undefined; let to = k.to, way: Way | null = k.way;
-    if (e.side === 'home' || b?.kind === 'unit') { // targets move: take a last look before letting go
-      const own = e.side === 'home' || e.type === 'volley', all = e.type === 'volley' ? this.crowds(e, K) : own ? this.homeTargets(e, K) : [], again = own ? all.find(t => k.who ? t.b === b : !t.b && dist(t.p, k.to) < .5) ?? all[0] : b ? { b, p: S.pos(b) } : null; if (!again) { e.next = S.tick + 20; return; }
-      to = again.p; way = this.known(e, K, to, again.b) ? this.arc(e, K, to, again.b) : null; if (!way) { e.next = S.tick + 20; return; } if (dist(to, k.noted) > 0.5) this.tell(e, { ...k, to, way }, S.tick); k = { ...k, who: again.b?.id ?? null };
-    }
-    if (e.type === 'volley') { if (e.side === 'home' && !spendShot(S, 'bolts', e.id)) { e.next = S.tick + 20; return; } e.burst = { n: 0, to, next: S.tick }; return this.ripple(e, K); }
+    const S = this.S, { to, way } = k;
+    if (e.type === 'volley') { if (e.side === 'home' && !spendShot(S, 'bolts', e.id)) { e.next = S.tick + 20; return; } e.burst = { n: 0, to, marks: k.marks!, next: S.tick }; return this.ripple(e, K); }
     if (e.side === 'home' && !spendShot(S,K.flat?'heavy':'stones',e.id)) { e.next = S.tick + 20; return; }
-    // Held or abandoned shots teach nothing. Range in on the final aim point
-    // after the last check for a moving or replacement target.
+    // Held or abandoned shots teach nothing. Range in on the committed point.
     const shift = e.near ? dist(e.near, to) : Infinity;
     e.ranged = shift < 1.6 ? e.ranged + 1 : shift < 4 ? Math.max(0, e.ranged - 1) : 0;
     e.near = to; if (e.side === 'raid') this.craft.thrown(e, to);
     e.last = k.who;
     const target = k.who ? S.body(k.who) : undefined;
     e.mark = target ? { p: S.pos(target), wear: target.wear, shots: e.shots } : null;
-    const r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 16 + k), off = (k: number) => r(k) + r(k + 1) - 1, at = S.pos(e.b), D = Math.hypot(to[0] - at[0], to[2] - at[2]), who = target?.kind === 'unit' ? S.units.of(target) : undefined, dodge = who ? 2 * D * evade(S.units, who) : 0;
+    const r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 16 + k), off = (k: number) => r(k) + r(k + 1) - 1, at = S.pos(e.b), who = target?.kind === 'unit' ? S.units.of(target) : undefined;
     // a new mark has to be judged by eye, the more so the further it is from the last one
     const fresh = Math.min(1, shift / 5); if (fresh > 0.1) { e.trim.far = clamp(e.trim.far * (1 + off(0) * K.eye * fresh), 0.7, 1.4); e.trim.side += off(2) * 0.02 * fresh; }
-    const w = this.wind(), T0 = way.T, d: V3 = [to[0] - way.from[0] + off(4) * dodge - w[0] * T0 * T0 * 0.3, to[1] - way.from[1], to[2] - way.from[2] + off(6) * dodge - w[2] * T0 * T0 * 0.3]; // every crew allows for some of the wind
+    const w = this.wind(), T0 = way.T, d: V3 = [to[0] - way.from[0] - w[0] * T0 * T0 * 0.3, to[1] - way.from[1], to[2] - way.from[2] - w[2] * T0 * T0 * 0.3]; // every crew allows for some of the wind
     const c = Math.cos(e.trim.side), s = Math.sin(e.trim.side), k0 = K.flat ? 1 : e.trim.far, goal: V3 = [way.from[0] + (d[0] * c + d[2] * s) * k0, to[1], way.from[2] + (d[2] * c - d[0] * s) * k0];
     const set = this.lay(e, K, goal) ?? way, m0 = e.spec?.mass && !K.flat ? e.spec.mass : e.side === 'raid' && e.type === 'catapult' && who ? LIGHT : K.mass, mass = m0 * (1 + off(8) * (K.flat ? VARY.bolt : e.type === 'trebuchet' ? VARY.boulder : VARY.stone)), rope = off(10) * VARY.rope, yaw = off(12) * VARY.play, nod = off(14) * VARY.play;
     if (e.type === 'trebuchet') {
@@ -319,7 +377,7 @@ export class Throw {
     if (!B.n) { e.shots++; S.emit(e.side === 'home' ? 'fired' : 'impact', e.id, `${label(e.id)} loosed a volley`, p, { power: FAN.bows }); e.kick = { n: 8, j: [-f[0] * 20, 0, -f[2] * 20] }; }
     if (B.n === 4) this.halt(e, B.to);
     if (!B.n || e.side === 'raid' || spendShot(S, 'bolts', e.id)) {
-      const from = add(p, rot(q, bowAt(order[B.n], turn, up))), r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + B.n * 5 + k), at = this.laid(e, K, B.to, B.n, r), D = dist(from, at), wide = FAN.near + FAN.far * D, side = (a: number) => (r(a) + r(a + 1) - 1) * wide;
+      const from = add(p, rot(q, bowAt(order[B.n], turn, up))), r = (k: number) => S.rand(e.i * 101 + 7, e.shots * 64 + B.n * 5 + k), at = B.marks[B.n], D = dist(from, at), wide = FAN.near + FAN.far * D, side = (a: number) => (r(a) + r(a + 1) - 1) * wide;
       const w = this.wind(), T = D / K.speed, k = 0.5 * T * T * (ARROW.wind / WIND) * 0.6, goal: V3 = [at[0] + side(0) - w[0] * k, at[1] + side(1) * 0.45, at[2] + side(2) - w[2] * k], vel = S.shots.solve(from, goal, K.speed); if (vel) S.shots.loose(e.id, e.side, from, vel);
     }
     B.next = S.tick + FAN.gap; if (++B.n < FAN.bows) return; e.burst = null; e.pick = null; e.work = 0; e.b.aux = 0; e.next = S.tick + 30;
@@ -355,6 +413,10 @@ export class Throw {
 
   // ---- in the air ----
   track(b: Body, by: string, acc: V3) { b.rb.setLinearDamping(0); this.air.push({ b, by, acc, vel: arr(b.rb.linvel()), people: 0, hit: 0 }); }
+  /** What is in the air and has not struck anything yet. */
+  flying(): readonly { b: Body; by: string }[] { return this.air.filter(f => !f.hit && !f.b.gone); }
+  /** Something has stopped it on its way: it does not strike anything any more. */
+  drop(b: Body) { this.air = this.air.filter(f => f.b !== b); }
   /** How fast something thrown was going before it struck. */
   speed(b: Body) { return this.air.find(f => f.b === b)?.vel; }
   /** Wind on stones, and bolts kept point first. */
@@ -368,15 +430,15 @@ export class Throw {
   land() {
     const S = this.S, done = new Set<Flying>();
     for (const f of this.air) {
-      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt') S.later(() => S.remove(b)); } continue; }
+      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt' || this.rock(f)) S.later(() => S.remove(b)); } continue; }
       const y = b.rb.translation().y; if (y < -3 || (y < -0.4 && (S.s.moats ?? []).some(m => inRect(m, b.rb.translation().x, b.rb.translation().z)))) { f.hit = S.tick; continue; }
-      const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : 'a rock from above';
+      const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : this.mage(f) ? `a rock from ${label(f.by)}` : 'a rock from above';
       if (bolt && f.people) this.onward(f, from); // already through someone: on through whoever else stands in line
       const c = b.fresh; if (!c || c.J < 20) continue; this.correct(f); const o = S.body(c.by); if (f.hot) { S.fire.spark(c.at, o && isWooden(o) && !o.frame ? o : null, f.by); /* the wet hides on the bell frame hold off sparks */ if (b.kind === 'log') { f.hit = S.tick; b.rb.setLinearDamping(0.6); continue; } }
       if (o?.kind === 'unit') {
-        const u = S.units.of(o); if (!u || (!bolt && b.mass! > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
+        const u = S.units.of(o); if (!u || (!bolt && (b.mass ?? b.rb.mass()) > 30)) { if (this.shatter(f)) { f.hit = S.tick; b.rb.setLinearDamping(0.02); } continue; }
         if (bolt) { this.pierce(f, u, from); b.col.setCollisionGroups(0xfffffffc); continue; } // from here on people are found by hand, below
-        S.units.hurt(u, 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
+        const big = u.mass > 160 && this.rock(f); /* a rock like a head bruises a troll and does not bowl it over */ S.units.hurt(u, big ? 1 : 2, f.by, `Hit by ${from}`, 'blow', undefined, f.vel, false, len(f.vel) * b.rb.mass()); if (u.hp > 0 && !big) S.units.topple(u, `Knocked down by ${from}`, f.by); f.hit = S.tick; continue;
       }
       if (!bolt && !this.shatter(f)) continue; f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
@@ -407,13 +469,17 @@ export class Throw {
       if (Math.hypot(q[0] + d[0] * k - u.x, q[2] + d[2] * k - u.z) < u.r + 0.08 && Math.abs(y - u.y) < u.hh + u.r) this.pierce(f, u, from);
     }
   }
+  private mage(f: Flying) { const u = this.S.units.find(f.by); return u && isMage(u) ? u : null; }
+  /** One of those a mage breaks out of the ground. They do not last. */
+  private rock(f: Flying) { return f.b.kind === 'boulder' && f.b.rb.mass() <= ROCK.mass + .5 && !!this.mage(f); }
   /** A thrown stone bursts where it strikes: chips fly and cut whoever stands near, the further the harder it came down. False when it only brushed something and is still on its way. */
   private shatter(f: Flying): boolean {
-    const S = this.S, e = this.E.find(f.by); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel') || f.people || f.hot) return true;
-    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000); S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
+    const S = this.S, e = this.E.find(f.by) ?? this.mage(f); if (!e || (e.type !== 'catapult' && e.type !== 'trebuchet' && e.type !== 'mangonel' && !isMage(e)) || f.people || f.hot) return true;
+    if (this.rock(f)) { if (len(f.vel) > 7) { f.people = 1; S.emit('shatter', f.b.id, `A rock from ${label(e.id)} burst`, S.pos(f.b), { other: e.id }); S.later(() => S.remove(f.b)); } return true; }
+    const p = S.pos(f.b), out = len(arr(f.b.rb.linvel())), blow = (f.b.rb.mass() * Math.max(0, len(f.vel) ** 2 - out ** 2)) / 2; if (blow < 400) return len(f.vel) < 6; f.people = 1; /* once */ const light = e.side === 'raid' && 'last' in e && e.type === 'catapult' && !!e.last && S.body(e.last)?.kind === 'unit'; const r = REACH * Math.cbrt(blow / 5000), /* what mages throw is aimed at people, and two together put twice as much into it */ more = isMage(e) ? Math.min(4, Math.floor(blow / 9000)) : 0; S.emit('shatter', f.b.id, `A stone from ${label(e.id)} burst`, p, { other: e.id });
     for (const u of S.units.list) {
       if (u.b.gone || u.state === 'down' || (u.side === 'raid' && u.mem.hidden) || burrowed(u)) continue; const q = S.units.at(u), d = Math.hypot(q[0] - p[0], q[2] - p[2]); if (d > r || Math.abs(q[1] - p[1]) > 1.6) continue;
-      S.units.hurt(u, d < r / 2 && !light ? 2 : 1, e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
+      S.units.hurt(u, d < r / 2 && !light ? 2 + more : 1 + (more >> 1), e.id, `Cut by stone chips from ${label(e.id)}`, 'blow', undefined, [q[0] - p[0], 0, q[2] - p[2]]); if (u.hp > 0 && d < r / 2) S.units.topple(u, 'Knocked down by flying stone', e.id);
     }
     return true;
   }

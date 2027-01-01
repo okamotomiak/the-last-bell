@@ -1,6 +1,8 @@
 import { InfernalHost } from './infernal.ts';
 import { isInfernalKind } from '../../sim/roster.ts';
+import { hypot2, hypot3 } from '../hypot.ts';
 import {dropped,pinned} from './bearPose.ts';
+import { atLens } from './cinema.ts';
 import { Wildlife } from './wildlife.ts';
 import { WargDuels } from './wargDuel.ts';
 import { Golems, actAge, isAct } from './golem.ts';
@@ -38,7 +40,9 @@ import { actorName, seedOf, villagerSeed } from './cast.ts';
 import { castleColor, Crumbs, ROCK } from './crumbs.ts';
 import { ShardArt } from './shardArt.ts';
 import { outside, solid } from '../../sim/shards.ts';
-import { fitKit, loadGear, loadLances } from './field-kit.ts';
+import { fitKit, loadGear, loadKit, loadLances, type Part } from './field-kit.ts';
+import { Retry } from './gltf.ts';
+import { FIGURES, loadRetinue } from './retinue.ts';
 // Draws every body of a blueprint or a recording at one moment. Nothing here keeps React state or allocates per frame.
 import { lookOf } from './variety.ts';
 import * as THREE from 'three';
@@ -60,6 +64,7 @@ import { bodyShape, hulk } from '../../sim/roster.ts';
 import { SHIELDS } from '../../sim/shields.ts';
 import { Batch, HOME, pen } from './batch.ts';
 import { fxSmooth, fxCloth } from './material.ts';
+import { isRough, loadRough } from './roughRock.ts';
 import { Launch } from './launch.ts';
 import { LadderGrips } from './ladder-grips.ts';
 import { tempo } from './shooting.ts';
@@ -128,7 +133,7 @@ export interface Flame { source?: string; stage?: number; x: number; y: number; 
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: ReadonlySet<string> | null; /** everything selected along with `sel` */ picked?: ReadonlySet<string>;
-  /** the film camera: people right in front of it fade */
+  /** the film camera: whoever it would go through fades, see atLens */
   lens: THREE.Vector3 | null;
   /** whose eyes the camera sits behind */
   eyes?: { id: string; m: THREE.Matrix4; on: boolean } | null;
@@ -147,11 +152,11 @@ const DECK = new THREE.Color('#74503b');
 /** Whoever lay where one of the risen came from, with `at` left as he lay then. */
 function corpseOf(r: Recording, z: BodyMeta, at: Float32Array) {
   const f = frameAt(r, z.born), o = pose(r, z.slot, z.born + 2, frameAt(r, z.born + 2), at) ? [at[0], at[2]] : undefined; let near = 1, best: BodyMeta | undefined; if (!o) return;
-  for (const c of r.bodies) if (c?.kind === 'unit' && c !== z && c.type !== 'zombie' && !hulk(c.type) && c.slot >= 0 && c.born < z.born && c.died >= z.born && pose(r, c.slot, z.born, f, at) && Math.floor(at[8] + 1e-3) === ANIM.down) { const d = Math.hypot(at[0] - o[0], at[2] - o[1]); if (d < near) { near = d; best = c; } }
+  for (const c of r.bodies) if (c?.kind === 'unit' && c !== z && c.type !== 'zombie' && !hulk(c.type) && c.slot >= 0 && c.born < z.born && c.died >= z.born && pose(r, c.slot, z.born, f, at) && Math.floor(at[8] + 1e-3) === ANIM.down) { const d = hypot2(at[0] - o[0], at[2] - o[1]); if (d < near) { near = d; best = c; } }
   if (best) pose(r, best.slot, z.born, f, at); return best;
 }
 /** Got up again at the call of a necromancer: nothing is left lying there. */
-const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && Math.hypot(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
+const risen = (r: Recording, b: BodyMeta, at: ArrayLike<number>) => r.bodies.some(z => { if (z?.type !== 'zombie' || Math.abs(z.born - b.died) > 2) return false; const f = r.frames[frameAt(r, z.born + 2)], o = z.slot * STRIDE; return z.slot < f.n && hypot2(f.xf[o] / QP - at[0], f.xf[o + 2] / QP - at[2]) < 1; });
 const meta = (id: string, kind: BodyMeta['kind'], dims: V3, type?: BodyMeta['type'], side: BodyMeta['side'] = 'home', frame = false): BodyMeta => ({ slot: -1, id, parent: null, kind, dims, born: 0, died: Infinity, frame, cut: [false, false], type, side });
 const at = (p: V3, q: readonly number[], aux = 0) => { const a = new Float32Array(POSE); a.set(p); a.set(q, 3); a[8] = aux; a[9] = 1; return a; };
 export function pieceThing(p: Piece, tone = 0): Thing {
@@ -260,6 +265,7 @@ export function makeTies(bp: Blueprint, terrain: Box[]): Tie[] {
   });
 }
 
+const UNDYED = new THREE.Color('#ffffff');
 const C = Object.fromEntries(Object.entries(G.COL).map(([k, v]) => [k, new THREE.Color(v)])) as Record<keyof typeof G.COL, THREE.Color>, OIL = new THREE.Color('#3a2c1d'), BURNT = new THREE.Color('#463a2c');
 /** Whose killing blow is no cut that runs on through. */
 /** In or on the mound of the dead the body lies at any angle, and that is no fall. */
@@ -321,7 +327,7 @@ export class Painter {
     log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     ...roofSkins(),
     hides1: new Batch(G.roofGeo(1, false), { cap: 8 }), hides2: new Batch(G.roofGeo(2, false), { cap: 8 }), hides3: new Batch(G.roofGeo(3, false), { cap: 8 }), slates1: new Batch(G.roofGeo(1, true), { cap: 8 }), slates2: new Batch(G.roofGeo(2, true), { cap: 8 }), slates3: new Batch(G.roofGeo(3, true), { cap: 8 }),
-    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), rough0: new Batch(G.roughGeo(0), { cap: 8 }), rough1: new Batch(G.roughGeo(1), { cap: 8 }), rough2: new Batch(G.roughGeo(2), { cap: 8 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
@@ -477,7 +483,7 @@ export class Painter {
   }
   private readonly tracks = new Map<number, WheelTrack>();
   private lean = new Float32Array(3);
-  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
+  private buf = new Float32Array(POSE); private walks = new Map<number | string, Walk>(); private recId: unknown = null; private map = new Map<string, Piece>(); private equipped = new Set<string>(); private scars = new Map<string, Wound[]>(); private mapOf: Blueprint | null = null; private s!: PaintState; private idx: Index | null = null;
   private readonly finished = new Set<string>();
   private moatCell(x: number, z: number) { return Math.round(x * 100) + ',' + Math.round(z * 100); }
   /** Use this frame's completed tiles so no stakes remain in a widened lane. */
@@ -510,36 +516,44 @@ export class Painter {
     }
   }
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
-    fitKit(kit, 'body', this.b);
+    fitKit(kit, 'body', this.b); const block = kit.get('body_crenel'); if (block) this.b.stone.install(block);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
     this.detailed ||= ['west','east','lintel'].every(k=>this.fitted.has(k));
     this.people.installKit(kit);
     this.engines.installKit(kit);
     this.buildings.installKit(kit);
   }
+  /** Everything is fetched when it is first drawn: `active` until the painter is let go, `redraw` where nobody draws all the time. */
   workshop(active:()=>boolean,redraw?:()=>void) {
+    const kits = new Map<Part | 'figures', () => void>(), b = this.b;
+    // whoever could not get theirs asks again with the next picture, a while later
+    const ask = (batches: Batch[], what: string, get: () => Promise<unknown>) => { let on = false; const retry = new Retry(), go = () => { if (on || !active()) return; on = true; get().then(() => { if (active()) redraw?.(); }).catch(error => { console.warn('Still drawing the built-in ' + what, error); retry.later(() => { on = false; for (const x of batches) if (!x.fit) x.ask = go; }); }); }; for (const x of batches) x.ask = go; return go; };
+    const part = (p: Part, batches: Batch[]) => kits.set(p, ask(batches, p, () => loadKit(p).then(kit => { if (active()) this.installKit(kit); })));
+    part('yard', Object.values(b)); part('town', this.buildings.all); part('engines', this.engines.kitted);
+    const mine = Object.entries(this.people.gearing), worn = mine.filter(([k]) => FIGURES.has(k)).map(([, x]) => x);
+    part('people', mine.filter(([k]) => !FIGURES.has(k)).map(([, x]) => x)); kits.set('figures', ask(worn, 'figures', () => loadRetinue().then(models => { if (active()) this.people.install(models); })));
+
     this.infernals.redraw=this.wargs.redraw=this.wildlife.redraw=this.golems.redraw=this.dornaks.redraw=this.mounts.redraw=()=>{if(active()) redraw?.()};
-    loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
+    ask([b.cartFrame, b.cartBase, b.cartBed, b.cartWheel, b.cartCaster], 'cart', () => loadCart().then(({Trolley,Flatbed,Planks,CartWheel,Caster}) => {
       if (!active()) return;
       this.b.cartFrame.install(Trolley);
       this.b.cartBase.install(Flatbed);
       this.b.cartBed.install(Planks);
       this.b.cartWheel.install(CartWheel);
       this.b.cartCaster.install(Caster);
-      redraw?.();
-    }).catch(error => console.warn('Using built-in wheel cart', error));
-    loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; redraw?.(); }).catch(e => console.warn('Drawing plain roofs', e));
-    loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); redraw?.(); }).catch(error => console.warn('Using plain pots', error));
-    loadWorkshop((name,model)=>{
+    }));
+    ask([b.hides1, b.hides2, b.hides3, b.slates1, b.slates2, b.slates3], 'roofs', () => loadSkins().then(({ skins, rag }) => { if (!active()) return; for (const k of Object.keys(skins) as (keyof Skins['skins'])[]) this.b[k].install(skins[k]); this.b.rag.install(rag); this.skins = true; }));
+    ask([b.rough0, b.rough1, b.rough2], 'rough rocks', () => loadRough().then(k => { if (!active() || !k) return; k.forEach((m, i) => this.b[`rough${i as 0 | 1 | 2}`].install(m)); }));
+    ask([b.smokePot, b.brazier], 'pots', () => loadVessels().then(({ smokePot, brazier }) => { if (!active()) return; this.b.smokePot.install(smokePot); this.b.brazier.install(brazier); }));
+    for (const [name, batches] of [['Bow', [b.bowHead]], ['Wheel', [b.wheel]], ['Barrel', [b.cask, b.stave]]] as const) ask([...batches], name.toLowerCase(), () => loadWorkshop(name).then(model => {
       if (!active()) return;
-      const batch=name==='Bow'?this.b.bowHead:name==='Wheel'?this.b.wheel:this.b.cask;
-      batch.install(model);
-      if (name==='Barrel') this.b.stave.install(barrelStave(model));
-      redraw?.();
-    });
+      batches[0].install(model); if (name === 'Barrel') b.stave.install(barrelStave(model));
+    }));
+    this.want = p => kits.get(p)?.();
   }
+  /** The older gate and bell of public/stonewatch.glb, which the yard no longer fetches: the kit has finer ones. */
   install(models: Stonewatch) {
     const b = this.b;
     b.bell.install(models.Bell);
@@ -552,6 +566,8 @@ export class Painter {
     b.ringStone.install(models.Wedge);
     this.detailed = true;
   }
+  /** Fetches a part of the kit before anything of it is in sight. */
+  want: (p: Part | 'figures') => void = () => {};
   get batches(): Batch[] { return [...Object.values(this.b), ...this.bits.all, ...this.engines.all, ...this.people.all, ...this.buildings.all]; }
   private cartTracks: Track[] = [];
   private stations = new Stations();
@@ -582,7 +598,9 @@ export class Painter {
     }
     this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
-    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint; this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
+    if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint;
+      this.equipped = new Set((s.blueprint.units ?? []).filter(u => u.equipment === u.kind).map(u => u.id));
+      this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
     if (s.rec !== this.recId) {
       this.crowns.clear();
       if(s.rec?.scenario.fixed) for(const b of bays(s.rec.scenario)) {
@@ -694,7 +712,7 @@ export class Painter {
     pen.reset();
   }
 
-  private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (Math.hypot(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
+  private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (hypot2(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
   private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; }
   private bellCord = new THREE.Vector3();
   private eastCord = new THREE.Vector3();
@@ -714,7 +732,7 @@ export class Painter {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? THREE.MathUtils.clamp((2.6 - Math.hypot(a[0] - s.lens.x, a[1] - s.lens.y, a[2] - s.lens.z)) / 0.8, 0, 1) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? atLens(a, b.dims, s.lens) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
     this.source = ignition ? root : undefined;
@@ -760,9 +778,10 @@ export class Painter {
     if (ruin) {
       if (lit) this.blaze(b.id, lit, d, seed);
       if (this.buildings.ruins.has(ruin.kind)) { this.buildings.ruins.bit(ruin.kind, ruin.i, M.compose(P, Q, S.set(1, 1, 1))); return; }
+      this.want('town');
     }
     if (b.wreckPart === 'wheel') {
-      const own = Array.isArray(B.cartWheel.mesh.material), kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
+      const own = B.cartWheel.genuine, kind = !own ? B.wheel : d[1] < .27 ? B.cartCaster : B.cartWheel;
       kind.put(M.compose(P, Q, S.setScalar(d[1] / 2 / (!own ? .28 : d[1] < .27 ? .1087 : .16505))));
       if (lit) this.blaze(b.id, lit, d, seed);
       return;
@@ -897,6 +916,7 @@ export class Painter {
         if (s.rec && this.idx && b.parent) this.rocks.release(s.rec, this.idx, b, s.tick, P);
         { const l = limbOf(b.id); if (l && this.golems.limb(l, b.parent!, P, Q, (s.tick - b.born) / HZ, pen.ghost, pen.heat > 0 ? 0xa32210 : pen.sel ? 0x4a2c0a : 0)) { const w = s.rec && l !== 'head' && lodged(s.rec, this.idx?.wounds.get(b.parent!), l, s.tick); if (w) B.bolt.put(this.golems.stuck(w.yaw, M)); break; } }
         if (b.parent?.startsWith('golem') || b.parent?.startsWith('siegeGiant')) { pen.tint(b.parent[0] === 'g' ? C.golem : C.boulder, (b.parent[0] === 'g' ? .85 : .95) + seed * 0.3); P.y -= d[0] * .28; B.lump.put(M.compose(P, Q, S.set(1.35 + seed * .3, .8 + seed * .25, 1.1).multiplyScalar(d[0]))); break; } // broken lumps, not shot
+        if (isRough(b)) { pen.tint(UNDYED, .92 + seed * .16); B[`rough${Math.floor(seed * 2.999) as 0 | 1 | 2}`].put(M.compose(P, Q, S.setScalar(d[0]))); break; } // broken out of the ground, not dressed for an engine
         pen.tint(C.boulder, 0.9 + seed * 0.2); B.boulder.put(M.compose(P, Q, S.setScalar(d[0]))); if (aux >= 1) this.flame(P.x, P.y, P.z, 0.8, d[0], seed); break;
       case 'bolt':
         if (s.rec && this.idx && b.parent && this.inLimb(b, s.rec, s.tick)) break; // drawn with the arm it stuck in
@@ -946,7 +966,7 @@ export class Painter {
         B.ladder.put(M.compose(P, Q, S.set(d[0] / 0.55, d[1], 1))); if (lit) this.burnAlong(lit, 1, d[1], 0.1, seed); break;
       }
       case 'stairs': { // a board for each step, two sloping strings under them and posts at the high end
-        const T = treads(d as V3), L = Math.hypot(d[1], d[2]) - 0.15, high = d[2] / 2 - 0.1, log = (x: number, y: number, z: number, len: number, w: number, tip: number) => { M.compose(V.set(x, y, z).applyQuaternion(Q).add(P), q2.copy(Q).multiply(tilt.setFromAxisAngle(U.set(1, 0, 0), tip)), S.set(w, len, w)); B.log.put(M); };
+        const T = treads(d as V3), L = hypot2(d[1], d[2]) - 0.15, high = d[2] / 2 - 0.1, log = (x: number, y: number, z: number, len: number, w: number, tip: number) => { M.compose(V.set(x, y, z).applyQuaternion(Q).add(P), q2.copy(Q).multiply(tilt.setFromAxisAngle(U.set(1, 0, 0), tip)), S.set(w, len, w)); B.log.put(M); };
         pen.tint(C.sawn, j); for (const t of T) { M.compose(V.set(0, t.c[1] + t.h[1] - 0.045, t.c[2]).applyQuaternion(Q).add(P), Q, S.set(d[0], 0.09, t.h[2] * 2 + 0.04)); B.slab.put(M); }
         pen.tint(C.barkB, j); for (const s of [-1, 1]) { log(s * (d[0] / 2 - 0.12), -0.2, -0.05, L, 0.085, Math.atan2(d[2], d[1])); log(s * (d[0] / 2 - 0.12), -0.05, high, d[1] - 0.1, 0.09, 0); if (T.length > 4) log(s * (d[0] / 2 - 0.12), -d[1] / 4 - 0.05, 0, d[1] / 2 - 0.1, 0.08, 0); }
         if (lit) this.blaze(b.id, lit, d, seed); break;
@@ -1012,7 +1032,7 @@ export class Painter {
   }
   private blaze(id: string, lit: number, d: readonly number[], seed: number) {
     const at = this.idx?.source(id, this.s.tick), n = Math.round(lit * 6), [x, y, z] = at ?? [0, -d[1] * 0.2, 0];
-    const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => Math.hypot(p[0] - x, p[1] - y, p[2] - z) - Math.hypot(q[0] - x, q[1] - y, q[2] - z))];
+    const all = [[x, y, z], ...Array.from({ length: 5 }, (_, i) => [(hash(i, 3) - 0.5) * d[0], (i / 5 - 0.35) * d[1], (hash(i, 7) - 0.5) * d[2]]).sort((p, q) => hypot3(p[0] - x, p[1] - y, p[2] - z) - hypot3(q[0] - x, q[1] - y, q[2] - z))];
     for (let i = 0; i < n; i++) { V.set(all[i][0], all[i][1], all[i][2]).applyQuaternion(Q).add(P); this.flame(V.x, V.y, V.z, 0.35 + lit * 0.6, 0.18 + lit * 0.22, (seed + i * 0.21) % 1); }
   }
   private burnAlong(lit: number, axis: number, L: number, r: number, seed: number) { if (lit < 0.03) return; const n = L > 1.6 ? 3 : L > 0.8 ? 2 : 1; for (let i = 0; i < n; i++) { const t = ((i + 0.5) / n - 0.5) * L; V.set(axis ? 0 : t, axis ? t : 0, 0).applyQuaternion(Q).add(P); this.flame(V.x, V.y + 0.05, V.z, lit, r, (seed + i * 0.317) % 1); } }
@@ -1209,7 +1229,7 @@ export class Painter {
     const o = slot * STRIDE; let going: number | undefined;
     for (let i = this.fi; i >= 0 && r.frames[i].n > slot && tick - r.frames[i].tick < 20 * HZ; i--) {
       const { xf, tick: at } = r.frames[i], dx = x - xf[o] / QP, dz = z - xf[o + 2] / QP;
-      if (going === undefined && tick - at >= 24) going = Math.hypot(dx, dz) > .12 ? Math.atan2(dx, dz) : NaN;
+      if (going === undefined && tick - at >= 24) going = hypot2(dx, dz) > .12 ? Math.atan2(dx, dz) : NaN;
       if (1 - 2 * ((xf[o + 3] / QQ) ** 2 + (xf[o + 5] / QQ) ** 2) < .8) continue;
       const age = tick - at, yaw = 2 * Math.atan2(xf[o + 4], xf[o + 6]), by = going === undefined || going !== going ? 0 : Math.atan2(Math.sin(going - yaw), Math.cos(going - yaw));
       this.lying.yaw = yaw + by * THREE.MathUtils.smoothstep(age, 24, 70); this.lying.spill = THREE.MathUtils.smoothstep(age, 0, 14) * (1 - THREE.MathUtils.smoothstep(age, 30, 58)); return this.lying;
@@ -1253,7 +1273,7 @@ export class Painter {
     const r = this.s.rec!, b = this.whose, t = this.s.tick - ago, q = this.prior, from = Math.round(t + (.4 - u) * ACT.grab), key = `${b.id} ${Math.round(from / 8)}`; let slot = this.preys.get(key);
     if (slot === undefined) {
       slot = -1; const f = frameAt(r, from); if (pose(r, b.slot, from, f, q)) { const yaw = 2 * Math.atan2(q[4], q[6]), x = q[0] + Math.sin(yaw) * 2.2, z = q[2] + Math.cos(yaw) * 2.2; let near = 1.7;
-        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = Math.hypot(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
+        for (const o of r.bodies) if (o?.kind === 'unit' && o.side !== b.side && !o.animal && from >= o.born && from < o.died && !((this.idx?.down.get(o.id) ?? Infinity) < from) && pose(r, o.slot, from, f, q)) { const d = hypot2(q[0] - x, q[2] - z); if (d < near) { near = d; slot = o.slot; } } }
       this.preys.set(key, slot);
     }
     if (slot < 0 || !pose(r, slot, t, frameAt(r, t), q)) return false;
@@ -1376,7 +1396,9 @@ export class Painter {
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
     if ((b.type === 'reliefCavalry' || b.type === 'griffinKnight') && !this.lanced) { this.lanced = true; loadLances().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain lances', e)); }
     if ((b.type === 'warhorse' || b.type === 'reliefCavalry') && this.s.rec && this.s.tick - b.born < 26) pen.ghost = Math.max(pen.ghost, 1 - (this.s.tick - b.born) / 26); // they come out of the brush
-    if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined); return; }
+    this.people.equipped = b.side === 'home' && (this.equipped.has(b.id) ||
+      !!this.s.rec && (this.idx?.equippedAt.get(b.id) ?? Infinity) <= this.s.tick);
+    if (creature(b.type)) { this.mounts.draw(b, a, this.s.tick, seed, pen.ghost, pen.heat, !!pen.sel, this.s.rec, this.people.blood, this.people.gore, DWARF.has(b.type!) && this.idx && b.slot >= 0 && !pen.ghost ? this.duels.get(b.slot) : undefined, this.people.equipped ? this.people.dwarfKit : undefined); return; }
     const s = this.s, key = b.slot >= 0 ? b.slot : b.id; let w = this.walks.get(key); if (!w) this.walks.set(key, (w = newWalk()));
     if (isInfernalKind(b.type)) {
       // Rewinding to a pounce or a throw must land on the same foot.
@@ -1395,7 +1417,7 @@ export class Painter {
     }
     const dtick = s.tick-w.tick, riding = b.type === 'bowman' && s.rec ? this.dornaks.ride(b.id, a[0], sole(a, b.dims), a[2], w, Math.floor(a[8] + 1e-3) === ANIM.climb ? a[8] - ANIM.climb : -1) : 0;
     // A warg eases from one gait to the next, or it would drop out of a gallop into standing within a tick: its speed is that of the last two fifths of a second.
-    if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = Math.hypot(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
+    if (b.type === 'warg' && s.rec && b.slot >= 0) { const t = Math.max(b.born, s.tick - 24); if (s.tick > t && pose(s.rec, b.slot, t, frameAt(s.rec, t), LATELY)) speed = hypot2(a[0] - LATELY[0], a[2] - LATELY[2]) * HZ / (s.tick - t); }
     if (riding > .5) speed = 0; if (s.rec) { faces(s.rec, b, s.tick, a); if (b.type === 'stealthGrappler') poised(s.rec, b, s.tick, a); if (swats(b) || b.type === 'stealthGrappler') Q.set(a[3], a[4], a[5], a[6]); }
     const acts = !!s.rec && !this.peeks && acting(s.rec, b.slot, s.tick); let jumped = false;
     if (s.rec && b.slot>=0 && b.type!=='warg') {
@@ -1406,7 +1428,7 @@ export class Painter {
       }
       this.follow(b, w, s.tick, frameAt(s.rec, s.tick), seed);
     } else {
-      const step=Math.hypot(a[0]-w.x,a[2]-w.z);
+      const step=hypot2(a[0]-w.x,a[2]-w.z);
       if(w.tick>=0 && step<.6) { w.d+=dtick<0?-step:step; w.phase+=(dtick<0?-step:step)/wargStride(speed); }
       if (s.rec && b.slot >= 0) { let feet = this.steps.get(b.slot); if (!feet) this.steps.set(b.slot, feet = new Footfalls(wargStride)); w.phase = feet.at(s.rec.frames, b.slot, frameAt(s.rec, s.tick), s.tick); }
     }
@@ -1579,8 +1601,8 @@ export class Painter {
     let o = this.posts.get(slot); if (!work && !o) return; const own = 2 * Math.atan2(facing.y, facing.w), wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
     const x = work ? work.at.x - at.x : 0, z = work ? work.at.z - at.z : 0, yaw = work ? wrap(work.yaw - own) : 0; if (!o) this.posts.set(slot, o = { x: 0, z: 0, yaw: 0, tick: p[0], idle: true, right: new THREE.Vector3(), left: new THREE.Vector3(), on: [0, 0] });
     const ticks = tick - o.tick, snap = ticks < 0 || ticks > 40; o.tick = tick;
-    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = Math.hypot(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
-    if (!work && Math.hypot(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
+    if (snap) { o.x = x; o.z = z; o.yaw = yaw; } else { const dx = x - o.x, dz = z - o.z, d = hypot2(dx, dz), k = d ? Math.min(1, .034 * ticks / d) : 1, turn = wrap(yaw - o.yaw); o.x += dx * k; o.z += dz * k; o.yaw = wrap(o.yaw + THREE.MathUtils.clamp(turn, -.085 * ticks, .085 * ticks)); }
+    if (!work && hypot2(o.x, o.z) < .001 && Math.abs(o.yaw) < .001) { this.posts.delete(slot); return; }
     at.x += o.x; at.z += o.z; facing.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), o.yaw)); if (work) { follows(work, o, ticks, snap, o.idle); fits(work, at, own + o.yaw, K); this.engines.props(work.props, work.n); } o.idle = !work;
   }
   private upright(q: THREE.Quaternion) { return 1 - 2 * (q.x * q.x + q.z * q.z); }
@@ -1604,7 +1626,7 @@ export class Painter {
         const g = gripOf(r, s), low = s.from[1] - 1.45, feet: number[] = []; let on = false;
         for (const id of new Set([s.by, ...ix.borrowed.keys()])) { // everybody whose hands are on this rope
           const o = r.bodies[ix.slot.get(id) ?? -1], c = this.cast; if (!o || tick >= o.died || tick < o.born || hookOf(ix, id, tick) !== s || !pose(r, o.slot, tick, frameAt(r, tick), c)) continue;
-          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && Math.hypot(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
+          if (Math.floor(c[8] + 1e-3) === ANIM.work && c[1] < V.y - .1 && hypot2(c[0] - V.x, c[2] - V.z) < .9) feet.push(c[1]);
         }
         feet.sort((p, q) => q - p); // from hand to hand down the rope, and only what is under the lowest of them hangs slack
         const way = feet.length ? feet.flatMap((y, i) => ropeOver(V.y, g.deep, low, y, holdsAt(riseOf(s, y) / .96), this.s.time).slice(i ? 2 : 0, i < feet.length - 1 ? -6 : undefined)) : ropeOver(V.y, g.deep, low);
