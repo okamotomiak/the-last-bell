@@ -5,6 +5,7 @@ import { CALM, inRect, type Blueprint, type Scenario, type V3, type Weather } fr
 import { HZ, SETTLE } from '../sim/tune.ts';
 import { addBuilt, type Recording } from './recording.ts';
 import { bench } from './designer.ts';
+import { assessTraps, captureTraps, type RaidPattern, type ResetBill } from '../sim/trapRestoration.ts';
 
 // Same engine, contacts and freely moving bodies as a siege. The player
 // may direct the raiders' steps, but never overrides the physics.
@@ -12,7 +13,9 @@ export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'|'test'|'open'|'close'|'sever'; id: string; target?:string };
 export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll' | 'golem' | 'dornak' | 'zombear' | InfernalKind;
 export type TestCommand = { start: Blueprint; scout?: V3; route?: V3[]; opponent?: Opponent; sc?: Scenario; onBench?: boolean } | { steps: number; snip?: Snip };
-export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
+export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number>; /** what a siege would charge to set the trap up again. Sent twice a second, and at the end */ reset?: ResetBill };
+/** the assembly a design is tested as. Traps already in the yard are numbered from 1. */
+export const TRIAL_RIG = 'rig-0';
 export type TestWind = Weather['wind'];
 
 /** Give the draft the same wind loads as a placed assembly. Existing yard
@@ -20,7 +23,7 @@ export type TestWind = Weather['wind'];
 export function trialRun(draft: Blueprint, wind: TestWind, site?: { bp: Blueprint; sc: Scenario }) {
   const base = site?.bp ?? draft, scenario = site?.sc ?? bench;
   const ids = new Set(draft.pieces.map(p => p.id));
-  const pieces = base.pieces.map(p => ids.has(p.id) ? { ...p, assembly: 'rig-0' } : p);
+  const pieces = base.pieces.map(p => ids.has(p.id) ? { ...p, assembly: TRIAL_RIG } : p);
   const sc: Scenario = { ...scenario, weather: { ...(scenario.weather ?? CALM), wind: [...wind] } };
   return { bp: { ...base, pieces }, sc };
 }
@@ -32,6 +35,8 @@ export class DesignTest {
   sc: Scenario;
   private readonly route: V3[];
   private readonly onBench: boolean;
+  private readonly plan: RaidPattern;
+  private billed = -1;
   constructor(R: typeof RAPIER, bp: Blueprint, scout?: V3, opponent: Opponent = 'scout', sc: Scenario = bench, onBench = sc === bench, route: V3[] = []) {
     this.route = route;
     this.onBench = onBench;
@@ -39,6 +44,7 @@ export class DesignTest {
     this.sc = sc;
     this.sim = new Simulation(R, structuredClone(bp), sc);
     this.start = scout;
+    this.plan = captureTraps({ pieces: bp.pieces.filter((p) => p.assembly === TRIAL_RIG), fastenings: bp.fastenings });
   }
   advance(steps: number, cut?: Snip): Feedback {
     const s = this.sim;
@@ -103,7 +109,10 @@ export class DesignTest {
       s.flush();
       data.frames.push(...s.drain().frames);
     }
+    const due = this.plan.pieces.length && (!!cut || s.tick >= testLimit || s.tick - this.billed >= HZ / 2);
+    if (due) this.billed = s.tick;
     return {
+      ...(due && { reset: assessTraps(this.plan, s.survey())[0] }),
       tick: s.tick,
       blocked,
       data,

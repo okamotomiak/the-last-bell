@@ -162,7 +162,7 @@ export function useDesignTest(error: (message: string) => void) {
           const q = queued.current;
           queued.current = {};
           if (q.seek === undefined) listen(rec, live.current?.tick ?? -1, data.tick);
-          present({ rec, site, end: data.tick, helped: helped.current, tick: q.seek ?? data.tick, tension: data.tension });
+          present({ rec, site, end: data.tick, helped: helped.current, tick: q.seek ?? data.tick, tension: data.tension, reset: data.reset ?? live.current?.reset });
           if (data.message) error(data.message);
           pending.current = false;
           wait(false);
