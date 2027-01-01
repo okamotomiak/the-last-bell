@@ -307,7 +307,7 @@ test('a crew gives up on a stone that will not move and goes for the timber', ()
   const r = run(plan(sc, [['block', 9.9, 5], ...row('post', 17, -6.2, 0.775, 0)]), sc), up = r.events.find(e => /gives up on Great stone/.test(e.observed));
   assert.ok(up && timeOf(up.tick) < 35, 'gives up after three shots'); assert.ok(r.events.some(e => e.tick > up.tick && e.type === 'release' && /Post/.test(e.observed)), 'and breaks something weaker');
 });
-test('every 24 credits in standing structures adds a slot regardless of wave', () => {
+test('each extra defender needs 2 more credits of structures than the last, regardless of wave', () => {
   const stones: Piece[] = Array.from({ length: 80 }, (_, i) => ({
     id: 'stone-' + (i + 1), kind: 'stone', x: i % 10 - 5, y: .25, z: Math.floor(i / 10), yaw: 0,
   }));
@@ -317,9 +317,14 @@ test('every 24 credits in standing structures adds a slot regardless of wave', (
       const state = (pieces: Piece[]) => ({ ...start, wave, blueprint: { ...start.blueprint, pieces, units: [] } });
       assert.deepEqual(lodging(state([])), { room: base, more: 24 });
       assert.deepEqual(lodging(state(stones.slice(0, 3))), { room: base, more: 6 });
-      assert.deepEqual(lodging(state(stones.slice(0, 4))), { room: base + 1, more: 24 });
-      assert.deepEqual(lodging(state(stones)), { room: base + 20, more: 24 });
-      assert.equal(survivalScenario(state(stones)).crew, base + 20);
+      // Total thresholds for the first four extra defenders are 24, 50, 78 and 108.
+      assert.deepEqual(lodging(state(stones.slice(0, 4))), { room: base + 1, more: 26 });
+      assert.deepEqual(lodging(state(stones.slice(0, 8))), { room: base + 1, more: 2 });
+      assert.deepEqual(lodging(state([...stones.slice(0, 7), post(1, 0), post(2, 1)])), { room: base + 2, more: 28 });
+      assert.deepEqual(lodging(state(stones.slice(0, 13))), { room: base + 3, more: 30 });
+      assert.deepEqual(lodging(state(stones.slice(0, 18))), { room: base + 4, more: 32 });
+      assert.deepEqual(lodging(state(stones)), { room: base + 13, more: 38 });
+      assert.equal(survivalScenario(state(stones)).crew, base + 13);
     }
   }
 });
@@ -329,7 +334,7 @@ test('a breach keeps the defenders but new recruits need enough shelter for ever
   const units = Array.from({ length: 7 }, (_, i) => ({ id: 'guard-' + i, kind: 'guard' as const, x: i, y: 0, z: 0, yaw: 0 }));
   const damaged = { ...s, blueprint: { ...s.blueprint, units, pieces: [] } };
   assert.equal(survivalScenario(damaged).crew, 7);
-  assert.deepEqual(lodging(damaged), { room: 5, more: 72 });
+  assert.deepEqual(lodging(damaged), { room: 5, more: 78 });
 });
 
 test('walls decide how many defenders there is room for, so people alone cannot hold', () => {

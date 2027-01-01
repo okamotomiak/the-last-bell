@@ -213,7 +213,12 @@ function groupsFor(people: RaidBudget['people']): Group[] {
     .map(([type, count], i) => ({ type, t: i, count }));
 }
 
-const SHELTER_COST = 24;
+// Extra slots cost 24, 26, 28, ... in standing structures.
+// The sum for n slots is n * (n + 23). Invert it to count paid slots.
+const FIRST_SLOT = 24;
+const halfOffset = (FIRST_SLOT - 1) / 2;
+const shelterWorth = (n: number) => n * (n + FIRST_SLOT - 1);
+const extraSlots = (worth: number) => Math.floor(Math.sqrt(worth + halfOffset ** 2) - halfOffset);
 const pieceValue = (p: Piece) => p.cut || p.kind === 'roof' ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
 /** Standing structures provide shelter. Survivors keep their places after a breach. */
 export function lodging(s: SurvivalState): { room: number; more: number } {
@@ -222,9 +227,9 @@ export function lodging(s: SurvivalState): { room: number; more: number } {
     if (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat)) return sum;
     return sum + pieceValue(p);
   }, 0);
-  const room = base + Math.floor(worth / SHELTER_COST);
+  const room = base + extraSlots(worth);
   const next = Math.max(room, s.blueprint.units.length) + 1;
-  return { room, more: Math.ceil((next - base) * SHELTER_COST - worth) };
+  return { room, more: Math.ceil(shelterWorth(next - base) - worth) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
 const HOST_WARNING: Record<InfernalKind, string> = {
