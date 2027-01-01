@@ -7,7 +7,7 @@ import { applyTest } from '../src/game/designerTest.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
 import { D, RAPIER, Simulation, yard } from './people.lab.ts';
 import { chopTime } from '../src/sim/raiders.ts';
-import { blastWear, boltWear, ramWear } from '../src/sim/timberBreach.ts';
+import { blastWear, boltWear, burnSpan, ramWear } from '../src/sim/timberBreach.ts';
 import type { Body } from '../src/sim/sim.ts';
 
 /** Room that a closed shape takes up, in cubic metres. Less than nothing if it is inside out. */
@@ -53,4 +53,21 @@ test('in a real fight the cut in a great block deepens blow by blow, on the side
     for (const f of r.frames) for (const k of Object.values(f.bends ?? {})) assert.ok(Math.hypot(k[0], k[1], k[2]) < .05, `a block a metre thick bowed like a plank: ${k}`);
     assert.ok(deep[0] > 0 && deep[0] < .3, `the first blow cut ${deep[0]}`); for (let i = 1; i < deep.length; i++) assert.ok(deep[i] >= deep[i - 1] - .02 && deep[i] - deep[i - 1] < .3, `${deep.map(x => x.toFixed(2))}`); assert.ok(deep.at(-1)! > .5, `parted at ${deep.at(-1)}`);
   } finally { s.free(); }
+});
+
+test('a half keeps the cuts that the whole had in it, and not the one where it parted', () => {
+  const g = new Show({}), first = g.make().bodies.length; g.body('board', 'plank', 'home', [4, 1, 1], [0, .5, 0], 0, (t, a) => { a[9] = t < .45 ? 1 : .2; });
+  g.man('axeman', 'raid', .4, 1.4, 180); for (let i = 0; i < 6; i++) g.blows.push({ tick: 120 + i * 10, from: first + 1, to: first, bash: false, result: 'chop', pos: [i % 2 ? 1.2 : -.6, .5, .5] });
+  const r = g.make(), whole = r.bodies[first], [a, b] = ([['a', 1.4], ['b', 2.6]] as const).map(([tag, long]) => ({ ...whole, slot: r.bodies.length + 9, id: whole.id + tag, parent: whole.id, dims: [long, 1, 1] as [number, number, number], born: 200, died: Infinity })); whole.died = 200;
+  const idx = indexOf(r), was = cutsIn(r, idx, whole, 199, .8); assert.equal(was.length, 2);
+  assert.deepEqual(cutsIn(r, idx, a, 210, 0), []); const kept = cutsIn(r, idx, b, 210, 0); assert.equal(kept.length, 1); assert.ok(Math.abs(kept[0].at - .5) < .02, `${kept[0].at}`); assert.ok(Math.abs(kept[0].deep - was.find(c => c.at > 1)!.deep) < 1e-4);
+});
+
+test('fire takes longer to eat through a great block, and as long as ever for what is built every day', () => {
+  const b = (...dims: [number, number, number]) => ({ kind: 'board', dims }) as unknown as Body; for (const d of [b(2.5, .14, .9), b(3.75, .3, .3), b(1, 1.12, .34)]) assert.equal(burnSpan(d), 26); assert.ok(Math.abs(burnSpan(b(3.4, 1, 1)) - 65) < 1e-9);
+  const last = (thick: number) => {
+    const bp = D('timber', []); bp.pieces.push({ id: 'plank-1', kind: 'plank', yaw: 0, x: 0, y: thick / 2, z: -1, cut: [3, thick, .9] }); const s = new Simulation(RAPIER, bp, yard([], { duration: 200 }));
+    try { for (let i = 0; i < 95; i++) s.step(); s.fire.ignite(s.body('plank-1')!, 'torch-1', [0, thick / 2, -.5]); let n = 0; while (!(s.body('plank-1')?.gone ?? true) && n++ < 60 * 120) s.step(); return n / 60; } finally { s.free(); }
+  };
+  const thin = last(.14), thick = last(.9); assert.ok(thin > 20 && thin < 35, `${thin}`); assert.ok(thick > thin * 1.9 && thick < 90, `${thick} after ${thin}`);
 });
