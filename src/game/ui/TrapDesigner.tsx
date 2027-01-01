@@ -18,6 +18,7 @@ import { ropeReleased, ropeVersions, indexOf, firstFailure } from '../recording.
 import { bench, blank, canOpen, designPlan, openDesign, scoutError, parts, timberParts, mechanismParts, type Stock } from '../designer.ts';
 import { LESSONS, lessonCue, type Lesson } from '../trapLessons.ts';
 import { TACKLES, isTackle, tackleCue, tackleIds, tacklePlan, tackleStart, tackleSteps, type Tackle } from '../tackles.ts';
+import { FOLK, INFERNAL, isInfernalKind } from '../../sim/roster.ts';
 import { SWIVELS, isSwivelTrap, raiderFor, swivelCue, swivelIds, swivelPlan, swivelStart, swivelSteps, type SwivelTrap } from '../swivels.ts';
 import { testLimit, type TestWind, type Opponent } from '../designerTest.ts';
 import { exitDesigner, type DesignRequest } from '../designMode.ts';
@@ -203,6 +204,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const drawing = tool === 'route';
   const undoStroke = () => setStrokes(prev => prev.slice(0, -1));
   const [opponent, send] = useState<Opponent>('scout');
+  const host = isInfernalKind(opponent) ? FOLK[opponent].name : undefined;
   const [cutting, scissors] = useState(false),
     [withScout, arrive] = useState(true);
   const [note, say] = useState({ text: startError, bad: !!startError });
@@ -1245,9 +1247,12 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 <option value="golem">Golem</option>
                 <option value="dornak">Dornak</option>
                 <option value="zombear">Zombie bear</option>
+                <optgroup label="Infernal Host">
+                  {INFERNAL.map(kind => <option key={kind} value={kind}>{FOLK[kind].name}</option>)}
+                </optgroup>
               </select>
               <button className="btn" aria-label="Raider start" aria-pressed={tool === 'entry'} onClick={() => activate('entry')}>
-                <UnitIcon n="footman" size={22} />
+                <UnitIcon n={host ? opponent : 'footman'} size={22} />
                 <span>
                   Raider<span className="bench-wide"> start</span>
                 </span>
@@ -1262,7 +1267,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </button>
               <button className="btn bench-strong" aria-label="Test with raider" disabled={!built} onClick={() => run(true)}>
                 <Icon n="play" size={21} />
-                Test <span className="bench-wide">{opponent === 'scout' ? 'with raider' : opponent}</span>
+                Test <span className="bench-wide">{opponent === 'scout' || host ? 'with raider' : opponent}</span>
               </button>
             </>
           )}
@@ -1349,7 +1354,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           <>
             <h2>Test run</h2>
             <p>
-              {withScout ? (opponent === 'scout' ? 'One raider' : opponent[0].toUpperCase() + opponent.slice(1)) : gravityLabel}{' '}
+              {withScout ? (opponent === 'scout' ? 'One raider' : host ?? opponent[0].toUpperCase() + opponent.slice(1)) : gravityLabel}{' '}
               · {testLimit / HZ} s{withScout && route.length > 0 && ' · Drawn path'}
               {windSpeed(wind) > 0 && <> · Wind {windLabel(wind)}</>}
             </p>

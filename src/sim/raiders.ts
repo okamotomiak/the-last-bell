@@ -1,5 +1,6 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
+import { WRECK } from './infernalStats.ts';
 import { ROCK } from './craft.ts';
 import { findPassages, tryCrawl, type Passage } from './crawling.ts';
 import { told } from './chase.ts';
@@ -50,7 +51,9 @@ type Seen = { l: Lane; at: number };
 
 /** Seconds of axe work left in a piece. */
 /** Those with something to break timber with. Everyone else on foot only hacks at low spiked things in the way, and takes longer. */
-const BREAKS = new Set<string>(['mason', 'axeman', 'sapper', 'orc', 'troll', 'siegeGiant', 'torch']), HACK = .5;
+const HEAVY = new Set<string>(['hellsmith', 'pitLord', 'infernalGolem']);
+const cutsStone = (u: Person) => hulk(u.type) || HEAVY.has(u.type);
+const BREAKS = new Set<string>([...HEAVY, 'imp', 'chainFiend', 'mason', 'axeman', 'sapper', 'orc', 'troll', 'siegeGiant', 'torch']), HACK = .5;
 const hacks = (u: Person) => !BREAKS.has(u.type) && u.size < 2 && !u.b.animal && !u.mem.ride && !isBow(u.type) && !isMount(u.type) && u.type !== 'warg' && u.type !== 'zombie' && u.type !== 'batSwarm' && u.type !== 'captain';
 /** Seconds without any way in before they step over spikes. */
 const DARE = 12;
@@ -202,7 +205,7 @@ export class War {
   /** What an axeman pays, in path cost, to go through a piece. Two on one post is good, more get in each other's way. */
   toll(u: Person | null, hack = !!u && !BREAKS.has(u.type)) {
     const S = this.sim, low = S.nav.thorns, n = new Map<string, number>(), memo = new Map<string, number>(); for (const o of this.us.list) if (o !== u && o.mem.job === 'chop' && able(o)) n.set(o.mem.piece as string, (n.get(o.mem.piece as string) ?? 0) + 1);
-    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = hack && !low.has(id) ? undefined : /^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)/.test(id) || (hulk(u?.type) && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? (hack ? 1 / HACK : 1) * Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
+    return (id: string) => { let k = memo.get(id); if (k === undefined) { const b = hack && !low.has(id) ? undefined : /^(post|beam|brace|plank|merlon|roof|gate|bridge|stairs|steps)/.test(id) || (u && cutsStone(u) && /^(stone|block|wedge)/.test(id)) ? S.body(id) : undefined, c = n.get(id) ?? 0; k = b ? (hack ? 1 / HACK : 1) * Math.max(1, ((chopTime(b) / S.T.chopRate) * (c === 0 ? 1 : c === 1 ? 0.7 : 2.5)) / PACE / 4.5) : Infinity; memo.set(id, k); } return k; };
   }
   private replan() {
     const S = this.sim, n = S.nav, B = S.s.bell, out = this.us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && u.type !== 'golem' && u.type !== 'dornak' && u.type !== 'zombear' && !u.mem.ride && !this.reach(u)), was = this.plan;
@@ -210,9 +213,9 @@ export class War {
     // the captain decides. Without one it is whoever stands in the thick of the crowd.
     let who = this.captain(); if (!who || !out.includes(who)) { const mx = out.reduce((s, u) => s + u.x, 0) / out.length, mz = out.reduce((s, u) => s + u.z, 0) / out.length; who = out.reduce((a, b) => (Math.hypot(a.x - mx, a.z - mz) <= Math.hypot(b.x - mx, b.z - mz) ? a : b)); }
     const ways: Plan[] = [];
-    const axes = out.some(u => u.type === 'mason' || u.type === 'axeman' || u.type === 'orc' || hulk(u.type));
+    const axes = out.some(u => u.type === 'mason' || u.type === 'axeman' || u.type === 'orc' || cutsStone(u) || u.type === 'imp' || u.type === 'chainFiend');
     if (axes || (n.thorns.size && out.some(hacks))) {
-      const r = n.path(who.x, who.z, B[0], B[2], 1.05, out.every(u => hulk(u.type)) ? 2 : 1, 7, { shun: true, through: this.toll(out.find(u => hulk(u.type)) ?? null, !axes) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[out.every(u => hulk(u.type)) ? 2 : 1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
+      const r = n.path(who.x, who.z, B[0], B[2], 1.05, out.every(u => hulk(u.type)) ? 2 : 1, 7, { shun: true, through: this.toll(out.find(cutsStone) ?? null, !axes) }); if (r.ok && r.breach.length) { const i = r.cells.findIndex(c => n.blocked[out.every(u => hulk(u.type)) ? 2 : 1][c]), c = r.cells[Math.max(0, i - 1)]; ways.push({ kind: 'chop', x: n.x(c), z: n.z(c), id: r.breach[0], eta: r.cost * PACE, why: label(r.breach[0]) }); }
     }
     const l = this.us.ladders.outlook(), rubble = this.clearing.outlook(who), moat = this.filling.outlook(who); if (moat) ways.push(moat); if (l) ways.push(l); if (rubble) ways.push(rubble);
     for (const e of S.engines.list) { if (!e.alive || e.side !== 'raid' || S.engines.throwing.spent(e)) continue; const p = this.front(e); if (p) ways.push({ kind: 'engine', x: p[0], z: p[2], id: e.id, eta: (e.type === 'ram' ? 18 : 28) + (e.crew.length ? 0 : 20), why: label(e.id) }); }
@@ -386,14 +389,14 @@ function think(us: Units, W: War, u: Person) {
     return W.muster(u, 'Waiting for an opening');
   }
   if (S.realm && raze(us, W, u, open)) return;
-  if (u.type === 'sapper' && sap(us, u)) return;
+  if ((u.type === 'sapper' || u.type === 'imp' && open && !u.mem.carrier) && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
   if (open && W.filling.think(u, true)) return;
   if (!open && (hews(us, W, u) || tryCrawl(us, W, u))) return;
   if (W.widening.think(u, open)) return;
   if (open && u.type === 'ladder' && us.ladders.claim(u)) return; // pushed off, or dropped by those before them: up with it again
   if (open) return advance(us, W, u);
-  if ((u.type === 'mason' || u.type === 'axeman' || u.type === 'sapper' || u.type === 'orc' || u.type === 'troll' || u.type === 'siegeGiant' || u.type === 'torch' || (S.nav.thorns.size && hacks(u))) && chop(us, W, u)) return;
+  if ((BREAKS.has(u.type) || (S.nav.thorns.size && hacks(u))) && chop(us, W, u)) return;
   if (stepIn(us, W, u)) return;
   if (W.filling.think(u)) return;
   if (u.type === 'shield' && screen(us, W, u)) return;
@@ -715,16 +718,17 @@ function act(us: Units, W: War, u: Person) {
     });
   } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > (reach(u)?.hits ?? 1.2) || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
-    const giant = u.type === 'siegeGiant', club = armed(u), big = hulk(u.type);
+    const giant = u.type === 'siegeGiant', club = armed(u), big = cutsStone(u);
     /** Low on a standing post, high on a hanging one. */
     const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : 0.3, u.z]); };
     us.root(u); if (u.mem.on !== b.id) { u.mem.on = b.id; S.emit('chop', u.id, `${label(u.id)} is ${u.type !== 'siegeGiant' ? 'chopping' : armed(u) ? 'clubbing' : 'pounding on'} ${label(b.id)}`, b.kind === 'log' && u.type !== 'torch' && !giant ? spot() : q, { other: b.id }); } us.note(u, 'breach', `${u.type !== 'siegeGiant' ? 'Chopping' : armed(u) ? 'Clubbing' : 'Pounding'} ${label(b.id)}`);
     if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     us.swing(u, giant ? club ? SMASH : POUND : big ? 92 : 54, giant ? club ? CLUBS.breach : CLUBS.pound : ANIM.strike, () => {
       const pos = spot();
+      if (u.type === 'pitLord') S.emit('infernal', u.id, 'A royal seal scorched the earth', [pos[0], us.feet(u), pos[2]], { infernal: 'stamp' });
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
       if (club) clubImpact(us, u, 'wall', b.rb.isFixed() ? Infinity : b.rb.mass(), pos, arr(b.rb.velocityAtPoint(v(pos))));
-      const force = !BREAKS.has(u.type) ? .9 * HACK : !big ? .9 : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : 3.8, bare = fist(u) || (giant && !club) ? .5 : 1;
+      const force = !BREAKS.has(u.type) ? .9 * HACK : !big ? (u.type === 'imp' ? .55 : .9) : b.kind === 'stone' || b.kind === 'wedge' ? 1.65 : WRECK[u.type] ?? 3.8, bare = fist(u) || (giant && !club) ? .5 : 1;
       if (S.damage(b, force * bare / chopTime(b, 0) * S.T.chopRate, u.id, big ? 'Smashed' : 'Chopped', pos)) { u.mem.retry = t + 60; u.mem.job = 'stand'; topple(S, b, u); } else if (b.kind === 'log' && !S.links.some(l => l.a === b || l.b === b)) heave(b, u, 1.8);
     });
   } else if (j === 'clear') W.clearing.act(u);

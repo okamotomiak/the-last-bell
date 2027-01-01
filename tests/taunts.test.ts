@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { styleOf, type Castle } from '../src/sim/commander.ts';
 import { LAST_WAVE } from '../src/sim/armies.ts';
 import { newSurvival, type SurvivalState } from '../src/sim/survival.ts';
+import { infernalLeaders } from '../src/game/story.ts';
 import { TAUNTS, after, afterWave, before, beforeWave, onTheRoad, sights, type Chief } from '../src/game/taunts.ts';
 
 const bare: Castle = { wood: 0, stone: 0, high: 0, gates: 0, traps: 0, bows: 0, blades: 0, engines: 0, crowd: 0 };
@@ -12,15 +13,15 @@ const all = Object.entries(TAUNTS) as [Chief, (typeof TAUNTS)[Chief]][];
 
 test('every commander has a portrait, a voice of their own and a recording of every line', () => {
   const cast = JSON.parse(readFileSync('art/feast/commander-voices.json', 'utf8')) as { commander: string; voice_id: string }[];
-  assert.equal(all.length, 12); assert.equal(new Set(cast.map(c => c.voice_id)).size, 12);
+  assert.equal(all.length, 18); assert.equal(new Set(cast.map(c => c.voice_id)).size, 18);
   for (const [chief, lines] of all) {
     assert.ok(cast.some(c => c.commander === chief), chief); assert.ok(existsSync(`public/ui/commanders/${chief}.webp`), chief);
     for (const [cue, said] of Object.entries(lines)) said.forEach((text, i) => { assert.ok(text.length < 90, text); assert.ok(existsSync(`public/voice/chief/${chief}-${cue}-${i + 1}.mp3`), `${chief}-${cue}-${i + 1}`); });
   }
 });
-test('no two commanders share a line, and only those with trolls mourn them', () => {
+test('no two commanders share a line, and only those with giants mourn them', () => {
   const lines = all.flatMap(([, l]) => Object.values(l).flat()); assert.equal(new Set(lines).size, lines.length);
-  for (const [chief, l] of all) assert.equal(!!l.troll, chief.startsWith('fantasy'), chief);
+  for (const [chief, l] of all) assert.equal(!!l.troll, !chief.startsWith('classic'), chief);
   // these never lead the first raid, the others do
   for (const [chief, l] of all) assert.equal(!!l.hello, /engineer|rider|butcher/.test(chief), chief);
 });
@@ -47,6 +48,7 @@ test('fallen trolls, a new leader, a lost bell and a siege held to the end each 
   assert.equal(after(s, { wave: 4, held: true, trolls: 2, wrecked: 1 })!.cue, 'troll');
   assert.equal(after({ ...s, army: 'classic' }, { wave: 4, held: true, trolls: 2 })!.cue === 'troll', false);
   assert.equal(after({ ...s, army: 'classic', rival: { n: 2 } }, { wave: 4, held: true, led: 1 })!.cue, 'heir');
+  assert.equal(after({ ...s, army: 'infernal' }, { wave: 4, held: true, trolls: 1 })!.cue, 'troll'); assert.equal(before({ ...s, army: 'infernal' }, 2)!.name, infernalLeaders[styleOf(4, 1)]);
   const sv = newSurvival('normal', 4), entry = { wave: 1, won: false, reason: '', t: 1, earned: 0, lost: 0, down: 0, wrecked: 0 };
   assert.equal(afterWave(sv), null);
   assert.equal(afterWave({ ...sv, over: true, history: [entry] })!.cue, 'gloat');

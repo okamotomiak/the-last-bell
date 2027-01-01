@@ -1,8 +1,9 @@
 // The scores of the tests in the Trap designer, beside the test and as a list of every run.
 import { bestOf, changes, comparable, finished, verdict, type RunScore, type TestRun } from '../testRuns.ts';
 import type { Opponent } from '../designerTest.ts';
+import { FOLK, INFERNAL, type InfernalKind } from '../../sim/roster.ts';
 
-const FOES: Record<Opponent, string> = { scout: 'Soldier', squad: 'Squad', zombies: 'Zombies', troll: 'Troll', golem: 'Golem', dornak: 'Dornak', zombear: 'Zombie bear' };
+const FOES: Record<Opponent, string> = { scout: 'Soldier', squad: 'Squad', zombies: 'Zombies', troll: 'Troll', golem: 'Golem', dornak: 'Dornak', zombear: 'Zombie bear', ...Object.fromEntries(INFERNAL.map((k) => [k, FOLK[k].name])) as Record<InfernalKind, string> };
 const ROWS: [string, (s: RunScore) => string][] = [
   ['Out of the fight', (s) => `${s.out} of ${s.raiders}`],
   ['Hurt, still up', (s) => '' + s.hurt],

@@ -241,6 +241,9 @@ body, button, input, select, .tag, .num { font-variant-numeric: lining-nums tabu
 .army-picker { min-width: 0; border: none; padding: 0; margin: 1rem 0 .65rem; }
 .army-picker legend { color: var(--color-ochre); font-weight: bold; padding-bottom: .35rem; }
 .army-picker > div { display: flex; flex-wrap: wrap; gap: 4px; }
+.army-picker > .army-options { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 790px) { .army-picker > .army-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.army-picker .army-options button { min-width: 0; justify-content: center; }
 .army-picker button {
   display: flex; align-items: center; gap: .45rem; padding: .52rem .85rem;
   background: #192521; border-bottom: 3px solid #807052; color: #efe3c5; font-weight: bold;

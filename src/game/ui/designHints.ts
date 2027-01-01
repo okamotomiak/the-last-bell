@@ -113,7 +113,7 @@ const buttons: Record<string, string> = {
   Undo: 'Reverse your last edit to the draft.',
   Redo: 'Restore the edit you just undid.',
   Clear: 'Start again with an empty draft. Existing yard objects stay in place.',
-  'Test enemy': 'Choose a soldier, a group, zombies, a troll, a golem, a Dornak or a zombie bear for the next test.',
+  'Test enemy': 'Choose a soldier, a squad, a beast or any fighter from the Infernal Host for the next test.',
   'Raider start': toolHelp.entry,
   'Draw path': toolHelp.route,
   'Edit path': toolHelp.route,

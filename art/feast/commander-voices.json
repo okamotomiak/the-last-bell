@@ -10,5 +10,11 @@
   {"commander": "fantasy-butcher", "name": "Ancient Beast - Monster and Villain", "voice_id": "C6J5avpvCt5D3XfSKeaC", "generation_ids": ["CKC4pqjAbvMJas149FYy", "RUZ6gpqGX5IOl25kyZ5P"]},
   {"commander": "fantasy-pair", "name": "Branok - Evil and Villainous", "voice_id": "Vs5CmVCVJwW4odQS2pVf", "generation_ids": ["Mm8QTrRBH5DRmIAH6RCo"]},
   {"commander": "fantasy-wary", "name": "Azgar - Indimidating Orc Troll", "voice_id": "3VkFsBHdRPqWKsitgYhJ", "generation_ids": ["v2pZCp6JIS9AKhK7aFcE"]},
-  {"commander": "fantasy-trickster", "name": "Nib - Mischievous Goblin", "voice_id": "orASQhpwBqekbsFnmI9m", "generation_ids": ["yGJ8mV9ITtuFQhLpeq8k"]}
+  {"commander": "fantasy-trickster", "name": "Nib - Mischievous Goblin", "voice_id": "orASQhpwBqekbsFnmI9m", "generation_ids": ["yGJ8mV9ITtuFQhLpeq8k"]},
+  {"commander": "infernal-engineer", "name": "Matthew Schmitz - Ancient Sage Dragon Wizard", "voice_id": "HAvvFKatz0uu0Fv55Riy", "generation_ids": ["ASToUPpyg6v9nWOxg58E"]},
+  {"commander": "infernal-rider", "name": "Zara - Haughty and Villainous", "voice_id": "3JAKMU02E7A7EJ2c1wSw", "generation_ids": ["d0xtiM33Ue59ctQv10X4"]},
+  {"commander": "infernal-butcher", "name": "Lord Nyx - Deep, Demonic Villain", "voice_id": "KjuWmOt9t4c5YfNrJTvn", "generation_ids": ["znvZ6KiO0Ngo7odLdFqj"]},
+  {"commander": "infernal-pair", "name": "Moriana - Dark, Seductive, Dangerous", "voice_id": "ahuwlnygfGOZ2gufNQh7", "generation_ids": ["Xy0isuZjxOBoxo9cA4WL"]},
+  {"commander": "infernal-wary", "name": "Kallixis - Demon, Devil, Monster, Deep", "voice_id": "cPoqAvGWCPfCfyPMwe4z", "generation_ids": ["Pd5hvZKUzP9Cw3OfL5Xe"]},
+  {"commander": "infernal-trickster", "name": "Surrealist Maestro - Spanish Theatrical", "voice_id": "2HYv5wrB9hqyaHpzRNbH", "generation_ids": ["06Js6f6bVNRhNkQIzOay"]}
 ]

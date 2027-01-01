@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import type { InfernalKind } from '../sim/roster.ts';
 import { Simulation, type Out } from '../sim/sim.ts';
 import { CALM, inRect, type Blueprint, type Scenario, type V3, type Weather } from '../sim/model.ts';
 import { HZ, SETTLE } from '../sim/tune.ts';
@@ -9,7 +10,7 @@ import { bench } from './designer.ts';
 // may direct the raiders' steps, but never overrides the physics.
 export const testLimit = 30 * HZ;
 export type Snip = { kind: 'cord' | 'rope'|'test'|'open'|'close'|'sever'; id: string; target?:string };
-export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll' | 'golem' | 'dornak' | 'zombear';
+export type Opponent = 'scout' | 'squad' | 'zombies' | 'troll' | 'golem' | 'dornak' | 'zombear' | InfernalKind;
 export type TestCommand = { start: Blueprint; scout?: V3; route?: V3[]; opponent?: Opponent; sc?: Scenario; onBench?: boolean } | { steps: number; snip?: Snip };
 export type Feedback = { tick: number; data: Out; message?: string; blocked?: boolean; tension: Record<string, number> };
 export type TestWind = Weather['wind'];
@@ -65,7 +66,7 @@ export class DesignTest {
         blocked = !!s.w.intersectionWithShape({ x, y: 0.98, z }, { x: 0, y: 0, z: 0, w: 1 }, new s.R.Capsule(0.62, 0.34));
         if (blocked) message = 'A part fell onto the raider start. Edit and move the start to clear ground.';
         else {
-          const type = this.opponent === 'troll' || this.opponent === 'golem' || this.opponent === 'dornak' || this.opponent === 'zombear' ? this.opponent : this.opponent === 'zombies' ? 'zombie' : 'footman';
+          const type = this.opponent === 'scout' || this.opponent === 'squad' ? 'footman' : this.opponent === 'zombies' ? 'zombie' : this.opponent;
           const enter = (x: number, z: number) => {
             const unit = s.units.recruit(type, x, z);
             if (this.route.length) unit.testRoute = { points: this.route, next: 0 };

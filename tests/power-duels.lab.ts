@@ -7,8 +7,10 @@ import fs from 'node:fs';
 import { FIGHTERS } from '../src/sim/roster.ts';
 // one of each, 9 m apart on open ground, each kind on each side
 const [,, part='0', of='1', N='4', dir='.']=process.argv, out:any[]=[];
+// after a change to a few kinds: ONLY=gargoyle,chainFiend runs just the pairs they are in, for their own numbers
+const ONLY=process.env.ONLY?.split(',');
 const lost=(u:any)=>u.hp<=0||u.b.gone||u.state==='down'||u.state==='retreat';
-FIGHTERS.forEach((a:string,i:number)=>{if(i%+of!==+part)return;for(const b of FIGHTERS){for(let k=0;k<+N;k++){
+FIGHTERS.forEach((a:string,i:number)=>{if(i%+of!==+part)return;for(const b of FIGHTERS){if(ONLY&&!ONLY.includes(a)&&!ONLY.includes(b))continue;for(let k=0;k<+N;k++){
 const bp=D('timber',[]) as Blueprint;bp.units=[{id:a+'-1',kind:a,x:0,y:0,z:0,yaw:0}] as any;
 const s:any=new Simulation(RAPIER,bp,yard([],{id:'sandbox',duration:200,units:[a]} as any));for(let i=0;i<100+k*7;i++)s.step();
 const had=new Set(s.units.list);s.units.recruit(b,0,9);s.step();

@@ -154,7 +154,7 @@ export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout;
     case 'cable': return e.other ? { cue: 'leap', by: e.id } : null;
     case 'latch': return e.other?.startsWith('dornak') ? { cue: 'latch', by: e.id, line: 1 /* he is on the platform, not at the neck */ } : { cue: 'latch', by: e.id };
     case 'unlatch': return e.inferred === 'thrown' ? { cue: 'thrown', by: e.id } : null;
-    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
+    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak|infernalGolem|pitLord)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
     case 'plant': return { cue: 'fuse', by: e.id };
     case 'boot': { const by = e.inferred && events.findLast(x => x.type === 'plant' && x.tick <= e.tick)?.id; return by ? { cue: 'back', by } : null; }
     case 'blast': return { cue: 'boom', by: e.id };
@@ -301,7 +301,7 @@ function survived() {
   closing(() => {
     const { sv, rec } = useGame.getState(); if (!sv) return null;
     if (sv.history.length <= fought) return undefined; // the dust has not settled yet
-    const trolls = rec?.events.filter(e => e.type === 'down' && e.id.startsWith('troll-')).length, t = afterWave(sv, { trolls, led }), wave = sv.history.at(-1)!.wave;
+    const trolls = rec?.events.filter(e => e.type === 'down' && /^(troll|infernalGolem|pitLord)-/.test(e.id)).length, t = afterWave(sv, { trolls, led }), wave = sv.history.at(-1)!.wave;
     fought = Infinity;
     if (t) useGame.setState({ remark: { wave, seed: sv.seed, taunt: t } });
     return t;

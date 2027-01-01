@@ -11,7 +11,8 @@ import { handsOf, isTower, LOWEST, TALLEST, towerBuild, TWO, type TowerType } fr
 import { FAN } from '../../sim/volley.ts';
 import { MOVE, SWING } from '../../sim/engine-roll.ts';
 import { HANDS, ROCKS, TOUGH } from '../../sim/engines.ts';
-import { isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, hireCount, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
+import { BELFRY, CALL, HOOK, INFERNAL_MELEE, SOULS } from '../../sim/infernalStats.ts';
+import { INFERNAL_RIDERS, isStairs, MOAT, ROOF, HIGHEST, riseShare, GARRISON, ARCH, FASTEN_COST, SPEC, UNIT_KINDS, hireCount, UNIT_SPEC, type BuildingKind, type EngineSpec, type EngineType, type FastenKind, type Kind, type RaiderType, type UnitKind, pieceCost, trapCapacity } from '../../sim/model.ts';
 import { GREAT, MOAT_MAX, TOP } from '../../sim/ladders.ts';
 import { CAPTAIN_RADIUS } from '../../sim/morale.ts';
 import { DRIVE, LASTS, NEAR, REST, SPRINT } from '../../sim/wind.ts';
@@ -98,9 +99,9 @@ const unit = (k: UnitKind, more: Fact[], t: Text) => { const away = !UNIT_KINDS.
 const house = (k: BuildingKind, more: Fact[], t: Text) => { const s = SITE[k]; add('village', k, SPEC[k].name, k, [...long(k).map(([a, b]): Fact => [a === 'In the Long Siege' ? 'Cost' : a, b]), ['Goes up in', sec(s.build)], ['Workers', s.hands ? String(s.hands) : 'None'], ...(s.makes ? [['Brings in', `${s.rate} ${s.makes} a second`] as Fact] : []), ...more, ['Found in', 'The Long Siege']], t); };
 const raider = (k: RaiderType, more: Fact[], t: Text) => add('raiders', k === 'ladder' ? 'ladderman' : k,
   RAIDERS[k].name, k === 'crew' ? 'people' : k, [
-    ['Wave cost', `${TROOP_COST[k]} points` + (k === 'dornak' ? ' with riders' : '')],
+    ['Wave cost', `${TROOP_COST[k]} points` + (k === 'dornak' || k === 'infernalGolem' ? ' with riders' : '')],
     ...bodyStats(k),
-    ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : String(bodyCost(k))],
+    ['Kill XP', k === 'dornak' ? `${bodyCost(k)} for the mount, ${bodyCost('bowman')} per rider` : k === 'infernalGolem' ? `${bodyCost(k)} for the Golem, ${bodyCost('imp')} per Imp` : String(bodyCost(k))],
     ...more,
   ], t);
 /** Something about each height of a siege tower, from the lowest up: "40, 53 or 66". */
@@ -776,6 +777,86 @@ unit('villager', [], {
 });
 
 // ---- raiders ----
+raider('imp', [['Army', 'Infernal Host']], {
+  what: RAIDERS.imp.line,
+  how: ['Look for the domed brow and the pick. An Imp can bring down a timber support under a much larger fighter.', 'A Golem can throw an Imp right onto a platform.'],
+  steps: ['It races for a gap.', 'If posts bar the way it sets to work with its pick.'],
+  good: ['Thin timber posts', 'Platforms without a guard'],
+  bad: ['An archer with a clear shot', 'A guard at the landing', 'Caltrops across the gap'], also: ['post', 'infernalGolem', 'caltrops'],
+  know: { text: 'The Imp tucks its knees up like the little crouching demon in this Japanese carving. It has one ear free to listen for the bell.', source: 'The Met, Netsuke of Ōni on Vadra', url: 'https://www.metmuseum.org/art/collection/search/59634' },
+});
+raider('hellhound', [['Army', 'Infernal Host']], {
+  what: RAIDERS.hellhound.line,
+  how: ['The loose chain trails behind the hound. The moment it sits, look for the fighter in its path.', 'Leave room for a second rank to hit it when it lands.'],
+  steps: ['It closes the distance on foot.', 'It sits, springs forward and bites.'],
+  good: ['A lone archer on open ground', 'A gap straight through to the back rank'],
+  bad: ['A guard in front', 'A pikeman in the second rank', 'A snare on the approach'], also: ['snare', 'pikeman', 'chainFiend'],
+  know: { text: 'A Saxon hunting collar with gold letters gave the hound its collar. Look for the gap where the master’s name once was.', source: 'The Met, Collar for a Hunting Dog', url: 'https://www.metmuseum.org/art/collection/search/23194' },
+});
+raider('cinderborn', [['Army', 'Infernal Host'], ['Fuse', sec(INFERNAL_MELEE.cinderborn.ticks / HZ)]], {
+  what: RAIDERS.cinderborn.line,
+  how: ['One Cinderborn gets one blast. Spread the line so it cannot strike several fighters at once.', 'Keep a second wall well back from the first.'],
+  steps: ['The Cinderborn runs up to a crowd or a barrier.', 'The fuse catches. The blast hits hardest near the middle.'],
+  good: ['Guards packed together at a gate', 'A single thin wall'],
+  bad: ['Archers on a clear approach', 'A crossbow covering the gate'], also: ['powderGoblin', 'guard', 'crossbow'],
+  know: { text: 'The holes in an incense burner let fragrant smoke out. They gave the Cinderborn its little vents for the fire inside.', source: 'The Met, Incense Burner', url: 'https://www.metmuseum.org/art/collection/search/452378' },
+});
+raider('chainFiend', [['Army', 'Infernal Host'], ['Hook range', m(HOOK.range)], ['Windup', sec(HOOK.ticks / HZ)]], {
+  what: RAIDERS.chainFiend.line,
+  how: ['The hook needs a clear line. Archers in the open are favourite targets.', 'Watch where the chain ends. A waiting Hellhound can pounce on the fighter it pulls out of line.'],
+  steps: ['The Fiend plants its heels and throws the hook.', 'The chain pulls the victim towards the Fiend.'],
+  good: ['A guard holding a narrow gap', 'A lone archer within reach'],
+  bad: ['Archers and crossbows beyond the hook’s reach', 'A solid wall between the Fiend and its prey'], also: ['hellhound', 'archer', 'crossbow'],
+  know: { text: 'The hanging chains in Maxence Burgel’s executioner study suggested a jailer who could throw a hook and haul a prisoner in.', source: 'Maxence Burgel, Hell executioner', url: 'https://www.artstation.com/artwork/balBXo' },
+});
+raider('gargoyle', [['Army', 'Infernal Host']], {
+  what: RAIDERS.gargoyle.line,
+  how: ['It comes in over walls and ground traps. Watch the sky above your bowmen.', 'Cover the place they stand and leave another shooter with a clear view of the approach.'],
+  steps: ['It looks for an exposed target from above.', 'It folds into a dive and strikes.'],
+  good: ['Open archery decks', 'Caltrops laid across the ground below'],
+  bad: ['A crossbow with a clear shot', 'A roof over the deck'], also: ['plank', 'archer', 'crossbow'],
+  know: { text: 'A carved grotesque in the Met collection helped shape the Gargoyle’s face. Imagine looking up at a stone head and seeing it move.', source: 'The Met, Head of a Grotesque', url: 'https://www.metmuseum.org/art/collection/search/463614' },
+});
+raider('succubus', [['Army', 'Infernal Host'], ['Call range', m(CALL.range)], ['Spell', sec(CALL.spell / HZ)]], {
+  what: RAIDERS.succubus.line,
+  how: ['A single fighter answers the call. On open ground they can leave a hole in the line.', 'Break the line of sight or cover that fighter with another.'],
+  steps: ['The Succubus gives a false salute.', 'The chosen fighter stops attacking and turns to her.'],
+  good: ['A lone guard at the gate', 'A shooter nobody else can cover'],
+  bad: ['Archers firing from beyond her call', 'Longbowmen far back in the yard'], also: ['guard', 'longbow', 'chainFiend'],
+  know: { text: 'The siren in the Met collection suggested how a creature could draw someone into danger with a gesture.', source: 'The Met, Siren', url: 'https://www.metmuseum.org/art/collection/search/210103' },
+});
+raider('hellsmith', [['Army', 'Infernal Host']], {
+  what: RAIDERS.hellsmith.line,
+  how: ['Look for the hammer beside an Infernal Golem. The smith can mend a damaged belfry while it still stands.', 'Once the belfry breaks, the smith cannot put the riders back.'],
+  steps: ['The Hellsmith checks for a damaged carriage nearby.', 'Away from repairs the hammer turns on your defences.'],
+  good: ['A Golem under fire', 'An unguarded wall'],
+  bad: ['Archers picking off the smith first', 'A crossbow firing down the lane'], also: ['infernalGolem', 'archer', 'stone'],
+  know: { text: 'Armourers shaped metal with hammers small enough to work a tight curve. A surviving armourer’s hammer inspired the Hellsmith’s tool.', source: 'The Met, Armorer’s Hammer', url: 'https://www.metmuseum.org/art/collection/search/35893' },
+});
+raider('infernalGolem', [['Army', 'Infernal Host'], ['Carries', `${INFERNAL_RIDERS} Imps`], ['Throw', `${BELFRY.min} to ${m(BELFRY.max)}`], ['Belfry', `${BELFRY.hp} HP`]], {
+  what: RAIDERS.infernalGolem.line,
+  how: ['Watch the carriage on its back. Each rider is a real Imp that fights where it lands.', 'Hits high on the Golem can break the carriage. The remaining Imps spill out beside it.'],
+  steps: ['It looks for an occupied platform and reaches back for a rider.', 'It hurls the Imp in an arc. A roof can catch the throw.', 'With the carriage empty it can still batter the wall.'],
+  good: ['Open archery decks behind tall walls', 'A single layer of posts'],
+  bad: ['A ballista or mangonel facing the approach', 'A covered platform', 'A guard beside the archers'], also: ['imp', 'hellsmith', 'ballista'],
+  know: { text: 'A howdah is a seat or carriage carried on the back of an animal. The Golem’s passengers get a much shorter ride.', source: 'Howdah', url: 'https://en.wikipedia.org/wiki/Howdah' },
+});
+raider('soulReaper', [['Army', 'Infernal Host'], ['Soul reach', m(SOULS.range)], ['Lantern', `${SOULS.max} souls`]], {
+  what: RAIDERS.soulReaper.line,
+  how: ['A death on either side can heal the nearest Reaper. Each soul restores up to one point of health.', 'Count the lit windows. Once the lantern fills, the Reaper gets no more healing.'],
+  steps: ['A fighter falls within reach.', 'A window in the lantern lights up and the Reaper recovers.'],
+  good: ['A crowd of fragile Imps', 'Guards already fighting at close quarters'],
+  bad: ['Archers hitting the Reaper before the first death', 'A crossbow covering the approach'], also: ['imp', 'archer', 'crossbow'],
+  know: { text: 'Martin Schongauer drew a hanging incense burner like a tiny Gothic building. Its arches inspired the windows of the soul lantern.', source: 'The Met, The Censer', url: 'https://www.metmuseum.org/art/collection/search/336167' },
+});
+raider('pitLord', [['Army', 'Infernal Host']], {
+  what: RAIDERS.pitLord.line,
+  how: ['The Pit Lord walks among the troops he rallies. He can fight in the ranks even when another demon commands the wave.', 'Watch for the royal seal on the ground where his axe comes down.'],
+  steps: ['He closes on a wall or a defender.', 'A heavy blow lands and leaves a scorched seal.'],
+  good: ['A single guard in his way', 'A crowd of raiders to rally'],
+  bad: ['Ballista bolts down the length of the approach', 'A mangonel firing while he is still far away'], also: ['ballista', 'mangonel', 'soulReaper'],
+  know: { text: 'A French parade helmet inspired the Pit Lord’s crown. A helmet made for display could tell a crowd who was in charge from far away.', source: 'The Met, Parade Helmet', url: 'https://www.metmuseum.org/art/collection/search/26539' },
+});
 raider('zombie', [['Army', 'Zombie horde'], ['Morale', 'Never retreats']], {
   what: 'Watch where the crowd is thickest. That is where they heap up and climb.',
   how: ['Choose Zombie horde in Survival or The Long Siege. Every wave comes on foot, without ladders or engines.', 'No wall is too high if there are enough of them. A higher wall takes a bigger heap and more time.', 'Some lose their grip on the way up and take others down with them.'],

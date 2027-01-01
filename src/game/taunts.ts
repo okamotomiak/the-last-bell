@@ -1,4 +1,4 @@
-// What the enemy commanders say. Each of the twelve has a temper and a voice of their own: one line as a raid sets out, and one
+// What the enemy commanders say. Each of the eighteen has a temper and a voice of their own: one line as a raid sets out, and one
 // when it is over that gives away what they noticed. Whom they will bring is never said, only what they saw.
 // Recordings: public/voice/chief/<army>-<style>-<cue>-<line>.mp3. Who speaks them is in art/feast/commander-voices.json. Pure: tests/taunts.test.ts.
 import { LAST_WAVE, type Army } from '../sim/armies.ts';
@@ -8,7 +8,7 @@ import { commanderOf, titleOf, type CommandIntel } from './story.ts';
 
 /** Said at the end, about what was seen. */
 type Seen = Exclude<Sight, 'bows'> | 'arrows' | 'left' | 'right';
-export type TauntCue = Seen | 'start' | /** the first raid of a siege */ 'hello' | /** the last wave of Survival */ 'final' | /** takes over from another */ 'heir' | /** an engine was wrecked */ 'wrecked' | /** a troll fell */ 'troll' | /** the bell is theirs */ 'gloat' | /** the siege was held to the end */ 'beaten';
+export type TauntCue = Seen | 'start' | /** the first raid of a siege */ 'hello' | /** the last wave of Survival */ 'final' | /** takes over from another */ 'heir' | /** an engine was wrecked */ 'wrecked' | /** a troll, or the giant of the Infernal Host, fell */ 'troll' | /** the bell is theirs */ 'gloat' | /** the siege was held to the end */ 'beaten';
 type Lines = Record<Exclude<TauntCue, 'hello' | 'troll'>, string[]> & { hello?: string[]; troll?: string[] };
 type Side = Exclude<Army, 'zombies'>;
 
@@ -151,6 +151,75 @@ export const TAUNTS: Record<`${Side}-${Style}`, Lines> = {
     high: ['So high! You cannot even hear me giggle down here, can you?'], gate: ['I tried your gate. Just a little. Just with one finger. Heh.'], engines: ['Nice big engines! Bet they cannot hit a teeny tiny goblin!'], open: ['No walls! Is it a trick? It is a trick! I LOVE tricks!'],
     left: ['Psst! Your left side is undone! Like a button! Hee hee!'], right: ['Who forgot the right side? Was it you? It was you!'],
     wrecked: ['My engine! Well. Not mine. I stole it. But still!'], troll: ['You squashed the troll! He owed me money!'], gloat: ['Got it, got it, got it! Finders keepers!'], beaten: ['No fair! You cheat better than I do!'],
+  },
+  // Patient and proud of the forge. Speaks of the castle as raw metal.
+  'infernal-engineer': {
+    hello: ['I am the Ashwright. Bring me your castle. I will return it as ash.'],
+    start: ['The forge is lit. Feed it.', 'Strike while they glow.', 'All things soften, if the fire is patient.', 'Hammer first. Questions never.'],
+    final: ['I have saved one fire for the end. It is the first fire.'],
+    heir: ['The one before me went cold. I do not go cold.'],
+    arrows: ['So many arrows. They will make fine kindling.'], crowd: ['Your archers stand packed like coals in a pan. They only want a spark.'], blades: ['Good steel in your yard. I could smell it. I will melt it last.'],
+    traps: ['You hide iron in the ground. Iron answers to me.'], stone: ['Stone walls. Even stone runs, if you ask it hotly enough.'], wood: ['You built it out of wood. For me? You should not have.'],
+    high: ['A tall wall. So was the chimney of every city I burned.'], gate: ['Your gate has hinges. Hinges remember the forge.'], engines: ['You keep engines. I would like to see who tempered the springs.'], open: ['No wall to burn. You have robbed me of my evening.'],
+    left: ['Your left side has gone cold. I shall bring it some warmth.'], right: ['There is a gap in the casting, on your right.'],
+    wrecked: ['You broke my work! I will make it again, out of yours!'], troll: ['You felled my great one. I will reforge it, and it will remember you.'], gloat: ['It is finished. Sweep up the castle, and hand me the bell.'], beaten: ['It would not melt. What is it you are made of?'],
+  },
+  // Talks to the hounds more than to you.
+  'infernal-rider': {
+    hello: ['Hush, my beauties. Hush. Yes. Those ones are for you.'],
+    start: ['Slip the chains! Let them run!', 'They have your scent now. They never lose a scent.', 'Run, little ones. Do run. They like it better.', 'Who is hungry? Who is a hungry hound?'],
+    final: ['Open every kennel! Tonight the whole pack eats!'],
+    heir: ['The hounds ate the last one. I feed them better.'],
+    arrows: ['Your arrows stung my pups. They will want to lick the hand that threw them.'], crowd: ['Your archers flock together. My hounds do love a flock.'], blades: ['You keep your own biters in the yard. Mine have more teeth.'],
+    traps: ['One of my hounds found your trap. Now the rest know how it smells.'], stone: ['Stone walls. They scratch at them, and whine, and then they dig.'], wood: ['A wooden wall is only a very large stick. Fetch!'],
+    high: ['My hounds cannot climb your wall. So they will wait below. You must come down.'], gate: ['You left them a little door. How thoughtful.'], engines: ['Your machines bark loudly. My hounds bark back.'], open: ['No fence? Then how will you keep my hounds out?'],
+    left: ['They keep pulling to your left. Something there is weak.'], right: ['All their noses point to your right side. They are never wrong.'],
+    wrecked: ['You broke their favourite toy. Now they will have to chew on you.'], troll: ['You put down the biggest of my litter. Listen. They are howling for it.'], gloat: ['Good hounds! Drop the bell. Drop it. Good.'], beaten: ['Heel! Heel! Look at them. They are wagging their tails at you.'],
+  },
+  // Passes sentence, always guilty, always loudly.
+  'infernal-butcher': {
+    hello: ['This court is now in session. You are guilty. Bring in the executioners!'],
+    start: ['Guilty! All of you! Guilty!', 'The sentence is death. Carry it out!', 'Silence in the court! Begin the punishment!', 'I have ten thousand bailiffs. Here they come!'],
+    final: ['This is the last judgement! Every soul of mine shall witness it!'],
+    heir: ['The last judge was too merciful. I have struck that word from the law.'],
+    arrows: ['I charge your archers with ten thousand counts of arrows! GUILTY!'], crowd: ['Your archers stand all together in the dock. That will save me time!'], blades: ['Your fighters resist my bailiffs! Add it to the charges!'],
+    traps: ['Pits! Snares! That is contempt of court!'], stone: ['You hide from justice behind stone! Justice has a hammer!'], wood: ['Your defence is made of wood. I have heard stronger arguments!'],
+    high: ['Nobody sits higher than the judge! Tear down that wall!'], gate: ['A gate! So you admit there is a way in!'], engines: ['Those engines are evidence! Seize them!'], open: ['No walls at all! The accused offers no defence!'],
+    left: ['I find your left side wanting! Most severely wanting!'], right: ['Nobody speaks for your right side? Then it is condemned!'],
+    wrecked: ['Destroying the property of the court! Double the sentence!'], troll: ['You slew my chief executioner! That is another lifetime in chains!'], gloat: ['Case closed! The bell belongs to the court!'], beaten: ['Hm. Not guilty. I have never said that before.'],
+  },
+  // Two who share one throat and finish each other's thought.
+  'infernal-pair': {
+    start: ['We are two. You are in between.', 'One of us knocks. The other is already inside.', 'My half takes the left. My better half takes the rest.', 'We never hurt alone. Neither will you.'],
+    final: ['We came into the fire together. We will end you together.'],
+    heir: ['There was one before us. Only one. That was the mistake.'],
+    arrows: ['Your arrows hit one of us. We both felt it. We both remember.'], crowd: ['Your archers stand so close. Are they twins as well?'], blades: ['Your swords are brave, one by one. We do not come one by one.'],
+    traps: ['One of us falls in your trap. The other learns where it is.'], stone: ['Stone on stone on stone. Even your walls are never alone.'], wood: ['One of us holds the timber. The other brings the flame.'],
+    high: ['A high wall. One kneels. One climbs. You see how simple it is?'], gate: ['Your gate has two doors. We like it very much.'], engines: ['Your engine looks at one of us. It should look at the other.'], open: ['No wall between us, and no wall before us. Lovely.'],
+    left: ['We both looked at your left. We both smiled.'], right: ['Your right side has nobody beside it. Poor thing. We know.'],
+    wrecked: ['You broke one. There are always two.'], troll: ['You cut our great one from us. Now something is missing. We will take it out of you.'], gloat: ['One for the bell. One for the rope. Listen to it sing for us.'], beaten: ['We disagree about you. That has never happened.'],
+  },
+  // Has watched for a thousand years and blinks seldom.
+  'infernal-wary': {
+    start: ['I have been watching. I am always watching.', 'One eye is enough. It has seen all of you.', 'You slept badly. I saw.', 'Move when I blink. I do not blink.'],
+    final: ['I have seen how this ends. Shall we look at it together?'],
+    heir: ['The last one did not see it coming. I see everything coming.'],
+    arrows: ['I watched each arrow leave its bow. I know all your archers now.'], crowd: ['Your archers share one spot. One glance was enough for all of them.'], blades: ['I saw your fighters up close, through the eyes of the fallen.'],
+    traps: ['You buried something in the yard. I watched you dig.'], stone: ['I can see through most things. Your stone took me a moment.'], wood: ['I see the grain in your timber. I see where it will split.'],
+    high: ['You built high to see me better. I saw you first.'], gate: ['Your gate opens inward. I have counted how often.'], engines: ['Your engine stares at the road. It never looks beside itself.'], open: ['Nothing stands in my view. How considerate.'],
+    left: ['You do not look to your left often. I do.'], right: ['There is an empty place on your right. I have been looking at it for hours.'],
+    wrecked: ['The engine fell. I saw who did it.'], troll: ['Our great one is dead. I saw every hand that struck it.'], gloat: ['I watched you lose it. I will keep that forever.'], beaten: ['I must close my eye for a while. You are too bright.'],
+  },
+  // Every face is borrowed, and so is every voice.
+  'infernal-trickster': {
+    start: ['Which of us is the real one? Guess quickly.', 'Look at the smile. Everybody looks at the smile.', 'I wore your face to breakfast. Nobody noticed.', 'Oh, are we starting? I started long ago.'],
+    final: ['Now the mask comes off. You will wish it had not.'],
+    heir: ['I am still the last one. Or I wear the face. Does it matter?'],
+    arrows: ['Your archers hit my mask. Lucky for me, I brought several.'], crowd: ['Your archers all look the same way. I came from the other one.'], blades: ['Your swords are sharp, and so very busy with the wrong fellow.'],
+    traps: ['A trap dressed up as grass! We have the same tailor!'], stone: ['A great stone face, your wall. I wonder what it is hiding.'], wood: ['Painted wood. So is my mask. I know how thin it is.'],
+    high: ['Such a high wall, and everybody on it looking down. Nobody looks behind.'], gate: ['A gate is only a wall that tells lies. I adore it.'], engines: ['Your engine shot at my shadow. I have sent it my thanks.'], open: ['No wall? Is that your trick? Oh, that is rather good.'],
+    left: ['Keep looking right, dear. There is nothing happening on your left.'], right: ['Your right side is pretending to be guarded. I know pretending.'],
+    wrecked: ['My engine! Ha. You did not think that was the real one?'], troll: ['You killed our giant! I shall put on my saddest face.'], gloat: ['You gave me the bell yourself. You thought I was your friend.'], beaten: ['You saw through me. Nobody sees through me. Who are you?'],
   },
 };
 export type Chief = keyof typeof TAUNTS;

@@ -71,11 +71,18 @@ const WORTH: Partial<Record<Asset, (t: Traits) => number>> = {
   orc: t => .4 + .5 * t.wood + 1.7 * t.stone + .9 * t.open, warg: t => .4 + 1.4 * t.open + .8 * t.traps, troll: t => .6 + 1.2 * t.wood + .9 * t.blades + .4 * t.stone,
   batSwarm: t => .2 + 1.1 * t.crowd + .3 * t.bows, sapper: t => .2 + 1 * t.wood + 1.5 * t.stone + .3 * t.high, stealthGrappler: t => .3 + .5 * t.walls + 1.1 * t.high, mountedArcher: t => .3 + 1.4 * t.blades + .4 * t.wood,
   powderGoblin: t => .5 + 2 * t.wood + .8 * t.stone + .7 * t.gate, harpy: t => .6 + .9 * t.bows + .6 * t.open, necromancer: t => .3 + .8 * t.blades, siegeGiant: t => .2 + .9 * t.stone + .5 * t.blades, wyvern: t => .4 + 2.2 * t.engines + .4 * t.open,
+  // Initial estimates for the Host, based on whom each one targets.
+  imp: t => .55 + 1.5 * t.open + .6 * t.wood, hellhound: t => .4 + 1.6 * t.open + .6 * t.bows,
+  cinderborn: t => .5 + 1.7 * t.wood + t.gate + .6 * t.crowd, chainFiend: t => .6 + 1.1 * t.blades + .7 * t.open,
+  gargoyle: t => .5 + 1.4 * t.bows + t.traps, succubus: t => .4 + 1.2 * t.blades + .7 * t.bows,
+  hellsmith: t => .4 + 1.3 * t.wood + 1.5 * t.stone, infernalGolem: t => .4 + 1.5 * t.high + t.crowd,
+  soulReaper: t => .5 + 1.2 * t.blades + .6 * t.traps, pitLord: t => .8 + t.blades + .7 * t.walls,
   ram: t => .2 + 1.7 * t.gate, tower: t => .1 + 1.7 * t.high, bastion: t => .3 + 1.2 * t.high + .5 * t.stone, trebuchet: t => .8 + 1 * t.walls, catapult: t => .4 + .5 * t.walls + 1 * t.blades, ballista: t => 1.2 + .6 * t.walls + .6 * t.bows, volley: t => .3 + .9 * t.open + .3 * t.bows + .3 * t.crowd,
 };
 /** Who answers what stopped the last raid. */
 const COUNTER = {
   classic: { arrows: 'shield', blades: 'bowman', traps: 'footman', walls: 'ladder' },
+  infernal: { arrows: 'gargoyle', blades: 'chainFiend', traps: 'infernalGolem', walls: 'hellsmith' },
   fantasy: { arrows: 'shield', blades: 'orcbow', traps: 'warg', walls: 'orc' },
 } as const;
 export const counter = (threat: Intel['threat'], army: Army): RaiderType => army === 'zombies' ? 'zombie' : COUNTER[army][threat];
@@ -83,12 +90,12 @@ export const counter = (threat: Intel['threat'], army: Army): RaiderType => army
 export type Style = 'engineer' | 'rider' | 'butcher' | 'pair' | 'wary' | 'trickster';
 const ORDER: Style[] = ['engineer', 'rider', 'butcher'];
 export const STYLE: Record<Style, { /** of what engines usually get */ engines: number; likes: Weights }> = {
-  engineer: { engines: 1.35, likes: { sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2, bastion: 1.3 } },
-  rider: { engines: .55, likes: { mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3, orcbow: 1.3 } },
-  butcher: { engines: .8, likes: { footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
+  engineer: { engines: 1.35, likes: { hellsmith: 1.7, cinderborn: 1.6, infernalGolem: 1.6, sapper: 1.7, powderGoblin: 1.6, siegeGiant: 1.6, shield: 1.3, trebuchet: 1.2, tower: 1.2, bastion: 1.3 } },
+  rider: { engines: .55, likes: { hellhound: 1.9, gargoyle: 1.6, mountedArcher: 1.9, stealthGrappler: 1.7, batSwarm: 1.5, warg: 1.9, harpy: 1.6, wyvern: 1.4, ladder: 1.4, bowman: 1.3, orcbow: 1.3 } },
+  butcher: { engines: .8, likes: { imp: 1.7, chainFiend: 1.5, pitLord: 1.6, footman: 1.7, axeman: 1.7, orc: 1.7, torch: 1.3, necromancer: 1.5, ram: 1.6 } },
   pair: { engines: .8, likes: {} },
-  wary: { engines: 1, likes: { ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2, orcbow: 1.2 } },
-  trickster: { engines: .8, likes: { footman: 1.3, ladder: 1.4, axeman: 1.4, orc: 1.3, warg: 1.3, mountedArcher: 1.4, stealthGrappler: 1.3 } },
+  wary: { engines: 1, likes: { gargoyle: 1.4, soulReaper: 1.6, ladder: 1.6, axeman: 1.3, sapper: 1.5, orc: 1.4, harpy: 1.4, stealthGrappler: 1.4, bowman: 1.2, orcbow: 1.2 } },
+  trickster: { engines: .8, likes: { imp: 1.4, succubus: 1.6, footman: 1.3, ladder: 1.4, axeman: 1.4, orc: 1.3, warg: 1.3, mountedArcher: 1.4, stealthGrappler: 1.3 } },
 };
 /** The n-th to lead this siege. No two in a row are alike. */
 export const styleOf = (seed: number, n: number): Style => pairs(seed, n) ? 'pair' : wary(seed, n) ? 'wary' : tricks(seed, n) ? 'trickster' : ORDER[(Math.floor(hash(seed, 771) * 3) + n - 1) % 3];
@@ -110,7 +117,7 @@ export const feints = (o: { army: Army; seed: number; chief: number; intel?: Int
 export function decoys(people: Partial<Record<RaiderType, number>>): Partial<Record<RaiderType, number>> {
   const men = (Object.entries(people) as [RaiderType, number][]).filter(e => e[1] > 0), out: Partial<Record<RaiderType, number>> = {};
   let purse = FEINT.share * men.reduce((s, [k, n]) => s + n * TROOP_COST[k], 0);
-  for (const [k, n] of men.filter(([k]) => ['footman', 'shield', 'bowman', 'orcbow', 'warg', 'torch'].includes(k)).sort((a, b) => TROOP_COST[a[0]] - TROOP_COST[b[0]])) {
+  for (const [k, n] of men.filter(([k]) => ['footman', 'shield', 'bowman', 'orcbow', 'warg', 'torch', 'imp', 'hellhound'].includes(k)).sort((a, b) => TROOP_COST[a[0]] - TROOP_COST[b[0]])) {
     const m = Math.min(Math.ceil(n * .75), Math.floor(purse / TROOP_COST[k])); if (m > 0) { out[k] = m; purse -= m * TROOP_COST[k]; }
   }
   return out;
@@ -124,7 +131,11 @@ export const shunned = (o: { army: Army; seed: number; chief: number; intel?: In
 
 /** Two kinds of raider that make up for each other's weakness. */
 export interface Duo { a: RaiderType; b: RaiderType; /** of the money, for `a`, and the most of them */ share: number; most: number; /** how well they do against such a castle */ fit: (t: Traits) => number }
-export const DUOS: Record<'classic' | 'fantasy', Duo[]> = {
+export const DUOS: Record<Exclude<Army, 'zombies'>, Duo[]> = {
+  infernal: [
+    { a: 'chainFiend', b: 'hellhound', share: .55, most: 32, fit: t => .5 + 1.3 * t.open + .5 * t.blades },
+    { a: 'cinderborn', b: 'imp', share: .43, most: 14, fit: t => .3 + t.walls + .8 * t.gate },
+  ],
   classic: [
     { a: 'shield', b: 'axeman', share: .45, most: 60, fit: t => .6 + .5 * t.open + .6 * t.bows + .3 * t.wood },
     { a: 'sapper', b: 'footman', share: .4, most: 12, fit: t => .6 + .9 * t.open + .7 * t.stone },
@@ -173,7 +184,7 @@ function double(raid: RaidBudget, o: Orders, { a, b, share, most }: Duo) {
   if (o.ranks.captain && !raid.people.captain) raid.recruit('captain');
   const pool = Math.min(raid.left, purse), first = Math.min(most, Math.floor(pool * share / TROOP_COST[a])); raid.recruit(a, first);
   raid.recruit(b, Math.floor((pool - first * TROOP_COST[a]) / TROOP_COST[b]));
-  raid.fill({ footman: 1 });
+  raid.fill(o.army === 'infernal' ? { imp: 1 } : { footman: 1 });
 }
 /** Spends what is left of the raid's allowance. */
 export function muster(raid: RaidBudget, o: Orders) {
@@ -197,7 +208,7 @@ export function muster(raid: RaidBudget, o: Orders) {
   // somebody new comes whatever they cost
   for (const [k] of o.special) if (debut.includes(k)) raid.recruit(k, 1);
   // whoever refuses the open way brings the people who make another
-  if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
+  if (shunned(o).length || feints(o)) for (const [k, n] of [['ladder', 4], ['axeman', 4], ['orc', 4], ['hellsmith', 2]] as [RaiderType, number][]) if (o.ranks[k]) raid.recruit(k, n);
   // specialists: the two or three that suit this castle, for a third of what is left
   let share = raid.left / 3;
   const send = (k: RaiderType, most: number, part: number) => { const n = Math.min(most, Math.floor(part / TROOP_COST[k])); if (n > 0) { raid.recruit(k, n); share -= n * TROOP_COST[k]; } };
@@ -209,7 +220,7 @@ export function muster(raid: RaidBudget, o: Orders) {
   const foot = kinds.filter(k => k !== 'captain'), old = foot.reduce((s, k) => s + o.ranks[k]! * TROOP_COST[k], 0) || 1, now = foot.reduce((s, k) => s + worth(k) ** sharp, 0) || 1;
   // Shooters and engines empty a castle but never take the bell. Even without mercy a fifth of the ranks goes to people who run for it.
   const run = o.merciless ? .2 : 0;
-  raid.fill(Object.fromEntries(foot.map(k => [k, (1 - mine) * o.ranks[k]! / old + (mine - run) * worth(k) ** sharp / now / TROOP_COST[k] + (k === 'footman' ? run / TROOP_COST[k] : 0)])));
+  raid.fill(Object.fromEntries(foot.map(k => [k, (1 - mine) * o.ranks[k]! / old + (mine - run) * worth(k) ** sharp / now / TROOP_COST[k] + (k === 'footman' || k === 'imp' ? run / TROOP_COST[k] : 0)])));
 }
 
 export type Sight = 'stone' | 'wood' | 'high' | 'gate' | 'traps' | 'bows' | 'crowd' | 'blades' | 'engines' | 'open';

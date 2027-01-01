@@ -245,6 +245,7 @@
 .sandbox-roster { display: grid; gap: 4px; min-width: 0; }
 .sandbox-roster .companies { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; margin-bottom: 4px; }
 .sandbox-roster .companies .btn, .sandbox-roster .seg .btn, .sandbox-roster .row .btn { padding-inline: 5px; }
+.sandbox-roster .companies .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .sandbox-roster .companies b { margin-left: 5px; }
 .sandbox-roster .place-defender { display: flex; align-items: center; gap: 7px; justify-content: flex-start; }
 .sandbox-roster .place-defender b { margin-left: auto; }
