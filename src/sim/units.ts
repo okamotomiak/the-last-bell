@@ -48,7 +48,7 @@ import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { loaded, scorched } from './demolition.ts';
-import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
+import { awaited, irregularsBefore, jarred, putDownForBell, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { baseSpeed, bodyShape, brawny, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
@@ -564,7 +564,7 @@ export class Units {
       if (beckoned(this, u)) { this.show(u); continue; }
       if (!u.resolve?.reaction || !react(this, u)) {
         if (this.bears.help(this, u)) { this.show(u); continue; }
-        if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !u.castAt && !u.mem.bait && !isMount(u.type)) this.grab(u);
+        if (u.side === 'raid' && !u.sweep && !u.act && u.type !== 'dornak' && !u.mem.ride && !u.castAt && !u.mem.bait && !isMount(u.type) && this.grab(u)) { this.show(u); continue; }
         if (u.side === 'home' && u.type === 'warg' && S.s.id !== 'sandbox') this.ally(u);
         else (u.side === 'raid' ? raiderBrain : defenderBrain)(this, u);
         tidy(this, u); this.cover(u);
@@ -1439,14 +1439,28 @@ export class Units {
     const S = this.sim, B = this.objective(u); if (u.state === 'retreat') return; const p = this.at(u), inRing = Math.hypot(p[0] - B[0], p[2] - B[2]) <= S.s.ring && Math.abs(this.feet(u) - B[1]) < 1; let reach = inRing, guarded = false;
     if (inRing && !S.bellLost) {
       const o: V3 = [p[0], p[1] + 0.35, p[2]], d = sub(S.pos(B === S.s.watchBell && S.watch ? S.watch : S.bell), o), L = len(d);
-      // timber that has fallen against the frame is no wall, he reaches past it
-      if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => { const t = S.bodyOf(c); return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame || t.shifted)); })) reach = false;
+      // Fallen timber and his own load do not obstruct the rope. A stone can
+      // cross this ray as he lowers it, even with its collisions turned off.
+      const load = u.type === 'siegeGiant' && u.mem.holds ? u.mem : null;
+      if (S.w.castRay(new S.R.Ray(v(o), v([d[0] / L, d[1] / L, d[2] / L])), L, true, undefined, undefined, undefined, undefined, c => {
+        const t = S.bodyOf(c);
+        if (t && load && (t.id === load.stone || load.pieces && String(load.pieces).split(' ').includes(t.id))) return false;
+        return !(t && (t.kind === 'unit' || t.kind === 'trap' || t.frame || t.shifted));
+      })) reach = false;
       // a guard in the ring contests it: in older yards nobody can hold the bell within arm's reach of one; where defenders need posts, the hold only goes at a third of the speed
       if (reach && this.list.some(g => g.side === 'home' && isBlade(g.type) && able(g) && dist(this.at(g), p) < 1.5)) { if (S.s.posts) guarded = true; else reach = false; }
     }
     if (reach && !S.result && !S.bellLost) {
       // New arrivals who are needed in a fight cover the ringer instead.
       if (!u.cap && this.list.some(o => o !== u && o.state === 'capture' && this.objective(o) === B) && prey(this, u)) return;
+      // Only put down a weapon if he could really take the bell. A
+      // contested or obstructed approach can still call for a fight.
+      if (u.type === 'siegeGiant') {
+        if (putDownForBell(this, u)) return true;
+        // He can reach the rope from here. Don't keep walking his old
+        // route into the roof while he pulls, or turn back towards the load.
+        this.root(u); u.face = B;
+      }
       this.note(u, 'capture', 'Ringing the bell');
       u.pose = ANIM.capture;
       u.ringRate = guarded || u.type === 'golem' ? 1 / 3 : 1;

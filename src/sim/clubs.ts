@@ -1,7 +1,7 @@
 // A siege giant with a pole in its hands. Any loose timber long enough will do: a post, a beam, a brace or the longer half of one. The log
 // stays the same body all the while, so it can burn, be told apart in the replay, and lies where he dropped it.
 import { label, type V3 } from './model.ts';
-import { ANIM, HZ } from './tune.ts';
+import { ANIM, HZ, SAMPLE } from './tune.ts';
 import { add, axisQ, clamp, dot, mul, qmul, qo, rot, v, wrap, yawQ } from './math.ts';
 import type { Body } from './sim.ts';
 import { clear, mown } from './fantasy.ts';
@@ -108,6 +108,29 @@ export function letGo(us: Units, u: Person) {
   b.held = undefined; b.rb.setGravityScale(1, true); b.col.setCollisionGroups(Number(m.groups)); b.rb.setLinvel({ x: u.vx, y: -.5, z: u.vz }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
   us.sim.emit('grab', u.id, `${label(u.id)} dropped ${label(b.id)}`, us.sim.pos(b), { other: b.id, club: 'drops' });
 }
+// A full stop at the bell. Kneel, lay the pole lengthwise beside the
+// right foot, open the fingers, then stand up again before taking the rope.
+export const LOWER = HZ, RELEASE = Math.round(LOWER * 2 / 3);
+export function restClub(radius: number) {
+  return { side: -1.03 - radius, high: radius + .085, ahead: .47 };
+}
+export function lowerClub(us: Units, u: Person, k: number) {
+  const S = us.sim, m = u.mem;
+  if (k < RELEASE - SAMPLE || k > RELEASE) return;
+  // The first free pose interpolates from the preceding recorded sample.
+  // Park it by the hand for that sample so it never jumps back up to his shoulder.
+  const b = S.body(m.club as string);
+  if (b && !b.gone) {
+    const [radius, length] = b.dims;
+    const { side, high, ahead } = restClub(radius);
+    const yaw = yawQ(u.yaw), behind = length * (.5 - clubButt(length));
+    const centre = add([u.x, us.feet(u), u.z], rot(yaw, [side, high, ahead - behind]));
+    b.rb.setTranslation(v(centre), true);
+    b.rb.setRotation(qo(qmul(yaw, axisQ([1, 0, 0], -Math.PI / 2))), true);
+  }
+  if (k === RELEASE) letGo(us, u);
+}
+
 /** Every tick, whoever's turn it is to think: the club goes where he goes, butt by his right hip and slanting up before him. What the replay shows in his hands is worked out in clubwork.ts. */
 export function bears(us: Units, u: Person) {
   const m = u.mem; if (!m.club) return; if (!able(u) || u.state === 'retreat') return letGo(us, u); if (!m.armed) return;

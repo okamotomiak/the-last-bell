@@ -5,8 +5,9 @@ import * as T from 'three';
 import { TOSS } from '../../sim/fuse.ts';
 import { ANIM } from '../../sim/tune.ts';
 import type { Backs, Shakes } from './riding.ts';
-import type { ClipRig, Joint, Look } from './infernalPlay.ts';
-import { frameAt, pose, POSE } from '../recording.ts';
+import { stand, type ClipRig, type Joint, type Look } from './infernalPlay.ts';
+import { gripAt, onTimber, timberGrip } from './timberGrip.ts';
+import { frameAt, indexOf, pose, POSE } from '../recording.ts';
 
 const { clamp, smoothstep: smooth } = T.MathUtils;
 /** The moves are written in metres of the forest golem, which is 4.7 m tall. A model of the Host is 2 units tall. */
@@ -40,7 +41,7 @@ const feet = [1, -1].map(() => ({ p: new T.Vector3(), q: new T.Quaternion(), kne
 /** Stoops, rears and reaches back over his shoulders, or sweeps an arm along the ground. */
 export function strain(rig: ClipRig, k: Shakes, /** a barrel his right arm has to reach, in the model, and how many ticks ago he saw it */ barrel?: { at: T.Vector3; age: number }) {
   const { joints: j } = rig, w = k.w, root = j.base ?? j.pelvis, near = barrel ? grazes(barrel.age) : 0;
-  [1, -1].forEach((s, i) => { at(j[`foot${s}`], feet[i].p); facing(j[`foot${s}`], feet[i].q); at(j[`knee${s}`], feet[i].knee); });
+  rememberFeet(rig);
   at(root, A); A.y += (k.hips * UNIT - .1 * near) * w; rig.place(root.name, A); rig.solve();
   // the belly takes a part of every turn, so that the chest does not break off the hips
   W.setFromEuler(near ? LEAN.set(k.ribs.x + .3 * near, k.ribs.y, k.ribs.z, 'YXZ') : k.ribs); turn(rig, j.spine, Q.copy(IDLE).slerp(W, .4 * w)); turn(rig, j.chest, Q.copy(IDLE).slerp(W, .6 * w));
@@ -56,11 +57,30 @@ export function strain(rig: ClipRig, k: Shakes, /** a barrel his right arm has t
     N.addVectors(A, C).multiplyScalar(-.5).add(B).normalize(); POLE.set(s, .2 + .5 * high, -.6 + .9 * high).normalize().applyQuaternion(chest).lerp(N, 1 - on).normalize(); reach(rig, u, e, h, to, POLE);
     if (axe) { at(h, C); D.copy(AXE).applyMatrix4(axe.matrix).sub(C).normalize(); turn(rig, h, Q.copy(IDLE).slerp(R.setFromUnitVectors(D, X.subVectors(barrel!.at, C).normalize()), near * w)); }
   });
-  [1, -1].forEach((s, i) => {
-    const f = feet[i], foot = j[`foot${s}`]; at(j[`hip${s}`], A); POLE.copy(f.knee).sub(A).addScaledVector(D.subVectors(f.p, A).normalize(), -POLE.dot(D)).add(E.set(0, 0, .25));
-    reach(rig, j[`hip${s}`], j[`knee${s}`], foot, f.p, POLE.clone()); facing(foot, P); turn(rig, foot, Q.copy(f.q).multiply(P.invert()));
+  plant(rig);
+}
+
+const sides = [1, -1];
+function ankle(rig: ClipRig, s: number) {
+  return rig.joints[`foot${s}`] ?? rig.joints[`ankle${s}`];
+}
+function rememberFeet(rig: ClipRig) {
+  sides.forEach((s, i) => {
+    const foot = ankle(rig, s);
+    at(foot, feet[i].p); facing(foot, feet[i].q); at(rig.joints[`knee${s}`], feet[i].knee);
   });
 }
+function plant(rig: ClipRig) {
+  const j = rig.joints;
+  sides.forEach((s, i) => {
+    const f = feet[i], foot = ankle(rig, s);
+    at(j[`hip${s}`], A);
+    POLE.copy(f.knee).sub(A).addScaledVector(D.subVectors(f.p, A).normalize(), -POLE.dot(D)).add(E.set(0, 0, .25));
+    reach(rig, j[`hip${s}`], j[`knee${s}`], foot, f.p, POLE);
+    facing(foot, P); turn(rig, foot, Q.copy(f.q).multiply(P.invert()));
+  });
+}
+
 const IN = new T.Quaternion(), RESTS = new WeakMap<Joint, T.Quaternion>();
 /** How a joint is turned on the resting model. */
 function rest(j: Joint): T.Quaternion { let q = RESTS.get(j); if (!q) { q = new T.Quaternion(); M.copy(j.inverse).invert().decompose(S, q, X); RESTS.set(j, q); } return q; }
@@ -84,4 +104,52 @@ export function carries(rig: ClipRig, l: Look, stood: T.Matrix4) {
   for (const s of [1, -1]) {
     const [u, e, h] = arm(rig, s); if (!u || !e || !h) continue; to.copy(mid).addScaledVector(side, s * left * grip); to.y -= thick * .8; to.applyMatrix4(back); if (!over) to.z -= .05; at(h, C); to.lerpVectors(C, to, on); POLE.set(s * .8, over ? .1 : -.7, -.5); reach(rig, u, e, h, to, POLE);
   }
+}
+
+// Marker in each model's bind pose. The two armed heavies keep their
+// weapons out to the right. The fiend seats the crook of its hook instead.
+const claw = new T.Vector3(.619, 1.09, .353), glove = new T.Vector3(.658, .765, .112);
+const hook = new T.Vector3(.665, .423, .424);
+const contact = new T.Vector3(), approach = new T.Vector3(), local = new T.Matrix4();
+export function pullPost(rig: ClipRig, l: Look) {
+  if (l.code !== ANIM.haul || l.standing || l.dead || !l.rec || l.body.slot < 0) return;
+  const p = l.phase, work = smooth(p, 0, .32) * (1 - smooth(p, .72, 1));
+  if (!work || !gripAt(l.rec, indexOf(l.rec), l.body, l.tick)) return;
+  const pit = l.kind === 'pitLord', chain = l.kind === 'chainFiend', j = rig.joints;
+  const wrench = smooth(p, .435, .585) * (1 - smooth(p, .62, .89));
+  const slip = timberGrip.loose * smooth(p, .55, .73) * (1 - smooth(p, .73, .99));
+  const brace = smooth(p, .23, .44) * (1 - smooth(p, .44, .6));
+  local.copy(stand(l, M)).invert();
+  contact.copy(timberGrip.left).applyMatrix4(local);
+  // Sink toward the post, pull with the shoulder and let the hips catch the
+  // weight when it gives. Keep both hoof tips at their original supports.
+  rememberFeet(rig);
+  const root = j.base ?? j.pelvis;
+  at(root, A);
+  A.y -= (.13 + .09 * brace + (chain ? .078 : -.04) * wrench + .065 * slip) * work;
+  A.z += (clamp(timberGrip.gap / .87 - .64, chain ? -.13 : -.285, .09) + .025 * brace - .052 * wrench - .085 * slip) * work;
+  rig.place(root.name, A); rig.solve();
+  const pitch = (.17 + .15 * brace - .22 * wrench - .24 * slip) * work;
+  const twist = ((chain ? -.54 : -.31) + .22 * wrench + .4 * slip) * work;
+  W.setFromEuler(LEAN.set(pitch, twist, .12 * work - .17 * slip, 'YXZ'));
+  turn(rig, j.spine, Q.identity().slerp(W, .42));
+  turn(rig, j.chest, Q.identity().slerp(W, .58));
+  turn(rig, j.head, Q.setFromEuler(LEAN.set(.16 * work - pitch * .6, -twist * .7, 0, 'YXZ')));
+  plant(rig);
+
+  const on = chain ? smooth(p, .06, .32) * (1 - smooth(p, .56 + .09 * (1 - timberGrip.loose), .855)) : onTimber(p, false);
+  if (!on) return;
+  const [upper, elbow, wrist] = arm(rig, 1);
+  const end = chain ? j.tooth : wrist, mark = chain ? hook : pit ? claw : glove;
+  const length = B.copy(mark).applyMatrix4(end.matrix).distanceTo(at(wrist, A));
+  approach.set(-.43, chain ? -.86 : -.12, .79).setLength(length);
+  to.copy(contact).sub(approach).lerp(A, 1 - on);
+  // Ease the elbow pole in too. Otherwise it can flip while the wrist is
+  // still next to the hip at the beginning and end of the gesture.
+  N.addVectors(at(upper, B), A).multiplyScalar(-.5).add(at(elbow, C)).normalize();
+  POLE.set(1, -.24, -.52).normalize().lerp(N, 1 - on).normalize();
+  reach(rig, upper, elbow, wrist, to, POLE);
+  at(wrist, A);
+  D.copy(mark).applyMatrix4(end.matrix).sub(A).normalize();
+  turn(rig, wrist, Q.identity().slerp(R.setFromUnitVectors(D, X.subVectors(contact, A).normalize()), on));
 }

@@ -396,7 +396,7 @@ export class Index {
   rides = new Map<string, Ride[]>();
   /** When somebody small got hold of them and began to climb to their neck. */
   grabs = new Map<string, number[]>();
-  /** Where giants went at a wall, by giant. */
+  /** Where each attacker went at a wall, including stone and failed pulls. */
   pounds = new Map<string, SimEvent[]>();
   /** When each man set to a log, and how high up it he cuts. */
   hewn = new Map<string, SimEvent[]>();
@@ -505,7 +505,7 @@ export class Index {
       }
       if (e.type === 'scar') this.marks.push(e);
       if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
-      if (e.type === 'chop' && (e.haul || e.id.startsWith('siegeGiant'))) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
+      if (e.type === 'chop') { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.type === 'cable' && e.other) this.barbs.push(e);

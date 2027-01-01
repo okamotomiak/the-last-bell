@@ -91,7 +91,7 @@ import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
 import { gripOf, hookOf, riseOf, ropeOver } from './rope.ts';
 import { threw } from './grapplePoses.ts';
-import { club, clubPose, inHands, takesClub } from './clubwork.ts';
+import { beforePickup, club, clubPose, inHands, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { PlateRise } from './plateRises.ts';
@@ -468,6 +468,7 @@ export class Painter {
       if (isKnight(b.type)) this.overBody(false, t); if (code !== ANIM.down) cues(r, this.idx!, b, t);
       if (b.type === 'stealthGrappler') takesKnife(r, this.idx, b.id, b.slot, t, at);
       const foot = b.animal || hulk(b.type) || job ? undefined : footingOf(r, b, t, code); takesFooting(foot); const haul = b.side !== 'home' ? haulOf(r, this.idx!, b, at, t, tall / 1.74, seed) : undefined; takesHaul(haul); this.lain(foot, flop, tall, w); if (b.type === 'pikeman') takesPike(pikeOf(r, b, t, code)); else if (b.type === 'sapper' && code === ANIM.strike) takesPost(r, b, t);
+      takesClub(r, this.idx, b, t, code);
       this.people.paired = acting(r, b.slot, t); this.people.leansOn = careHands(r, this.idx!, b, at, code, t);
       // The last few with his arms and what he holds as well, where nobody sees it: how far that is kept off his own body goes on from one tick to the next.
       const arms = exact && until - t <= ARMED, look = arms ? { ...pen } : undefined, n = arms ? this.list.map(b => b.n) : undefined, was = this.people.hidden, heard = this.people.noises.length; if (arms) { this.people.rehearsing = false; this.people.hidden = true; }
@@ -609,6 +610,7 @@ export class Painter {
       }
       this.recId = s.rec; this.walks.clear(); this.beds.clear(); this.tracks.clear(); this.steps.clear(); this.strides.clear(); this.preys.clear(); }
     const r = s.rec; this.idx = r ? indexOf(r) : null;
+    this.carriedLogs.clear();
     if (this.people.gore && r) void loadBlood();
     this.people.blood.update(this.people.gore ? r?.wounds : undefined, s.tick, this.idx ?? undefined, r?.bodies);
     if (!r?.frames.length) this.stations.clear();
@@ -729,7 +731,10 @@ export class Painter {
   private readonly over = new Set<string>();
   private body(b: Thing['meta'], a: Float32Array, speed: number, wear: number | undefined, tone: number, carried = false) {
     if (!tone && !carried && this.s.cut !== undefined && a[1] > this.s.cut && !OPEN_AIR.has(b.kind) && !b.animal && !creature(b.type) && !b.id.startsWith('ashlar-')) { this.over.add(b.id); return; }
-    if (b.kind === 'log' && !carried && !tone && this.s.rec && this.idx && inHands(this.s.rec, this.idx, b.id, this.s.tick)) return; // drawn with whoever has it
+    if (b.kind === 'log' && !carried && !tone && this.s.rec && this.idx?.clubs.size) {
+      if (inHands(this.s.rec, this.idx, b.id, this.s.tick)) return;
+      beforePickup(this.s.rec, this.idx, b, this.s.tick, a);
+    }
     if (!tone && this.s.eyes?.id === b.id && b.kind === 'unit' && !headed(b)) return; // their own body would fill the picture
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
@@ -1572,7 +1577,7 @@ export class Painter {
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
-    takesClub((b.type === 'siegeGiant' || code === ANIM.haul) && !down ? s.rec : null, this.idx, b, s.tick);
+    takesClub(down ? null : s.rec, this.idx, b, s.tick, code);
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     doing.low = code === ANIM.strike && !down && !hulk(b.type) && b.slot >= 0 ? stoopOf(this.idx, b, s.tick, a[1] - tall / 2, tall / 1.74) : 0;
     this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer, air: seat.air, beat: seat.beat };
@@ -1596,7 +1601,18 @@ export class Painter {
       flamesOn(blaze, this.reduced || this.alight > 60, seed, (bone, y, k, r, n) => { V.set(0, y, 0); if (!mine?.spot(nth, bone, V)) V.set((n % 2 - .5) * .2, tall * (.35 - .1 * n), 0).applyQuaternion(Q).add(P); const big = Math.max(0, K - 1.15); /* out of the flesh of a giant */ this.flame(V.x + big * .42 * Math.sin(n * 2.4 + seed * 6), V.y + big * .18, V.z + big * .42 * Math.cos(n * 2.4 + seed * 6), k * (1 + .6 * Math.min(1.5, big)), r * K, (seed + n * .37) % 1); this.alight++; this.flames[this.nFlames - 1].licks = n > 0 && blaze.fire > .02; });
     }
     if (tracked && mine && mine.n > nth) this.mounts.cables.hides.set(b.id, { actor: mine, instance: nth, gore: this.people.gore });
-    if (club.on && !down) { const log = clubPose(s.rec!, this.idx!, this.people.shaft, tall / 1.74, s.tick); if (log) { this.body(log.meta, log.pose, 0, undefined, 0, true); } }
+    if (club.on && !down) {
+      const log = clubPose(s.rec!, this.people.shaft, s.tick);
+      if (log) {
+        // Broken bindings still on the wood follow the drawn club. Its
+        // collision body stays parked by the giant's chest.
+        const i = this.carriedLogs.size;
+        const at = this.logSockets[i] ??= new Float32Array(POSE);
+        at.set(log.pose);
+        this.carriedLogs.set(log.meta.slot, at);
+        this.body(log.meta, log.pose, 0, undefined, 0, true);
+      }
+    }
     if (b.type === 'warg' && !b.animal && s.rec && this.idx && b.slot >= 0) this.wargs.draw(this.people.model('warg', seed)!, b, s.tick, s.rec, this.idx, this.people.gore, pen.ghost, this.people.look, this.people.sink);
     if (this.people.stone) { pen.tint(C.boulder); this.b.boulder.put(this.people.stone); } forget();
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
@@ -1682,6 +1698,8 @@ export class Painter {
   private readonly shards = new ShardArt(); private readonly crumbs = new Crumbs(); private readonly blown = new THREE.Vector3();
   private girth=new THREE.Vector3();
   private shift = 0; private ax: 0 | 1 = 1;
+  private readonly carriedLogs = new Map<number, Float32Array>();
+  private readonly logSockets: Float32Array[] = [];
   /** Follows a fastening down to whichever part of a broken piece still carries it, and leaves that part's pose in M. */
   private host(t: TiePart, r: Recording, tick: number, fi: number): string | undefined {
     let along = t.along, slot = this.idx!.slot.get(t.host), off: V3 = [0, 0, 0]; this.shift = 0; if (slot === undefined) return; let b = r.bodies[slot];
@@ -1691,8 +1709,10 @@ export class Painter {
         const to = kids.map(k => r.bodies[k]).filter(o => o.shard).reduce((m, o) => outside(o.shard!, p) < outside(m.shard!, p) ? o : m), at = solid(to.shard!)!.at; off = [off[0] + at[0] - from[0], off[1] + at[1] - from[1], off[2] + at[2] - from[2]]; slot = to.slot; b = to; continue;
       }
       const ax = this.ax = b.kind === 'log' ? 1 : 0, L = b.dims[ax], lo = r.bodies[kids[0]], cut = -L / 2 + lo.dims[ax], low = along < cut, n = low ? lo : r.bodies[kids[1]], mid = low ? (-L / 2 + cut) / 2 : (cut + L / 2) / 2; along -= mid; this.shift += mid; slot = n.slot; b = n; }
-    if (!pose(r, slot, tick, fi, this.buf)) return;
-    const a = this.buf;
+    const drawn = tick === this.s.tick ? this.carriedLogs.get(slot) : undefined;
+    if (!drawn && !pose(r, slot, tick, fi, this.buf)) return;
+    const a = drawn ?? this.buf;
+    if (!drawn && b.kind === 'log' && this.idx!.clubs.size) beforePickup(r, this.idx!, b, tick, a);
     P.fromArray(a);Q.fromArray(a,3);
     const offset=anchorShift(r,slot,tick,fi,t.local.elements.slice(12,15));
     if(offset)P.add(V.fromArray(offset).applyQuaternion(Q));

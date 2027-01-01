@@ -12,7 +12,7 @@ import { breakable } from './golem.ts';
 import { chopTime, nearest } from './raiders.ts';
 import { fallHurts } from './zombear.ts';
 import { mow } from './fantasy.ts';
-import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, pole, seek, shows, SMASH, SWEEPS } from './clubs.ts';
+import { armed, bears, clubImpact, CLUBS, crowd, grabs, letGo, lowerClub, LOWER, pole, RELEASE, seek, shows, SMASH, SWEEPS } from './clubs.ts';
 import { able, type Person, type Units } from './units.ts';
 import { vanguard } from './vanguard.ts';
 import { demolition, demolitionBefore } from './demolition.ts';
@@ -633,6 +633,59 @@ const embrace = (u: Person, b: Body) => { u.mem.holds = 1; u.mem.groups = b.col.
 export const shard = (b: Body) => b.kind === 'boulder' && b.rb.mass() <= PITCH.mass + .5 && !!b.parent?.startsWith('siegeGiant');
 /** One in the middle and six round it, side by side and not into each other. */
 const beside = (i: number): [number, number] => i ? [.38 * Math.cos(i * Math.PI / 3), .38 * Math.sin(i * Math.PI / 3)] : [0, 0];
+/** Chest to knees, then down beside the right foot, clear of the bell.
+ * The hands in the replay follow this same path in local metres. */
+export function stoneAtBell(p: number, rest = .39): V3 {
+  const ease = (a: number, b: number) => { const k = clamp((p - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+  const across = ease(.02, .52), lap = ease(.05, .46), low = ease(.37, RELEASE / LOWER - .018);
+  return [-1.19 * across, CHEST - (CHEST - 1.28) * lap - (1.28 - rest) * low, PALMS - .15 + .08 * lap - .66 * across];
+}
+function lowerStone(us: Units, u: Person, k: number) {
+  if (k > RELEASE) return;
+  const S = us.sim, m = u.mem, b = m.stone ? S.body(m.stone as string) : undefined;
+  const rocks = b && !b.gone ? [b] : handful(us, u);
+  const s = Math.sin(u.yaw), c = Math.cos(u.yaw);
+  for (let i = 0; i < rocks.length; i++) {
+    const o = rocks[i], [dx, dz] = beside(i);
+    // A loose block may have tipped over before it was picked up.
+    let height = o.dims[0];
+    if (o.kind !== 'boulder') {
+      const up = rot(qinv(S.rotation(o)), [0, 1, 0]);
+      height = o.dims.reduce((sum, d, j) => sum + Math.abs(up[j]) * d / 2, 0);
+    }
+    const [x, h, z] = stoneAtBell(k / LOWER, height + .075);
+    o.rb.setTranslation({ x: u.x + (x + dx) * c + (z + dz) * s, y: us.feet(u) + h, z: u.z + (z + dz) * c - (x + dx) * s }, true);
+    o.rb.setLinvel({ x: 0, y: 0, z: 0 }, true);
+    o.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
+  }
+  if (k === RELEASE) {
+    unhand(us, u);
+    if (rocks.length) S.emit('drop', u.id, `${label(u.id)} set down the stone`, S.pos(rocks[0]), { other: rocks[0].id });
+  }
+}
+
+/** Restart if interrupted with the load still in hand. Once it is on the
+ * ground, a short interruption can neither skip nor restart the recovery. */
+export function putDownForBell(us: Units, u: Person) {
+  const t = us.sim.tick, m = u.mem;
+  const rising = m.lowerAt !== undefined && Number(m.lowerTick) >= Number(m.lowerAt) + RELEASE && t < Number(m.lowerAt) + LOWER;
+  if (m.lowerTick !== t - 1 && !rising) {
+    if (!armed(u) && !m.holds) return false;
+    m.lowerAt = t;
+    m.lowerPose = armed(u) ? ANIM.setDown : ANIM.setStone;
+  }
+  const k = t - Number(m.lowerAt), stone = m.lowerPose === ANIM.setStone;
+  if (k >= LOWER || k < RELEASE && !(stone ? m.holds : armed(u))) return false;
+  m.lowerTick = t;
+  us.root(u); u.face = k > RELEASE ? us.objective(u) : null;
+  us.note(u, 'seek', stone ? 'Setting down the stone to ring the bell' : 'Setting down the log to ring the bell');
+  u.pose = Number(m.lowerPose); u.poseT = k / LOWER;
+  if (stone) lowerStone(us, u, k);
+  else lowerClub(us, u, k);
+  if (k === RELEASE) m.scour = t + HZ * 2;
+  return true;
+}
+
 /** Whoever of the other side stands in the thick of a knot of them that he can see, has room to throw at, and none of his own are in. */
 function knot(us: Units, u: Person): Person | null {
   const S = us.sim, from: V3 = [u.x, us.feet(u) + 4, u.z], seen = us.list.filter(o => { if (o.side === u.side || !able(o) || o.mem.ride || unseen(o, u)) return false; const d = far(o, u); return d > PITCH.near && d < PITCH.far && S.shots.sees(from, [o.x, o.y + .4, o.z]); });
@@ -781,7 +834,16 @@ export function irregularsBefore(us: Units) {
   for (const u of us.list) {
     if (u.b.gone) continue; const m = u.mem;
     if (m.drop && (us.feet(u) < S.floor(u.x, u.z, .5) + .2 || t - Number(m.drop) > 200)) { const h = Number(m.high) - S.floor(u.x, u.z, .5); m.drop = 0; if (u.state !== 'down' && h > 1.5) us.hurt(u, fallHurts(h), 'ground', u.type === 'stealthGrappler' ? 'Fell from the rope' : 'Dropped from the air', 'blow', undefined, [0, -1, 0]); }
-    if (u.type === 'siegeGiant') { if (m.dealt === undefined) brings(us, u); if ((m.stone || m.pieces) && (!able(u) || u.state === 'retreat')) unhand(us, u); const b = m.step === 'bear' ? S.body(m.stone as string) : undefined; if (b) { if (u.mem.hauls) unhand(us, u); else carry(us, u, b, 1); } bears(us, u); }
+    if (u.type === 'siegeGiant') {
+      if (m.dealt === undefined) brings(us, u);
+      if ((m.stone || m.pieces) && (!able(u) || u.state === 'retreat')) unhand(us, u);
+      const b = m.step === 'bear' ? S.body(m.stone as string) : undefined;
+      if (b) {
+        if (m.hauls) unhand(us, u);
+        else if (m.lowerTick !== t - 1) carry(us, u, b, 1);
+      }
+      bears(us, u);
+    }
     if (u.type === 'necromancer' && m.step === 'ring' && !able(u)) { m.step = null; m.retry = t + 240; }
     if ((u.type === 'powderGoblin' || u.type === 'cinderborn') && m.step === 'fuse' && !able(u)) m.step = null;
     if (u.type !== 'stealthGrappler') continue;

@@ -1,0 +1,360 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { loader } from '../src/game/view/gltf.ts';
+import { animate, Look, skinned, stand } from '../src/game/view/infernalPlay.ts';
+import { UNITS } from '../src/game/view/infernal/units.ts';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { D, RAPIER, Simulation, yard } from './people.lab.ts';
+import { ANIM, HZ } from '../src/sim/tune.ts';
+import { CLUBS, LOWER, RELEASE } from '../src/sim/clubs.ts';
+import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
+import { J, LA, LH, LK, OZ, RA, RH, RK, TP } from '../src/game/view/people.ts';
+import { pryTimber } from '../src/game/view/breachMotion.ts';
+import { holdTimber, onTimber, timberGrip } from '../src/game/view/timberGrip.ts';
+import { beforePickup, club, clubPose, inHands, liftTimber, takesClub } from '../src/game/view/clubwork.ts';
+import { atWall, blow, strikeWith, wallStance } from '../src/game/view/wallBlow.ts';
+
+const close = (a: number, b: number, tolerance = 1e-5) => assert.ok(Math.abs(a - b) < tolerance, `${a} vs ${b}`);
+const body = (x: number, y: number, z: number, q = new Quaternion()) => new Float32Array([x, y, z, ...q.toArray()]);
+function soles() {
+  close(J[RA] + J[RH] + J[RK], 0);
+  close(J[LA] + J[LH] + J[LK], 0);
+}
+
+test('both hands keep their places on moving timber and release in sequence as it breaks free', () => {
+  const rest = body(0, 1.2, 0), actor = body(0, 1.75, 1.1);
+  holdTimber(actor, actor, rest, rest, 2, .3, 2.4);
+  const left = timberGrip.left.clone(), right = timberGrip.right.clone();
+  assert.ok(left.y > right.y && left.x * right.x < 0);
+  close(Math.hypot(left.x, left.z), .338, .002);
+  close(onTimber(.55, true), 1); close(onTimber(.55, false), 1);
+  pryTimber(.7, false); soles();
+  const braced = J[OZ], lean = J[TP];
+  const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), .42);
+  const moved = body(.52, .85, -.2, turn);
+  holdTimber(actor, body(.1, 1.7, 1), rest, moved, 2, .3, 2.4);
+  const follow = (p: Vector3) => p.sub(new Vector3().fromArray(rest)).applyQuaternion(turn).add(new Vector3().fromArray(moved));
+  close(timberGrip.left.distanceTo(follow(left)), 0);
+  close(timberGrip.right.distanceTo(follow(right)), 0);
+  assert.ok(onTimber(.65, false) < onTimber(.65, true));
+  pryTimber(.7, false); soles();
+  assert.ok(J[OZ] < braced - .1 && J[TP] < lean - .25);
+  close(onTimber(.87, true), 0);
+});
+
+test('hands spread along a crossbar even if it was built end for end', () => {
+  const actor = body(0, 1.8, 1);
+  const grip = (sign: number) => {
+    const bar = body(0, 1.25, 0, new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), sign * Math.PI / 2));
+    holdTimber(actor, actor, bar, bar, 2, .2, 2.4);
+    assert.ok(Math.abs(timberGrip.left.x - timberGrip.right.x) > .7);
+    return timberGrip.left.clone();
+  };
+  close(grip(1).distanceTo(grip(-1)), 0);
+});
+
+// Play the real attack so the contact checks follow the simulation's
+// chosen target, attack cadence and pickup event, even across a rewind.
+type Attacker = 'siegeGiant' | 'pitLord' | 'chainFiend' | 'hellsmith';
+function startSiege(kind: 'rope' | 'iron', type: Attacker) {
+  const bp = D('timber', [], null);
+  for (let i = -4; i <= 4; i++) {
+    const id = 'post-' + (i + 5);
+    bp.pieces.push({ id, kind: 'post', x: .655 * i, y: 1.2, z: -2.4, yaw: 0, cut: [.6, 2.4, .6] });
+    bp.fastenings.push({ id: 'f-' + (i + 5), a: id, b: 'ground', kind });
+  }
+  const sc = yard([{ type, t: 0, count: 1 }]), r = newRecording(1, bp, sc);
+  return { sim: new Simulation(RAPIER, bp, sc), r };
+}
+
+function siege(kind: 'rope' | 'iron', type: Attacker = 'siegeGiant', limit = 1120) {
+  const { sim, r } = startSiege(kind, type);
+  try {
+    while (sim.tick < limit && !sim.ended) sim.step();
+    for (const d of sim.drains()) {
+      for (const b of d.bodies) r.bodies[b.slot] = b;
+      r.frames.push(...d.frames); r.events.push(...d.events); r.notes.push(...d.notes);
+    }
+  } finally { sim.free(); }
+  return { r, idx: indexOf(r), actor: r.bodies.find(b => b.type === type)! };
+}
+
+test('a picked-up post stays on the ground until the grip closes, including after a seek', () => {
+  const { r, idx, actor: giant } = siege('rope');
+  const grab = r.events.find(e => e.club === 'takes' && e.id === giant.id)!;
+  assert.ok(grab);
+  const log = r.bodies[idx.slot.get(grab.other!)!], t = grab.tick;
+  const before = new Float32Array(POSE);
+  pose(r, log.slot, t - .1, frameAt(r, t - .1), before);
+  beforePickup(r, idx, log, t - .1, before);
+  const check = () => {
+    takesClub(r, idx, giant, t - .1, CLUBS.grab);
+    assert.ok(!club.on && club.fetching);
+    takesClub(r, idx, giant, t, CLUBS.grab);
+    assert.ok(club.on && club.fetching);
+    const shaft = new Matrix4().makeScale(2.36, 2.36, 2.36);
+    liftTimber(shaft);
+    const held = clubPose(r, shaft, t)!;
+    assert.equal(held.meta, log);
+    close(new Vector3().fromArray(held.pose).distanceTo(new Vector3().fromArray(before)), 0);
+    close(Math.abs(new Quaternion().fromArray(held.pose, 3).dot(new Quaternion().fromArray(before, 3))), 1);
+  };
+  check();
+  takesClub(r, idx, giant, t + 50, ANIM.move);
+  assert.ok(club.on && !club.fetching);
+  check();
+  takesClub(null, null, giant, 0, ANIM.move);
+  assert.ok(!club.on && !club.fetching && !timberGrip.radius && !blow.tool);
+});
+
+test('the giant alternates hands at the recorded cut on a standing post and braces with the other palm', () => {
+  const { r, idx, actor: giant } = siege('iron');
+  const hits = r.frames.flatMap(f => f.exchanges ?? []).filter(x => x.from === giant.slot && x.result === 'chop');
+  assert.ok(hits.length >= 2);
+  let last;
+  for (const hit of hits.slice(0, 2)) {
+    takesClub(r, idx, giant, hit.tick, CLUBS.pound);
+    assert.equal(blow.tool, 'fist');
+    if (last !== undefined) assert.notEqual(blow.alternate, last);
+    last = blow.alternate;
+    wallStance(.55); soles();
+    const fist = new Vector3(), palm = new Vector3();
+    close(atWall(fist, .55, !last), 1); close(atWall(palm, .55, last), 1);
+    close(fist.y, hit.pos[1] + .07);
+    assert.ok(palm.y > fist.y + .8 && palm.y <= 2.4);
+    close(blow.at.distanceTo(new Vector3(...hit.pos)), .3);
+  }
+  takesClub(r, idx, giant, hits[0].tick, ANIM.strike);
+  assert.equal(blow.tool, undefined, 'duels never inherit a breach contact');
+});
+
+test('the edge, the maul and the end of a heavy log meet the target at impact, then spring clear', () => {
+  const root = new Matrix4();
+  blow.at.set(0, .5, 1.12); blow.back.set(0, 0, -1); blow.side.set(1, 0, 0); blow.height = .5;
+  blow.alternate = false;
+  for (const tool of ['axe', 'club', 'log'] as const) {
+    blow.tool = tool;
+    function tip(p: number, stone: boolean) {
+      blow.stone = stone;
+      const shaft = new Matrix4().makeTranslation(0, 1.2, .4);
+      const slide = strikeWith(shaft, root, p, 1, 1.5);
+      const z = tool === 'axe' ? .70 : tool === 'club' ? .68 : 1.5 - slide;
+      return new Vector3(0, tool === 'axe' ? -.18 : 0, z).applyMatrix4(shaft);
+    }
+    const at = tip(.55, false);
+    close(at.z, 1.12 - (tool === 'axe' ? -.035 : tool === 'log' ? .02 : .109));
+    close(at.y, .5);
+    if (tool === 'axe') close(tip(.73, false).distanceTo(at), 0);
+    assert.ok(tip(.62, true).y > tip(.62, false).y + .09);
+  }
+  blow.tool = undefined;
+});
+
+test('a giant sets down the same post before taking the bell rope, even on a rewind', () => {
+  const { r, actor, idx } = siege('rope', 'siegeGiant', 2100);
+  const grab = r.events.find(e => e.id === actor.id && e.club === 'takes')!;
+  const drop = r.events.find(e => e.id === actor.id && e.club === 'drops')!;
+  const ring = r.events.find(e => e.id === actor.id && e.type === 'capture-start')!;
+  assert.ok(grab && drop && ring);
+  assert.equal(drop.other, grab.other);
+  assert.equal(drop.tick + LOWER - RELEASE, ring.tick);
+  assert.equal(r.events.filter(e => e.id === actor.id && e.club).length, 2);
+  const timber = r.bodies[idx.slot.get(grab.other!)!];
+  const a = new Float32Array(POSE), check = (t: number, code: number, held: boolean) => {
+    assert.ok(pose(r, actor.slot, t, frameAt(r, t), a));
+    assert.equal(Math.floor(a[8]), code);
+    takesClub(r, idx, actor, t, code);
+    assert.equal(club.on, held);
+    assert.equal(inHands(r, idx, timber.id, t), held);
+  };
+  check(ring.tick + 12, ANIM.capture, false);
+  check(drop.tick - 8, ANIM.setDown, true);
+  check(drop.tick, ANIM.setDown, false);
+  assert.ok(pose(r, timber.slot, drop.tick, frameAt(r, drop.tick), a));
+  close(a[1], timber.dims[0] + .085, .03);
+  check(drop.tick + 6, ANIM.setDown, false);
+  check(ring.tick + 60, ANIM.capture, false);
+  assert.ok(pose(r, actor.slot, ring.tick, frameAt(r, ring.tick), a));
+  const [x, , z] = a;
+  for (const dt of [60, 240, 460]) {
+    check(ring.tick + dt, ANIM.capture, false);
+    assert.ok(Math.hypot(a[0] - x, a[2] - z) < .05, 'the giant should plant his feet at the rope');
+  }
+  assert.ok(pose(r, timber.slot, ring.tick + 60, frameAt(r, ring.tick + 60), a));
+  close(a[1], timber.dims[0], .04);
+  assert.ok(r.events.some(e => e.type === 'captured' && e.id === actor.id));
+});
+
+test('a guard interrupts the set-down without a phantom capture or duplicate club', t => {
+  const { sim } = startSiege('rope', 'siegeGiant');
+  t.after(() => sim.free());
+  let first = 0, interrupted = false;
+  while (!sim.ended && sim.tick < 1800) {
+    sim.step();
+    const u = sim.units.raiders[0];
+    if (!u) continue;
+    if (!first && u.pose === ANIM.setDown) first = sim.tick;
+    if (first && sim.tick === first + 1) sim.units.summon('guard', u.x - 1.15, 0, u.z, 90);
+    if (u.mem.armed) {
+      if (first && u.pose !== ANIM.setDown) interrupted = true;
+      assert.equal(u.cap, 0);
+      assert.equal(u.ringRate, 0);
+      assert.notEqual(u.pose, ANIM.capture);
+    }
+    if (u.cap) break;
+  }
+  assert.ok(interrupted);
+  const events = sim.drains().flatMap(d => d.events);
+  const drops = events.filter(e => e.club === 'drops');
+  assert.equal(drops.length, 1);
+  assert.ok(drops[0].tick > first + RELEASE);
+  assert.equal(events.find(e => e.type === 'capture-start')?.tick, drops[0].tick + LOWER - RELEASE);
+  const log = sim.body(drops[0].other!)!;
+  assert.ok(!log.held && log.col.collisionGroups() !== 0);
+  assert.equal(log.rb.gravityScale(), 1);
+});
+
+test('a giant lowers its starting boulder with both hands for one second before ringing, including on replay', t => {
+  const bp = D('timber', [], null), sc = yard([{ type: 'siegeGiant', t: 0, count: 1 }]);
+  const sim = new Simulation(RAPIER, bp, sc), r = newRecording(1, bp, sc);
+  t.after(() => sim.free());
+  let start = 0, carried = '';
+  let planted: [number, number] | undefined;
+  while (sim.tick < 2050 && !sim.ended) {
+    sim.step();
+    const u = sim.units.raiders[0];
+    if (!u) continue;
+    if (u.mem.holds) {
+      carried = String(u.mem.stone);
+      assert.equal(u.cap, 0);
+      assert.equal(u.ringRate, 0);
+      assert.notEqual(u.pose, ANIM.capture);
+    }
+    if (u.cap && !sim.result) {
+      planted ??= [u.x, u.z];
+      assert.ok(Math.hypot(u.x - planted[0], u.z - planted[1]) < .05, 'do not walk under the bell while ringing');
+    }
+    if (u.pose === ANIM.setStone) {
+      if (!start) start = sim.tick;
+      assert.equal(!!u.mem.holds, sim.tick - start < RELEASE);
+      assert.equal(u.ringRate, 0);
+    }
+  }
+  for (const d of sim.drains()) {
+    for (const b of d.bodies) r.bodies[b.slot] = b;
+    r.frames.push(...d.frames); r.events.push(...d.events);
+  }
+  const u = sim.units.raiders[0];
+  assert.ok(start && carried);
+  const stone = sim.body(carried)!;
+  const drops = r.events.filter(e => e.id === u.id && e.type === 'drop');
+  assert.equal(drops.length, 1);
+  assert.equal(drops[0].other, carried);
+  assert.equal(drops[0].tick, start + RELEASE);
+  assert.equal(r.events.find(e => e.id === u.id && e.type === 'capture-start')?.tick, start + HZ);
+  assert.ok(r.events.some(e => e.id === u.id && e.type === 'captured'));
+  assert.ok(!stone.gone && stone.col.collisionGroups() !== 0);
+  assert.equal(stone.rb.gravityScale(), 1);
+  const a = new Float32Array(POSE);
+  for (const dt of [72, 3, 21, RELEASE, 50, 72]) {
+    const tick = start + dt, fi = frameAt(r, tick);
+    assert.ok(pose(r, u.b.slot, tick, fi, a));
+    assert.equal(Math.floor(a[8]), dt >= LOWER ? ANIM.capture : ANIM.setStone);
+    assert.ok(pose(r, stone.slot, tick, fi, a));
+    if (dt === 3) assert.ok(a[1] > 2.2);
+    if (dt === 21) assert.ok(a[1] > 1 && a[1] < 1.7);
+    if (dt >= RELEASE) close(a[1], stone.dims[0], .10);
+  }
+});
+
+for (const kind of ['stone', 'boulder'] as const) {
+  test('a giant nudged into the ring with a loose ' + kind + ' can put it down without blocking its own reach', t => {
+    const bp = D('timber', [], null), sc = yard([], { repel: false });
+    if (kind === 'stone') bp.pieces.push({ kind, id: 'stone-1', x: 0, y: .25, z: -5.98, yaw: 0 });
+    const sim = new Simulation(RAPIER, bp, sc);
+    t.after(() => sim.free());
+    const g = sim.units.recruit('siegeGiant', 0, 3);
+    g.mem.dealt = 1;
+    const rock = kind === 'stone' ? sim.body('stone-1')! : sim.boulder([0, .34, -5.98], [0, 0, 0], 180, 'raid');
+    if (kind === 'stone') rock.shifted = true;
+    const groups = rock.col.collisionGroups();
+    let shoved = false, start = 0;
+    while (sim.tick < 900 && !g.cap) {
+      sim.step();
+      if (!shoved && g.mem.step === 'aim' && g.mem.holds) {
+        assert.equal(g.mem.stone, rock.id);
+        g.b.rb.setLinvel({ x: 0, y: 0, z: -1.8 }, true);
+        shoved = true;
+      }
+      if (g.mem.holds) assert.equal(g.ringRate, 0);
+      if (g.pose === ANIM.setStone && !start) start = sim.tick;
+    }
+    assert.ok(shoved && start && g.cap);
+    assert.equal(sim.tick - start, LOWER);
+    const drops = sim.drains().flatMap(d => d.events).filter(e => e.type === 'drop' && e.id === g.id);
+    assert.equal(drops.length, 1);
+    assert.equal(drops[0].other, rock.id);
+    assert.equal(drops[0].tick, start + RELEASE);
+    assert.ok(!rock.gone && !g.mem.holds && !g.mem.stone);
+    assert.equal(rock.col.collisionGroups(), groups);
+    assert.equal(rock.rb.gravityScale(), 1);
+    close(sim.pos(rock)[1], kind === 'stone' ? .25 : rock.dims[0], .04);
+  });
+}
+
+test('briefly losing reach just after release cannot shorten or restart the recovery', t => {
+  const sc = yard([{ type: 'siegeGiant', t: 0, count: 1 }]), radius = sc.ring;
+  const sim = new Simulation(RAPIER, D('timber', [], null), sc);
+  t.after(() => sim.free());
+  let start = 0;
+  while (sim.tick < 1650 && !sim.units.raiders[0]?.cap) {
+    // Exclude the giant from the capture area for two ticks.
+    if (start) sim.s.ring = [RELEASE + 2, RELEASE + 3].includes(sim.tick - start) ? 0 : radius;
+    sim.step();
+    const g = sim.units.raiders[0];
+    if (!start && g?.pose === ANIM.setStone) start = sim.tick;
+    if (start && sim.tick === start + RELEASE + 3) assert.notEqual(g.pose, ANIM.setStone);
+  }
+  assert.ok(start && sim.units.raiders[0].cap);
+  assert.equal(sim.tick, start + HZ);
+  assert.equal(sim.drains().flatMap(d => d.events).filter(e => e.type === 'drop').length, 1);
+});
+
+test('a giant with empty hands can start ringing immediately', t => {
+  const sc = yard([], { repel: false });
+  const sim = new Simulation(RAPIER, D('timber', []), sc);
+  t.after(() => sim.free());
+  const g = sim.units.recruit('siegeGiant', sc.bell[0], sc.bell[2] + 1.48);
+  g.mem.dealt = 1; // Arrive without a starting boulder.
+  sim.step();
+  assert.equal(g.pose, ANIM.capture);
+  assert.ok(g.cap > 0);
+  assert.equal(sim.drain().events.find(e => e.type === 'capture-start')?.tick, 1);
+});
+
+for (const kind of ['pitLord', 'hellsmith', 'chainFiend'] as const) {
+  test(kind + ' plants both feet and catches the post with a hand or hook', async () => {
+    const { r, actor } = siege('rope', kind, 780);
+    const hit = r.events.find(e => e.id === actor.id && e.haul)!;
+    assert.ok(hit);
+    const gltf = await loader.parseAsync(Uint8Array.from(await readFile(new URL('../public/actors/' + kind + '.glb', import.meta.url))).buffer, '');
+    const { rig } = skinned(gltf.scene, gltf.animations)!, j = rig.joints;
+    const a = new Float32Array(POSE);
+    const foot = (side: number) => new Vector3().setFromMatrixPosition((j['foot' + side] ?? j['ankle' + side]).world);
+    for (const phase of [.55, .37, .55]) {
+      const tick = hit.tick + Math.round(phase * (kind === 'chainFiend' ? 54 : 92));
+      assert.ok(pose(r, actor.slot, tick, frameAt(r, tick), a));
+      const l = new Look({ kind, body: actor, rec: r, tick, time: tick / 60, speed: 0, walked: 10, seats: 0, souls: 0, broken: false }, [], a);
+      assert.equal(l.code, ANIM.haul);
+      animate(rig, l, { ...UNITS[kind], finish: undefined });
+      const feet = [foot(1), foot(-1)];
+      animate(rig, l, UNITS[kind]);
+      const palm = kind === 'chainFiend' ? new Vector3(.665, .423, .424) : kind === 'pitLord' ? new Vector3(.619, 1.09, .353) : new Vector3(.658, .765, .112);
+      palm.applyMatrix4((j.tooth ?? j.hand1).matrix).applyMatrix4(stand(l, new Matrix4()));
+      close(palm.distanceTo(timberGrip.left), 0, .025);
+      close(foot(1).distanceTo(feet[0]), 0, .03);
+      close(foot(-1).distanceTo(feet[1]), 0, .03);
+    }
+  });
+}
