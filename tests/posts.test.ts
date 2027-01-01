@@ -65,10 +65,10 @@ test('campaign: nobody holds open ground or bare rock without something built', 
   }
 });
 test('raiders pull a loose pile out from under an archer, but a braced deck holds', async () => {
-  const { yard, man, D, run } = await import('./people.lab.ts'), { timber } = await import('../src/sim/fortifications.ts');
-  const pile = [['stone', 0, -1.5], ['stone', 0, -1.5]] as const, wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const { yard, man, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const pile = [['stone', 0, -1.5], ['stone', 0, -1.5]] as const, wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]);
   const up = (puts: readonly (readonly unknown[])[], posts: boolean) => {
-    const b = D('timber', puts as never), y = yard([{ t: 0, count: 6 }], { duration: 30, posts });
+    const b = plan(SCENARIOS.timber, puts as never), y = yard([{ t: 0, count: 6 }], { duration: 30, posts });
     man(b, 'archer', 0.3, -1.5, surfaceAt(0.3, -1.5, b.pieces, y.terrain)); b.units[0].hp = 999;
     const r = run(b, y), a = r.sim.units.home[0]; return a.state !== 'down' && r.sim.units.feet(a) > 0.9;
   };
@@ -77,10 +77,10 @@ test('raiders pull a loose pile out from under an archer, but a braced deck hold
   assert.equal(up(wall, true), true, 'with posts: a tied, braced deck holds');
 });
 test('an archer behind timber shields at the edge of the deck is hit at most half as often, with posts or without', async () => {
-  const { yard, man, D, run } = await import('./people.lab.ts'), { timber } = await import('../src/sim/fortifications.ts');
-  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]), shields = [['merlon', -0.75, -1.23], ['merlon', 0.75, -1.23]];
+  const { yard, man, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber } = await import('../src/sim/fortifications.ts');
+  const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]), shields = [['merlon', -0.75, -1.23], ['merlon', 0.75, -1.23]];
   const hits = (puts: unknown[], posts = true) => {
-    const b = D('timber', puts as never), y = yard([{ t: 0, count: 6, type: 'bowman' }], { duration: 30, posts });
+    const b = plan(SCENARIOS.timber, puts as never), y = yard([{ t: 0, count: 6, type: 'bowman' }], { duration: 30, posts });
     man(b, 'archer', 0, -1.67, surfaceAt(0, -1.67, b.pieces, y.terrain)); b.units[0].hp = 999;
     const a = run(b, y).sim.units.home[0]; return 999 - a.hp;
   };

@@ -6,15 +6,22 @@ import { ROOF, pieceCost, roofing, sizeOf, type Kind, type Piece, type V3 } from
 export type Part = [kind: Kind, x: number, z: number, yaw?: number, roll?: number, cut?: V3, roof?: Pick<Piece, 'span' | 'slate' | 'pegged' | 'rise'>];
 /** A part as a piece's size and kind, for prices and weights. */
 export const partStock = ([kind, , , , , cut, roof]: Part) => ({ kind, ...(cut && { cut }), ...roof });
-/** Posts in groups of up to four under one beam, braces leaning on each group's end posts from behind, a deck on each beam if asked. Feet first. */
-export function timber(posts: number, braces = true, deck = false): { parts: Part[]; feet: number } {
-  const groups = Math.ceil(posts / 4), up: Part[] = [], lean: Part[] = [], top: Part[] = [];
-  for (let g = 0, left = posts; g < groups; g++) {
-    const k = Math.ceil(left / (groups - g)), cx = (g - (groups - 1) / 2) * 2.52; left -= k;
-    for (let i = 0; i < k; i++) up.push(['post', cx + (k > 1 ? -1.05 + (2.1 * i) / (k - 1) : 0), 0]);
-    if (braces) for (const x of k > 1 ? [cx - 1.05, cx + 1.05] : [cx]) lean.push(['brace', x, -1.23, 270, 45]);
-    top.push(['beam', cx, 0]); if (deck) top.push(['plank', cx, 0]);
+/** Metres between two posts of a timber wall, and from the row in front to the one that carries the back of a walkway. */
+export const PALE = 0.7, WALK = 1.2;
+const r4 = (n: number) => +n.toFixed(4);
+/** A row of posts under beams that meet on top of a post, braces leaning on it from behind. Feet first.
+ *  A walkway gets a second row of posts behind, a beam on each row and boards lying from one to the other: on a single beam whoever stood near its edge tipped it over.
+ *  The braces then lean between the posts of the back row, under the floor. */
+export function timber(posts: number, braces = true, deck = false, pitch = PALE): { parts: Part[]; feet: number } {
+  const wide = (posts - 1) * pitch, x = (i: number) => r4(i * pitch - wide / 2) + 0, bays = Math.max(1, Math.ceil((posts - 1) / 3)), ends = Array.from({ length: bays + 1 }, (_, i) => Math.round((i * (posts - 1)) / bays));
+  const up: Part[] = Array.from({ length: posts }, (_, i) => ['post', x(i), 0]), top: Part[] = [], lean: Part[] = [], rows = deck ? [0, -WALK] : [0];
+  if (deck) for (const i of ends) up.push(['post', x(i), -WALK]);
+  // with two posts there is none between the ends, so the brace goes halfway
+  if (braces) for (const i of !deck ? ends : posts < 3 ? [0.5] : new Set(ends.map((e, n) => (n < bays ? e + 1 : e - 1)))) lean.push(['brace', x(i), -1.23, 270, 45]);
+  for (const z of rows) for (let b = 0; b < bays; b++) {
+    const lo = x(ends[b]) - (b ? -0.01 : 0.2), hi = x(ends[b + 1]) + (b < bays - 1 ? -0.01 : 0.2), long = r4(hi - lo); top.push(['beam', r4((lo + hi) / 2) + 0, z, 0, 0, long === 2.5 ? undefined : [long, 0.3, 0.3]]);
   }
+  if (deck) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 0.84)); for (let i = 0; i < n; i++) top.push(['plank', r4(((i + 0.5) * long) / n - long / 2) + 0, -WALK / 2, 90, 0, [WALK + 0.4, 0.14, r4(long / n - 0.02)]]); }
   return { parts: [...up, ...lean, ...top], feet: up.length + lean.length };
 }
 const wall = timber(4);
@@ -68,7 +75,7 @@ export const BUILDS = {
   platform: { name: 'Platform', line: 'A floor on posts or stone pillars, as large as you drag it, with battlements and stairs. Drag another one on top for the next level of your castle.', parts: platform, base: 'post', feet: 4 },
   woodCrenels: { name: 'Wood crenels', line: 'Wooden crenellations. A deck with two timber shields and a firing gap. Turn the shields toward the attack.', parts: woodCrenels, base: 'plank', feet: 1 },
   stoneCrenels: { name: 'Stone crenels', line: 'Two thin stones stood on end with a gap to shoot through. Set them on a wall top or level ground.', parts: stoneCrenels, base: 'stone', feet: 2 },
-  timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Set the number of posts before you place it.', parts: wall.parts, base: 'post', feet: wall.feet },
+  timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Drag to make it as long as you need, with a walkway on top if you want one.', parts: wall.parts, base: 'post', feet: wall.feet },
   watchtower: { name: 'Tower', line: 'Stone courses in a hollow square with a doorway, a floor on top and a raised stone at each corner. Place an archer on top.', parts: watchtower, base: 'stone', feet: 5 },
   hoarding: { name: 'Hoarding', line: 'A roofed wooden gallery that hangs out over the top of a wall. People inside shoot and drop rocks from under cover.', parts: hoarding, base: 'roof', feet: 2 },
 } as const;
