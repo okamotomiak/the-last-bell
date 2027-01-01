@@ -716,6 +716,7 @@ type Inspector = {
   copy: (p: Piece) => void;
   step: number;
   ids: string[];
+  autoDetach?: boolean;
   apply: (v: Change, id?: string) => void;
   multi: boolean;
   addMore: (b: boolean) => void;
@@ -723,6 +724,7 @@ type Inspector = {
 };
 export function Selection({
   area,
+  autoDetach,
   bp,
   piece: p,
   rope: f,
@@ -950,7 +952,7 @@ export function Selection({
                 change={(value) => {
                   const d: V3 = [0, 0, 0];
                   d[i] = value - p[key];
-                  apply(shiftParts(bp, ids, d), p.id);
+                  apply(shiftParts(bp, ids, d, autoDetach), p.id);
                 }}
               />
             ),

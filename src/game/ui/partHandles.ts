@@ -84,7 +84,7 @@ const tidy = (n: number) => String(+n.toFixed(2) || 0);
 const step = (n: number, by: number) => Math.round(n / by) * by;
 
 export type Work = { change: Change; text: string; guides: { axis: number; dir: V3 }[] };
-export function work(op: Op, cursor: XY | undefined, ctx: { bp: Blueprint; ids: string[]; hub: V3; space: Space; view: Viewpoint; snap: boolean }): Work | undefined {
+export function work(op: Op, cursor: XY | undefined, ctx: { bp: Blueprint; ids: string[]; hub: V3; space: Space; view: Viewpoint; snap: boolean; autoDetach?: boolean }): Work | undefined {
   const { bp, ids, hub, space, view, snap } = ctx,
     p = bp.pieces.find((q) => q.id === ids[0]),
     typed = typedValue(op),
@@ -131,7 +131,7 @@ export function work(op: Op, cursor: XY | undefined, ctx: { bp: Blueprint; ids: 
     }
   }
   delta = delta.map(round) as V3;
-  const change = shiftParts(bp, ids, delta), now = change.bp.pieces.find((q) => q.id === p.id);
+  const change = shiftParts(bp, ids, delta, ctx.autoDetach), now = change.bp.pieces.find((q) => q.id === p.id);
   if (now && delta[1] && centre(now)[1] === from[1]) delta[1] = 0; // footed parts stay down, so the readout does too
   const shown = (op.axis ?? [0, 1, 2]).map((i) => {
     const n = tidy(dot(delta, direction(i, p, op.local)));
