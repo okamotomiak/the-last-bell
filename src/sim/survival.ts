@@ -61,9 +61,12 @@ function studied(was: Rival | undefined, events: SimEvent[], tick: number, rigs:
 }
 const RAIDER = new RegExp(`^(${INFERNAL.join('|')}|dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|blackKnight|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-`);
 
+const PAY_SCALE = { easy: 1.45, normal: 1, hard: 0.72 };
+/** What a hard ground adds for every wave held, in the same share of Normal as the rest of the pay. */
+export const groundWage = (d: Difficulty, map?: SurvivalMap) => Math.round((groundOf(map).wage ?? 0) * PAY_SCALE[d]);
 /** Wave 1 starts at 1×. Only the holding reward compounds, through wave 20. */
 function pay(d: Difficulty, wave: number, down: number, wrecked: number, legacyRate?: 1 | 1.4) {
-  const scale = { easy: 1.45, normal: 1, hard: 0.72 }[d];
+  const scale = PAY_SCALE[d];
   const base = 58 + 5 * wave, bounty = down * 2 + wrecked * 10;
   // Old saves rounded the combined reward once, at either historical rate.
   if (legacyRate !== undefined) return Math.round(legacyRate * (base + bounty) * scale);
@@ -357,7 +360,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   }
   const raised = new Set(events.findLast(e => e.raised && e.tick <= tick)?.raised), rose = survey.units.filter(u => raised.has(u.id)).map(u => u.kind);
   // Count the horde in the battle record without introducing a new bounty.
-  const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + (intact ? 20 : 0) : 0;
+  const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + groundWage(s.difficulty, s.map) + (intact ? 20 : 0) : 0;
   const ammoSpent=result.survey.supply?.spent ?? 0;
   let credits=s.credits-ammoSpent+earned;
   let pending=s.pending, lastReset:SurvivalState['lastReset'];
@@ -685,6 +688,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!finite(s.credits) || (s.stones !== undefined && !whole(s.stones, 60 + 14 * (s.wave - 1))) || !finite(s.score) || !finite(s.best))
     throw new Error('Invalid balance or score.');
   if (!Array.isArray(s.history) || s.history.length !== s.wave - 1 + Number(s.over)) throw new Error('Incomplete wave history.');
+  const wage = groundWage(s.difficulty, readMap(s.map));
   const history = Array.from(s.history, (h, i) => {
     // Before bears, every horde point went to walkers, and before the mound there were more of them. Keep those records valid.
     if (h?.bearsDown !== undefined) {
@@ -697,11 +701,12 @@ export function parseSurvival(raw: unknown): SurvivalState {
     // Older saves allowed 150 seconds. Later waves can now last longer than that.
     const maxTime = Math.max(150, waveDuration(i + 1));
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, SURVIVAL_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, SURVIVAL_WAVE_LIMIT, ENGINE_LIMIT) + wage + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
     const paid = (rate?: 1 | 1.4) => {
       const reward = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate);
-      return h.earned === reward || h.earned === reward + 20;
+      // waves held before grounds had their own pay stay as they were paid
+      return [0, 20, wage, wage + 20].some(more => h.earned === reward + more);
     };
     if (h.won ? !paid() && !paid(1.4) && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
