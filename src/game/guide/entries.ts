@@ -144,7 +144,7 @@ piece('build', 'brace', [], {
 });
 piece('build', 'plank', [], {
   what: 'Flat boards that make a floor. People and engines can stand on them.',
-  how: ['A deck lies on beams and is tied to them. From up there archers see over the wall and their arrows reach a little farther.', 'Everything on a deck rests on the posts below. If those go, the floor and the people on it come down together.'],
+  how: ['A deck lies on beams and is tied to them. From up there archers see over the wall and their arrows reach a little farther.', 'Everything on a deck rests on the posts below. If those go, the floor and the people on it come down together.', 'Cut thicker, a board or a block takes longer to chop. Each blow deepens the notch. When little wood is left behind it, the rest gives way.'],
   steps: ['Build four posts with two beams across them.', 'Pick Deck and point at the beams. [Drag to fill the platform.|Press Place, then add the next board beside it.]', 'Pick a person or an engine and point at the deck to put them on top.'],
   good: ['Archers, who shoot farther and over shields from above', 'Rock piles at the front edge', 'A walkway behind a stone wall'],
   bad: ['Axemen at the legs', 'Fire underneath', 'The kick of a mangonel on a light frame'], also: ['archer', 'rocks', 'beam'],

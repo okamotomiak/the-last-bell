@@ -26,7 +26,7 @@ import { Dornaks } from './dornakMotion.ts';
 import { offItsBack } from './dornakCrew.ts';
 import { act, legless, limbOf, lodged, lying, type Loss } from './golemLimbs.ts';
 import { animal } from '../../sim/fittings.ts';
-import type { Bow } from '../../sim/timber.ts';
+import { supple, type Bow } from '../../sim/timber.ts';
 import { hingeSeat } from '../../sim/hinge.ts';
 import { trackFor, railPose, type Track } from '../../sim/railCrossing.ts';
 import {TimberArt} from './timberArt.ts';
@@ -57,7 +57,9 @@ import { ZUP, hash, qmul, rot } from '../../sim/math.ts';
 import { bodySpikes, spikeSpots } from '../../sim/spikes.ts';
 import { sole } from './contact.ts';
 import { HEWS, hewsAt, stoopOf } from './lowcut.ts';
+import { Notches } from './notch.ts';
 import { TearArt } from './tearArt.ts';
+import { placed } from './timberSkin.ts';
 import { cutInset, fireStage, groan, heaveAt } from './response.ts';
 import { blowWay, capLeader, fireLevel, momentum, since, POSE, alive, frameAt, indexOf, pose, rootId, tieKey, type Index, type Recording } from '../recording.ts';
 import { bodyShape, hulk } from '../../sim/roster.ts';
@@ -338,6 +340,7 @@ export class Painter {
   private bits = new Bits(this.b);
   private timber=new TimberArt(this.group);
   private readonly tears = new TearArt(this.group);
+  private readonly notches = new Notches(this.group, b => this.timber.forget(b));
   private fi=0;
   private readonly duels = new Duels(); private readonly before = new Duels();
   private readonly rocks = new RockTransfers();
@@ -591,7 +594,7 @@ export class Painter {
     if (s.rec?.scenario.groups.some(g => g.type === 'golem')) this.golems.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'dornak')) this.dornaks.request();
     if (s.rec?.scenario.groups.some(g => g.type === 'zombear')) this.wildlife.preload('zombear');
-    this.timber.begin(); this.tears.begin(); this.finished.clear();
+    this.timber.begin(); this.tears.begin(); this.notches.begin(); this.finished.clear();
     this.cartTracks.length = 0;
     if (s.rec) for (const b of s.rec.bodies) {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
@@ -679,7 +682,7 @@ export class Painter {
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
     if (s.rec) this.mounts.cables.stains(s.rec, s.tick);
-    this.timber.end(); this.tears.end();
+    this.timber.end(); this.tears.end(); this.notches.end();
     column?.draw(this.people);
     for (const b of this.list) b.end(); this.shards.end(); this.wargs.end(); this.infernals.end();
   }
@@ -817,7 +820,8 @@ export class Painter {
         const length = d[1] - lo - hi;
         if (lo !== hi) P.add(V.set(0, (lo-hi)/2, 0).applyQuaternion(Q));
         M.compose(P, Q, S.set(d[0], length, d[0])); pen.tint(b.frame ? C.frame : d[0] < 0.18 ? C.barkB : C.bark, j * (b.frame ? 1.15 : 1));
-        const c = this.idx?.chops.get(b.id); if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
+        const hewn = !tone && s.rec && this.idx ? this.notches.of(s.rec, this.idx, b, s.tick, pen.wear, length, (lo - hi) / 2) : undefined;
+        const c = this.idx?.chops.get(b.id); if (hewn) pen.bite = placed(0); else if (c && pen.wear > 0.04) { V.set(c[0], c[1], c[2]).sub(P).applyQuaternion(q2.copy(Q).invert()); pen.bite = THREE.MathUtils.clamp(V.y, -d[1] / 2, d[1] / 2); }
         // Negative values below the unused -99 sentinel carry the bell's
         // presentation masks without allocating another instance attribute.
         if (b.frame && pen.bite === -99) {
@@ -839,6 +843,7 @@ export class Painter {
         );
         if (fitted) fitted.put(M.compose(P, Q, S.set(1, 1, 1)));
         else if (b.frame) B.frame.put(M);
+        else if (hewn) this.timber.put(hewn, M, 1, this.bowed(b));
         else if (b.parent && this.map.get(b.parent)?.kind === 'logroll' && this.fitted.has('roller')) B.roller.put(M);
         else if ((b.type === 'post' || b.type === 'beam' || b.type === 'brace') && this.fitted.has(b.type)) this.timber.put(B[b.type],M,1,s.rec&&!tone?this.bowed(b):piece?.warp);
         else this.timber.put(B.log,M,1,s.rec&&!tone?this.bowed(b):piece?.warp);
@@ -863,8 +868,10 @@ export class Painter {
           const lo=this.tears.reach(b,0)??inset,hi=this.tears.reach(b,1)??inset,L=d[0]-lo-hi;
           P.add(V.set((lo-hi)*.5,0,0).applyQuaternion(Q));
           M.compose(P,Q,S.set(L,d[1],d[2])); pen.tint(b.wreckPart==='deck' ? DECK : C.sawn,j);
-          this.timber.put(b.type==='merlon'&&!b.parent ? B.merlon : d[2]>.7 ? B.deck:B.slab,M,0,
+          const shield = b.type === 'merlon' && !b.parent, hewn = !shield && !tone && s.rec && this.idx ? this.notches.of(s.rec, this.idx, b, s.tick, pen.wear, L, (lo - hi) / 2) : undefined; if (hewn) pen.bite = placed(0);
+          this.timber.put(hewn ?? (shield ? B.merlon : d[2]>.7 ? B.deck:B.slab),M,0,
             s.rec&&!tone?this.bowed(b):piece?.warp);
+          pen.bite = -99;
           if (this.skins && b.parent && this.map.get(b.parent)?.kind === 'roof' && !this.map.get(b.parent)!.slate) B.rag.put(M2.compose(V.set(0, d[1] / 2 + 0.012, 0).applyQuaternion(Q).add(P), Q, S.set(L + 0.04, 1, d[2] + 0.05)));
           if (b.rim) for (const r of rimBoxes(d, b.rim))
             B.slab.put(M2.compose(V.set(...r.c).applyQuaternion(Q).add(U.set(a[0], a[1], a[2])), Q, S.set(2 * r.h[0], 2 * r.h[1], 2 * r.h[2])));
@@ -1026,7 +1033,7 @@ export class Painter {
     const bow = timberAt(this.s.rec!, b.slot, this.s.tick, this.fi), snap = this.idx!.snaps.get(b.id), k = snap === undefined || this.reduced ? 0 : groan(snap - this.s.tick);
     if (!k) return bow;
     // sag towards the ground; an upright buckles sideways instead
-    const v = V.set(0, -1, 0).applyQuaternion(q2.copy(Q).invert()), ax = b.kind === 'log' ? 'y' : 'x'; v[ax] = 0; if (v.length() < .3) v.set(0, 0, b.slot % 2 ? 1 : -1); v.setLength(k * .075 * b.dims[ax === 'y' ? 1 : 0]);
+    const v = V.set(0, -1, 0).applyQuaternion(q2.copy(Q).invert()), ax = b.kind === 'log' ? 'y' : 'x'; v[ax] = 0; if (v.length() < .3) v.set(0, 0, b.slot % 2 ? 1 : -1); v.setLength(k * .075 * b.dims[ax === 'y' ? 1 : 0] * supple(b));
     return [(bow?.[0] ?? 0) + v.x, (bow?.[1] ?? 0) + v.y, (bow?.[2] ?? 0) + v.z, bow?.[3] ?? 0];
   }
   private blaze(id: string, lit: number, d: readonly number[], seed: number) {
@@ -1836,5 +1843,5 @@ export class Painter {
   dispose() {
     this.holes.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
-    this.wildlife.dispose(); this.wargs.dispose(); this.infernals.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
+    this.wildlife.dispose(); this.wargs.dispose(); this.infernals.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); this.notches.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
 }

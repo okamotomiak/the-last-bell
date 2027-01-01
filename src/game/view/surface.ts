@@ -138,7 +138,11 @@ if (vS.x < .5) {
 #ifdef LB_CUT
 if (uIce < .5 && vS.z < .5) {
 #else
+#ifdef LB_WOOD
+if (uIce < .5 && uSort == 0 && vS.x < 2.5 && vWood.x < 5.5) { // what was inside until now has seen no weather
+#else
 if (uIce < .5 && uSort == 0 && vS.x < 2.5) {
+#endif
 #endif
   // what a season outdoors does: earth splashed up from the ground, rain that has run down the sides, tops bleached and undersides damp
   // rain runs along whichever way of the piece stands upright now, and leaves no mark on one that leans
