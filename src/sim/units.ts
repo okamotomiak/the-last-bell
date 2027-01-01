@@ -171,10 +171,15 @@ export class Units {
   again() { const S = this.sim, tick = S.tick; this.list = this.list.filter(u => !u.b.gone); this.captains = this.captains.filter(u => !u.b.gone); for (const u of this.list) { S.note({ tick, id: u.id, state: u.state, reason: u.reason, route: null }); for (const w of u.wounds) S.wound({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true }); if (u.mood < 1) S.mood({ tick, id: u.id, v: u.mood, why: u.dread }); if (u.climb && u.type === 'zombear') regrip(this, u); if (u.type === 'infernalGolem') showBelfry(this, u); } }
   /** Takes someone on while the siege runs. */
   enlist(d: Unit): Person { this.sim.bp.units.push(d); return this.join(d); }
+  /** Whoever was placed right under a bell starts a step beside it. With their head in it, the push would tear it off its hook and lose the battle at once. */
+  private clear(d: Unit): [number, number] {
+    for (const c of [this.sim.s.bell, this.sim.s.watchBell]) if (c && Math.abs(d.y - c[1]) < 1) { const x = d.x - c[0], z = d.z - c[2], r = Math.hypot(x, z); if (r < .3) return r < .01 ? [c[0], c[2] + .65] : [c[0] + x / r * .65, c[2] + z / r * .65]; }
+    return [d.x, d.z];
+  }
   private join(d: Unit): Person {
     const spec = UNIT_SPEC[d.kind], folk = isRaiderKind(d.kind) ? FOLK[d.kind] : undefined;
     const big = folk ? hash(this.sim.bp.seed + this.born * 17, 1) < folk.big : isBlade(d.kind);
-    const u = this.person(d.id, 'home', d.kind, d.x, d.y, d.z, d.hp ?? spec.hp, spec.hp, big, d.yaw * Math.PI / 180, d.nameId);
+    const [x, z] = this.clear(d), u = this.person(d.id, 'home', d.kind, x, d.y, z, d.hp ?? spec.hp, spec.hp, big, d.yaw * Math.PI / 180, d.nameId);
     u.nerve = 9; u.mem.held = d.held;
     if ((this.sim.s.village || this.sim.s.id === 'survival') && d.equipment === d.kind) u.equipment = d.equipment;
     if (this.sim.s.village && typeof d.wind === 'number' && Number.isFinite(d.wind)) u.stamina = clamp(d.wind, 0, 1);

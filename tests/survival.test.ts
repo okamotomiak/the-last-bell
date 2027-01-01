@@ -471,3 +471,11 @@ test('an old mangonel can be moved and saved but cannot be copied before wave ei
   assert.equal(spend(read,{...read.blueprint,pieces:[{...p,x:3}]}),read.credits);
   assert.match(String(spend(read,{...read.blueprint,pieces:[p,{...p,id:'mangonel-2',x:3}]})),/after wave 7/);
 });
+
+test('someone placed right under the bell steps aside and does not knock it down', () => {
+  const sc = { ...survivalScenario(start), groups: [], engines: [], impacts: [], duration: 2 }, [bx, , bz] = sc.bell;
+  for (const kind of ['guard', 'archer', 'knight'] as const) for (const [x, z] of [[0, 0], [.1, .1], [0, -.15], [.25, 0], [-.25, .05]]) {
+    const r = run({ ...start.blueprint, units: [{ id: kind + '-1', kind, x: bx + x, y: 0, z: bz + z, yaw: 0 }] }, sc);
+    assert.ok(r.result!.won, `${kind} at ${x}, ${z}: ${r.result!.reason}`); assert.ok(!r.events.some(e => e.type === 'bell-detached')); r.sim.free();
+  }
+});
