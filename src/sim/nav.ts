@@ -102,6 +102,9 @@ export class Nav {
   /** Dry ground with room for a prone capsule but not a standing one. */
   readonly gaps = [new Set<number>(), new Set<number>()];
   private index = new Map<string, number>(); private g: Float32Array; private from: Int32Array; private stamp: Int32Array; private closed: Int32Array;
+  // Reuse the current search's distance estimate when a cell comes off
+  // the heap or a cheaper approach to it is found. Valid only for stamp === run.
+  private estimate: Float64Array;
   private run = 0; private queue: Int32Array; private spans: { lo: number; hi: number; id: number; mv: boolean; teeth?: number; rail?: 'runner' | 'foot'; low?: boolean; roof?: boolean; step?: boolean }[][]; private fixedSolids: Solid[] = [];
   /** Height of the hills. They are the ground itself, not something that stands on it. */ private land: Float32Array;
   constructor(yard: Rect, moats: Rect[] = [], depth = 1.5, hills: Box[] = []) {
@@ -109,6 +112,7 @@ export class Nav {
     this.w = Math.round((yard.x1 - yard.x0) / CELL);
     this.d = Math.round((yard.z1 - yard.z0) / CELL);
     const n = (this.n = this.w * this.d), f = () => new Float32Array(n), i = (v = 0) => new Int32Array(n).fill(v), f2 = () => new Float32Array(n * LEVELS).fill(NONE, n), i2 = (v = 0) => new Int32Array(n * LEVELS).fill(v);
+    this.estimate = new Float64Array(n * LEVELS);
     this.height = f2(); this.base = f2(); this.crowd = f(); this.danger = f(); this.homeDanger = f(); this.slyDanger = f(); this.g = f2(); this.top = i2(-1); this.low = new Uint8Array(n * LEVELS); this.queue = i2();
     this.wide = i2(-1); this.blocked = [0, 1, 2, 3].map(() => new Uint8Array(n * LEVELS).fill(1, n));
     this.thorn = [0, 1, 2].map(() => new Uint8Array(n * LEVELS));
@@ -409,15 +413,23 @@ export class Nav {
     this.g[s] = 0;
     this.from[s] = -1;
     this.stamp[s] = run;
-    push(s, H(s));
+    const estimate = this.estimate;
+    estimate[s] = H(s);
+    push(s, estimate[s]);
     let best = s,
-      bestH = H(s),
+      bestH = estimate[s],
       goal = -1;
+    const relax = (c: number, m: number, w: number) => {
+      const g = this.g[c] + w;
+      if (this.closed[m] === run || (this.stamp[m] === run && g >= this.g[m])) return;
+      if (this.stamp[m] !== run) estimate[m] = H(m);
+      this.stamp[m] = run; this.g[m] = g; this.from[m] = c; push(m, g + estimate[m]);
+    };
     while (heap.length) {
       const c = pop();
       if (this.closed[c] === run) continue;
       this.closed[c] = run;
-      const h = H(c);
+      const h = estimate[c];
       if (h < bestH) {
         bestH = h;
         best = c; since = 0;
@@ -427,12 +439,6 @@ export class Nav {
         break;
       }
       const i = c % this.w, j = ((c % this.n) / this.w) | 0, tc = toll(c);
-      const relax = (m: number, w: number) => {
-        const g = this.g[c] + w;
-        if (this.closed[m] !== run && (this.stamp[m] !== run || g < this.g[m])) {
-          this.stamp[m] = run; this.g[m] = g; this.from[m] = c; push(m, g + H(m));
-        }
-      };
       for (let dj = -1; dj <= 1; dj++)
         for (let di = -1; di <= 1; di++) {
           if (!di && !dj) continue;
@@ -448,9 +454,9 @@ export class Nav {
           } else if (di && dj && (!this.passable(c, this.lift(c, j * this.w + ni), size, nimble) || !this.passable(c, this.lift(c, nj * this.w + i), size, nimble))) continue;
           // per-raider preference: stable noise on coarse tiles so similar routes split the crowd
           const tile = ((ni >> 3) * 73856093) ^ ((nj >> 3) * 19349663) ^ (seed * 83492791), noise = ((tile >>> 0) % 997) / 997;
-          relax(m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (crush?.cells.has(mb) ? crush.each : 0) + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
+          relax(c, m, (di && dj ? 1.4142 : 1) * (1 + noise * 0.3 + this.crowd[mb] * 0.5 + map[mb] * fear + (crush?.cells.has(mb) ? crush.each : 0) + (this.height[m] !== this.height[c] && !t ? this.height[m] > this.height[c] + STEP ? OVER : 0.6 : 0)) + t);
         }
-      if (hop) for (const l of hop.get(c) ?? []) relax(l.b, l.id === own ? 1 : l.cost + (l.queue ?? 0) * WAIT);
+      if (hop) for (const l of hop.get(c) ?? []) relax(c, l.b, l.id === own ? 1 : l.cost + (l.queue ?? 0) * WAIT);
     }
     const end = goal < 0 ? best : goal, cells: number[] = [], breach: string[] = [];
     for (let c = end; c >= 0; c = this.from[c]) cells.push(c);
@@ -511,7 +517,19 @@ export class Nav {
   /** Adds cost to a map around a point, fading towards the edge. */
   splash(map: Float32Array, x: number, z: number, r: number, cost: number) {
     const i0 = Math.max(0, Math.floor((x - r - this.yard.x0) / CELL)), i1 = Math.min(this.w - 1, Math.floor((x + r - this.yard.x0) / CELL)), j0 = Math.max(0, Math.floor((z - r - this.yard.z0) / CELL)), j1 = Math.min(this.d - 1, Math.floor((z + r - this.yard.z0) / CELL));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const c = j * this.w + i, d = Math.hypot(this.x(c) - x, this.z(c) - z); if (d < r) map[c] += cost * (d < r * 0.7 ? 1 : 0.5); }
+    // A collapsing wall can paint hundreds of overlapping danger discs.
+    // Compare squared distances, keeping the old tie break on either rim.
+    const inner = r * .7, outer2 = r * r, inner2 = inner * inner, rim = outer2 * 1e-14;
+    for (let j = j0; j <= j1; j++) {
+      const row = j * this.w, dz = this.z(row) - z, dz2 = dz * dz;
+      for (let i = i0; i <= i1; i++) {
+        const dx = this.yard.x0 + (i + .5) * CELL - x, d2 = dx * dx + dz2;
+        if (Math.abs(d2 - outer2) <= rim || Math.abs(d2 - inner2) <= rim) {
+          const d = Math.hypot(dx, dz);
+          if (d < r) map[row + i] += cost * (d < inner ? 1 : .5);
+        } else if (d2 < outer2) map[row + i] += cost * (d2 < inner2 ? 1 : .5);
+      }
+    }
   }
   /** The same along a line. */
   streak(map: Float32Array, x0: number, z0: number, x1: number, z1: number, r: number, cost: number) {
