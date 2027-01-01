@@ -48,7 +48,7 @@ import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { loaded, scorched } from './demolition.ts';
-import { awaited, irregularsBefore, jarred, putDownForBell, shard, unseen } from './irregulars.ts';
+import { awaited, irregularsBefore, jarred, putDownLoad, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { baseSpeed, bodyShape, brawny, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
@@ -594,6 +594,8 @@ export class Units {
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
     this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts, ...(patient && { patient }),
+      ...(typeof u.mem.ramCall === 'string' && state === 'seek' ? { engine: u.mem.ramCall } :
+        u.engine && u.pose === ANIM.push ? { engine: u.engine } : {}),
       ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
@@ -1456,7 +1458,7 @@ export class Units {
       // Only put down a weapon if he could really take the bell. A
       // contested or obstructed approach can still call for a fight.
       if (u.type === 'siegeGiant') {
-        if (putDownForBell(this, u)) return true;
+        if (putDownLoad(this, u)) return true;
         // He can reach the rope from here. Don't keep walking his old
         // route into the roof while he pulls, or turn back towards the load.
         this.root(u); u.face = B;

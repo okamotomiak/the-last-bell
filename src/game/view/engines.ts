@@ -1,3 +1,4 @@
+import { RAM_YOKE } from './ramPush.ts';
 import type { Prop } from './crewWork.ts';
 import { CRANK, spoke, spun, WINDLASS } from './windlass.ts';
 import { suspension, WheelTrack } from './axles.ts';
@@ -403,6 +404,14 @@ export class EngineArt {
     }
     if (look?.D && !fitted) base.scale(SC.set(1, look.build.dims[1] / (look.build.dims[1] - look.D), 1)); // until its model is there, the first size stands in for it
     if (!fitted && this.f[type]) this.f[type].put(base);
+    if (type === 'ram') {
+      const { half, y, z, radius } = RAM_YOKE;
+      span(this.fittings, at(A, base, -half, y, z), at(B, base, half, y, z), radius);
+      for (const x of [-.6, .6]) {
+        span(this.fittings, at(A, base, x, .48, -1.42), at(B, base, x, y, z), .065);
+        span(this.fittings, at(A, base, x, 1.31, -1.28), at(B, base, x, y, z), .06);
+      }
+    }
     if (type === 'volley') { // the wheels turn against each other as the cart is slewed round
       this.volley(fitted ? pack : undefined, base, w, lost, { distance: 0, yaw: turn }, head);
       { const P = CART.flag; this.line(at(A, base, P[0], 1.2, P[1]), at(B, base, P[0], 2.75, P[1]), .015); A.setFromMatrixPosition(joint(n, base, P[0], 2.6, P[1])); n.makeRotationY(windYaw).setPosition(A); pen.tint(team); p.flag.put(n); }

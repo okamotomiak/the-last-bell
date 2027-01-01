@@ -133,7 +133,7 @@ export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
 /** What one person is doing and why. route is flat x,y,z. */
-export interface AgentNote { patient?: string; site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
+export interface AgentNote { engine?: string; patient?: string; site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
 export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side; /** a trebuchet's arm from now on, see Cast in trebuchet.ts */ cast?: number[] }
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };
