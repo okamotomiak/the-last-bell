@@ -1,5 +1,5 @@
 import { toldCrew } from './chase.ts';
-import { boltWear } from './timberBreach.ts';
+import { boltWear, section } from './timberBreach.ts';
 import { spendShot } from './ammunition.ts';
 // Engines that throw: choosing a target, ranging in, loosing, and what stones and bolts do on arrival.
 import { habit, inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
@@ -473,6 +473,7 @@ export class Throw {
           S.emit('chip', o.id, `A bolt lodged in ${label(o.id)}`, c.at, { other: f.by, power: c.J });
         }
       }
+      else if (o.kind === 'board' && !o.frame && section(o) > 1) S.damage(o, boltWear(o, b.rb.mass(), len(f.vel), 1, S.T.woodStrength), f.by, 'Pierced', c.at); // no bolt goes through a great block at once
       else if (isPiece(o) && isWooden(o)) { if (o.frame || S.T.woodStrength > 1.6) S.damage(o, 0.3 / S.T.woodStrength, f.by, 'Struck', c.at); else if (!S.split(o, c.at, f.by, c.J, why)) S.damage(o, 0.6, f.by, 'Struck', c.at); }
       else if (isPiece(o)) o.rb.applyImpulseAtPoint(v(mul(d, 420)), v(c.at), true);
     }

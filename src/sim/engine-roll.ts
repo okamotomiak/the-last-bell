@@ -113,7 +113,7 @@ export class Roll {
         // against the distance to each possible breach.
         if (b.kind === 'gate') s -= 100;
         else if (b.kind === 'log') s += ((1 - b.wear) / ramWear(b) - 1 / .34) * S.T.woodStrength - b.wear;
-        else if (isWooden(b)) s -= b.wear * 4;
+        else if (isWooden(b)) s += ((1 - b.wear) / ramWear(b) - (1 - b.wear) / .34) * S.T.woodStrength - b.wear * 4; // a great block holds longer than a board
         else if (wallStone(b)) s += 4 + resistance(S, b, .14 * e.rate).work / .14;
         else s += 12 - b.wear * 8;
       }

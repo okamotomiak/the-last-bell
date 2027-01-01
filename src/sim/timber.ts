@@ -85,6 +85,9 @@ export function footLoad(s: Simulation, b: Body, moment: number) {
   const up = rot(qinv(s.rotation(b)), [0, 1, 0]);
   drive(b, [up[0], 0, up[2]], moment / (s.T.bendLog * (b.timberSection ?? 1) * s.T.woodStrength));
 }
+/** How much of the bend of a slender timber one of this shape can have, 0 to 1. A great block is stiff: it parts before it bows. */
+export const supple = (b: { kind: string; dims: V3 }) =>
+  Math.min(1, (b.kind === 'log' ? b.dims[1] / (2 * b.dims[0]) : b.dims[0] / Math.min(b.dims[1], b.dims[2])) / 6) ** 3;
 export function bendTimber(s: Simulation, b: Body, column: number) {
   if (!b.timber && !b.sustain && column <= .14 && (!b.fresh || b.fresh.J <= 18)) return;
   if (!eligible(b)) return;
@@ -105,7 +108,7 @@ export function bendTimber(s: Simulation, b: Body, column: number) {
   }
   const t = b.timber;
   if (!t) return;
-  const limit = Math.min(0.46, L * 0.061);
+  const limit = Math.min(0.46, L * 0.061) * ((b.timberSection ?? 1) > 1 ? supple(b) : 1);
   const loaded = len(t.force) > 0.001;
   t.mean = add(mul(t.mean, 0.83), mul(t.force, 0.17));
   const demand = len(t.mean);
