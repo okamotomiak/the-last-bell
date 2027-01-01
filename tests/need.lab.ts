@@ -31,6 +31,8 @@ export function endlessPlan(map, style = 'even') {
     if (i > 2) out.push(...stones(xs).map(x => ['block', x, Math.max(-.5, z + .78 + .75 * (i - 3 >> 1))]));
     if (i < 4) out.push([i % 2 ? 'mangonel' : 'ballista', [0, 3.6, -3.6, 6.4][i], back - 1.9]);
   }
+  // a line far out is short and soon full, so what is left buys a second one right across the yard, and the people it makes room for
+  if (z > 5) for (let i = 0; i < 4; i++) { out.push(...Array.from({ length: 30 }, (_, j) => ['post', (j % 2 ? 1 : -1) * (.39 + (j >> 1) * .775), 1.2 - .9 * i])); add(bell, 'knight', 3); add(bow, 'archer', 4); add(bell, 'guard', 3); }
   return out;
 }
 /** One wave against a castle that cost no more than `credits`. */
