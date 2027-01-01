@@ -34,7 +34,7 @@ export const gripOf = (w: readonly Scar[], bow: boolean) => { const l = has(w, '
 export const BODY_KINDS = ['person', 'zombie', 'orc', 'troll', 'golem', 'warg', 'dornak', 'winged'] as const;
 export type BodyKind = typeof BODY_KINDS[number];
 /** Whose body somebody has, when it is not their own kind. */
-const SAME: Record<string, BodyKind> = { orcbow: 'orc', zombear: 'warg', siegeGiant: 'troll', griffin: 'warg', warhorse: 'warg', bayHorse: 'warg', batSwarm: 'winged', giantEagle: 'winged', harpy: 'winged', wyvern: 'winged' };
+const SAME: Record<string, BodyKind> = { orcbow: 'orc', zombear: 'warg', hellhound: 'warg', gargoyle: 'winged', siegeGiant: 'troll', griffin: 'warg', warhorse: 'warg', bayHorse: 'warg', batSwarm: 'winged', giantEagle: 'winged', harpy: 'winged', wyvern: 'winged' };
 export const bodyKind = (type?: string): BodyKind => SAME[type!] ?? BODY_KINDS.find(k => k === type) ?? 'person';
 export const wearsHelmet = (kind: BodyKind) => kind === 'person' || kind === 'orc';
 

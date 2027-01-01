@@ -60,6 +60,10 @@ export function actSounds(r: Recording, a: number, b: number): Heard[] {
     for (const [at, name, vol, rate, shake = 0] of cues) if (at > q && at <= p) out.push({ name, vol, rate, shake, x: B[0], y: B[1], z: B[2] });
   }
   for (let i = since(r.events, a - 71); i < r.events.length && r.events[i].tick <= b; i++) { const e = r.events[i];
+    if (e.tick > a && e.infernal === 'cut') { // the axe goes through a link
+      const [x,y,z] = e.pos;
+      out.push({ name:'hookbite', vol:.95, rate:1.45, shake:.05, x,y,z });
+    }
     if (e.tick > a && e.infernal === 'spill') {
       const [x,y,z] = e.pos;
       out.push({ name:'planks', vol:.88, rate:.87, shake:.1, x,y,z });

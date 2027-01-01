@@ -1,5 +1,5 @@
 // A dwarven vanguard on the back of something huge. He comes down behind its neck, hooks on, and hacks at it with one axe and then the other, while it
-// reaches back for him over its shoulders and every so often rears up to throw him off. When he is through, the head comes off.
+// reaches back for him over its shoulders and every so often rears up to throw him off. When he is through, the head comes off, or a Pit Lord goes down with his still on.
 // The whole struggle runs on one clock that starts as he hooks on, so that the battle and the drawing (view/riding.ts) always agree on where it is.
 import { label, type V3 } from './model.ts';
 import { add, clamp, hash, rot, wrap, yawQ } from './math.ts';
@@ -15,6 +15,8 @@ export const ROUND = { all: 110, chops: [20, 54], rears: 70, heave: 92 } as cons
 /** What there is to do for each of them: blows until the head is off, the harm of each, how often a heave gets rid of him, and where he hangs, in metres: his middle above its feet and behind its own. */
 export const NECK: Readonly<Partial<Record<string, { blows: number; harm: number; off: number; up: number; back: number; /** how far it turns in a round, in radians */ turn: number }>>> = {
   troll: { blows: 6, harm: .8, off: .2, up: 2.55, back: .75, turn: 1.1 }, siegeGiant: { blows: 8, harm: .8, off: .22, up: 3, back: .85, turn: .9 }, golem: { blows: 12, harm: 1.4, off: .2, up: 4.1, back: 1.4, turn: .5 },
+  // his horns and his collar are in the way of the axes, and he is strong enough to shake a dwarf off now and then. The Infernal Golem has a belfry on its back instead, so nobody gets at its neck
+  pitLord: { blows: 8, harm: 1, off: .24, up: 2.3, back: .8, turn: 1 },
 };
 /** How often he goes for the neck and not for a limb. A neck he has begun on he always goes back to. */
 export const GOES = .6;
@@ -70,7 +72,7 @@ export function chop(us: Units, u: Person, o: Person): boolean {
 }
 /** Nothing lives without one. A golem's is a boulder of its own once it is off. */
 function behead(us: Units, u: Person, o: Person, f: V3) {
-  const S = us.sim, stone = o.type === 'golem'; o.hp = Math.min(o.hp, 1); us.hurt(o, 98, u.id, `Beheaded by ${label(u.id)}`, 'cut', 'head', f); if (!stone) return;
+  const S = us.sim, stone = o.type === 'golem'; o.hp = Math.min(o.hp, 1); us.hurt(o, 98, u.id, `${o.type === 'pitLord' ? 'Felled from behind' : 'Beheaded'} by ${label(u.id)}`, 'cut', 'head', f); if (!stone) return;
   const [out, up, fore] = HANGS.head, at = add([o.x, us.feet(o) + up, o.z], rot(yawQ(o.yaw), [out, 0, fore])), s = hash(o.b.slot, S.tick) < .5 ? -1 : 1, w = rot(yawQ(o.yaw), [s * 1.3, 0, 1.9]);
   const b = S.make(`limb-head-${o.id}`, o.id, 'boulder', [.5, 0, 0], at, yawQ(o.yaw), false, { mass: 260, side: o.side, shape: S.R.ColliderDesc.ball(.5).setMass(260).setFriction(.8) });
   b.rb.setLinvel({ x: w[0], y: 1.6, z: w[2] }, true); b.rb.setAngvel({ x: w[2] * 1.3, y: 0, z: -w[0] * 1.3 }, true); b.rb.setAngularDamping(.9); S.emit('part', o.id, `${us.name(o)} lost its head`, at, { other: u.id, inferred: 'An axe went through its neck' });

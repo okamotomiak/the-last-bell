@@ -43,6 +43,8 @@ function carry(rig: ClipRig, l: Look) {
 const unit: Unit = {
   // Two steps of his are 2.3 m.
   gaits: [{ clip: 'Walk', stride: 2.275 }], blend: .2, follow: false,
+  // his arms are brought to the brushwood in hostStrain.ts, and a stone on the ground is put aside with the axe
+  acts: { [ANIM.push]: { clip: 'Repair', by: 'time', only: () => false }, [ANIM.throw]: { clip: 'Repair', only: () => false } },
   move(rig, l) {
     usual(rig, l, unit);
     if (l.standing || l.dead) return;

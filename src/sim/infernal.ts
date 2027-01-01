@@ -9,7 +9,7 @@ import { able, type Person, type Units } from './units.ts';
 import { raiderStrike } from './melee.ts';
 import { flyer, far } from './air.ts';
 import { spring } from './fantasy.ts';
-import { under, unseen } from './irregulars.ts';
+import { step, under, unseen } from './irregulars.ts';
 
 export function loadBelfry(us: Units, u: Person, seats = INFERNAL_RIDERS, carriage?: number) {
   u.mem.riders = clamp(seats, 0, INFERNAL_RIDERS);
@@ -178,6 +178,23 @@ function lunge(us: Units, u: Person) {
   return true;
 }
 
+/** The Host is made of fire. Those it belongs to walk through flames unhurt, only the wood on the
+ * Golem's back burns, and a Cinderborn that catches some goes up where it stands. True if it hurts nobody. */
+export function fireproof(us: Units, u: Person, by: string): boolean {
+  if (u.type === 'hellsmith' || u.type === 'pitLord') return true;
+  if (u.type === 'infernalGolem') { damageBelfry(us, u, 1, by); return true; }
+  if (u.type !== 'cinderborn') return false;
+  if (u.mem.step === 'fuse' || u.mem.blown) return true;
+  if (!able(u) || u.mem.ride) return false;
+  us.go(u, null); u.mem.mark = null; u.mem.wx = null; step(us, u, 'fuse');
+  us.sim.emit('smoulder', u.id, `${us.name(u)} caught fire, and its fuse is burning`, us.at(u), { other: by });
+  return true;
+}
+
+const dwarf = (o: Person) => o.type === 'vanguard' || o.type === 'demolitionist' || o.type === 'mountainMage';
+/** How often a vanguard gets an axe to the chain before it has reeled him in, and how much of the pull has gone by then. */
+export const CUT = { chance: .5, at: .66 } as const;
+
 function bait(us: Units, u: Person) {
   const t = us.sim.tick, m = u.mem, chain = u.type === 'chainFiend', spec = chain ? HOOK : CALL;
   if (t < Number(m.nextCast ?? 0)) return false;
@@ -207,10 +224,16 @@ function bait(us: Units, u: Person) {
     us.quit(o);
     us.push(o, [u.x-o.x, 0, u.z-o.z], .66, u.id);
   }
+  // The hook has hold of him, but his hands are free and there is an axe in each.
+  if (chain && o.type === 'vanguard' && k === Math.round(spec.ticks * CUT.at) && us.sim.rand(t, o.i + 263) < CUT.chance) {
+    us.sim.emit('infernal', u.id, us.name(o) + ' cut the chain of ' + us.name(u), us.at(o), { infernal: 'cut', other: o.id });
+    m.bait = null; m.nextCast = t + spec.cooldown * 2; u.pose = 0; u.face = null;
+    return true;
+  }
   if (k < spec.ticks) return true;
   if (chain) us.hurt(o, 1, u.id, 'Hooked by a Chain Fiend', 'cut');
   else {
-    o.mem.calledBy = u.id; o.mem.spellUntil = t + CALL.spell;
+    o.mem.calledBy = u.id; o.mem.spellUntil = t + CALL.spell * (dwarf(o) ? .5 : 1); // nobody is as stubborn as a dwarf
     us.quit(o); if (o.cap) us.letGo(o);
   }
   m.bait = null; m.nextCast = t + spec.cooldown;

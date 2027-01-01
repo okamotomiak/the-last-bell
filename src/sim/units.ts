@@ -1,4 +1,4 @@
-import { beckoned, damageBelfry, impLanded, loadBelfry, showBelfry, takeSoul } from './infernal.ts';
+import { beckoned, damageBelfry, fireproof, impLanded, loadBelfry, showBelfry, takeSoul } from './infernal.ts';
 import { joinDraw, plungingShot } from './longbow.ts';
 import { bodyCost, RAID_LIMIT } from './armies.ts';
 // Everyone on foot, both sides: bodies, walking, climbing, falling, getting up, wounds, nerve and holding the bell.
@@ -51,7 +51,7 @@ import { loaded, scorched } from './demolition.ts';
 import { awaited, irregularsBefore, jarred, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
-import { baseSpeed, bodyShape, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
+import { baseSpeed, bodyShape, brawny, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
 import { checkTeams, grips } from './takedown.ts';
 import { onBack } from './rear.ts';
 export { FOLK };
@@ -60,6 +60,8 @@ export { FOLK };
 const THROWN = /throwing knife/;
 const CRAWLS = 5 * HZ, CRAWL = 2;
 /** People whose middle is far above everyone else's: compare feet, not centres. */
+/** Too tall for a moat to drown: they climb back out. */
+const wades = (u: { type: string }) => brawny(u.type) || u.type === 'golem' || u.type === 'infernalGolem';
 export const tall = (u: { type: string }) => u.type === 'troll' || u.type === 'siegeGiant' || u.type === 'infernalGolem' || u.type === 'pitLord' || vast(u);
 /** Collision groups: solid to everything, or to everything but other people. */
 const SOLID = 0x0001ffff, THIN = 0x0002fffe,
@@ -683,7 +685,7 @@ export class Units {
       return;
     }
     if (u.wadingBack && this.backToBank(u, u.wadingBack)) return;
-    if (S.s.moats?.length && (hulk(u.type) || u.type === 'golem') && Math.abs(p.y - u.hh - u.r) < .15) {
+    if (S.s.moats?.length && wades(u) && Math.abs(p.y - u.hh - u.r) < .15) {
       // Keep the entry side even if a bridge drops or a blow carries him past the middle.
       const c = S.nav.cell(p.x, p.z);
       if (c >= 0 && !S.nav.base[c] && !S.nav.brink(c)) u.bank = c;
@@ -1175,6 +1177,7 @@ export class Units {
       if (kind !== 'arrow' || this.sim.rand(this.sim.tick + u.i * 7919, this.find(by)?.seed ?? 0) >= .08) return;
       how += ' through a gap in the plate';
     }
+    if (met === 'burn' && amount < 99 && fireproof(this, u, by)) return;
     if (u.type === 'golem') amount = soak(amount, met);
     else if (u.type === 'dornak') amount = hide(amount, met);
     if (off) amount = Math.min(amount, Math.max(.01, u.hp - SPARED));
@@ -1225,7 +1228,7 @@ export class Units {
     const u = this.byBody.get(b); if (!u || u.state === 'down' || u.type === 'zombear' || u.wadingBack) return;
     const S = this.sim;
     S.emit('splash', u.id, `${label(u.id)} fell in the water`, this.at(u));
-    if (hulk(u.type) || u.type === 'golem') {
+    if (wades(u)) {
       u.wadingBack = this.entryBank(u);
       if (u.cap) this.letGo(u);
       u.sweep = u.act = undefined; u.climb = null; u.mem.job = ''; u.air = u.hold = u.pose = 0; u.face = u.seat = null;
