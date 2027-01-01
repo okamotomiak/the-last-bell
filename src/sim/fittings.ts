@@ -46,6 +46,7 @@ export interface Gear {
   latch?: boolean;
   armor?: boolean;
   fireBolt?: boolean;
+  sealed?: boolean;
   lowAim?: boolean;
   threshold?: number;
 }
@@ -145,8 +146,7 @@ export function gearIssue(p: Piece) {
     p.tree ||
     p.sling ||
     p.cargo ||
-    p.pitch ||
-    p.roll
+    (!liquid(g.kind) && (p.pitch || p.roll))
   )
     return 'Invalid workshop fitting';
   if (vessel(g.kind) && p.cut.some((v,i) => v !== fittings[g.kind].size[i])) return 'Use the original vessel dimensions';
@@ -155,6 +155,7 @@ export function gearIssue(p: Piece) {
   if (animal(g.kind) && (p.cut.some((v,i)=>v!==fittings[g.kind].size[i]) || p.motion || Object.keys(g).some(k=>k!=='kind')))
     return 'Animals need their own space and cannot be fitted with hardware';
   if (g.lowAim !== undefined && (g.kind !== 'bow' || typeof g.lowAim !== 'boolean')) return 'Invalid crossbow aim';
+  if (g.sealed !== undefined && (!liquid(g.kind) || typeof g.sealed !== 'boolean')) return 'Invalid cask lid';
   if (g.fireBolt !== undefined && (g.kind !== 'bow' || typeof g.fireBolt !== 'boolean')) return 'Invalid crossbow load';
   if (g.framed !== undefined && (typeof g.framed !== 'boolean' || g.kind !== 'slide' || (g.framed && g.rail !== 'up')))
     return 'Frame mounts need vertical rails';

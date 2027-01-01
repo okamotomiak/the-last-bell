@@ -15,6 +15,7 @@ import { TrapResets } from './TrapResets.tsx';
 import { NewRaiders } from './WaveBadges.tsx';
 import { WaveWarning } from './WaveWarning.tsx';
 import { risenText } from '../../sim/veterans.ts';
+import { Remark } from './Taunt.tsx';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -65,7 +66,7 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
   return <div className="wave-room">
     <BuildIcon n="guard" size={32}/>
     {free > 0 ? <>Defender slots <b>{free} open</b></>
-      : <>Next defender <b title="Every 24 credits of standing structures adds one slot. Build this much more to recruit another defender.">
+      : <>Next defender <b title="The first extra slot needs 24 credits in structures. Each following slot needs 2 more than the last. This is how much you still need to build.">
         <Icon n="coin" size={18}/>{more} <span className="sr-only">credits </span>in walls
       </b></>}
   </div>;
@@ -88,6 +89,7 @@ export function Between() {
     <>
       <h2>Before wave {sv.wave}</h2>
       <WaveWarning key={sv.wave} warning={warning} weather={weather} waveKey={`${sv.seed}-${sv.army}-${sv.wave}`}/>
+      <Remark />
       {locked && <p className="warning">Resume this wave with your current castle.</p>}
       {sv.practice && <p className="warm">Practice · No high scores</p>}
       <Unlocks wave={sv.wave} />

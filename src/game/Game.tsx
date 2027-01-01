@@ -26,6 +26,7 @@ import { GroundBar } from './ui/Ground.tsx';
 import { groundKey } from './view/ground-input.ts';
 import { Guide, GuideRig, canRead, openGuide } from './guide/open.tsx';
 import { Coach, News, Said, Toast, Turned } from './ui/Guide.tsx';
+import { Taunting } from './ui/Taunt.tsx';
 import { Picked, Review } from './ui/Review.tsx';
 import { Lookout, Run, Status, Timeline, Transport } from './ui/Run.tsx';
 import { Ending, Leaving } from './ui/Survival.tsx';
@@ -137,7 +138,7 @@ export default function Game() {
       {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{(play || screen === 'guide') && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Minimap /><Grips /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{play && <Taunting />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
     </main>
   );
 }

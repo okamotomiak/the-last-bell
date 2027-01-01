@@ -241,6 +241,8 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         });
         fx.begin(); fx.eye.copy(camera.position);
         if (rec) fx.play(rec, tick, 0, painter.mounts.cables.contacts);
+        const wind = rec?.scenario.weather?.wind;
+        fx.fires(painter.flames, painter.nFlames, tick / HZ, (wind?.[0] ?? 0) / 9, (wind?.[1] ?? 0) / 9);
         fx.end();
         if (heat && source !== bp) {
           if (colorLayer) {

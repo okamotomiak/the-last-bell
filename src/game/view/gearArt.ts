@@ -144,6 +144,11 @@ export const hardware = () => ({
     k.pole(0.309, 0.31, 0.018, 16, { ...timber, c: C.dark, at: [0, 0.49, 0] });
     k.pole(0.065, 0.078, 0.09, 10, { ...brass, at: [0, -0.23, 0.395], r: [H, 0, 0] });
   }),
+  caskLid: batch((k) => {
+    k.pole(.323, .323, .046, 20, timber);
+    for (const z of sides) k.box(.51, .018, .048, { ...iron, at: [0, .026, z * .14] });
+    k.pole(.046, .046, .027, 10, { ...brass, at: [.16, .03, 0] });
+  }),
   liquid: batch((k) => {
     k.pole(0.311, 0.311, 0.014, 16, { tint: true, s: 'bronze' });
   }),
@@ -508,7 +513,8 @@ export function drawGear(
     B.cask.put(D);
     pen.tint(kind === 'water' ? water : pitch);
     const loaded = B.cask.genuine;
-    if (!used) B.liquid.put(joint(M, D, 0, loaded ? 0.433 : 0.502, 0));
+    if (g.sealed && !used) B.caskLid.put(joint(M, D, 0, .483, 0));
+    else if (!used) B.liquid.put(joint(M, D, 0, loaded ? 0.433 : 0.502, 0));
     else if (loaded) {
       pen.tint(post);
       B.liquid.put(joint(M, D, 0, 0.305, 0));

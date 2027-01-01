@@ -336,6 +336,10 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     if (!panel) return;
     // On a tall screen the settings sit below the entire tool palette.
     const paletteVisible = panel.querySelector<HTMLElement>('.bench-parts')?.offsetHeight;
+    if (details && !testing && paletteVisible && (tool === 'pitch' || tool === 'water' || (tool === 'select' && liquid(part?.gear?.kind)))) {
+      panel.querySelector('.bench-detail')?.scrollIntoView({ block: 'start' });
+      return;
+    }
     panel.scrollTop = tool === 'arch' && details && paletteVisible ? panel.scrollHeight : 0;
   }, [details, selected, tool, testing, progress, brush.arch?.depth]);
   function changeView(v: Viewpoint) {
@@ -391,7 +395,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     message('');
     const next = f ?? (t === 'select' ? selected : undefined);
     set((current) => ({ ...current, selected: next, group: next === selected ? group : undefined }));
-    inspect(t === 'arch' || (t === 'select' && !!next));
+    inspect(t === 'arch' || t === 'pitch' || t === 'water' || (t === 'select' && !!next));
     if (t === 'entry' || t === 'route' || (t === 'wire' && f)) changeView('Top');
   }
   function placeMark() {

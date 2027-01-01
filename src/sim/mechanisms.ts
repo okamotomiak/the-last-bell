@@ -719,7 +719,7 @@ export class Mechanisms {
           impact = (hit?.J ?? 0) / b.rb.mass();
         if (b.fire > 0.4 || b.wear > 0.65 || impact > 5.2) {
           s.damage(b, 1, hit?.by ?? b.id, b.fire > 0.4 ? 'Burned through' : 'Cask burst');
-        } else if (impact > 3.1 || rot(s.rotation(b), [0, 1, 0])[1] < 0.48) {
+        } else if (!g.sealed && (impact > 3.1 || rot(s.rotation(b), [0, 1, 0])[1] < 0.48)) {
           this.spill(m, hit?.by);
         }
         continue;
