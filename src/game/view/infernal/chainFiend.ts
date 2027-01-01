@@ -1,4 +1,5 @@
 // The Chain Fiend: hook in his left hand, winch on his right arm, and the chain between them laid link by link.
+import { pullPost } from '../hostStrain.ts';
 import * as T from 'three';
 import { ANIM } from '../../../sim/tune.ts';
 import { usual, type ClipRig, type Look, type Unit } from '../infernalPlay.ts';
@@ -82,6 +83,7 @@ const unit: Unit = {
     if (l.code === ANIM.climb) rig.play('Climb', l.at.y / RISE * rig.seconds('Climb'), 1, true);
   },
   finish(rig, l) {
+    pullPost(rig, l);
     const upright = l.standing || l.turned.y ** 2 + l.turned.w ** 2 > .75, { joints } = rig;
     down.set(0, -1, 0); if (!l.standing) down.applyQuaternion(turn.copy(l.turned).invert());
     layChain(rig, joints.sway.p, upright);

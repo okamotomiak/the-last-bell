@@ -1,4 +1,5 @@
 // The Hellsmith. His clips are made in art/infernal/hellsmith.
+import { pullPost } from '../hostStrain.ts';
 import { Quaternion, Vector3 } from 'three';
 import { label } from '../../../sim/model.ts';
 import { ANIM, HZ, type BodyMeta, type Exchange } from '../../../sim/tune.ts';
@@ -101,4 +102,4 @@ function move(rig: ClipRig, l: Look) {
   else if (l.state === 'wait' && !l.code) rig.play('Rest', l.time, smooth((l.tick - l.since) / HZ - 2) * (1 - smooth(l.speed * 5)), true);
 }
 
-export default { gaits: GAITS, move } satisfies Unit as Unit;
+export default { gaits: GAITS, move, finish: pullPost } satisfies Unit as Unit;
