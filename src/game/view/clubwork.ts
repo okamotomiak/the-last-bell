@@ -18,11 +18,29 @@ export const blows = (code: number) => code === CLUBS.smash || code === CLUBS.sw
 /** How tightly he closes a hand: on what he holds, and into a fist to hit with. */
 export const clenched = (code: number, holds: number, right: boolean) => right && code === CLUBS.pound ? 1 : holds;
 
+/** Hand targets follow the actual post as it tips. Recompute from the recording
+ * so that pausing or seeking through the release gives the same grip. */
+export const timberGrip = { radius: 0, point: new THREE.Vector3(), side: new THREE.Vector3() };
 export function takesClub(r: Recording | null | undefined, idx: Index | null | undefined, b: BodyMeta, tick: number) {
+  timberGrip.radius = 0;
   club.on = false; club.log = undefined; club.low = 0; club.off = 2; club.high = 1.15; if (!r || !idx || b.slot < 0) return;
   const e = idx.clubbed(b.id, tick), slot = e?.club === 'takes' ? idx.liveSlot(e.other!, tick) : undefined;
   if (slot !== undefined) { const log = r.bodies[slot]; club.on = true; club.log = log; club.rad = log.dims[0] / K; club.len = log.dims[1] / K; club.since = tick - e!.tick; }
-  const hit = idx.pounds.get(b.id)?.findLast(k => k.tick <= tick); if (hit && pose(r, b.slot, tick, frameAt(r, tick), A)) { const y = hit.pos[1] - A[1] + b.dims[0] + b.dims[1]; club.low = clamp((1.7 - y) / .9, 0, 1); club.high = clamp(y, .4, 1.15); club.off = clamp(Math.hypot(hit.pos[0] - A[0], hit.pos[2] - A[2]), 1.2, 2.4); }
+  const hit = idx.pounds.get(b.id)?.findLast(k => k.tick <= tick); if (hit && pose(r, b.slot, tick, frameAt(r, tick), A)) { const y = hit.pos[1] - A[1] + b.dims[0] + b.dims[1]; club.low = clamp((1.7 - y) / .9, 0, 1); club.high = clamp(y, .4, 1.15); club.off = clamp(Math.hypot(hit.pos[0] - A[0], hit.pos[2] - A[2]), 1.2, 2.4);
+    if (hit.haul && hit.other) {
+      const target = idx.liveSlot(hit.other, tick);
+      if (target === undefined || !pose(r, target, tick, frameAt(r, tick), B)) return;
+      const [radius, length] = r.bodies[target].dims;
+      const { point, side } = timberGrip, end = Math.max(0, length * .5 - .14);
+      const axis = S.set(0, 1, 0).applyQuaternion(Q.fromArray(B, 3));
+      const along = clamp(P.set(A[0] - B[0], A[1] - B[1] + (b.dims[0] + b.dims[1]) * .2, A[2] - B[2]).dot(axis), -end, end);
+      point.fromArray(B).addScaledVector(axis, along);
+      const back = P.set(A[0] - point.x, 0, A[2] - point.z).normalize();
+      side.set(-back.z, 0, back.x);
+      point.addScaledVector(back, .72 * radius);
+      timberGrip.radius = radius;
+    }
+  }
 }
 /** Whether a log is in somebody's hands. */
 export const inHands = (r: Recording, idx: Index, id: string, tick: number) => { const e = idx.clubs.size ? idx.clubbed(id, tick) : undefined; return e?.club === 'takes' && idx.liveSlot(e.id, tick) !== undefined; };

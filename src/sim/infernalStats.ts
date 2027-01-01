@@ -21,4 +21,4 @@ export const HOOK = { range: 6, ticks: 60, cooldown: 420 } as const;
 export const CALL = { range: 10, ticks: 75, cooldown: 360, spell: 120 } as const;
 export const SOULS = { range: 8, max: 6 } as const;
 /** How hard the big ones hit timber. A troll does 3.8. The smith's hammer is made for it, the jailer's hands are not. */
-export const WRECK: Partial<Record<string, number>> = { chainFiend: 1.2, hellsmith: 3 };
+export const WRECK: Partial<Record<string, number>> = { chainFiend: 1.2, hellsmith: 3, infernalGolem: 5.4 };

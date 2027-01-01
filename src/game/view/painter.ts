@@ -1570,7 +1570,7 @@ export class Painter {
     takesPike(b.type === 'pikeman' && s.rec && !down && b.slot >= 0 ? pikeOf(s.rec, b, s.tick, code) : undefined);
     const foot = b.animal || hulk(b.type) || seat || hung || span || job || riding > .5 ? undefined : footingOf(s.rec, b, s.tick, code); takesFooting(foot);
     if (this.lain(foot, flop, tall, w)) at.compose(V, Q, S.set(1, 1, 1));
-    takesClub(b.type === 'siegeGiant' && !down ? s.rec : null, this.idx, b, s.tick);
+    takesClub((b.type === 'siegeGiant' || code === ANIM.haul) && !down ? s.rec : null, this.idx, b, s.tick);
     if (b.type === 'sapper' && code === ANIM.strike) takesPost(s.rec, b, s.tick);
     doing.low = code === ANIM.strike && !down && !hulk(b.type) && b.slot >= 0 ? stoopOf(this.idx, b, s.tick, a[1] - tall / 2, tall / 1.74) : 0;
     this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer, air: seat.air, beat: seat.beat };

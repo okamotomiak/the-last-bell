@@ -1,3 +1,4 @@
+import { bedScale, stoneImpact, wallStone } from './stoneBreach.ts';
 import { attack, hurry, stay } from './chase.ts';
 import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
@@ -88,7 +89,7 @@ interface Retainer {
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { stops?: Fastening['stops']; bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { /** Work done loosening a binding or a mortar footing without a face bond. */ pried?: number; stops?: Fastening['stops']; bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
@@ -1177,9 +1178,9 @@ export class Simulation {
       if (isRoof(b)) { this.batter(b, weak); continue; }
       const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
-      if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
+      if (!wood && f && f.J > T.mortarShock * T.fastenStrength * bedScale(b)) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
-      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
+      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.max(b.wear, Math.min(0.9, b.wear + (J / lim) * 0.12)); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (this.split(b, at, by, F, why)) return; if (b.parent) b.sustain = -3 * HZ; /* a piece too small to break holds on, and is asked again later, not every tick */ else this.crumble(b, why, by); }); }
     }
   }
@@ -1265,7 +1266,7 @@ export class Simulation {
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
     if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount);
     // Repeated fractional cuts can leave an exact final hit a few ulps short.
-    if (b.kind === 'log' && b.wear > 1 - 1e-12) b.wear = 1;
+    if ((b.kind === 'log' || wallStone(b)) && b.wear > 1 - 1e-12) b.wear = 1;
     if (this.study && b.wear > was && !this.result) {
       const attacker = this.units.find(by);
       if (attacker?.side === 'raid') credit(this.study,attacker.type as RaidKind,(b.wear-was)*6,attacker.x);
@@ -1374,7 +1375,11 @@ export class Simulation {
     return true;
   }
   /** The blow that breaks a stone, before it was worn. */
-  private stoneHolds(b: Body) { const T = this.T; return (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength; }
+  private stoneHolds(b: Body) {
+    const T = this.T;
+    if (wallStone(b) && !b.parent) return stoneImpact(b, T) * T.stoneStrength;
+    return (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength;
+  }
   name(b: Body) { return label(b.id); }
   /** Takes a stone out that is about to be replaced by its pieces, and returns the joints that go over to them. */
   takeApart(b: Body, mine: Link[], by: string, power: number): Link[] {

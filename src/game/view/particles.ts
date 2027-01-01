@@ -421,7 +421,11 @@ export class Particles {
         }
         const made = e.observed.startsWith('Smoke pot') ? cCLAY : cSTONE;
         this.dust(p, s, k, 12, made, 1.2, 0.75, 0.5); this.dust([p[0] + way.x * gust, p[1], p[2] + way.z * gust], s, k + 3, 7, made, .8, .8, .36, .4, 1.3); this.chips(p, s, k, 15 * w, made, 2.7, .068, way.x * 1.8, -.5, way.z * 1.8); this.sparks(p, s, k, 8, cMORTAR, 3); break;
-      case 'chip': this.dust(p, s, k, 4, cSTONE, .4, .3, .4, .3, .8); this.chips(p, s, k, this.reduced ? 3 : 8, cSTONE, 2.4, .03, way.x, -.2, way.z); break;
+      case 'chip': {
+        const wood = /^(post|beam|brace)/.test(e.id);
+        this.dust(p, s, k, 4, wood ? cDUST : cSTONE, .4, .3, .4, .3, .8);
+        this.chips(p, s, k, this.reduced ? 3 : 8, wood ? cWOOD : cSTONE, 2.4, .03, way.x, -.2, way.z); break;
+      }
       case 'release':
         if (this.kind) {
           if (!this.reduced && s < .2) this.put(HALO, p[0], p[1], p[2], .3 + 2.4 * s, cGLOW[0], .75 * (1 - s / .2) ** 2, .9);
@@ -432,6 +436,14 @@ export class Particles {
         }
         if (stone) { this.dust(p, s, k, 5, cSTONE, 0.5, 0.35, 0.4); this.sparks(p, s, k, 9, cMORTAR, 2.4, 0.5); } else this.chips(p, s, k, treatment(4) ? 5 : 2, cROPE, 1.9, .035, 0, -.5); break;
       case 'chop':
+        if (e.haul) break; // Only the actual rupture sheds rope fibres.
+        if (/^(stone|block|wedge)-/.test(e.other ?? '')) {
+          if (e.power) {
+            this.chips(p, s, k, this.reduced ? 4 : 11, cSTONE, 2.8, .04);
+            this.dust(p, s, k, 6, cSTONE, .45, .4, .38, .6, .65);
+          }
+          break;
+        }
         if (e.id.startsWith('vanguard')) { if (e.other?.startsWith('golem')) { this.chips(p, s, k, this.reduced ? 3 : 10, cSTONE, 2.4, .045); this.sparks(p, s, k, this.reduced ? 2 : 6, cGLOW, 2.4, .35); } break; } // a neck is no wood
         if (e.power) {
           this.chips(p, s, k, 13, cWOOD, 3, .055);

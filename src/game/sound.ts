@@ -281,7 +281,10 @@ export function soundOf(e: SimEvent, type?: string, join?: string, /** size of w
     case 'recovered': return ['knock', 0.4, 1.4];
     case 'salvage': return ['knock', 0.35, 0.8];
     case 'order': return ['horn', 0.4, 1.3];
-    case 'chop': if (type === 'vanguard') return e.other?.startsWith('golem') ? ['axestone', .8] : ['axebite', .85];
+    case 'chop':
+      if (e.haul) return ['creak', .65, .78];
+      if (type !== 'ram' && /^(stone|block|wedge)-/.test(e.other ?? '')) return ['axestone', .72];
+      if (type === 'vanguard') return e.other?.startsWith('golem') ? ['axestone', .8] : ['axebite', .85];
       return type === 'ram' ? ['ram', .78] : ['chop', .5];
     case 'breach': return ['collapse', 0.5];
     case 'ladder-up': case 'ladder-down': return ['knock', 0.7];
