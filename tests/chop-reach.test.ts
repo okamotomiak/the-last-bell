@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RAPIER, D, yard, Simulation } from './people.lab.ts';
+import { chopTime } from '../src/sim/raiders.ts';
 import type { Piece } from '../src/sim/model.ts';
 
 const field = (half: number) => ({ yard: { x0: -half, x1: half, z0: -9, z1: 9 }, build: { x0: -half + .1, x1: half - .1, z0: -6, z1: 3 }, terrain: [], duration: 200 });
@@ -47,4 +48,22 @@ test('an orc under a platform chops from the ground and is not sent to a place o
     }
     assert.ok(sent > 3);
   } finally { s.free(); }
+});
+
+test('axeman cuts scale with log area, including exact final hits', () => {
+  for (const [cm, expected] of [[10, 1], [20, 2], [30, 4], [40, 7], [60, 15], [100, 42]]) {
+    const bp = D('timber', [['post', 0, 0]]);
+    const p = bp.pieces[0], diameter = cm / 100;
+    p.cut = [diameter, 2.4, diameter];
+    p.y = 1.2;
+    const s = new Simulation(RAPIER, bp, yard([]));
+    try {
+      const u = s.units.recruit('axeman', 0, 1), b = s.body(p.id)!;
+      const damage = .9 * s.T.chopRate / chopTime(b, 0);
+      for (let hit = 1; hit <= expected; hit++) {
+        assert.equal(s.damage(b, damage, u.id, 'Chopped', [0, .3, diameter / 2]), hit === expected, cm + ' cm, hit ' + hit);
+        if (hit < expected) assert.ok(Math.abs(chopTime(b) - (6 * (cm / 40) ** 2 - hit * .9)) < 1e-10);
+      }
+    } finally { s.free(); }
+  }
 });

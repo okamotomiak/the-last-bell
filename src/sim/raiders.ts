@@ -57,7 +57,14 @@ const BREAKS = new Set<string>([...HEAVY, 'imp', 'chainFiend', 'mason', 'axeman'
 const hacks = (u: Person) => !BREAKS.has(u.type) && u.size < 2 && !u.b.animal && !u.mem.ride && !isBow(u.type) && !isMount(u.type) && u.type !== 'warg' && u.type !== 'zombie' && u.type !== 'batSwarm' && u.type !== 'captain';
 /** Seconds without any way in before they step over spikes. */
 const DARE = 12;
-export const chopTime = (b: Body, wear = b.wear) => (b.kind === 'building' ? (b.dims[1] < 1 ? 9 : 15) : isRigid(b) ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6) * (1 - wear);
+// Logs store radius in dims[0]. Keep the standard 40 cm post at six units
+// of work and scale by the area of the cut for both pathfinding and strikes.
+export function chopTime(b: Body, wear = b.wear) {
+  const work = b.kind === 'log' ? 6 * (b.dims[0] / 0.2) ** 2
+    : b.kind === 'building' ? (b.dims[1] < 1 ? 9 : 15)
+    : isRigid(b) ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6;
+  return work * (1 - wear);
+}
 
 export class War {
   sim: Simulation; us: Units; plan: Plan = { kind: 'open', x: 0, z: 0, id: null, eta: 0, why: '' };

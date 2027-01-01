@@ -27,7 +27,7 @@ export type Batch = Out & {
   live?: Survey;
   heard?: number;
 };
-export type FromWorker = Batch | { t: 'saved'; village: Village; blueprint: Blueprint; /** as it stood when a raid set out, to try again from there */ dawn?: true } | { t: 'error'; run: number; message: string };
+export type FromWorker = Batch | { t: 'saved'; village: Village; blueprint: Blueprint; /** as it stood when a raid set out, to try again from there */ dawn?: true } | { t: 'error'; run: number; message: string; tick?: number; stack?: string };
 
 const ready = RAPIER.init();
 let sim: Simulation | null = null,
@@ -93,8 +93,9 @@ function pump() {
       setTimeout(pump, 0);
     }
   } catch (e) {
+    const tick = sim?.tick;
     sim = null;
-    post({ t: 'error', run, message: e instanceof Error ? e.message : String(e) });
+    post({ t: 'error', run, tick, message: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : undefined });
   }
 }
 let kept = 0;

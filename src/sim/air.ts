@@ -174,9 +174,11 @@ function eagle(us: Units, u: Person) {
   m.prey = null; if (m.off || waveOver(us, u)) { m.off = 1; return leave(us, u, 'Flying home'); }
   const thief = us.list.find(o => o.side !== u.side && o.mem.prey && able(o)), prey = thief && us.find(thief.mem.prey as string);
   if (prey) { const d = soar(us, u, [prey.x + prey.vx * .45, prey.y + prey.hh + prey.r + middle(u) + .02 - GRIP, prey.z + prey.vz * .45], true, 1.3); u.pose = WING.dive; u.poseT = clamp(1 - d / 6, 0, .99); us.note(u, 'fight', `After ${us.name(thief!)}`); if (Math.hypot(prey.x - u.x, prey.z - u.z) < .8 && Math.abs(prey.y + prey.hh + prey.r + middle(u) - u.y) < .9) { const from = thief!; seize(us, u, prey); m.tx = null; from.mem.ready = t + 2 * HZ; S.emit('climb', u.id, `${label(u.id)} took ${us.name(prey)} back from ${us.name(from)}`, us.at(prey), { other: from.id }); us.note(prey, 'hesitate', 'Caught by the eagle'); } return; }
-  // whoever stands about without a shield over them, engine crews before anyone
-  if ((t + u.i) % 30 === 0 || !m.mark) { const open = foes(us, u, o => o.type !== 'shield' && o.mass < 200 && !us.skies.busy(o) /* its mate sees to those */), s = (o: Person) => far(o, u) - (o.engine ? 30 : isBow(o.type) ? 6 : 0); open.sort((a, b) => s(a) - s(b)); m.mark = (open.find(o => o.id !== mate?.mem.mark) ?? open[0])?.id ?? null; } // not the one its mate is after, unless there is nobody else
-  const f = m.mark ? us.find(m.mark as string) : undefined; if (f && able(f) && !us.skies.busy(f)) { rake(us, u, f, 2, 'Struck by a giant eagle'); return; } const e = S.s.entry, a = t * .015 + (mate && mate.i < u.i ? Math.PI : 0); us.note(u, 'guard', 'Circling over the yard'); soar(us, u, [(e.x0 + e.x1) / 2 + Math.sin(a) * 5, 6, e.z0 - 4 + Math.cos(a) * 4]);
+  // whoever stands about with nothing over them, engine crews before anyone. Shield bearers, trolls and the like only when there is nobody softer, but never idle while one is left
+  const fit = (o?: Person): o is Person => !!o && able(o) && !us.skies.busy(o) && !sheltered(us, o);
+  let f = m.mark ? us.find(m.mark as string) : undefined;
+  if ((t + u.i) % 30 === 0 || !fit(f)) { const all = foes(us, u, fit), soft = all.filter(o => o.type !== 'shield' && o.mass < 200), open = soft.length ? soft : all, s = (o: Person) => far(o, u) - (o.engine ? 30 : isBow(o.type) ? 6 : 0); open.sort((a, b) => s(a) - s(b)); f = open.find(o => o.id !== mate?.mem.mark) ?? open[0]; m.mark = f?.id ?? null; } // not the one its mate is after, unless there is nobody else
+  if (f) { rake(us, u, f, 2, 'Struck by a giant eagle'); return; } const e = S.s.entry, a = t * .015 + (mate && mate.i < u.i ? Math.PI : 0); us.note(u, 'guard', 'Circling over the yard'); soar(us, u, [(e.x0 + e.x1) / 2 + Math.sin(a) * 5, 6, e.z0 - 4 + Math.cos(a) * 4]);
 }
 
 // ---- wyvern ----

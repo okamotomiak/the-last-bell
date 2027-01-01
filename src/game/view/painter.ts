@@ -1740,7 +1740,7 @@ export class Painter {
   /** The broken ends of a timber that shows what broke it. The pen holds the colour of its outside. */
   private brokenEnds(b: BodyMeta, a: Float32Array, lo: number, hi: number) {
     if (!b.ends) return; V.set(a[0], a[1], a[2]);
-    for (let k = 0; k < 2; k++) { const t = b.cut[k] && b.ends[k]; if (t) this.tears.put(b, k, t, V, Q, k ? hi : lo, this.s.rec ? (this.s.tick - b.born) / HZ : Infinity); }
+    for (let k = 0; k < 2; k++) { const t = b.cut[k] && b.ends[k]; if (t) this.tears.put(b, k, t, V, Q, k ? hi : lo, this.s.rec ? (this.s.tick - b.born) / HZ : Infinity, k ? lo : hi); }
   }
   /** Torn fibres left standing on a broken end: V is the middle of the end and q its way out. */
   private stakes(b: BodyMeta, q: THREE.Quaternion, wide: number, deep: number) {
