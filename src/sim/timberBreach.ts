@@ -12,8 +12,11 @@ import { rot, v } from './math.ts';
 export const section = (b: Body) => b.kind === 'log' ? (b.dims[0] / .2) ** 2
   : b.kind === 'board' ? Math.max(1, b.timberSection ?? 1) ** .7 : 1;
 
-// A flame eats its way in from the surface, so time scales with radius.
-export const burnSpan = (b: Body) => b.kind === 'building' ? 62 : b.kind === 'log' ? 26 * b.dims[0] / .2 : 26;
+// A flame eats its way in from the surface, so time scales with radius. A
+// block burns as long as a post of its thickness, and no board or beam goes
+// faster than it always did.
+export const burnSpan = (b: Body) => b.kind === 'building' ? 62 : b.kind === 'log' ? 26 * b.dims[0] / .2
+  : b.kind === 'board' ? 26 * Math.max(1, Math.min(...b.dims) / .4) : 26;
 export const ramWear = (b: Body) => .34 / section(b);
 export const blastWear = (b: Body) => .85 / section(b);
 
