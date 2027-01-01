@@ -12,7 +12,7 @@ import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recordin
 import { J, LA, LH, LK, OZ, RA, RH, RK, TP } from '../src/game/view/people.ts';
 import { pryTimber } from '../src/game/view/breachMotion.ts';
 import { holdTimber, onTimber, timberGrip } from '../src/game/view/timberGrip.ts';
-import { beforePickup, club, clubPose, inHands, liftTimber, takesClub } from '../src/game/view/clubwork.ts';
+import { beforePickup, club, clubPose, clubs, inHands, liftTimber, reachForBell, ringStance, takesClub } from '../src/game/view/clubwork.ts';
 import { cutsIn, roomInCut } from '../src/game/view/notch.ts';
 import { atWall, blow, strikeWith, wallStance } from '../src/game/view/wallBlow.ts';
 
@@ -183,6 +183,25 @@ test('the edge, the maul and the end of a heavy log meet the target at impact, t
     assert.ok(tip(.62, true).y > tip(.62, false).y + .09);
   }
   blow.tool = undefined;
+});
+
+test('the giant finishes lowering before reaching for the cord, then stays clear of the roof as he pulls', () => {
+  for (const code of [ANIM.setDown, ANIM.setStone]) {
+    for (let t = 0; t <= LOWER; t++) {
+      const p = t / LOWER;
+      assert.ok(clubs(code, p)); soles();
+      if (t <= RELEASE) for (const right of [true, false]) close(reachForBell(p, right), 0);
+    }
+    assert.ok(reachForBell(.8, false) > reachForBell(.8, true));
+    for (const right of [true, false]) close(reachForBell(1, right), 1);
+  }
+  for (const pull of [0, .25, .5, .75, 1]) {
+    ringStance(pull); soles();
+    // 1.30 m from the frame, a .51 m overhang. Allow room for the
+    // head beyond the neck joint on the giant's 2.36-scale skeleton.
+    const neck = 2.36 * (J[OZ] + .58 * Math.sin(J[TP]) + .01 * Math.cos(J[TP]));
+    assert.ok(neck + .50 < 1.30 - .51);
+  }
 });
 
 test('a giant sets down the same post before taking the bell rope, even on a rewind', () => {

@@ -182,10 +182,11 @@ function lower(p: number) {
   const squat = down * (1 - rise), reach = seg(p, .04, .41) * (1 - rise);
   const { side, high, ahead } = restClub(club.rad * K);
   J.fill(0);
-  stand(.80 - .39 * squat - .18 * rise, -.07 * squat, .08 + .95 * squat + .48 * rise, -.28 * reach, .26 * reach,
+  stand(.80 - .45 * squat - .28 * rise, -.17 * squat - .14 * rise, .08 + .78 * squat + .21 * rise, -.62 * reach, .26 * reach,
     .17 * reach - .59 * squat, -.05, 0, .13, 0);
   J[OX] = -.046 * squat;
-  J[LX] = -.16 - 1.12 * reach; J[LE] = -.42 + .13 * reach; J[LZ] = .29 + .54 * reach;
+  // Bend the free arm out for balance without swiping through the bell.
+  J[LX] = -.16 - .12 * reach + .245 * squat; J[LE] = -.42 - .18 * reach; J[LZ] = .29 + .28 * reach;
   plantFeet();
   const hand = seg(p, 0, release - .04) * (1 - .54 * rise);
   grip(mix(REST[0], side / K, reach) - J[OX], mix(REST[1], high / K, down * (1 - .54 * rise)),
@@ -200,7 +201,7 @@ function lowerRock(p: number) {
   const turn = seg(p, 0, .51), squat = seg(p, .015, .62), rise = seg(p, release + .035, 1);
   const twist = turn * (1 - rise), weight = squat * (1 - rise);
   J.fill(0);
-  stand(.78 - .37 * weight - .16 * rise, -.085 * weight, -.22 + 1.25 * weight + .82 * rise,
+  stand(.78 - .37 * weight - .26 * rise, -.085 * weight - .14 * rise, -.22 + 1.25 * weight + .51 * rise,
     -.84 * twist, .26 * twist, -.09 - .38 * weight, .045, 0, -.16, 0);
   J[OX] = -.135 * twist;
   plantFeet();
@@ -211,6 +212,19 @@ function lowerRock(p: number) {
   J[RE] = -.44 * rise; J[LE] = -.56 * rise;
   J[RX] = -.33 * rise; J[LX] = -.43 * rise;
   J[GW] = -.93 * turn;
+}
+
+/** The giant has let go. His hands come up in succession for the cord. */
+export function reachForBell(p: number, right: boolean) {
+  return seg(p, RELEASE / LOWER + (right ? .065 : .025), right ? .99 : .95);
+}
+
+/** Shift onto the back foot as the rope comes in. A forward lean from
+ * this close puts the giant's head through the eaves. */
+export function ringStance(pull: number) {
+  stand(.50 + .04 * pull, -.13 - .04 * pull, .37 - .25 * pull, -.13 + .18 * pull,
+    -.08, .12 + .12 * pull, -.22, 0, .09, 0);
+  plantFeet();
 }
 
 /** What he does with it and to get it, and what his fists do. True if it was one of these. */

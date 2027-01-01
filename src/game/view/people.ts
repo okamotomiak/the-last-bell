@@ -16,7 +16,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
-import { blows as clubbing, clenched, club, liftTimber, onClub, strikingLength, shoulders as shoulderClub } from './clubwork.ts';
+import { blows as clubbing, clenched, club, liftTimber, onClub, reachForBell, ringStance, strikingLength, shoulders as shoulderClub } from './clubwork.ts';
 import { atWall, blow, strikeWith, wallStance } from './wallBlow.ts';
 import { pryTimber } from './breachMotion.ts';
 import { onTimber, timberGrip } from './timberGrip.ts';
@@ -1454,18 +1454,15 @@ function onShaft(right: number, left: number, scale: number, shoulder: number, b
   O.setFromMatrixPosition(GM); if (sword) fitShaft(0, -.14, scale, shoulder); else fitShaft(right, left, scale, shoulder);
   if (both < 1) GM.setPosition(V1.setFromMatrixPosition(GM).lerp(O, 1 - both));
 }
+function giantGrip(feet: THREE.Matrix4, pull: number) {
+  return joint(tugGrip, feet, 0, 1.79 - .39 * pull, .76 - .37 * pull);
+}
 /** Hauling on the rope of the bell. Returns where the hands hold it. */
 function ringing(tick: number, seed: number, feet: THREE.Matrix4, K: number, giant: boolean) {
   const pull = heaveAt(tick, seed);
-  // A siege giant towers over the bell frame. Reach down and haul
-  // towards the hip, keeping the hands below the roof.
   if (giant) {
-    J[TP] = .81 - .38 * pull; J[HP] = -.3 + .14 * pull;
-    J[TY] = -.13 + .18 * pull; J[TR] = -.08;
-    J[RH] = -.65 + .12 * pull; J[RK] = 1.65 - .13 * pull;
-    J[LH] = -1.19 + .1 * pull; J[LK] = 1.50 - .09 * pull;
-    J[RA] = -J[RH] - J[RK]; J[LA] = -J[LH] - J[LK];
-    return joint(tugGrip, feet, 0, 1.68 - .50 * pull, 1.02 - .50 * pull);
+    ringStance(pull);
+    return giantGrip(feet, pull);
   }
   // The capture ring is wider than arm reach. Pull a shared line rather
   // than stretch the skeleton or move the recorded unit.
@@ -2395,6 +2392,7 @@ export class PeopleArt {
     if (crossing) balance(crossing, K, seed);
     laden = HEAVY.has(type); if (ascent) plantBoots(ascent, feet, K);
     if (code === ANIM.capture && bell) bar = ringing(tick, seed, feet, K, type === 'siegeGiant');
+    else if (code === ANIM.setDown || code === ANIM.setStone) giantGrip(feet, heaveAt(tick, seed));
     if (this.grasp) { const [x, e, z] = CARRIED[type] ?? [-.1, -.35, -.05]; J[RX] = J[LX] = x; J[RE] = J[LE] = e; J[RZ] = z; J[LZ] = -z; strains(this.grasp.pull); }
     if (bar && code === ANIM.carry && type === 'ladder') underLadder(bar, feet, K);
     if (job && !over) onTheWall(job);
@@ -2762,7 +2760,7 @@ export class PeopleArt {
       const firm = DOWN[0] + DOWN[1]; let low = loose ? 0 : Math.min(SOLE[0], SOLE[1]);
       if (low > 0) low *= 1 - jogShare(w.shares) * weight;
       if (firm && planted) low = mix(low, (SOLE[0] * DOWN[0] + SOLE[1] * DOWN[1]) / firm, Math.min(1, firm));
-      pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, weight, P[TP]); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type), P[TY], P[TR]);
+      pelvis -= low = sinks(type, low * (1 - this.slack), w.phase, braced ? 0 : weight, P[TP]); joint(PV, R0, 0, pelvis, 0, P[TP] - checks(code, w, ticks, type), P[TY], P[TR]);
       const up = T.setFromMatrixColumn(R0, 1).multiplyScalar(-low); gait?.lift(up);
       solved = true;
       // Between two steps, or half way between two walks, neither boot may count as standing while one is still on the ground. That one holds.
@@ -2873,6 +2871,15 @@ export class PeopleArt {
         if (landed) bend = stays(M1, lain, bend, mix(1, w.gait ** 3, landed ** 2));
       }
       if (r && L.right && L.right !== 'hammer' && (!bar && !grasp || !follows) && w.slung && w.slung < 1 && !fate && !(L.banner && (down || flop > .01))) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
+      // Use the last third of setting the load down to reach for the rope.
+      // The free hand leads, then the hand that just released the timber.
+      const toRope = !down && (code === ANIM.setDown || code === ANIM.setStone) ? reachForBell(prog, r) : 0;
+      if (toRope > 0) {
+        joint(M2, M1, 0, -UA, 0, bend);
+        V1.set(0, -FA, 0).applyMatrix4(M2);
+        T.set(s * .058, 0, 0).applyMatrix4(tugGrip).lerp(V1, 1 - toRope).applyMatrix4(INV.copy(PV).invert());
+        bend = reach(M1, PV, s, T, shoulder);
+      }
       if (share) swing?.hang(M1, r ? 'uaR' : 'uaL', PV, 'chest', share);
       if (!caught && !sleeve) { bend = settleArm(w.arms, r ? 0 : 5, settling, bend); share *= taken; }
       if (!sleeve) bend = easeLimb(w.stance.limbs[r ? 2 : 3], M1, PV, bend, tick, undone, into ? 3 : 1);
