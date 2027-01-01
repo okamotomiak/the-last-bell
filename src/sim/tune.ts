@@ -2,6 +2,8 @@
 import { SPEC, type EngineType, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 
 export const HZ = 60, SETTLE = 90, SAMPLE = 3, AFTERMATH = 240;
+/** Trebuchets and their crews stand behind the edge of the yard, where there are no ways to plan. A griffin comes down there as well, as far back as this. */
+export const CAMP = 13;
 export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
 export const tickOf = (t: number) => Math.round(t * HZ) + SETTLE;
 

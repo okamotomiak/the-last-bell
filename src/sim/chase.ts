@@ -49,7 +49,7 @@ const NEVER: Readonly<Record<string, string>> = { mason: 'Masons do not attack',
 /** Why this one cannot be told to attack that, or nothing when they can. */
 function unfit(us: Units, u: Person, m: Mark): string | null {
   if (u.engine) return null; if (NEVER[u.type]) return NEVER[u.type]; if (loaded(u)) return 'He has the barrel in his arms'; if (flyer(u)) return 'They pick their own targets';
-  if (u.type === 'griffinKnight' && mountOf(us, u)) return m.engine ? 'Griffin knights go for people, not engines' : null;
+  if (u.type === 'griffinKnight' && mountOf(us, u)) return m.engine && !m.engine.crew.length ? 'Nobody is left at that engine' : null;
   return isShooter(u.type) || wayTo(us, u, m) ? null : us.high(u) ? 'No way down. Build stairs' : 'No way to them';
 }
 /** What this one goes for when shown `m`: whoever fights by hand on foot cannot reach a rider on a Dornak from below, so they go for the beast, and a vanguard climbs up to him. */
