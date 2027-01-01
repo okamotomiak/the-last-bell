@@ -756,8 +756,10 @@ export class Painter {
     if(species==='zombear' || animal(species)){
       const floor=alone ? sole(a,d) : P.y-d[1]/2;
       const wounds=this.idx && alone ? activeWounds(this.idx,b.id,s.tick,this.injuries) : [];
+      const burns=alone && s.rec?.wounds?.length && this.idx && b.slot>=0 && !pen.ghost ? ablaze(this.idx.wounds.get(b.id),s.tick) : undefined;
+      if(burns && !this.peeks)this.engulfs(b,a,burns,seed);
       if(this.wildlife.draw(species,b,a,floor,s.tick,seed,pen.ghost,pen.heat,!!pen.sel,s.rec,this.idx,
-        wounds,this.people.blood,this.people.gore,this.people.dogJaws)){
+        wounds,this.people.blood,this.people.gore,this.people.dogJaws,burns?.char)){
         const gone=alone && s.rec && Math.floor(a[8]+1e-3)===ANIM.move ? missing(tornOff(s.rec,b.id,s.tick)) : 0; // on two legs or fewer it drags itself
         if(gone & gone-1)this.hauls(b,this.wildlife.motion['tracks'].get(b.slot)?.out.phase ?? 0,s.tick,P);
         return;
@@ -1604,9 +1606,9 @@ export class Painter {
   /** Flames on a beast, or on anybody else who is no person with a skeleton of ours: along the back and the flanks. */
   private engulfs(b: BodyMeta, a: Float32Array, blaze: Blaze, seed: number) {
     const k = b.type === 'golem' ? 0 /* stone */ : Math.max(blaze.fire, .4 * blaze.singe); if (k < .03) return;
-    const [r, hh] = b.dims, tall = (r + hh) * 2, man = tall > r * 2.6 && (b.type === 'dornak' || DWARF.has(b.type!)), long = man ? r * .5 : Math.max(.5, r * 1.5), N = this.reduced ? 2 : blaze.fire > .03 ? 5 : 1;
+    const [r, hh] = b.dims, tall = b.animal === 'dog' ? .56 : b.animal === 'bear' ? 1.6 : (r + hh) * 2, man = tall > r * 2.6 && (b.type === 'dornak' || DWARF.has(b.type!)), long = man ? r * .5 : Math.max(.5, r * 1.5), N = this.reduced ? 2 : blaze.fire > .03 ? 5 : 1;
     const yaw = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), lies = Math.floor(a[8] + 1e-3) === ANIM.down, low = sole(a, b.dims);
-    for (let i = 0; i < N; i++) { const at = (N > 1 ? i / (N - 1) - .5 : 0) * 2 * long, side = (i % 2 - .5) * r * (man ? .9 : 1.5), up = lies ? .15 + .1 * (i % 2) : tall * (man ? .3 + .1 * i : .62 + .1 * (i % 2)); this.flame(a[0] + Math.sin(yaw) * at + Math.cos(yaw) * side, low + up, a[2] + Math.cos(yaw) * at - Math.sin(yaw) * side, .7 * k, .1 + r * .3, (seed + i * .37) % 1); this.flames[this.nFlames - 1].licks = i > 0; }
+    for (let i = 0; i < N; i++) { const at = (N > 1 ? i / (N - 1) - .5 : 0) * 2 * long, side = (i % 2 - .5) * r * (man ? .9 : 1.5), stood = tall * (man ? .3 + .1 * i : .62 + .1 * (i % 2)), lain = (b.animal === 'bear' ? .6 : .15) + .1 * (i % 2), up = lies ? stood + (lain - stood) * Math.min(1, (blaze.dead ?? 60) / 48) /* they sink with it as it falls */ : stood; this.flame(a[0] + Math.sin(yaw) * at + Math.cos(yaw) * side, low + up, a[2] + Math.cos(yaw) * at - Math.sin(yaw) * side, (b.animal === 'dog' ? .36 : .7) * k, b.animal === 'dog' ? .1 : .1 + r * .3, (seed + i * .37) % 1); this.flames[this.nFlames - 1].licks = i > 0; }
   }
   /** How far those at an engine are drawn from where the battle has them, which way round, and when that was. */
   private posts = new Map<number, Hands & { x: number; z: number; yaw: number; tick: number; idle: boolean }>();

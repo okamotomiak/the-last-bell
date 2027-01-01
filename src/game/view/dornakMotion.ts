@@ -1,6 +1,8 @@
 // The Dornak as it is drawn: a slow four-beat walk under a great weight, the ram, the kneeling and the fall, and the deck its riders
 // stand on. The shape is on the same skeleton as the dog and the bear, and the paws are planted by the same footfalls.
 // Everything comes from the recording and the tick, so any moment can be drawn from cold.
+import { ablaze } from './ablaze.ts';
+import { frets, panics } from './beastFire.ts';
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
 import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
@@ -233,6 +235,7 @@ export class Dornaks {
     if (kind) act(rig, kind, u, 1, side);
     { const w = kind === 'kneel' ? s(u, .75, 1) : kind === 'rise' ? 1 - s(u, 0, .25) : cut === 'kneel' ? cutW * s(cutAt, .75, 1) : 0; if (w) rest(w, time + seed * 40); }
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
+    if (live && !dead && r!.wounds?.length) { const o = panics(ablaze(idx.wounds.get(b.id), tick), 'dornak', Math.floor(a[8] + 1e-3), tick / HZ, seed, .4); if (o) frets(p, o, rig.hip, .6, true); }
     rig.solve(p); jam(rig); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
     const feel = (1 - busy) * (.3 * Math.sin(time * .83 + seed * 31) + .2 * down * Math.sin(time * 5)); if (feel) rig.turn[rig.id.jaw].multiply(turnQ.setFromEuler(euler.set(0, feel, 0)));

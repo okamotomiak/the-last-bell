@@ -23,8 +23,8 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other, two] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
-  const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f);
+  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
+  const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f, pet ? { animal: who } : {});
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }

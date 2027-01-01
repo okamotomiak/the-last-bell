@@ -8,6 +8,7 @@ import { joint, span } from './engines.ts';
 import type { ActorBatch } from './actors.ts';
 import { pen, type Batch } from './batch.ts';
 import { newAsk } from './wargRig.ts';
+import type { Panic } from './beastFire.ts';
 
 const fur = '#51483f', dark = '#302f30', ruff = '#706155', chin = '#b2a28a', nose = '#211f20';
 const shape = (f: (k: Kit) => void) => () => { const k = new Kit(); f(k); return k.done(); };
@@ -69,7 +70,7 @@ const goal = new THREE.Vector3(), neck = new THREE.Vector3(), from = new THREE.V
 const q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), inverse = new THREE.Matrix4(), look = new THREE.Matrix4();
 const smooth = THREE.MathUtils.smoothstep;
 type Parts = Record<keyof typeof wargShapes, Batch>;
-const stretch = new THREE.Vector3(), ask = newAsk(), unmoved = new THREE.Matrix4().makeTranslation(0, -.727, 0);
+const stretch = new THREE.Vector3(), ask = newAsk(), unmoved = new THREE.Matrix4().makeTranslation(0, -.727, 0), unmoved2 = new THREE.Matrix4().makeTranslation(0, .727, 0);
 const tau = Math.PI * 2;
 // The rig faces +Z. Its right paws are at -X, front pair first.
 const paws = ['armR', 'armL', 'legR', 'legL'] as const;
@@ -86,7 +87,7 @@ export const openAt = (rig: NonNullable<ActorBatch['beast']>, part: string, out:
 // The stride follows distance travelled. Offset the hind pair from the
 // forelegs, fold them towards the belly in flight and reach before landing.
 export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: number,
-  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch, bite?: Bite, /** how much too near it stands to what it bites */ near = 0, /** knocked over but alive: how far it has gone down on its side, 0 to 1 */ spill = 0, /** strides so far, and whether all it does is wait for a way in */ phased = 0, waits = false, /** how it dies, where the battle shows by what */ dies?: Dying) {
+  distance: number, speed: number, time: number, seed: number, flop: number, wounds: readonly Wound[], tick: number, actor?: ActorBatch, bite?: Bite, /** how much too near it stands to what it bites */ near = 0, /** knocked over but alive: how far it has gone down on its side, 0 to 1 */ spill = 0, /** strides so far, and whether all it does is wait for a way in */ phased = 0, waits = false, /** how it dies, where the battle shows by what */ dies?: Dying, /** on fire */ panic?: Panic) {
   const rig = actor?.beast; base = feet.elements[13];
   const fallen = code === ANIM.down, sunk = fallen ? p : .8 * spill;
   const k0 = fallen && rig ? dies : undefined, row = k0 && rowAt(k0), lie = k0 ? slack(k0) : 0, last = k0 && lasts(k0);
@@ -197,6 +198,11 @@ export function drawWarg(parts: Parts, feet: THREE.Matrix4, code: number, p: num
   inverse.copy(feet).invert(); if (leap) ask.trunk.makeRotationX(pitch * .5); else ask.trunk.multiplyMatrices(inverse, body).multiply(unmoved);
   ask.nod = (leap ? .5 * Math.sin(p * Math.PI) : 0) - .07 * lunge - pitch * .45 * +!leap + .58 * fold - .22 * rest - .3 * carry; ask.look = -direction * .14 * rest + .62 * shake * carry; ask.tilt = .3 * shake * carry; ask.gape = gape * .5; ask.grasp = Math.max(k, carry); ask.neck = .56 - NECK * grip;
   if (row) { ask.nod = row[6] - .07 * lunge; ask.look = direction * (row[7] + last!.lift); ask.tilt = direction * row[8]; ask.gape = .5 * Math.max(gape * left, row[9] + last!.gape); }
+  ask.lash = ask.tuck = 0; if (panic) { // whatever it holds in its jaws it does not let go of
+    const o = panic, w = 1 - ask.grasp; ask.nod += o.nod * w; ask.look += o.look * w; ask.tilt += o.tilt * w; ask.gape = Math.max(ask.gape, o.gape * w); ask.lash = o.lash; ask.tuck = o.tuck;
+    if (!o.kicks) { joint(rolled, unmoved2, 0, -o.sink * .727, 0, o.pitch * w, o.yaw * w, o.roll * w); ask.trunk.multiply(rolled.multiply(unmoved)); }
+    for (let i = 0; i < 4; i++) if (o.kicks) ask.paws[i * 3 + 1] += .17 * o.feet[i]; else if (!leap) { ask.paws[i * 3] += .2 * o.feet[i]; ask.paws[i * 3 + 2] += .6 * o.feet[i]; }
+  }
   ask.reach = bite ? k : 0; ask.thick = !!bite?.thick; if (bite) { ask.at.copy(goal.copy(bite.at).applyMatrix4(inverse)); ask.hold.setFromRotationMatrix(inverse).multiply(q1); }
   rig.act(ask); if (k0) grounds(rig, feet, seg0(k0.n, 5, k0.lands)); for (let i = 0; i < rig.at.length; i++) actor!.set(i, rig.joint(i, feet, limb), i);
   stands.copy(feet); maw.compose(rig.bite, rig.head, one).premultiply(feet); if (carry) joint(maw, maw, 0, 0, -.07 * carry); // what it carries lies back in the corners of its mouth

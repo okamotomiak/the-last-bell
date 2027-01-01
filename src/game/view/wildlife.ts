@@ -102,7 +102,7 @@ export class Wildlife {
   }
   draw(k:Beast,b:BodyMeta,a:Float32Array,floor:number,tick:number,seed:number,
        ghost:number,heat:number,selected:boolean,r:Recording|null|undefined,idx:Index|null,
-       ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>){
+       ws:readonly Wound[],blood:BloodHistory,gore:boolean,jaws:Map<string,T.Matrix4>,/** how black the fire has left it, 0 to 1 */ char=0){
     const pack=this.request(k);
     if(!pack.base)return false;
     let item=pack.pool[pack.used++];
@@ -136,6 +136,7 @@ export class Wildlife {
       if(k==='dog' && Number.isFinite(contact))jaws.set(b.id,mouth(mesh,jaw,tick,contact));
     }else stamp.setScalar(0);
     const mat=mesh.material;
+    (mat.userData.clean??=mat.color.clone()); mat.color.copy(mat.userData.clean).multiplyScalar(1-.85*char);
     mat.emissive.set(heat>0?0xa32210:heat<0?0x16542a:selected?0x714211:0);
     mat.opacity=1-ghost;
     if(mat.transparent!==!!ghost){mat.transparent=!!ghost; mat.needsUpdate=true}

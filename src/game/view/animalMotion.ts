@@ -2,6 +2,8 @@ import { struggle } from './bearPose.ts';
 import { BEAR as HOLD } from '../../sim/bearCombat.ts';
 import { clings, dogPose, LINGER, REST, type DogPose } from './dogPose.ts';
 import * as T from 'three';
+import { ablaze } from './ablaze.ts';
+import { frets, panics } from './beastFire.ts';
 import { ANIM, HZ, QS, STRIDE, type BodyMeta, type Exchange, type Frame } from '../../sim/tune.ts';
 import type { Wound } from '../../sim/wounds.ts';
 import { hash } from '../../sim/math.ts';
@@ -488,6 +490,7 @@ export class AnimalMotion {
     const bout = live && !dead ? boutAt(idx!, rig, b.slot, tick, acts) : undefined; if (bout) rig.bends = { w: s(bout.w, 0, 1), to: bendsOf(bout.shape, now[2], told) };
     else if (last && tick < down! + 30) rig.bends = { w: s(last.w, 0, 1) * (1 - s(tick, down!, down! + 30)), to: bendsOf(last.shape, now[2], told) };
     if (hung) now[2] = hung.yaw;
+    if (live && r!.wounds?.length) { const o = panics(ablaze(idx.wounds.get(b.id), tick), k, dead ? ANIM.down : Math.floor(a[8] + 1e-3), tick / HZ, seed, dog ? 1 : .7); if (o) frets(p, o, rig.hip, bout ? 1 - s(bout.w, 0, 1) : 1); }
     const turn = side * -(own ? over : roll * 1.52 + .07 * Math.sin(Math.PI * rest));
     if (dead && roll < .9 && !own) {
       // It tips over the two paws on the low side, and both of them keep the ground.

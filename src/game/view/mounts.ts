@@ -29,6 +29,7 @@ import { GriffinRig } from './griffinRig.ts';
 import { seedOf } from './cast.ts';
 import { sole } from './contact.ts';
 import { ablaze } from './ablaze.ts';
+import { panics, thrashes } from './beastFire.ts';
 import type { Noise } from './gait.ts';
 import { Hooves } from './hooves.ts';
 import { weightOver } from './crush.ts';
@@ -146,7 +147,9 @@ export class Mounts {
     let over = 0; const { rush } = s;
     if (rig instanceof HorseRig) { if (live) { this.hooves.hold(rig, r, b, tick, seed); loses(r, b.slot, tick); over = clears(r, b.slot, tick); rig.lift[0] += .24 * over; rig.lift[1] += .24 * over; } else { rig.reach.fill(0); rig.lift.fill(0); bereft.t = -1; } }
     if (rig instanceof HarpyRig) rig.sees(live ? r : undefined, b.slot, tick, sky?.w);
-    s.rush = Math.min(rush, over ? -.8 * over : rush); rig.pose(s, does, along, tick / 60, seed, tall); s.rush = rush; if (sky && !(rig instanceof HorseRig || rig instanceof BatRig)) { const c = a[1] - mesh.position.y; fights(rig as MountRig /* it knows a harpy by her type */, sky.who, sky.row, sky.w, c, s.bank * (code === ANIM.down ? 0 : 1), a[1] < 40 ? floorUnder(r!, tick, a[0], a[2], a[1] + .3) - mesh.position.y : -9, sky.fell); } if (code === WING.clutch) grips(rig, pack.base.userData as unknown as Bones, s.bank, s.sway, s.grab); rig.write(mesh.skeleton.bones); mesh.visible = true; if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
+    s.rush = Math.min(rush, over ? -.8 * over : rush); rig.pose(s, does, along, tick / 60, seed, tall); s.rush = rush; if (sky && !(rig instanceof HorseRig || rig instanceof BatRig)) { const c = a[1] - mesh.position.y; fights(rig as MountRig /* it knows a harpy by her type */, sky.who, sky.row, sky.w, c, s.bank * (code === ANIM.down ? 0 : 1), a[1] < 40 ? floorUnder(r!, tick, a[0], a[2], a[1] + .3) - mesh.position.y : -9, sky.fell); } if (code === WING.clutch) grips(rig, pack.base.userData as unknown as Bones, s.bank, s.sway, s.grab);
+    if (live && r!.wounds?.length && !(rig instanceof VanguardRig) && code !== WING.clutch) { const o = panics(ablaze(indexOf(r!).wounds.get(b.id), tick), k, code, tick / 60, seed, k === 'wyvern' ? .55 : k === 'harpy' ? 1 : .75); if (o) thrashes(rig, pack.base.userData, o, code === ANIM.down ? 1 : 1 - s.air); }
+    rig.write(mesh.skeleton.bones); mesh.visible = true; if (rig instanceof HorseRig && rig.aside) mesh.position.add(mid.set(Math.cos(yaw), 0, -Math.sin(yaw)).multiplyScalar(rig.aside)); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
     if (fitting && rig instanceof VanguardRig) {
       const names = k === 'demolitionist' ? ['barrel'] : k === 'vanguard' ? ['axeL','axeR'] : ['chest'];
       for (const name of names) {

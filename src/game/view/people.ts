@@ -10,6 +10,7 @@ import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { hacking, hacks } from './sapperMoves.ts';
 import { burning, torn, writhes, type Blaze } from './ablaze.ts';
+import { panics } from './beastFire.ts';
 import { cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
@@ -2040,7 +2041,7 @@ export class PeopleArt {
   private beast(feet: THREE.Matrix4, code: number, prog: number, w: Walk, speed: number, time: number, seed: number, flop: number, ws: readonly Wound[], tick: number, duel: Duel | undefined, fate: Fate | undefined, owner: string | undefined) {
       const h = this.gore ? this.hunt : undefined; let bite: Bite | undefined;
       if (h?.fate) { feet = this.bites(h, h.fate, feet, tick); bite = this.bite; if (h.holding) { code = ANIM.move; prog = 0; speed = 0; flop = 0; } }
-      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start('warg', undefined, this.look), bite, duel?.swing ? clamp(1.5 - Math.max(duel.gap, 1.37 * (duel.short ?? 0) /* a dwarf and it stand that far apart, see standOff() */), 0, .75) : 0, this.spill, w.phase, this.waits, fate?.flat ? undefined : this.dying);
+      drawWarg(this.b, feet, code, prog, w.d, speed, time, seed, flop, ws, tick, this.actors.warg.start('warg', undefined, this.look), bite, duel?.swing ? clamp(1.5 - Math.max(duel.gap, 1.37 * (duel.short ?? 0) /* a dwarf and it stand that far apart, see standOff() */), 0, .75) : 0, this.spill, w.phase, this.waits, fate?.flat ? undefined : this.dying, fate?.flat || fate?.half ? undefined : panics(this.blaze, 'warg', code, tick ? tick / 60 : time, seed));
       if (owner) this.muzzled(owner, feet); const rig = this.actors.warg.beast; if (this.mine && rig && fate?.off) { const p = openAt(rig, fate.off, SPOTTED); STUMPS.set(this.mine, { x: p.x, y: p.y, z: p.z, tick }); } // it bleeds from where that is drawn
       if (fate?.flat) this.chunks(fate, 5, 0.5);
   }
