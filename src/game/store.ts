@@ -325,16 +325,19 @@ export const advance = (to: number) => {
   }
 };
 /** When the player came into the yard and when the battle began, by their own clock. Only the play log reads it. */
-const clock = { yard: Date.now(), battle: Date.now() };
-/** Keeps what there is to learn from a battle, see playLog.ts. Nothing may go wrong in the game because of it. */
-function note(r: Recording, more: { after?: SurvivalState; left?: true; tally?: Line['tally'] }) {
+const clock = { yard: Date.now(), battle: Date.now(), key: '' };
+const CLOSED = 'The game was closed';
+/** Keeps what there is to learn from a battle, see playLog.ts. Nothing may go wrong in the game because of it. It is written when the battle begins, and again over that, so that closing the game leaves something too. */
+function note(r: Recording, more: { after?: SurvivalState; left?: string; tally?: Line['tally'] }) {
   if (has('bench')) return;
   try {
     const s = useGame.getState(), m = modeOf(s.sid), L = m === 'long' ? s.ledger : null, now = new Date();
-    keep(playKey(now), playOf(r, { now, build: process.env.BELL_BUILD || 'unknown', mode: m, level: L?.level, army: L?.army, map: L?.map ?? (m === 'sandbox' || m === 'simulator' ? s.siege.location : undefined), merciless: L?.merciless, practice: L?.practice, wave: L?.wave, yard: (clock.battle - clock.yard) / 1000, battle: (now.getTime() - clock.battle) / 1000, before: m === 'survival' ? s.sv : null, ...more }));
+    keep(clock.key, playOf(r, { now, build: process.env.BELL_BUILD || 'unknown', mode: m, level: L?.level, army: L?.army, map: L?.map ?? (m === 'sandbox' || m === 'simulator' ? s.siege.location : undefined), merciless: L?.merciless, practice: L?.practice, wave: L?.wave, yard: (clock.battle - clock.yard) / 1000, battle: (now.getTime() - clock.battle) / 1000, before: m === 'survival' ? s.sv : null, ...more }));
   } catch (e) { console.error('This battle is not in the play log', e); }
-  clock.yard = Date.now();
+  if (more.left !== CLOSED) clock.yard = Date.now();
 }
+/** The game goes out of sight, perhaps for good. */
+export const noteOpen = () => { const s = useGame.getState(); if (s.phase === 'run' && s.rec && !s.rec.ended) note(s.rec, { left: CLOSED }); };
 const keep = (k: string, v: unknown) => void save(k, v).then(() => { if (storage.usable !== useGame.getState().storageOk) useGame.setState({ storageOk: storage.usable }); });
 /** The same scenario object as last time unless something in it changed, so the yard is not rebuilt for nothing. */
 let memo: { key: string; sc: Scenario } | null = null;
@@ -481,11 +484,11 @@ export const useGame = create<State>((set, get) => {
         worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); broken(); worker?.terminate(); worker = null; };
       }
       const rec = newRecording(++runId, structuredClone(long?.blueprint ?? s.bp), sc), sim = modeOf(s.sid) === 'simulator'; if (sim) rec.rules = dialWords(s.dials); const other = s.lab[s.slot === 'a' ? 'b' : 'a'];
-      clock.battle = Date.now(); asked = told = 0; bellStop = null; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      clock.battle = Date.now(); clock.key = playKey(new Date()); asked = told = 0; bellStop = null; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options, pauseOnBell: s.pauseOnBell }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
-      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false });
+      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false }); noteOpen();
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
     stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },
@@ -495,7 +498,7 @@ export const useGame = create<State>((set, get) => {
       if (modeOf(get().sid) === 'long') { // saved on the way out, and there is no yard to go back to
         if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
       }
-      runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended; if (s.phase === 'run' && s.rec && !s.rec.ended && s.rec.frames.length) note(s.rec, { left: true }); else if (s.phase === 'review') clock.yard = Date.now();
+      runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended; if (s.phase === 'run' && s.rec && !s.rec.ended && s.rec.frames.length) note(s.rec, { left: 'The player left' }); else if (s.phase === 'review') clock.yard = Date.now();
       if (live && s.sv?.over) return set({ screen: 'survival', phase: 'build', rec: null, cinema: false, isolate: false, sel: null, ending: null });
       set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },

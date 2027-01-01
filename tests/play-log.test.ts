@@ -37,7 +37,8 @@ test('a battle from the play log is fought again to the same end, with the order
   } finally { rmSync(dir, { recursive: true }); }
 });
 test('a battle the player walks out of is kept as that, and every key fits a file name', { timeout: 60000 }, () => {
-  const { s, r } = fight({}, 300), p = playOf(r, { ...told, before: s, left: true }); assert.equal(p.end, 'left'); assert.equal(p.credits!.earned, 0); assert.ok(p.seconds > 3 && p.seconds < 6);
+  const { s, r } = fight({}, 300), p = playOf(r, { ...told, before: s, left: 'The player left' }); assert.equal(p.end, 'left'); assert.equal(p.credits!.earned, 0); assert.ok(p.seconds > 3 && p.seconds < 6);
+  const begun = playOf(newRecording(2, r.blueprint, r.scenario), { ...told, before: s, left: 'The game was closed' }); assert.deepEqual([begun.end, begun.reason, begun.seconds, begun.tally], ['left', 'The game was closed', 0, undefined]); assert.deepEqual(begun.start, s);
   assert.match(playKey(told.now), /^[\w:-]{1,80}$/); assert.ok(playKey(told.now) < playKey(new Date('2027-01-01T10:00:01Z')));
   const size = JSON.stringify(p).length; assert.ok(size < 150_000, `${size} characters`);
 });

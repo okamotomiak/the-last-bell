@@ -13,7 +13,7 @@ Nothing is sent anywhere. Do not commit logs: this repository is public.
 
 `src/game/playLog.ts` says what each field means. In short: when, which commit the game was made from, map, difficulty, army, wave, how it ended and why, how long it took in the game and for the player, credits before and after, what rebuilding costs, people lost, what stopped the raiders and what did the harm, and every order. A Survival battle also keeps the whole siege as it went in, which is enough to fight it again exactly.
 
-A battle the player walks out of is kept as `left`. Closing the tab in the middle of one leaves nothing.
+A battle the player walks out of is kept as `left`. So is one that the game was closed on, with what had happened by then.
 
 ## Reading it
 

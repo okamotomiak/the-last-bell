@@ -19,7 +19,11 @@ export function endlessPlan(map, style = 'even') {
   for (let i = 0; i < 9; i++) {
     const shoot = style === 'bows' ? 4 : style === 'blades' ? 1 : 2, strike = style === 'blades' ? 4 : style === 'bows' ? 1 : 2;
     add(bow, 'archer', shoot); add(bell, 'guard', strike); if (i < 3) wall('post', -.9 * (i + 1));
+    // walls are what gives people room, so a short front goes on with a second line nearer the bell, or money buys nobody
+    else if (mid.length * (i + 1) < 100 && z - 4.5 - .9 * (i - 3) > -.5) wall('post', -4.5 - .9 * (i - 3));
     add(bell, 'knight', strike >> 1 || 1); out.push(['caltrops', mid[(2 * i) % mid.length], z + 1.8]); add(bow, 'crossbow', shoot >> 1 || 1); add(hold, 'pikeman', strike >> 1);
+    // blocks in front, one course on the other, for the same reason once the posts are all there
+    if (i > 2) { const n = Math.ceil(mid.length * .775 / 1.5), far = i > 5 ? -.9 * 4 - 1.2 : .78; out.push(...Array.from({ length: n }, (_, j) => mid[Math.floor((j + .5) * mid.length / n)]).map(x => ['block', x, Math.max(-.5, z + far)])); }
     if (i < 4) out.push([i % 2 ? 'mangonel' : 'ballista', [0, 3.6, -3.6, 6.4][i], back - 1.9]);
   }
   return out;
