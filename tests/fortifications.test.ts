@@ -258,9 +258,9 @@ test('a sized stone wall goes down with every stone square on the one below and 
   assert.equal(dragged.filter(g => !g.piece!.y || g.piece!.y < 0.3).length, 4, 'a drag sets the width');
 });
 
-const drawn = (to: [number, number], o: { yaw?: number; deck?: boolean; braces?: boolean } = {}) => {
+const drawn = (to: [number, number], o: { yaw?: number; deck?: boolean; braces?: boolean; shields?: boolean } = {}) => {
   const s = { ...SCENARIOS.sandbox, terrain: [], budget: null }, bp = { ...s.starter, pieces: [], fastenings: [], units: [] }, yaw = o.yaw ?? 0, at = { x: -3, z: 1, yaw, roll: 0 };
-  const g = ghosts({ tool: 'timberWall', yaw, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: o.braces ?? true, deck: o.deck ?? false } }, at, { ...at, x: -3 + to[0], z: 1 + to[1] }, bp, s);
+  const g = ghosts({ tool: 'timberWall', yaw, roll: null, lift: 0, fastenWith: 'rope', wall: { ...WALL, braces: o.braces ?? true, deck: o.deck ?? false, shields: o.shields } }, at, { ...at, x: -3 + to[0], z: 1 + to[1] }, bp, s);
   return { s, bp, g, of: (k: string) => g.map(h => h.piece!).filter(p => p.kind === k) };
 };
 test('a timber wall is as long as it is dragged, from where the drag began to where it ends, with its braces on the near side', () => {
@@ -284,6 +284,19 @@ test('a walkway on a timber wall holds a crowd along either edge, in any length'
       assert.ok(sim.units.home.length === n && sim.units.home.every(u => sim.units.feet(u) > 2), `${name}: everybody is still up there`);
       for (const p of bp.pieces) { const b = sim.body(p.id)!; assert.ok(!b.shifted && Math.abs(sim.pos(b)[1] - p.y) < 0.06, `${name}: ${p.id}`); }
     } finally { sim.free(); }
+  }
+});
+test('timber shields stand along the front of a walkway in any length, tied down, with gaps to shoot through and room behind them', () => {
+  assert.equal(drawn([5, 0], { shields: true }).of('merlon').length, 0, 'none without a walkway');
+  for (const long of [0, 1, 2.5, 6, 9]) {
+    const w = drawn([long, 0], { deck: true, shields: true }), bp = place(w.g, w.s)(w.bp), up = w.of('merlon').sort((a, b) => a.x - b.x), deck = w.of('plank'), front = deck[0].z + deck[0].cut![0] / 2;
+    assert.deepEqual(w.g.flatMap(g => g.error ?? []), [], `${long}`); assert.ok(up.length);
+    for (const [i, m] of up.entries()) {
+      assert.ok(front - m.z - 0.17 > -0.01 && front - m.z < 0.3, 'on the front edge'); if (i) { const gap = m.x - up[i - 1].x - 0.76; assert.ok(gap > 0.3 && gap < 0.8, `${long} m: gap ${gap.toFixed(2)}`); }
+      assert.ok(bp.fastenings.some(f => [f.a, f.b].includes(m.id) && [f.a, f.b].some(id => id.startsWith('plank'))), `${m.id} is tied`);
+    }
+    const units = up.map((m, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: m.x, y: deck[0].y + 0.07, z: m.z - 0.5, yaw: 0 })), sim = new Simulation(RAPIER, { ...bp, units }, { ...w.s, groups: [], impacts: [] });
+    try { advance(sim, 360); for (const p of bp.pieces) assert.ok(!sim.body(p.id)!.shifted, `${long} m: ${p.id}`); assert.ok(sim.units.home.every(u => sim.units.feet(u) > 2)); } finally { sim.free(); }
   }
 });
 test('a walkway takes a 110 kg stone at the top of its posts without coming apart', async () => {

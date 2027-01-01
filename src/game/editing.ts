@@ -25,7 +25,7 @@ export interface Aim { x: number; y: number; z: number; n: V3; id: string | null
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall with braces and a walkway or without. */
 type CopiedShape = Pick<Piece, 'kind' | 'cut' | 'sawn' | 'pitch' | 'spikes' | 'rim' | 'slate'>;
-export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; braces: boolean; deck: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
+export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; braces: boolean; deck: boolean; /** timber shields along the front of the walkway */ shields?: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
 export const WALL: Wall = { wide: 1, high: 1, braces: true, deck: false, steps: 0 };
 /** Steps for stairs away from any wall: as chosen, or a standard flight. */
 const stepsFor = (b: Brush) => b.wall?.steps || 6;
@@ -351,7 +351,7 @@ function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Bluep
 
 /** A click sets a timber wall of four posts around the cursor. A drag draws one from post to post, its ends where the drag began and where the pointer is, and its braces on the side they were on before. */
 function timberWall(b: Brush, from: Spot, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost[] {
-  const { braces, deck } = b.wall ?? WALL, L = Math.hypot(dx, dz), drawn = L > 0.6, n = !drawn ? 3 : L < 0.9 ? 1 : Math.ceil(L / PALE - 0.05), { parts, feet } = timber(n + 1, braces, deck, drawn ? Math.max(0.5, L / n) : PALE);
+  const { braces, deck, shields } = b.wall ?? WALL, L = Math.hypot(dx, dz), drawn = L > 0.6, n = !drawn ? 3 : L < 0.9 ? 1 : Math.ceil(L / PALE - 0.05), { parts, feet } = timber(n + 1, braces, deck, drawn ? Math.max(0.5, L / n) : PALE, shields);
   if (!drawn) return fortification(parts, feet, from, bp, sc, b.lift, b.fastenWith);
   // of the two ways it can face along this line the one nearer to the way it faced; for a line straight ahead a degree decides
   const way = rad(from.yaw - 1), s = -dz * Math.sin(way) + dx * Math.cos(way) < 0 ? -1 : 1, yaw = ((Math.atan2(-dz * s, dx * s) * 180) / Math.PI + 360) % 360;
