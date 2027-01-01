@@ -32,18 +32,20 @@ The first two list each siege wave by wave, then how far each map and difficulty
 - `tests/need.lab.ts` puts up a castle for a given sum, fights one raid, and `even()` works out the sum that holds half of them. This is what `wage` was set from.
 - `tests/purse.lab.ts` plays whole sieges, buying between the waves. Its players hold about three waves on every ground, so it says much about `purse` and little about `wage`.
 
-Wave 8 on Normal, classic army, 28 raids on each ground. The last column is the sum for an even fight as a share of what a player has had by then if every raider went down.
+Wave 8 on Normal, classic army, 28 raids on each ground and 60 on the first three. The last but one column is the sum for an even fight as a share of what a player has had by then if every raider went down.
 
 | Ground | Even fight | Share | `wage` |
 |---|---|---|---|
-| The High Shelf | 1,800 | 88% | 50 |
-| Lakeside | 1,490 | 80% | 30 |
-| The Ford | 1,450 | 78% | 20 |
+| The High Shelf | 1,950 | 96% | 70 |
+| The Ford | 1,430 | 77% | |
+| Lakeside | 1,390 | 75% | 20 |
 | Split Rock | 1,390 | 72% | |
-| Old Ruins | 1,390 | 71% | |
+| Old Ruins | 1,380 | 71% | |
 | The Orchard | 1,390 | 68% | |
 | The Gorge | 1,160 | 62% | |
 | The Switchback | 1,140 | 60% | |
 | The Old Yard | 900 | 47% | |
 
-Each sum is good to about 10%. The automatic player is weaker than a person, so compare grounds with each other and do not read the sums as what anybody needs. At wave 12 it runs out of room on the Yard, the Gorge, Lakeside and the Ford before it runs out of credits, so nothing about pay can be read from those four there.
+The Ford has no extra pay because it did not help there: on 16 new raids the automatic player held 10 without it and 5 with it.
+
+Each sum is good to about 10%, the first three to 6%. The automatic player is weaker than a person, so compare grounds with each other and do not read the sums as what anybody needs. At wave 12 it runs out of room on the Yard, the Gorge, Lakeside and the Ford before it runs out of credits, so nothing about pay can be read from those four there.
