@@ -37,3 +37,11 @@ test('bones keep their length, and a joint that only the model has is let be', (
   const rig = { at: rest.map(v => new Vector3(...v)), q: rest.map(() => new Quaternion()) }; thrashes(rig, body, at([burn(100, { by: 'oil-1' })], 170, 'griffin')!, 1);
   assert.notDeepEqual(rig.at[4].toArray(), rest[4]); for (let i = 1; i < 7; i++) assert.ok(Math.abs(rig.at[i].distanceTo(rig.at[body.parents[i]]) - new Vector3(...rest[i]).distanceTo(new Vector3(...rest[body.parents[i]]))) < 1e-9);
 });
+
+test('the flames on the Dornak stand on its hide, clear of the platform, and go down with it', async () => {
+  const { dornakStage } = await import('./dornakStage.ts'), s = await dornakStage(900, t => [0, Math.min(t, 300) / 60, 0, t >= 300 ? 4 : 0], 300), at = (tick: number, few = 10) => { const m = s.draw(tick), l: number[][] = []; s.view.flames(few, p => l.push(p.toArray())); return { l, m }; };
+  const { l, m } = at(200), z = m.position.z; assert.equal(l.length, 10); assert.equal(at(200, 4).l.length, 4); assert.deepEqual(at(200).l, l, 'looking twice shows the same');
+  assert.ok(Math.max(...l.map(p => p[2] - z)) > 1.5 && Math.min(...l.map(p => p[2] - z)) < -1.5, 'it burns from head to tail'); assert.ok(Math.max(...l.map(p => p[0])) > .6 && Math.min(...l.map(p => p[0])) < -.6, 'and on both sides');
+  const g = m.geometry.attributes, skin = s.view['skin']!.at; for (const i of skin) for (let k = 0; k < 4; k++) assert.ok(g.skinWeight.getComponent(i, k) <= .1 || !/deck|board/.test(m.skeleton.bones[g.skinIndex.getComponent(i, k)].name), 'not where the archers stand');
+  const top = (t: number) => Math.max(...at(t).l.map(p => p[1])); assert.ok(top(880) < top(200) - .4, `they stay up at ${top(880).toFixed(2)} m once it lies, from ${top(200).toFixed(2)}`);
+});

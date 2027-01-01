@@ -16,7 +16,7 @@ import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { HULKS, type Drawn } from './bigFoes.ts';
 import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts';
-import { blows as clubbing, clenched, club, onClub } from './clubwork.ts';
+import { blows as clubbing, clenched, club, onClub, shoulders as shoulderClub, timberGrip } from './clubwork.ts';
 import { cinch, dressing } from './firstAid.ts';
 import { braced, act, alike, burden, cheers, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
@@ -670,6 +670,21 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
       -.68 + .47 * weight + .68 * dip, .64 * (1 - weight) + turn * 1.45);
   }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
+  if (code === ANIM.haul) {
+    // Lean in, take up the slack, then pull back through planted legs.
+    // The lashing gives at the same 55% contact frame as Units.swing.
+    const grip = seg(p, .04, .34) * (1 - seg(p, .72, .98));
+    const tug = seg(p, .46, .65) * (1 - seg(p, .68, .97));
+    J[HY] = -.12 * grip; J[OZ] = .1 * grip - .19 * tug;
+    J[TP] = .12 + .46 * grip - .85 * tug; J[HP] = -.24 * grip + .42 * tug;
+    J[TY] = -.12 * grip + .38 * tug;
+    J[RH] = -.12 * grip; J[RK] = .13 + .44 * grip + .21 * tug;
+    J[LH] = -.71 * grip + .18 * tug; J[LK] = .11 + .54 * grip - .26 * tug;
+    J[RX] = J[LX] = -.35 - 1.45 * grip + 1.15 * tug;
+    J[RE] = J[LE] = -.63 + .36 * grip - 1.02 * tug;
+    J[RZ] = -.15; J[LZ] = .15; J[GR] = J[GL] = 0;
+    if (type === 'siegeGiant' && club.on) shoulderClub(0, 0, time);
+  }
   if (code === ANIM.escort) {
     // Steady the injured walker with one arm, keeping the other free for balance.
     J[RX] = -1.28; J[RE] = -.46; J[RZ] = -.14; J[TP] = .23; J[HP] = -.14; J[TY] = .21;
@@ -2482,7 +2497,7 @@ export class PeopleArt {
     else if (this.recorded && actor?.fine) { pelvis = this.strides(code, type, flop, ride, job, lift, crossing, ascent, rail, fate, speed, duel, bar, jumped, w, secs, prone, ws, hurt, tick, raise, seed, K, feet, ticks, lean, load, name, loose, P, pelvis, down, actor, hauling); solved = this.solved; if (w.striding) gait = this.gait; }
     if (brawl && actor?.fine) { gait = this.seized(brawl, actor, P, pelvis, !!gait, solved); solved = true; }
     if (!down && !prone) w.stance.hips = pelvis - HIP - P[HY] + (gait?.rise(PV, R0) ?? 0); // as drawn: a stride carries them higher than its pose says
-    const free = prone || code === ANIM.patient || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
+    const free = prone || code === ANIM.haul || code === ANIM.patient || code === ANIM.pull || (code === ANIM.climb && !crossing) || code === ANIM.push || code === ANIM.capture || code === ANIM.carry || code === ANIM.throw, stowed = free || code === ANIM.crank || code === ANIM.repair;
     if (L.banner && !down) w.staff = jumped || !tick ? +(carries === 'pole') : clamp(w.staff + (carries === 'pole' ? ticks : -ticks) / 24, 0, 1);
     slings(w, L, ride, over, down && !fate ? 1 /* the dead do not draw a sword any more */ : flop, code, stowed || carries !== '', jumped || !tick ? 99 : ticks, this.grasp);
     if (this.rehearsing) { w.task = -1; w.spare.fill(0); shut(w, lock, secs, anew); return; }
@@ -2752,7 +2767,14 @@ export class PeopleArt {
       if (!shin) this.marks(leg, 1, M2, -0.06, -0.26, 0.07);
       joint(M1, PV, s * shoulder, 0.48, 0, r ? P[RX] : P[LX], r ? P[RY] : P[LY], r ? P[RZ] : P[LZ]); let bend = r ? P[RE] : P[LE], nod = 0; const there = grasp ? grasp.grasp(r ? 0 : 1, HELD) : 1, held = job ? 1 : grasp ? Math.min(1, there * 5) : bar ? (code === ANIM.pull ? seg(prog, .02, .34) : gripped(r)) : r ? P[GR] : P[GL];
       const taking = (!!L.bow || !!grasp || !down) && !job && led && held > .01 && held < .99; let solvedBend = bend;
-      if (job) {
+      if (code === ANIM.haul && timberGrip.radius && !(r && club.on) && !down) {
+        const weight = seg(prog, .08, .36) * (1 - seg(prog, .55, .72));
+        joint(M2, M1, 0, -UA, 0, bend);
+        V1.set(0, -FA, 0).applyMatrix4(M2);
+        T.copy(timberGrip.point).addScaledVector(timberGrip.side, s * timberGrip.radius * .79);
+        T.lerp(V1, 1 - weight).applyMatrix4(INV.copy(PV).invert());
+        bend = reach(M1, PV, s, T, shoulder);
+      } else if (job) {
         T.copy(r ? job.right : job.left).applyMatrix4(R0); if (over && bar && ascent) fromRung(over, ascent, r, K);
         T.applyMatrix4(INV.copy(PV).invert());
         bend = reach(M1, PV, s, T, shoulder);
@@ -2838,6 +2860,7 @@ export class PeopleArt {
           const equipped = r ? L.right || (type === 'villager' && code === ANIM.repair) : L.bow || holding;
           let squeeze = !free && equipped && code !== ANIM.down ? 1 : held;
           if (L.bow && r && code === ANIM.shoot) squeeze *= prog < .3 ? seg(prog, .06, aim.GRAB) : 1 - seg(prog, .548, .565);
+          if (code === ANIM.haul) squeeze = seg(prog, .22, .38) * (1 - seg(prog, .57, .8));
           if (code === ANIM.pull) squeeze = seg(prog, .24, .4) * (1 - seg(prog, .92, 1));
           if (type === 'siegeGiant') squeeze = clenched(code, held, r); else if (code === ANIM.crank) squeeze = 1;
           if (lift) squeeze *= .4;

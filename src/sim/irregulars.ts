@@ -1,6 +1,8 @@
 // The raiders with a trade of their own, all on foot: the sapper, the grappler, the powder goblin, the siege giant and the necromancer.
 // Each is a short list of steps kept in mem, so a moment later anyone can see what stage they were at. A brain here returns true while
 // it has them busy, and false to let the ordinary raider or guard carry on. See "Reinforcements" in DESIGN.md.
+import { bedScale, stoneSection, wallStone } from './stoneBreach.ts';
+import { blastWear } from './timberBreach.ts';
 import type { V3 } from './model.ts';
 import { isBow, isPlated, label, SPEC } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
@@ -35,7 +37,7 @@ export const IN_FIST = Math.ceil((PITCH.goes - PITCH.cracks) * TAKES.pitch) + 4;
 export function palm(p: number): V3 { let k = 0; while (k < PALM.length - 2 && p > PALM[k + 1][0]) k++; const a = PALM[k], b = PALM[k + 1], u = clamp((p - a[0]) / (b[0] - a[0]), 0, 1), e = p > .62 && p < .79 ? u : u * u * (3 - 2 * u); return [mix(a[1], b[1], e), mix(a[2], b[2], e), mix(a[3], b[3], e)]; }
 /** The goblin throws itself at them for the last half second of its fuse. */
 export const LEAPS = 30;
-const HIT = .55, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
+const HIT = .55, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 export const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
@@ -605,8 +607,9 @@ export function burst(S: Simulation, p: V3, by: string, /** how many kegs' worth
     const f = rot(qinv(S.rotation(b)), dir).map(Math.abs), face = Math.min(1.2, f[0] * y * z + f[1] * x * z + f[2] * x * y); return [{ b, q, dir, n, J: PUSH * n * face }];
   });
   for (const { b, q, dir, n, J } of hit) { if (b.gone) continue; let left = J;
-    for (const l of S.links.filter(l => (l.a === b || l.b === b) && !l.cable && l.kind !== 'hook' && l.kind !== 'frame')) { const holds = S.T.mortarShock * S.T.fastenStrength * l.limit / S.T.mortar.limit; if (left < holds) { left = 0; break; } left -= holds; S.release(l, by, J, 'Blown loose'); }
-    const parts = S.damage(b, (b.kind === 'gate' ? KEG.gate : b.kind === 'stone' || b.kind === 'wedge' ? KEG.stone : KEG.wood) * n, by, 'Blown up', q) ? S.bodies.filter(o => !o.gone && o.parent === b.id) : [b];
+    for (const l of S.links.filter(l => (l.a === b || l.b === b) && !l.cable && l.kind !== 'hook' && l.kind !== 'frame')) { const holds = S.T.mortarShock * S.T.fastenStrength * l.limit / S.T.mortar.limit * (l.kind === 'mortar' ? bedScale(b) : 1); if (left < holds) { left = 0; break; } left -= holds; S.release(l, by, J, 'Blown loose'); }
+    const parts = S.damage(b, (b.kind === 'gate' ? KEG.gate : wallStone(b) ? KEG.stone / (stoneSection(b) * S.T.stoneStrength)
+      : b.kind === 'stone' || b.kind === 'wedge' ? KEG.stone : blastWear(b)) * n, by, 'Blown up', q) ? S.bodies.filter(o => !o.gone && o.parent === b.id) : [b];
     for (const o of parts) if (!o.gone && o.rb.isDynamic() && left) { const j = Math.min(left / parts.length, o.rb.mass() * FLING); o.rb.applyImpulseAtPoint(v([dir[0] * j, (dir[1] + .25) * j, dir[2] * j]), v(parts.length > 1 ? S.pos(o) : q), true); }
   }
 }
