@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { CAPTAIN, DWARF, RAIDER, SOLDIER, clearSpeech, cueOf, cueOfOrder, shoutOf, yellOf } from '../src/game/voice.ts';
+import { CAPTAIN, DWARF, RAIDER, SOLDIER, clearSpeech, cueOf, cueOfOrder, shoutOf, voiceOf, yellOf } from '../src/game/voice.ts';
+import { woman } from '../src/game/view/cast.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 import { useGame } from '../src/game/store.ts';
 
@@ -66,6 +67,17 @@ test('a dwarf shouts about his own fight, and the owner of a barrel when it come
   assert.equal(DWARF.vanguard.latch[shoutOf(at('latch', 'vanguard-1', { other: 'dornak-1' }), [])!.line!], 'I am on his back!', 'nobody has a Dornak by the neck');
   assert.deepEqual(shoutOf(at('down', 'troll-3', { other: 'vanguard-2' }), []), { cue: 'kill', by: 'vanguard-2' }); assert.equal(shoutOf(at('down', 'footman-3', { other: 'vanguard-2' }), []), null);
   assert.deepEqual(shoutOf(at('boot', 'troll-1', { tick: 5, inferred: 'kick' }), log), { cue: 'back', by: 'demolitionist-1' }); assert.equal(shoutOf(at('boot', 'troll-1', { tick: 5 }), log), null, 'he saw it coming already');
+});
+
+test('a soldier answers in a voice that fits the body on the field', () => {
+  const ids = (type: string) => Array.from({ length: 40 }, (_, i) => `${type}-${i + 1}`);
+  for (const type of ['guard', 'mason', 'longbow', 'crossbow', 'knight', 'pikeman', 'griffinKnight', 'footman', 'captain']) {
+    assert.deepEqual([...new Set(ids(type).map(id => voiceOf(id)))].sort(), ['s1', 's2'], type);
+  }
+  for (const type of ['archer', 'stealthGrappler']) assert.ok(ids(type).every(id => voiceOf(id) === 's3'), type);
+  const folk = ids('villager'), she = folk.filter(id => woman({ id, type: 'villager' })); assert.ok(she.length && she.length < folk.length);
+  for (const id of folk) assert.equal(voiceOf(id) === 's3', she.includes(id), id);
+  assert.deepEqual(['vanguard-1', 'demolitionist-1', 'mountainMage-1'].map(id => voiceOf(id)), ['d1', 'd2', 'd2']);
 });
 
 test('every line has both takes on disk', () => {

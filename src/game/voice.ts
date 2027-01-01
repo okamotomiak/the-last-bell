@@ -4,6 +4,7 @@
 import type { BodyMeta, Command, SimEvent } from '../sim/tune.ts';
 import { fellShort } from '../sim/goals.ts';
 import { speak } from './sound.ts';
+import { woman } from './view/cast.ts';
 import { modeOf, useGame } from './store.ts';
 import { after, afterWave, beforeWave, leader, onTheRoad, type Taunt } from './taunts.ts';
 
@@ -220,12 +221,17 @@ export function call(c: Cue, crossing = false) {
     stop = p.stop; busy = now() + p.secs + (r >= 8 ? 0.3 : 1.2); show(text, p.secs);
   });
 }
-/** A soldier answers. Each soldier keeps the same one of three voices. Being sent somewhere cuts in over being picked. */
+/** Which recordings a soldier answers with. s1 and s2 are men and s3 is a woman, so it has to fit the body on the field. Each man keeps the same one of the two. */
+export function voiceOf(id: string, body?: Pick<BodyMeta, 'type' | 'nameId'>) {
+  const own = dwarf(id); if (own) return own.file;
+  if (woman({ id, type: body?.type ?? id.replace(/-\d+$/, '') as BodyMeta['type'], nameId: body?.nameId })) return 's3';
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0; return `s${(Math.abs(h) % 2) + 1}`;
+}
+/** A soldier answers. Being sent somewhere cuts in over being picked. */
 export function answer(a: Reply, id: string | null) {
   const v = level(), t = now(), first = a === 'yes' || a === 'ready'; if (!v || (first && t < soldierBusy) || t < busy - 1) return; if (!first) hush?.();
-  let h = 0; for (const ch of id ?? '') h = (h * 31 + ch.charCodeAt(0)) | 0;
   const request = ++soldierRequest;
-  const own = dwarf(id), who = own?.file ?? `s${(Math.abs(h) % 3) + 1}`, cue = a === 'keg' && !own?.lines.keg ? 'go' : a, [i, k] = next(own ? `${who}-${cue}` : cue, (own?.lines[cue] ?? SOLDIER[cue as keyof typeof SOLDIER]).length); soldierBusy = t + 1.5;
+  const own = dwarf(id), who = voiceOf(id ?? '', useGame.getState().rec?.bodies.find(b => b?.id === id)), cue = a === 'keg' && !own?.lines.keg ? 'go' : a, [i, k] = next(own ? `${who}-${cue}` : cue, (own?.lines[cue] ?? SOLDIER[cue as keyof typeof SOLDIER]).length); soldierBusy = t + 1.5;
   void speak(`${who}-${cue}-${i + 1}-${k + 1}`, v * 0.8).then(p => {
     if (!p) return;
     if (request !== soldierRequest) return p.stop();
