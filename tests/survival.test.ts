@@ -6,7 +6,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
-import { applyResult, buy, canAfford, rebuild, rebuildBill, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
+import { waveEarnings, applyResult, buy, canAfford, rebuild, rebuildBill, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
   lodging, spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
 
@@ -498,4 +498,20 @@ test('flat-rate kill records still load alongside new cost-based records', () =>
   const mixed = clear(old, [event('down','golem-1')]);
   assert.equal(mixed.credits - clear(old).credits, 28);
   assert.deepEqual(parseSurvival(mixed).history, mixed.history);
+});
+
+test('wave recap explains the full credit gain, with historical and combined rounding', () => {
+  const h = clear(start, Array.from({length: 10}, (_, i) => event('down', 'footman-' + i))).history[0];
+  assert.equal(h.earned, 136);
+  assert.deepEqual(waveEarnings(start, h), { held: 88, raiders: 28, engines: 0, frame: 20 });
+  assert.equal(waveEarnings(start, {...h, won: false, earned: 0}), undefined);
+  assert.deepEqual(waveEarnings(start, {...h, killCost: undefined, earned: 83}), { held: 63, raiders: 20, engines: 0, frame: 0 });
+  for (const d of ['easy','normal','hard'] as const) {
+    const s = newSurvival(d, 17);
+    const entry = clear(s, [event('down','golem-1'), event('wrecked','ram-1'), event('release','frame-beam-1')]).history[0];
+    const lines = waveEarnings(s, entry)!;
+    assert.equal(lines.frame, 0);
+    assert.ok(lines.engines > 0 && lines.raiders > 0);
+    assert.equal(lines.held + lines.raiders + lines.engines, entry.earned);
+  }
 });

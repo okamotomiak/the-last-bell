@@ -122,3 +122,10 @@
 .rebuild-bill li:last-child { border-bottom: 0; }
 .rebuild-bill b { margin-left: auto; color: var(--color-ochre); font-weight: 500; white-space: nowrap; }
 .chores .go .num { margin-left: 10px; white-space: nowrap; }
+
+.wave-recap .wave-income {
+  margin: 2px 0 8px;
+  padding: 4px 9px;
+  background: #10171e66;
+  border-left: 2px solid #967849;
+}

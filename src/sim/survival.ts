@@ -77,6 +77,21 @@ function pay(d: Difficulty, wave: number, killCost: number, wrecked: number, leg
   const growth = 1.03 ** (Math.min(wave, 20) - 1);
   return Math.round(Math.round(1.4 * base * scale) * growth) + Math.round(1.4 * bounty * scale);
 }
+/** Read the same payout rules as save validation, including historical rounding.
+ * Bounties round together, so allocate the remainder to the engine line. */
+export function waveEarnings(s: Pick<SurvivalState, 'difficulty' | 'army'>, h: SurvivalState['history'][number]) {
+  if (!h.won) return undefined;
+  const points = h.killCost ?? (s.army === 'zombies' ? 0 : h.down * 4);
+  const rates = h.killCost === undefined ? [undefined, 1.4, 1] as const : [undefined] as const;
+  for (const rate of rates) {
+    const total = pay(s.difficulty, h.wave, points, h.wrecked, rate);
+    const frame = h.earned - total;
+    if (frame !== 0 && frame !== 20) continue;
+    const held = pay(s.difficulty, h.wave, 0, 0, rate);
+    const withKills = pay(s.difficulty, h.wave, points, 0, rate);
+    return { held, raiders: withKills - held, engines: total - withKills, frame };
+  }
+}
 const purse = { easy: 360, normal: 280, hard: 210 };
 /** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
 export const startingCredits = (d: Difficulty, map?: SurvivalMap) => {
@@ -711,12 +726,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
     if (h.killCost !== undefined && (!whole(h.killCost, h.down * maxBodyCost) || h.killCost < h.down ||
         (s.army === 'zombies' && h.killCost !== (h.down - (h.bearsDown ?? 0)) * TROOP_COST.zombie + (h.bearsDown ?? 0) * TROOP_COST.zombear)))
       throw new Error('Invalid defeated troop cost.');
-    const points = h.killCost ?? (s.army === 'zombies' ? 0 : h.down * 4);
-    const paid = (rate?: 1 | 1.4) => {
-      const reward = pay(s.difficulty, h.wave, points, h.wrecked, rate);
-      return h.earned === reward || h.earned === reward + 20;
-    };
-    if (h.won ? !paid() && (h.killCost !== undefined || (!paid(1.4) && !paid(1))) : h.earned !== 0) throw new Error('Invalid wave earnings.');
+    if (h.won ? !waveEarnings(s, h) : h.earned !== 0) throw new Error('Invalid wave earnings.');
     return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.killCost !== undefined && {killCost: h.killCost}), ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
   });
   const map = readMap(s.map), bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
