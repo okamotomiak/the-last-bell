@@ -252,7 +252,7 @@ export function readDesign(raw: unknown, siege: Siege, journey?: Journey): Desig
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
 export const GROUPS: { name: 'Structure' | 'Access' | 'Defenses' | 'Engines & Traps'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
-  { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'brace', 'timberWall', 'stone', 'block', 'arch', 'roof', 'watchtower'] },
+  { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'brace', 'timberWall', 'stone', 'block', 'arch', 'roof'] },
   { name: 'Access', icon: 'gate', kinds: ['plank', 'stairs', 'gate', 'bridge'] },
   { name: 'Defenses', icon: 'merlon', kinds: ['crenels', 'merlon', 'hoarding', 'moat'] },
   { name: 'Engines & Traps', icon: 'ballista', kinds: ['ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'] },

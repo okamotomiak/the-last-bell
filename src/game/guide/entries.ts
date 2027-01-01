@@ -3,7 +3,7 @@
 // [click|tap] in the text shows the first word with a mouse and the second on a touch screen.
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
-import { BUILDS, buildCost, CRENEL, partStock, type Build } from '../../sim/fortifications.ts';
+import { BUILDS, buildCost, CRENEL, partStock } from '../../sim/fortifications.ts';
 import { HEIGHTS, OVER } from '../../sim/storeys.ts';
 import { REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
@@ -188,19 +188,13 @@ piece('build', 'roof', [['Sizes', `1×1 to ${ROOF.wide}×${ROOF.deep} m`], ['In 
   good: ['Archers and masons when there are bats or harpies about', 'Crews and people waiting behind the wall', 'Bowmen who shoot down from a height'], bad: ['Stones from catapults and trebuchets', 'Axes and fire at the posts', 'An engine of yours that throws high. It hits the roof over it'], also: ['hoarding', 'post', 'harpy'],
   know: HIDES_FACT,
 });
-for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding' && id !== 'platform' && id !== 'crenels')) {
-  const { parts, base, line } = BUILDS[id], frame = id === 'timberWall';
-  const title = frame ? 'Timber wall' : 'Stone tower';
-  add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
-    what: line,
-    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.',
-      'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
-    steps: [frame ? 'Press where it begins and drag along level ground to where it ends. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', frame ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
-      frame ? 'Add a walkway on top to give archers a place to stand. It gets a second row of posts behind and a floor as deep as two people. Timber shields along its front edge give them cover.' : 'Set an archer on the flat platform between the raised sides.'],
-    good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: frame ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
-    also: [base, frame ? 'brace' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
-  });
-}
+const WALL_PARTS = BUILDS.timberWall.parts;
+add('build', 'timberWall', 'Timber wall', 'timberWall', [['Pieces', String(WALL_PARTS.length)], ['Before ties', price(buildCost('timberWall'))], ['Weight', kg(WALL_PARTS.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
+  what: BUILDS.timberWall.line,
+  how: ['The beam spreads a blow along every post under it. Braces behind push back when the front is struck.', 'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
+  steps: ['Press where it begins and drag along level ground to where it ends. Turn it so the braces face your side.', 'Tie the timber with rope or iron.', 'Add a walkway on top to give archers a place to stand. It gets a second row of posts behind and a floor as deep as two people. Timber shields along its front edge give them cover.'],
+  good: ['Building a long wall fast', 'Holding back a crowd'], bad: ['Fire', 'Axemen'], also: ['post', 'brace', 'beam'], know: all.find(e => e.id === 'post')!.know,
+});
 add('build', 'crenels', 'Crenels', 'crenels', [['Length', '2 m for a click, or as long as you drag it'], ['Height', `${CRENEL.high} m`], ['Before ties', `${price(buildCost('crenels'))} for 2 m in wood`]], {
   what: BUILDS.crenels.line,
   how: ['Archers crouch behind the row between shots and rise to shoot over it. There are no gaps for an arrow to come through. Arrows from the side still go past the end.', 'In wood it is light and cheap, but it burns. In stone it does not burn and is set in mortar.', 'Every piece takes hits on its own. Losing the floor below brings down what stands on it.'],
@@ -742,7 +736,7 @@ unit('griffinKnight', [['Flies to', 'Raiders, or wherever you send them']], {
   what: 'An elf knight on a griffin, with a spear as long as a pike. They land on raiders, knock them flat and spear them where they lie.',
   how: ['Without orders they go after raiders by themselves. The griffin drops on the thickest crowd with its whole weight. Raiders underneath are hurt. Everyone within three steps is thrown back and lies stunned for three seconds. It needs ten seconds before it can stun again.', 'Then they ride round and spear those who are down, whoever knocked them over. That kills most raiders at one thrust. Against somebody on his feet the same spear does much less.', 'During a battle, select the knight and then [right click|tap] the ground or a deck, or a raider to attack that one. They fly there, and you can send them on in mid flight. Sent to the ground they hunt around that place. Sent to a deck they stay on it.', 'When nobody is left to go for they fly back to their post. If there are only raiders too heavy to knock down, they look for a tower or a high deck that has been lost, and hold it.', 'The griffin and its rider are two bodies. If the griffin falls, the knight fights on foot. If the knight falls, the griffin lands and leaves the fight.'],
   steps: ['In Survival, hold wave 9. In The Long Siege, research High eyrie.', 'Place them in the open, where the wings have room.', 'Leave clear deck on top of your towers. They will not land on your own people, or on a giant.'],
-  good: ['Breaking up a crowd of raiders', 'Finishing raiders who are down', 'Towers that are cut off'], bad: ['Bowmen, while they are coming in to land', 'More raiders than it can land on at once', 'Giants and golems, which are too heavy to land on'], also: ['watchtower', 'knight', 'griffin'],
+  good: ['Breaking up a crowd of raiders', 'Finishing raiders who are down', 'Towers that are cut off'], bad: ['Bowmen, while they are coming in to land', 'More raiders than it can land on at once', 'Giants and golems, which are too heavy to land on'], also: ['platform', 'knight', 'griffin'],
   know: { text: 'Greek and Roman writers believed that griffins lived in Central Asia, where they guarded gold. One-eyed people on horses were said to come and steal it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 unit('vanguard', [['Cable reach', '14 m'], ['Steam', '100 points'], ['Refill', '8 per second'], ['Hunts', 'Trolls, giants, golems, Pit Lords, Dornaks, zombie bears, wyverns on the ground']], {
@@ -1115,7 +1109,7 @@ helper('griffin', [['Carries', 'A griffin knight']], {
   what: 'Eagle in front, lion behind. It carries a griffin knight over the walls and down on to the raiders.',
   how: ['It jumps off with its hind legs, beats up over the wall and comes down with its claws out.', 'It needs level ground to land, and lands on raiders but never on your own people. If somebody takes a tower first, it turns back.'],
   steps: ['It crouches and leaps.', 'It tucks in its claws and flies.', 'It flares its wings and lands on all four feet.'],
-  good: ['Reaching a tower with no way up'], bad: ['Arrows while it lands', 'A crowded deck'], also: ['griffinKnight', 'watchtower', 'bowman'],
+  good: ['Reaching a tower with no way up'], bad: ['Arrows while it lands', 'A crowded deck'], also: ['griffinKnight', 'platform', 'bowman'],
   know: { text: 'A golden breastplate from a Scythian king’s grave shows griffins attacking a horse. Greek goldsmiths probably made it.', source: 'Wikipedia, Griffin', url: 'https://en.wikipedia.org/wiki/Griffin' },
 });
 

@@ -76,6 +76,7 @@ export const BUILDS = {
   platform: { name: 'Platform', line: 'A floor on posts or stone pillars, as large as you drag it, with battlements and stairs. Drag another one on top for the next level of your castle.', parts: platform, base: 'post', feet: 4 },
   crenels: { name: 'Crenels', line: 'A breastwork of timber shields or thin stones, without gaps. People keep behind it and shoot over the top. It goes to the nearest edge of a floor or a wall.', parts: crenels(2), base: 'merlon', feet: 3 },
   timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Drag to make it as long as you need, with a walkway on top if you want one.', parts: wall.parts, base: 'post', feet: wall.feet },
+  // No longer offered: a platform does more for less. Kept as the one ready-made building whose pieces come as a group.
   watchtower: { name: 'Tower', line: 'Stone courses in a hollow square with a doorway, a floor on top and a raised stone at each corner. Place an archer on top.', parts: watchtower, base: 'stone', feet: 5 },
   hoarding: { name: 'Hoarding', line: 'A roofed wooden gallery that hangs out over the top of a wall. People inside shoot and drop rocks from under cover.', parts: hoarding, base: 'roof', feet: 2 },
 } as const;
