@@ -598,7 +598,7 @@ export class Painter {
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
     this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
-    this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
+    this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.alight = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint;
       this.equipped = new Set((s.blueprint.units ?? []).filter(u => u.equipment === u.kind).map(u => u.id));
       this.layMats(s.blueprint.pieces); this.map = new Map(s.blueprint.pieces.map(p => [p.id, p])); this.scars = new Map((s.blueprint.units ?? []).filter(u => u.wounds?.length).map(u => [u.id, u.wounds!.map(w => ({ tick: 0, id: u.id, ...w, by: '', yaw: 0, pitch: 0, old: true as const }))])); }
@@ -722,6 +722,7 @@ export class Painter {
   reduced = false;
   private facingCount = 0;
   private flame = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.flames, this.nFlames++, x, y, z, k, r, seed);
+  /** how many of the flames are on people */ private alight = 0;
   private puff = (x: number, y: number, z: number, k: number, r: number, seed: number) => this.spot(this.puffs, this.nPuffs++, x, y, z, k, r, seed);
 
   /** On the floors that are not shown. */
@@ -1205,7 +1206,7 @@ export class Painter {
     }
     else if (b.type === 'moat') this.moat(M, aux, b.id);
     else if (b.type === 'sand') { B.sandBags.put(M); B.sand.put(M2.copy(M).scale(S.set(1, 1 - 0.65 * Math.min(1, aux), 1))); }
-    else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit, 0.36, (seed + i * 0.13) % 1); } }
+    else if (b.type === 'oil') { pen.tint(up && !lit ? BURNT : OIL); (b.id.startsWith('slick-') ? B.spill : B.oil).put(M); if (lit) for (let i = 0; i < 9; i++) { V.set(((i % 3) - 1) * 0.55 + (hash(i, 1) - 0.5) * 0.3, 0.05, (Math.floor(i / 3) - 1) * 0.55 + (hash(i, 2) - 0.5) * 0.3).applyMatrix4(M); this.flame(V.x, V.y, V.z, lit * (i === 4 ? .7 : .5), 0.3, (seed + i * 0.13) % 1); this.flames[this.nFlames - 1].licks = i !== 4; /* low flames and one glow for the whole patch, or nobody is seen who burns in it */ } }
     else {
       B.rack.put(M);
       if (b.cord !== undefined) {
@@ -1590,7 +1591,7 @@ export class Painter {
     if (this.peeks) this.peeks = this.unseen(b, how, this.heads); else if (!this.beheads(b, how)) this.people.draw(...how); this.people.maimed = WHOLE; if (brawl && this.idx && rideOf(this.idx, b.id, s.tick)) this.people.back(b.id, this.backs); this.people.brawl = undefined; if (bed && mine?.fine && mine.n > nth) mine.wakes(nth, bed, stirred(s.tick - b.born));
     if (alight && !this.peeks) {
       const K = buildOf(b.type ?? 'footman', seed, tall / 1.74);
-      flamesOn(blaze, this.reduced || this.nFlames > 60, seed, (bone, y, k, r, n) => { V.set(0, y, 0); if (!mine?.spot(nth, bone, V)) V.set((n % 2 - .5) * .2, tall * (.35 - .1 * n), 0).applyQuaternion(Q).add(P); const big = Math.max(0, K - 1.15); /* out of the flesh of a giant */ this.flame(V.x + big * .42 * Math.sin(n * 2.4 + seed * 6), V.y + big * .18, V.z + big * .42 * Math.cos(n * 2.4 + seed * 6), k * (1 + .6 * Math.min(1.5, big)), r * K, (seed + n * .37) % 1); this.flames[this.nFlames - 1].licks = n > 0 && blaze.fire > .02; });
+      flamesOn(blaze, this.reduced || this.alight > 60, seed, (bone, y, k, r, n) => { V.set(0, y, 0); if (!mine?.spot(nth, bone, V)) V.set((n % 2 - .5) * .2, tall * (.35 - .1 * n), 0).applyQuaternion(Q).add(P); const big = Math.max(0, K - 1.15); /* out of the flesh of a giant */ this.flame(V.x + big * .42 * Math.sin(n * 2.4 + seed * 6), V.y + big * .18, V.z + big * .42 * Math.cos(n * 2.4 + seed * 6), k * (1 + .6 * Math.min(1.5, big)), r * K, (seed + n * .37) % 1); this.alight++; this.flames[this.nFlames - 1].licks = n > 0 && blaze.fire > .02; });
     }
     if (tracked && mine && mine.n > nth) this.mounts.cables.hides.set(b.id, { actor: mine, instance: nth, gore: this.people.gore });
     if (club.on && !down) { const log = clubPose(s.rec!, this.idx!, this.people.shaft, tall / 1.74, s.tick); if (log) { this.body(log.meta, log.pose, 0, undefined, 0, true); } }
