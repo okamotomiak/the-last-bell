@@ -144,3 +144,5 @@ export const reserves = Object.fromEntries((Object.keys(FOLK) as RaiderType[]).m
 ])) as Record<RaiderType, { name: string; hp: number; cost: number; blurb: string }>;
 /** The two that are built, walk, sound and fall alike. */
 export const hulk = (type?: string) => type === 'troll' || type === 'siegeGiant';
+/** As big and as strong as a troll: the Pit Lord does the heavy work of one, but is drawn and wounded as himself. */
+export const brawny = (type?: string) => hulk(type) || type === 'pitLord';

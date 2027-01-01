@@ -18,7 +18,7 @@ import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { SIGHT, aimError } from './ranges.ts';
 import { armed, clubImpact, CLUBS, POUND, reach, SMASH } from './clubs.ts';
-import { hulk, isMount } from './roster.ts';
+import { brawny, hulk, isMount } from './roster.ts';
 import { airborne } from './air.ts';
 import { large } from './morale.ts';
 import { mounted } from './saddle.ts';
@@ -361,7 +361,7 @@ export function raiderBrain(us: Units, u: Person) {
   if (u.type === 'golem') return golemBrain(us, u); if (u.type === 'dornak') return dornakBrain(us, u); if (u.mem.ride === 'air') { irregular(us, u); return; } if (u.mem.ride) { const e = us.sim.engines.find(u.mem.ride as string); return e ? gallery(us, u, e) : ride(us, u); }
   if (u.type === 'zombear') return zombearBrain(us, u);
   const S = us.sim, W = us.war; if (u.state === 'capture') return; u.pose = 0; u.poseT = 0;
-  if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if (u.type === 'warg' && (!u.ok || u.mem.over) && overMoat(us, W, u, false)) return; if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
+  if (u.state === 'retreat') { if (u.mem.load) S.realm?.dropped(u); if ((u.type === 'warg' || u.type === 'hellhound') && (!u.ok || u.mem.over) && overMoat(us, W, u, false)) return; if (!u.ok && Math.hypot(u.vx, u.vz) < 0.4 && S.tick - u.since > 90) { u.pose = ANIM.cower; u.poseT = 0.5; us.root(u, 30); us.note(u, 'retreat', 'Nowhere to run, giving up'); } return; }
   if (u.type === 'pikeman' && us.foe(u, 7, o => o.state !== 'retreat' && !us.perched(o) && (Math.hypot(o.x - u.x, o.z - u.z) < 1.3 || covers(us, u, o, 2.5)))) { us.go(u, { x: u.x, z: u.z, r: .5, why: 'Holding the pike' }); u.mem.job = 'pike'; us.root(u); return pikeBrain(us, u); }
   if (takesOver(us, u)) return; if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (u.sweep) return sweep(us, u); if (us.testudos.hold(u)) return;
@@ -388,6 +388,7 @@ function think(us: Units, W: War, u: Person) {
     if (open) return advance(us, W, u);
     return W.muster(u, 'Waiting for an opening');
   }
+  if (u.type === 'hellhound' && overMoat(us, W, u, open)) return;
   if (S.realm && raze(us, W, u, open)) return;
   if ((u.type === 'sapper' || u.type === 'imp' && open && !u.mem.carrier) && sap(us, u)) return;
   if (isBow(u.type) && shootFrom(us, W, u, open)) return;
@@ -512,14 +513,14 @@ function flee(us: Units, W: War, u: Person) {
 function light(us: Units, u: Person, b: Body) { const S = us.sim; if (b.fire) return; u.mem.lit = u.mem.lit === b.id ? null : b.id; if (u.mem.lit) return; S.fire.ignite(b, u.id); u.mem.retry = S.tick + 60; }
 /** The Long Siege: some come for the village and not for the bell. Torchbearers always do, axemen often, others when they pass close by. */
 function raze(us: Units, W: War, u: Person, open: boolean): boolean {
-  const S = us.sim, R = S.realm!, t = S.tick, B = S.s.bell; if (u.type === 'captain' || isBow(u.type) || u.type === 'shield' || u.type === 'ladder') return false; const keen = u.type === 'torch' ? 60 : u.type === 'axeman' ? 12 : u.seed % 3 === 0 ? 6 : 0; if (!keen || (u.type !== 'torch' && Math.hypot(u.x - B[0], u.z - B[2]) < 4)) return false;
+  const S = us.sim, R = S.realm!, t = S.tick, B = S.s.bell; if (u.type === 'captain' || isBow(u.type) || u.type === 'shield' || u.type === 'ladder') return false; const keen = u.type === 'torch' ? 60 : u.type === 'axeman' || u.type === 'imp' || u.type === 'hellsmith' ? 12 : u.seed % 3 === 0 ? 6 : 0; if (!keen || (u.type !== 'torch' && Math.hypot(u.x - B[0], u.z - B[2]) < 4)) return false;
   const was = u.mem.job === 'raze' ? S.body(u.mem.piece as string) : undefined; if (was && (u.type !== 'torch' || !was.fire) && t - (u.mem.chose as number) < 900) return true; if (u.mem.job === 'raze') { u.mem.job = ''; u.face = null; } if (t < ((u.mem.look as number) ?? 0)) return false; u.mem.look = t + 40 + (u.seed % 30);
   const mine = W.at(u), list = [...R.places.values()].map(p => ({ b: p.b, d: Math.hypot(p.b.home[0] - u.x, p.b.home[2] - u.z) })).filter(p => p.d < keen && (u.type !== 'torch' || !p.b.fire) && us.list.filter(o => o !== u && o.mem.job === 'raze' && o.mem.piece === p.b.id && able(o)).length < (u.type === 'torch' ? 1 : 3)).sort((a, b) => a.d - b.d);
-  for (const p of list.slice(0, 3)) { u.mem.piece = p.b.id; const a = p.b.home, k = Math.max(p.b.dims[0], p.b.dims[2]) / 2 + 0.3, c = W.beside(u, p.b, [a[0] + ((u.x - a[0]) / p.d) * k, 0, a[2] + ((u.z - a[2]) / p.d) * k], c => W.comp[c] === mine || (open && !!W.open[u.size][c])); if (c < 0) continue; u.mem.chose = t; u.mem.job = 'raze'; u.mem.loot = +(p.b.type === 'pile' && u.type !== 'torch' && u.type !== 'troll' && us.list.filter(o => o !== u && able(o) && (o.mem.job === 'flee' || (o.mem.job === 'raze' && o.mem.loot))).length < 3 && GOODS.some(g => R.s.stock[g] >= 1) && !us.home.some(o => o.type !== 'villager' && able(o) && Math.hypot(o.x - p.b.home[0], o.z - p.b.home[2]) < 5)); us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: `Going for ${label(p.b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(p.b.id)}`); return true; }
+  for (const p of list.slice(0, 3)) { u.mem.piece = p.b.id; const a = p.b.home, k = Math.max(p.b.dims[0], p.b.dims[2]) / 2 + 0.3, c = W.beside(u, p.b, [a[0] + ((u.x - a[0]) / p.d) * k, 0, a[2] + ((u.z - a[2]) / p.d) * k], c => W.comp[c] === mine || (open && !!W.open[u.size][c])); if (c < 0) continue; u.mem.chose = t; u.mem.job = 'raze'; u.mem.loot = +(p.b.type === 'pile' && u.type !== 'torch' && !brawny(u.type) && us.list.filter(o => o !== u && able(o) && (o.mem.job === 'flee' || (o.mem.job === 'raze' && o.mem.loot))).length < 3 && GOODS.some(g => R.s.stock[g] >= 1) && !us.home.some(o => o.type !== 'villager' && able(o) && Math.hypot(o.x - p.b.home[0], o.z - p.b.home[2]) < 5)); us.go(u, { x: S.nav.x(c), z: S.nav.z(c), r: 0.2, why: `Going for ${label(p.b.id)}` }, {}); us.note(u, 'breach', `Going for ${label(p.b.id)}`); return true; }
   return false;
 }
 
-const PULL = new Set(['footman', 'axeman', 'orc', 'troll', 'zombie', 'crew']);
+const PULL = new Set(['footman', 'axeman', 'orc', 'troll', 'zombie', 'crew', 'imp', 'chainFiend', 'hellsmith', 'pitLord']);
 /** Where defenders need posts, a raider who passes close under one pulls at what holds them up: a loose pile gives way, a tied and braced frame stands. */
 function undermine(us: Units, W: War, u: Person): boolean {
   const S = us.sim, t = S.tick; if (!PULL.has(u.type)) return false;
@@ -736,10 +737,10 @@ function act(us: Units, W: War, u: Person) {
   else if (j === 'pull') {
     const b = S.body(u.mem.piece as string); if (!b || b.gone) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.2) return;
     us.root(u); u.face = q; us.note(u, 'breach', `Pulling at ${label(b.id)}`);
-    us.swing(u, 60, ANIM.strike, () => heave(b, u, u.type === 'troll' ? 3 : 1.2)); // shoves it away from them
+    us.swing(u, 60, ANIM.strike, () => heave(b, u, brawny(u.type) ? 3 : u.type === 'imp' ? .8 : 1.2)); // shoves it away from them
   } else if (j === 'raze') {
     const b = S.body(u.mem.piece as string); if (!b) { u.mem.job = ''; return; } const q = nearest(S, b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) > 1.25) return; us.root(u); u.face = q; if (u.mem.loot) { us.note(u, 'breach', `Grabbing what lies on ${label(b.id)}`); us.swing(u, 130, ANIM.repair, () => { u.mem.job = ''; S.realm!.steal(u); }); return; } us.note(u, 'breach', `${u.type === 'torch' ? 'Setting fire to' : 'Wrecking'} ${label(b.id)}`);
-    if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (fist(u) ? 1.25 : u.type === 'troll' ? 2.5 : u.type === 'axeman' || u.type === 'orc' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
+    if (u.type === 'torch') us.swing(u, 80, ANIM.strike, () => light(us, u, b)); else us.swing(u, 58, ANIM.strike, () => { S.damage(b, (0.9 / chopTime(b, 0)) * (fist(u) ? 1.25 : brawny(u.type) ? 2.5 : u.type === 'axeman' || u.type === 'orc' || u.type === 'hellsmith' ? 1 : 0.55) * S.T.chopRate, u.id, 'Pulled down'); });
   } else if (j === 'sack') { const e = S.engines.find(u.mem.piece as string); if (e && e.alive) { const q = nearest(S, e.b, [u.x, u.y, u.z]); if (Math.hypot(q[0] - u.x, q[2] - u.z) < 1.2) { us.root(u); us.swing(u, 60, ANIM.strike, () => S.engines.damage(e, e.maxHp / 12, u.id, 'Wrecked')); } } }
   else if (j === 'shoot' && u.type === 'crossbow' && reload(us, u)) { const o = us.find(u.mem.mark as string); if (o) u.face = [o.x, o.y, o.z]; }
   else if (j === 'shoot') { const f = us.find(u.mem.mark as string); if (f && !f.b.gone && f.state !== 'down') { if (u.type !== 'bowman' && u.type !== 'orcbow' || !u.goal || Math.hypot(u.x - u.goal.x, u.z - u.goal.z) > 1.2 || !shelter(us, u, [u.goal.x, 0, u.goal.z], f.id, [f.x, f.y + .15, f.z])) us.root(u); u.face = [f.x, f.y, f.z]; const d = Math.hypot(f.x - u.x, f.z - u.z), up = Math.max(0, f.y - u.y); us.swing(u, (u.type === 'crossbow' ? SPAN.aim * HZ : u.type === 'archer' ? 2.88 * HZ : 190) / S.T.fireRate, ANIM.shoot, () => { if (us.loose(u, [f.x, f.y + 0.15, f.z], f, aimError('raid', d) * (1 + up * 0.15)) && u.type === 'crossbow') loosed(us, u); }); } }

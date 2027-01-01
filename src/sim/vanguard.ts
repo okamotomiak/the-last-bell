@@ -36,7 +36,7 @@ const CLEAR = 5.2, WAIT = 10, PASSES = 4.6;
 /** The last leap at it starts from no farther than this from where he strikes, and he may hit it this fast. Then the ticks he takes to get over an edge, how fast he goes round its body to the neck and up a wall, in metres a second, and what his legs give him as he kicks himself off. */
 const /** the highest breast wall along an edge that he climbs on to, and the ticks it takes him */ BREAST = 1.5, MOUNT = 34, BRINK = .55, LAST = 4.2, HITS = 13, OVER = 34, BOOTS = 14, ROUNDS = 3.2, UP = 3.6, KICK = { up: 2.3, out: 4.2 };
 
-const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern']);
+const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern', 'pitLord', 'infernalGolem']);
 export const isHuge = (o: { type?: string }) => !!o.type && HUGE.has(o.type);
 export const strikeDistance = (us: Units, u: Person, o: Person, from?: V3) =>
   Math.hypot(o.x - (from?.[0] ?? u.x), us.feet(o) + (o.hh + o.r) * 1.96 - (from?.[1] ?? u.y), o.z - (from?.[2] ?? u.z));
