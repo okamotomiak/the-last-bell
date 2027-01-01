@@ -11,7 +11,8 @@ import { clips } from './stride-data.ts';
 import { hacking, hacks } from './sapperMoves.ts';
 import { burning, torn, writhes, type Blaze } from './ablaze.ts';
 import { panics } from './beastFire.ts';
-import { cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
+import type { RamGrip } from './ramPush.ts';
+import { heaveRam, cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
 import { HULKS, type Drawn } from './bigFoes.ts';
@@ -2211,6 +2212,8 @@ export class PeopleArt {
     } else if (LOOK[type as keyof typeof LOOK]?.bow && P[GS] < .999) T.lerp(O.set(P[SYY], P[SZ], P[SR]), 1 - Math.max(0, P[GS]));
   }
   /** World targets for the next pair of hands, for pushing and first aid. */
+  ram?: RamGrip;
+  lowerForRam = false;
   leansOn?: readonly [THREE.Vector3, THREE.Vector3];
   private leaning(P: Float32Array, busy: unknown) { const on = busy ? undefined : this.leansOn; this.leansOn = undefined; if (on) P[GR] = P[GL] = 1; return on; }
   private onto(on: readonly [THREE.Vector3, THREE.Vector3], right: boolean) { T.copy(on[right ? 0 : 1]).applyMatrix4(INV); }
@@ -2380,6 +2383,8 @@ export class PeopleArt {
     const stride = (L.skirt ? 1.14 : type === 'zombie' ? 1.07 : hulk(type) ? 1.24 : type === 'knight' ? 1.46 : 1.37);
     const over = job && 'apply' in job ? job as OverPose : undefined;
     const ropes = aloof(type, code, prog), flips = ropes || code === ANIM.leap && type === 'stealthGrappler'; seated = !!this.astride || this.aloft; busy = !!job; act.armed = duel ? Math.max(duel.ready, .001) : +!!this.lost; act.slung = w.fresh ? 1 : w.slung; running(w, speed / K); borne = this.aloft || seated && type === 'griffinKnight'; if (!down) setPose(type, job && !over || code===ANIM.vault ? ANIM.move : code, prog, turnsOf(w, type, stride * K, seed, code), stride, job ? 0 : amp, time, seed, hurt, flop);
+    if (!down && !job && code === ANIM.push && this.ram) heaveRam(type, this.ram.wind, this.ram.hit, amp, time, seed);
+    this.ram = undefined;
     if (!down && this.low && !this.low.late) this.low.apply(J);
     if (!down && this.plunging && type === 'longbow' && code === ANIM.shoot) raiseBow(prog);
     const prone = code === ANIM.crawl, carries = this.burdened(down || !!raise || flop > .01, !!L.banner && (prone ? w.pose[GR] > .03 : code === ANIM.move && act.armed > 0 && w.staff === 1 && w.pose[GR] > .15 /* an enemy comes up: his hand opens bit by bit */));
@@ -2873,7 +2878,7 @@ export class PeopleArt {
       if (r && L.right && L.right !== 'hammer' && (!bar && !grasp || !follows) && w.slung && w.slung < 1 && !fate && !(L.banner && (down || flop > .01))) bend = toHilt(M1, bend, type, L, w.slung, shoulder);
       // Use the last third of setting the load down to reach for the rope.
       // The free hand leads, then the hand that just released the timber.
-      const toRope = !down && (code === ANIM.setDown || code === ANIM.setStone) ? reachForBell(prog, r) : 0;
+      const toRope = !this.lowerForRam && !down && (code === ANIM.setDown || code === ANIM.setStone) ? reachForBell(prog, r) : 0;
       if (toRope > 0) {
         joint(M2, M1, 0, -UA, 0, bend);
         V1.set(0, -FA, 0).applyMatrix4(M2);

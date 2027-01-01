@@ -11,6 +11,7 @@ import type { Blow, Body, Simulation } from './sim.ts';
 import { Throw, type Pick, type Swinging } from './engine-throw.ts';
 import { pelted, vast } from './golem.ts';
 import { carry, garrison, spill, strength } from './bastion.ts';
+import { ramHands, ramSeat } from './ramCrew.ts';
 import { NEARER } from './bastion-plan.ts';
 import { towerBuild, handsOf, isTower } from './belfry.ts';
 import { nearest } from './raiders.ts';
@@ -145,7 +146,7 @@ export class Engines {
   /** Where hand number i stands, in world space, following the engine as it rolls. */
   seat(e: Engine, i: number): V3 {
     const s = e.spots[i] ?? [((i % 3) - 1) * 0.7, -e.b.dims[1] / 2, -e.b.dims[2] / 2 - 1.2 - 0.7 * Math.floor(i / 3)] as V3;
-    const at: V3 = e.type === 'bastion' && this.sim.units.find(e.crew[i])?.type === 'troll' ? [s[0], s[1], s[2] + NEARER] : s;
+    const at: V3 = e.type === 'ram' && e.crew[i] ? ramSeat(this.sim.units, e, i) : e.type === 'bastion' && this.sim.units.find(e.crew[i])?.type === 'troll' ? [s[0], s[1], s[2] + NEARER] : s;
     return e.b.gone ? add(e.b.home, at) : add(this.sim.pos(e.b), rot(this.sim.rotation(e.b), at));
   }
   private near(e: Engine, i: number, p: V3, feet: number) { const s = this.seat(e, i); return Math.hypot(s[0] - p[0], s[2] - p[2]) < 0.7 && Math.abs(s[1] - feet) < 0.8; }
@@ -155,13 +156,20 @@ export class Engines {
     // someone who is down, gone or called away leaves a gap. The last in line fills it, so the others keep their places
     for (let k = e.crew.length - 1; k >= 0; k--) { const u = U.find(e.crew[k]); if (u && !u.b.gone && u.state !== 'down' && u.state !== 'retreat' && u.engine === e.id) continue; const last = e.crew.pop()!; if (k < e.crew.length) e.crew[k] = last; }
     if (S.tick % 10 === e.i % 10) for (const u of U.list) if (u.engine === e.id && u.side === e.side && able(u) && u.state !== 'retreat' && !e.crew.includes(u.id)) e.crew.push(u.id);
+    const beating = this.beater(e);
     let n = 0;
-    e.crew.forEach((id, k) => { const u = U.find(id)!; if (u.seat) u.seat = this.seat(e, k); if (k < e.need && able(u) && this.near(e, k, U.at(u), U.feet(u))) n++; });
+    e.crew.forEach((id, k) => {
+      const u = U.find(id)!;
+      if (u.seat) u.seat = this.seat(e, k);
+      if (k >= e.need || !able(u) || !this.near(e, k, U.at(u), U.feet(u))) return;
+      if (e.type !== 'ram') n++;
+      else if (id !== beating && u.seat && !u.mem.armed && !u.mem.holds) n += ramHands(u.type);
+    });
     if (e.side === 'home') {
       if (S.tick % 60 === 1) this.homeSpot(e);
       if (!n && U.list.some(u => u.side === 'home' && !isBow(u.type) && u.type !== 'villager' && able(u) && this.near(e, 0, U.at(u), U.feet(u)))) n = 1;
     }
-    if (this.beater(e)) n--;
+    if (e.type !== 'ram' && beating) n--;
     e.rate = n * 2 >= e.need ? Math.min(1, n / e.need) : 0; if (e.rate && e.type === 'bastion') e.rate *= strength(U, e);
     if (e.rate) { if (e.idle >= 60 && e.came && S.tick > SETTLE + 60) S.emit('manned', e.id, `${label(e.id)} is manned again`, S.pos(e.b)); e.idle = 0; }
     else if (e.came && e.idle >= 0 && ++e.idle === 60 && e.side === 'raid' && !this.throwing.spent(e)) S.emit('manned', e.id, `${label(e.id)} stands idle, ${e.type === 'bastion' ? 'nobody strong enough to push it' : 'too few hands'}`, S.pos(e.b));
@@ -196,9 +204,9 @@ export class Engines {
   /** The one in the crew who beats out the flames while the rest carry on. */
   beater(e: Engine): string | null { return e.b.fire > 0.02 && e.b.fire < HOT && (e.crew.length > 1 || !e.need) ? e.crew.findLast(id => this.sim.units.find(id)?.seat) ?? null : null; }
   dismiss(e: Engine) { for (const id of e.crew) { const u = this.sim.units.find(id); if (u && u.engine === e.id) { u.engine = null; u.seat = null; u.pose = 0; u.plannedAt = -1; u.next = this.sim.tick + 1; if (u.b.gone || u.side !== 'raid') continue; const p = this.sim.units.at(u); if (this.sim.nav.cell(p[0], p[2]) < 0) this.strays.push({ u, at: [p[0], p[2]], side: 0 }); } } e.crew = []; e.rate = 0; }
-  /** Nearest live engine of that side short of hands within `range` of p. */
+  /** Nearest engine with a conventional vacancy. Rams allocate weighted places as a group. */
   vacancy(side: 'raid' | 'home', p: V3, range: number, type?: 'bastion'): Engine | null {
-    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || (e.type === 'bastion') !== !!type || !e.came || e.crew.length >= e.need || this.throwing.spent(e)) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
+    let best: Engine | null = null, bd = range; for (const e of this.list) { if (!e.alive || e.side !== side || (e.type === 'bastion') !== (type === 'bastion') || e.type === 'ram' || !e.came || e.crew.length >= e.need || this.throwing.spent(e)) continue; const d = dist(this.sim.pos(e.b), p); if (d <= bd) { bd = d; best = e; } } return best;
   }
   lanes(): Lane[] { return [...this.throwing.lanes(), ...this.rolling.lanes()]; }
   /** Whether an enemy engine could still do harm. */
