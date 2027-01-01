@@ -224,8 +224,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   /** every test since this plan was opened, and what the running one is up against */
   const [runs, keepRuns] = useState<TestRun[]>(request.aside?.runs ?? []);
   const [against, face] = useState<Pick<TestRun, 'opponent' | 'key'>>();
-  const now = useMemo((): TestRun | undefined => film && against && { ...against, n: (runs.at(-1)?.n ?? 0) + 1, bp, score: scoreOf(film.rec, film.end), ...(film.helped && { helped: true }) },
-    [film?.rec, film?.end, film?.helped, against, runs, bp]);
+  const now = useMemo((): TestRun | undefined => film && against && { ...against, n: (runs.at(-1)?.n ?? 0) + 1, bp, score: scoreOf(film.rec, film.end), ...(film.helped && { helped: true }), ...(film.reset && { reset: film.reset }) },
+    [film?.rec, film?.end, film?.helped, film?.reset, against, runs, bp]);
   /** Writes down the test that is about to end. */
   function keep() {
     if (now && counts(now.score)) keepRuns([...runs, now].slice(-KEPT));
@@ -1380,7 +1380,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
                 : (cables.length ? 'Pause to cut a line. ' : '') +
                   'Rewind to inspect the motion. Edit restores your original build.'}
             </small>
-            {now && <RunCompare now={now} runs={runs} live={!finished} open={() => { test.play(false); show('runs'); }} />}
+            {now && <RunCompare now={now} runs={runs} live={!finished} village={!!supplies} open={() => { test.play(false); show('runs'); }} />}
             {failure && (
               <div className="bench-stack">
                 <button
@@ -1694,7 +1694,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               </div>
             </>
           )}
-          {panel === 'runs' && <RunList runs={runs} now={now && counts(now.score) ? now : undefined} use={rebuild} />}
+          {panel === 'runs' && <RunList runs={runs} village={!!supplies} now={now && counts(now.score) ? now : undefined} use={rebuild} />}
           {panel === 'lessons' && (
             <>
               <p>

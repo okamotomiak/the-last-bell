@@ -148,9 +148,9 @@ if (vS.x > .5 && vS.x < 1.5) {
   bool end = an[grain] > .75;
   vec3 at = vec3(0.); vec2 gx = vec2(0.), gy = vec2(0.); vec3 across = vec3(0.), along = vec3(0.); along[grain] = 1.;
   if (torn) { // split along the grain: one clean strip of a board, and no weather on it yet
-    int u = an.y > an.z ? 2 : 1; end = false; vec2 per = vec2(.55, .5);
-    at = vec3(vec2(vRel[u], vRel.x) * per + vec2(vWood.z * .381, vWood.z * .617), 1.);
-    gx = vec2(dx[u], dx.x) * per; gy = vec2(dy[u], dy.x) * per; across[u] = 1.;
+    int a = (grain + 1) % 3, b = (grain + 2) % 3, u = an[a] > an[b] ? b : a; end = false; vec2 per = vec2(.55, .5);
+    at = vec3(vec2(vRel[u], vRel[grain]) * per + vec2(vWood.z * .381, vWood.z * .617), 1.);
+    gx = vec2(dx[u], dx[grain]) * per; gy = vec2(dy[u], dy[grain]) * per; across[u] = 1.;
   } else if (kind == 0 || kind == 3) {
     int u = (grain + 1) % 3, v = (grain + 2) % 3;
     vec2 q = vec2(vRel[u], vRel[v]), qx = vec2(dx[u], dx[v]), qy = vec2(dy[u], dy[v]);
@@ -195,7 +195,8 @@ if (vS.x > .5 && vS.x < 1.5) {
   if (torn) {
     float v = woodReady ? dot(color, vec3(.3, .59, .11)) : .2;
     // fibres, finer than the picture has them
-    float fine = texture(uN, vec3(vRel.yz * 5.5, vRel.x * .22) + vWood.z * .13).r, thread = texture(uN, vec3(vRel.yz * 16., vRel.x * .5) + vWood.z * .29).r;
+    vec2 fibre = vec2(vRel[(grain + 1) % 3], vRel[(grain + 2) % 3]);
+    float fine = texture(uN, vec3(fibre * 5.5, vRel[grain] * .22) + vWood.z * .13).r, thread = texture(uN, vec3(fibre * 16., vRel[grain] * .5) + vWood.z * .29).r;
     color = mix(vec3(.33, .165, .06), vec3(.70, .44, .20), clamp(smoothstep(.05, .3, v) * .6 + (fine - .5) * .9 + .22, 0., 1.)) * (.8 + .4 * thread); woodRough = .95;
   }
   if (end && kind == 0) { float rim = length(vRel - along * vRel[grain]) / vThick; color *= 1.12 - .45 * smoothstep(.86, 1., rim); }

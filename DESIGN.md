@@ -39,7 +39,7 @@ Traps must be on open ground. Engines and rocks may sit on decks or stone.
 
 ### Breaking through player-built walls
 
-**Timber.** A 40 cm round post takes six units of cutting work. Double the diameter and an axe has four times the wood to cut. The ram and powder keg also do less direct damage on thicker timber. A sapper can collapse the ground under an intact post, and a blast can tear a footing loose before the log splits. Braces and ties outside the pit still carry weight.
+**Timber.** A 40 cm round post takes six units of cutting work. Double the diameter and an axe has four times the wood to cut. The ram and powder keg also do less direct damage on thicker timber. A sapper can collapse the ground under an intact post, and a blast can tear a footing loose before the log splits. Braces and ties outside the pit still carry weight. Boards, beams and blocks cut thicker than stock follow the same rule by the 0.7 power of their section: a block 1 m by 1 m takes about four times the work of a stock plank. Every blow with an axe or a club leaves a notch that deepens until the rest gives way.
 
 **Pulling out a post.** Raiders compare the strikes left on the log with the pulls needed to free every lashing. They pull only when it saves work. A heavy log, extra ropes or an injured arm can change the choice. Iron, chains, hinges and pulley supports rule it out. The freed timber tips under its own physics and can still block the path. A siege giant can pick it up and use it as a club. An Infernal Golem ignites wood as it strikes.
 

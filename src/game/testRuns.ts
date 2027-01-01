@@ -3,6 +3,7 @@ import type { Blueprint, V3 } from '../sim/model.ts';
 import { HZ } from '../sim/tune.ts';
 import { testLimit, type Opponent, type TestWind } from './designerTest.ts';
 import type { Recording } from './recording.ts';
+import type { ResetBill } from '../sim/trapRestoration.ts';
 
 export interface RunScore {
   raiders: number;
@@ -28,6 +29,8 @@ export interface TestRun {
   score: RunScore;
   /** the player cut a line or worked a mechanism by hand */
   helped?: boolean;
+  /** what it would cost to set the trap up again after this */
+  reset?: ResetBill;
 }
 export const KEPT = 30;
 

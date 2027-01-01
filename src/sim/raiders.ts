@@ -64,7 +64,7 @@ const DARE = 12;
 export function chopTime(b: Body, wear = b.wear) {
   const work = b.kind === 'log' ? 6 * section(b) : wallStone(b) ? 6 * stoneSection(b)
     : b.kind === 'building' ? (b.dims[1] < 1 ? 9 : 15)
-    : isRigid(b) ? 10 : b.kind === 'board' ? 4 : b.dims[0] < 0.18 ? 5 : 6;
+    : isRigid(b) ? 10 : b.kind === 'board' ? 4 * section(b) : b.dims[0] < 0.18 ? 5 : 6;
   return work * (1 - wear);
 }
 
