@@ -70,6 +70,11 @@ function breaks(o: Partial<Scenario>) {
     g.body('log', 'post', 'home', [.15, .7, .15], [x + .35, .35, 1], 0, undefined, lo); g.body('log', 'post', 'home', [.15, 1.3, .15], [x + .35, .15, 2.1], 0, (_, a) => tip(a, [1, 0, 0], -1.57), hi);
     g.body('board', 'plank', 'home', [.9, .14, .9], [x - .55, .4, 3.7], 0, undefined, lo); g.body('board', 'plank', 'home', [.9, .14, .9], [x + .65, .4, 3.7], 0, undefined, hi);
     g.body('board', 'plank', 'home', [.8, .2, .2], [x - .45, .3, 5], 0, undefined, lo); g.body('board', 'plank', 'home', [.8, .2, .2], [x + .5, .3, 5], 0, undefined, hi);
+  });
+  // the great blocks people build walls of: torn, beaten in, hewn and burnt
+  const worn: Anim = (_, a) => { a[9] = .5; }; (['bend', 'crush', 'axe', 'fire'] as const).forEach((how, i) => {
+    const x = (i - 1.5) * 6.4, tear: Tear = { how, side: 1.2 }, fresh = { parent: 'x', born: 90 };
+    g.body('board', 'plank', 'home', [2.3, 1.6, 1.5], [x - 1.55, .8, -3], 0, worn, { ...fresh, cut: [false, true], ends: [null, tear] }); g.body('board', 'plank', 'home', [2.3, 1.6, 1.5], [x + 1.45, .8, -3], 0, worn, { ...fresh, cut: [true, false], ends: [tear, null] });
   }); return g;
 }
 function engines(o: Partial<Scenario>) {
