@@ -1,8 +1,9 @@
 // What was dug under goes down into the pit, and is not left standing on ground that is no longer there.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { D } from './people.lab.ts';
+import { D, stones } from './people.lab.ts';
 import { stage } from './reinforce.lab.ts';
+import { shoulders } from '../src/sim/layout.ts';
 import type { Blueprint, V3 } from '../src/sim/model.ts';
 import { PIT } from '../src/sim/sapping.ts';
 
@@ -34,4 +35,17 @@ test('the ground about one pit does not close the next', () => {
 test('beside water the ground is left as it is, and nothing falls out of the world', () => {
   const bp = trap(.8, true), g = stage(bp, [], { moats: [{ x0: -6, x1: 6, z0: -5, z1: -3 }] } as never), h = { id: 'hole-1', at: [0, 0, 5] as V3, to: [0, 0, 0] as V3, long: 5, what: 'post-1', work: 600, open: 1, lit: 2, fill: 0, done: true, idle: 0, fell: g.s.tick + 1, by: 'sapper-1' };
   try { g.us.saps.list.push(h); g.step(300); assert.ok(g.s.bodies.every(b => b.gone || g.s.pos(b)[1] > -2)); } finally { g.free(); }
+});
+/** One sapper, all alone, before as many walls of stone as there are places given. */
+function walls(...z: number[]) { const g = stage(D('timber', z.flatMap(k => stones(3, k)), 'mortar') as Blueprint, [], { terrain: shoulders(3.3, 3, -8, 1.5), duration: 400 }), u = g.us.recruit('sapper', -1, 9); u.hp = u.maxHp = 60; return { ...g, u }; }
+for (const apart of [2.5, 6]) test(`a sapper digs again at a second wall, ${apart} m behind the first`, () => {
+  const g = walls(1, 1 - apart); try { assert.ok(!g.us.war.reach(g.u)); assert.ok(g.step(7200, () => g.us.war.reach(g.u)), g.told()); assert.ok(g.us.saps.list.length >= 2); } finally { g.free(); }
+});
+test('three walls take three tunnels, and with the way open he digs no more', () => {
+  const g = walls(1.5, -1, -3.5); try { assert.ok(g.step(10800, () => g.us.war.reach(g.u)), g.told()); const n = g.us.saps.list.length; assert.equal(n, 3); g.step(1200); assert.equal(g.us.saps.list.length, n); } finally { g.free(); }
+});
+test('beside a cliff he comes out of his hole on the ground, and not on top of the rock', () => {
+  const g = stage(D('timber', stones(3, 1), 'mortar') as Blueprint, [], { terrain: shoulders(3.3, 9, -8, 1.5), duration: 400 }), to: V3 = [-2.4, 0, 1.25], u = g.us.recruit('sapper', -2.4, 7); u.hp = u.maxHp = 60;
+  const h = { id: 'hole-1', at: [-2.4, 0, 6.2] as V3, to, long: 4.95, what: 'stone-1', work: 0, open: -1, lit: -1, fill: 0, done: false, idle: g.s.tick }; g.us.saps.list.push(h); u.mem.hole = h.id; u.mem.set = g.s.tick;
+  try { assert.ok(g.step(3000, () => u.mem.hidden), g.told()); assert.ok(g.step(3000, () => !u.mem.hidden), g.told()); assert.ok(g.us.feet(u) < .5, `he stands ${g.us.feet(u)} m up`); assert.ok(Math.abs(u.x) < 3.3); } finally { g.free(); }
 });
