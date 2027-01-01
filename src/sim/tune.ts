@@ -71,6 +71,7 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
+  | 'infernal'
   | 'steam' | 'trip'
   | /** a mage breaks a rock out of the ground, stops the stone `other` in the air, turns it aside or lets it down, and what strength he has left */ 'heave' | 'halt' | 'swerve' | 'settle' | 'might'
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
@@ -80,6 +81,8 @@ export type EvType =
 /** A winch holding a specific part, or the moving end of a trip line. */
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
+  /** Host replay cues. Throw position is the landing mark, power the occupied seats left or souls collected. */
+  infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'call' | 'stamp';
   equipped?: UnitKind;
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */

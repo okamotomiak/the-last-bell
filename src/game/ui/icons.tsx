@@ -1,3 +1,4 @@
+import { isInfernalKind } from '../../sim/roster.ts';
 import { buildPicture, categoryPicture, subjectPicture } from '../portraits.ts';
 import type { CSSProperties } from 'react';
 
@@ -65,7 +66,8 @@ const DRAWN: Record<string, string> = {
   barracks: 'M2 22V6h3v3h3V6h3v3h2V6h3v3h3V6h3v16h-7v-6h-6v6zM11 5V1h6l-2 1.5L17 4h-5v1z',
 };
 DRAWN.griffinKnight = DRAWN.harpy = DRAWN.giantEagle; DRAWN.wyvern = DRAWN.batSwarm;
-export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor" fillRule={n === 'keys' || n === 'drafts' ? 'evenodd' : undefined}><path d={DRAWN[n]} /></svg> : (
+export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => isInfernalKind(n) ?
+  <img className={`unit-icon ${className ?? ''}`} src={subjectPicture(n)!} alt="" width={size} height={size} draggable={false} /> : DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor" fillRule={n === 'keys' || n === 'drafts' ? 'evenodd' : undefined}><path d={DRAWN[n]} /></svg> : (
   <span className={`icon ${className ?? ''}`} aria-hidden style={cut(n, size)} />
 );
 // Mixed toolbars keep the usual glyphs for actions and use woodcuts for troops.

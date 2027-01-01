@@ -13,7 +13,7 @@ import { HZ, SETTLE } from '../src/sim/tune.ts';
 import { RAPIER } from './lab.ts';
 
 test('Every battlefield has one Sandbox slot, including distinct fords and frost maps', () => {
-  const all = ['yard', ...Object.keys(FORTS), ...GROUNDS.map(m => 'survival-' + m.id),
+  const all = ['yard', 'infernal', ...Object.keys(FORTS), ...GROUNDS.map(m => 'survival-' + m.id),
     ...LONG_GROUNDS.map(m => 'long-' + m.id), ...Object.keys(CAMPAIGN).map(id => 'campaign-' + id),
     ...CHALLENGES.filter(id => !Object.hasOwn(FORTS, id)).map(id => 'challenge-' + id)];
   assert.deepEqual([...LOCATIONS].sort(), all.sort());
@@ -62,7 +62,7 @@ for (const location of LOCATIONS) test(`Sandbox can save, reopen and start a sie
   assert.equal(s.id, 'sandbox');
   assert.equal(s.allowed, SCENARIOS.sandbox.allowed);
   assert.equal(s.budget, null);
-  assert.equal(s.objective, false);
+  assert.equal(s.objective, location === 'infernal');
   assert.ok(!s.convoy && !s.village && !s.goal && !s.must && !s.supply && !s.survivalWave);
   const saved = readDesign(JSON.parse(JSON.stringify({ ...s.starter, siege })), SIEGE0);
   assert.equal(saved.siege?.location ?? 'yard', location);
@@ -72,6 +72,11 @@ for (const location of LOCATIONS) test(`Sandbox can save, reopen and start a sie
   const sim = new Simulation(RAPIER, saved.bp, s);
   t.after(() => sim.free());
   for (let i = 0; i < SETTLE + HZ; i++) sim.step();
-  assert.ok(sim.units.raiders.some(u => u.type === 'footman'));
-  assert.ok(sim.engines.list.some(e => e.type === 'catapult'));
+  if (location === 'infernal') {
+    assert.ok(sim.units.raiders.some(u => u.type === 'imp'));
+    assert.equal(sim.engines.list.length, 0);
+  } else {
+    assert.ok(sim.units.raiders.some(u => u.type === 'footman'));
+    assert.ok(sim.engines.list.some(e => e.type === 'catapult'));
+  }
 });

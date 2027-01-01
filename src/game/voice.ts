@@ -153,7 +153,7 @@ export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout;
     case 'cable': return e.other ? { cue: 'leap', by: e.id } : null;
     case 'latch': return e.other?.startsWith('dornak') ? { cue: 'latch', by: e.id, line: 1 /* he is on the platform, not at the neck */ } : { cue: 'latch', by: e.id };
     case 'unlatch': return e.inferred === 'thrown' ? { cue: 'thrown', by: e.id } : null;
-    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
+    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak|infernalGolem|pitLord)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
     case 'plant': return { cue: 'fuse', by: e.id };
     case 'boot': { const by = e.inferred && events.findLast(x => x.type === 'plant' && x.tick <= e.tick)?.id; return by ? { cue: 'back', by } : null; }
     case 'blast': return { cue: 'boom', by: e.id };

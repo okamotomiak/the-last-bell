@@ -38,6 +38,6 @@ export function combatMood(nerve: number, raid: boolean, fire: boolean, captain:
 }
 
 /** Nothing sends these home. */
-export const fearless = (type: string) => ['zombie', 'zombear', 'golem', 'necromancer', 'wyvern'].includes(type);
+export const fearless = (type: string) => ['zombie', 'zombear', 'golem', 'necromancer', 'wyvern', 'infernalGolem', 'soulReaper', 'pitLord', 'gargoyle', 'cinderborn'].includes(type);
 /** The big ones: the others stand firmer beside them, and take it hard when one is killed. */
-export const large = (u: { type: string }) => ['troll', 'siegeGiant', 'golem', 'dornak', 'wyvern', 'zombear'].includes(u.type);
+export const large = (u: { type: string }) => ['troll', 'siegeGiant', 'golem', 'dornak', 'wyvern', 'zombear', 'infernalGolem', 'pitLord'].includes(u.type);

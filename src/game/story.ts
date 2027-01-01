@@ -3,7 +3,7 @@ import { BUILDS, isBuild } from '../sim/fortifications.ts';
 import { handsOf } from '../sim/belfry.ts';
 import { fellShort, goalOf, goalText, taskText } from '../sim/goals.ts';
 import { canSally } from '../sim/roster.ts';
-import { isBow, raidBodies, rolls, DORNAK_RIDERS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
+import { isBow, raidBodies, rolls, DORNAK_RIDERS, INFERNAL_RIDERS, SPEC, UNIT_SPEC, cost, label, type Blueprint, type Kind, type RaiderType, type Fighter, type Scenario, type UnitKind, type V3 } from '../sim/model.ts';
 import { DIALS, PRESETS, summarizeEvents, type RunSummary } from '../sim/simulator.ts';
 import { HZ, QP, SETTLE, STRIDE, tickOf, timeOf, type EvType, type SimEvent } from '../sim/tune.ts';
 import type { Rival } from '../sim/survival.ts';
@@ -16,6 +16,16 @@ import { realBreak, trapRead } from './trapRead.ts';
 
 export interface Who { name: string; many: string; line: string }
 export const RAIDERS: Record<Fighter, Who> = {
+  imp: { name: 'Imp', many: 'imps', line: 'A little saboteur with a pick. Guard the posts that hold up your archers.' },
+  hellhound: { name: 'Hellhound', many: 'hellhounds', line: 'Sits for one beat before it springs. Keep a fighter between it and your archers.' },
+  cinderborn: { name: 'Cinderborn', many: 'cinderborn', line: 'Rushes your walls or a knot of troops. Shoot it before the fuse burns down.' },
+  chainFiend: { name: 'Chain Fiend', many: 'chain fiends', line: 'Reels in a fighter on a hooked chain. Watch for the heel spurs digging in.' },
+  gargoyle: { name: 'Gargoyle', many: 'gargoyles', line: 'Dives over the wall at exposed archers. Give them cover.' },
+  succubus: { name: 'Succubus', many: 'succubi', line: 'Beckons a fighter and stops them attacking. Keep another fighter close.' },
+  hellsmith: { name: 'Hellsmith', many: 'hellsmiths', line: 'Breaks walls and repairs the belfry on an Infernal Golem. Bring down the smith first.' },
+  infernalGolem: { name: 'Infernal Golem', many: 'infernal golems', line: 'Hurls three Imps at occupied platforms. Break the belfry or put a roof over your archers.' },
+  soulReaper: { name: 'Soul Reaper', many: 'soul reapers', line: 'Collects souls from the fallen to heal itself. Take it down before the ranks meet.' },
+  pitLord: { name: 'Pit Lord', many: 'pit lords', line: 'Rallies the Host and swings a heavy axe. Aim your siege engines at him.' },
   knight: { name: 'Knight', many: 'knights', line: 'Closes in under plate armour and strikes hard with a longsword.' },
   pikeman: { name: 'Pikeman', many: 'pikemen', line: 'Levels a long pike at whatever comes head on. Two ranks stop a charge. Get beside them or shoot them.' },
   griffinKnight: { name: 'Griffin knight', many: 'griffin knights', line: 'Lands in the middle of your people and throws them flat, then spears whoever is still on the ground. Shoot it on the way in, and do not stand close together.' },
@@ -91,7 +101,7 @@ const STOREYS = ['', '', 'Two', 'Three', 'Four', 'Five', 'Six'];
 /** Its name, with the height of a siege tower that is taller than the first size. */
 export const engineName = (type: string, storeys?: number) => { const { name } = ENEMIES[type]; return storeys ? `${STOREYS[storeys]}-storey ${name.toLowerCase()}` : name; };
 export function coming(s: Scenario): Coming[] {
-  const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : '') }));
+  const out: Coming[] = s.groups.map(g => ({ t: g.t, icon: g.type ?? 'footman', text: countOf(g.count, RAIDERS[g.type ?? 'footman']) + (g.type === 'dornak' ? ', ' + DORNAK_RIDERS * g.count + ' riders' : g.type === 'infernalGolem' ? ', ' + INFERNAL_RIDERS * g.count + ' Imps aboard' : '') }));
   for (const e of s.engines ?? []) {
     const name = engineName(e.type, e.storeys), hands = e.crew ?? handsOf(e.type, e.storeys), crew = e.type === 'bastion' ? hands > 1 ? ', pushed by two siege giants' : ', pushed by a siege giant' : hands ? `, crew of ${hands}` : '';
     if (!e.shots?.length) { out.push({ t: e.t ?? 0, icon: e.type, text: rolls(e.type) ? `${name} starts to roll${crew}` : `${name}${crew}` }); continue; }
@@ -293,6 +303,10 @@ export function commanderOf(s: CommandIntel) {
   return { army, n, style: styleOf(s.seed, n) };
 }
 
+export const infernalLeaders: Record<Style, string> = {
+  engineer: 'The Ashwright', rider: 'The Houndmaster', butcher: 'The Red Judge', pair: 'The Twins', wary: 'The Watcher', trickster: 'The Mask',
+};
+
 const warlords: Record<Style, string> = {
   engineer: 'orc', rider: 'orc', butcher: 'troll', pair: 'orc', wary: 'troll', trickster: 'goblin',
 };
@@ -303,10 +317,10 @@ export function commandSays(s: CommandIntel, showSights = true): string[] {
   if (!commander) return intel ? [`The dead got furthest on the ${intel.side}. They have no captain, they only follow each other.`] : [];
   if (!intel && !s.scouted && !rival) return out;
   const { army, n, style } = commander;
-  const name = army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : `The ${warlords[style]} warlord`;
+  const name = army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : army === 'infernal' ? infernalLeaders[style] : `The ${warlords[style]} warlord`;
   const fresh = rival ? !rival.by : intel?.fresh, by = rival ? rival.by : fresh ? undefined : intel?.threat, saw = noticed(s.scouted);
   if (army === 'classic' && n > 1 && fresh) out.push(`${name} leads the raiders now. The last captain fell, and what they knew went with them.`);
-  out.push(`${name} ${LIKES[style]}.`);
+  out.push(army === 'infernal' && style === 'pair' ? 'The Twins put all their faith in two kinds of fighter.' : `${name} ${LIKES[style]}.`);
   if (showSights && saw.length) out.push(`Their scouts took note of ${saw.map(k => SAW[k]).join(' and ')}.`);
   if (by) out.push(`They remember what your ${LESSON[by]} did to them${rival?.side ? `, and that your ${rival.side} side held` : ''}.`);
   else if (s.scouted?.thin) out.push(`They saw less standing on your ${s.scouted.thin}.`);

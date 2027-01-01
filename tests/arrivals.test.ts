@@ -32,7 +32,7 @@ test('footmen come alone first, and then never more than one new fighter with on
 });
 
 test('nobody comes before their wave, whoever leads, and everybody new is there on it', () => {
-  for (const army of ['classic', 'fantasy'] as const) for (const long of [false, true]) for (const level of ['easy', 'normal', 'hard'] as const) for (let seed = 1; seed < 9; seed++) for (const how of [0, 1, 2]) for (let n = 1; n <= 15; n++) {
+  for (const army of ['classic', 'fantasy', 'infernal'] as const) for (const long of [false, true]) for (const level of ['easy', 'normal', 'hard'] as const) for (let seed = 1; seed < 9; seed++) for (const how of [0, 1, 2]) for (let n = 1; n <= 15; n++) {
     const here = come(army, n, long, level, seed, how), where = `${army} ${long ? 'long' : 'survival'} ${level} wave ${n}, seed ${seed}, ${how}: ${[...here]}`;
     for (const k of here) if (k !== 'crew') assert.ok(arrives(army, k as 'footman', long) <= n, `${k} early in ${where}`);
     for (const k of newcomers(army, n, long)) assert.ok(here.has(k), `${k} missing from ${where}`);
@@ -49,5 +49,5 @@ test('the player is told who is new', () => {
   assert.equal(joining('classic', 1, false), ''); assert.equal(joining('classic', 2, false), 'New among them: shield bearers and catapults');
   assert.equal(joining('zombies', 4, true), 'New among them: zombie bears'); assert.equal(joining('zombies', 5, true), '');
   assert.equal(preview({ ...newSurvival('normal', 1, 'fantasy'), wave: 6 }).joining, 'New among them: trolls');
-  for (const army of ['classic', 'fantasy'] as const) for (const k of Object.keys(ARRIVES[army])) for (const long of [false, true]) { const n = arrives(army, k as 'footman', long); if (n > 1 && n < 99) assert.match(joining(army, n, long), /^New among them: \w/); }
+  for (const army of ['classic', 'fantasy', 'infernal'] as const) for (const k of Object.keys(ARRIVES[army])) for (const long of [false, true]) { const n = arrives(army, k as 'footman', long); if (n > 1 && n < 99) assert.match(joining(army, n, long), /^New among them: \w/); }
 });
