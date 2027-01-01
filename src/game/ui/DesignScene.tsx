@@ -7,6 +7,7 @@ import { pieceQ, wirePoints } from '../../sim/model.ts';
 import { HZ } from '../../sim/tune.ts';
 import { bench } from '../designer.ts';
 import { anchorShift, alive, frameAt, indexOf, POSE, pose, ropeRelease, ropeVersions, type Recording } from '../recording.ts';
+import type { ResetBill } from '../../sim/trapRestoration.ts';
 import { Painter, pieceThing, stillThings, makeTies } from '../view/painter.ts';
 import { cableRoute, drawCable } from '../view/cableArt.ts';
 import { chainOf, linkShape } from '../view/chainArt.ts';
@@ -74,6 +75,8 @@ export interface Film {
   end: number;
   /** a line was cut or a mechanism worked by hand */
   helped?: boolean;
+  /** what it would cost by now to set the trap up again */
+  reset?: ResetBill;
   tension: Record<string, number>;
 }
 type Props = {

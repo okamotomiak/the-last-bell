@@ -6,7 +6,11 @@ import { TUNE } from './tune.ts';
 import { label } from './model.ts';
 import { rot, v } from './math.ts';
 
-export const section = (b: Body) => b.kind === 'log' ? (b.dims[0] / .2) ** 2 : 1;
+// A board, a beam or a block counts from a standard one of its kind. A great
+// block has up to 70 times that, and by all of it a wall of them would hold
+// for good, so it gains a little less than the wood there is to cut.
+export const section = (b: Body) => b.kind === 'log' ? (b.dims[0] / .2) ** 2
+  : b.kind === 'board' ? Math.max(1, b.timberSection ?? 1) ** .7 : 1;
 
 // A flame eats its way in from the surface, so time scales with radius.
 export const burnSpan = (b: Body) => b.kind === 'building' ? 62 : b.kind === 'log' ? 26 * b.dims[0] / .2 : 26;

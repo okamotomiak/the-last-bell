@@ -145,6 +145,11 @@ export class TimberArt {
   end() {
     for (const b of this.active.values()) b.end();
   }
+  /** A batch that is no more takes its bent ones with it. */
+  forget(batch: Batch) {
+    const draw = this.active.get(batch); if (!draw) return;
+    this.group.remove(draw.mesh); draw.dispose(); this.active.delete(batch);
+  }
   dispose() {
     for (const b of this.active.values()) b.dispose();
     this.active.clear();

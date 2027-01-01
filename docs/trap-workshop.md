@@ -71,5 +71,8 @@ Use a fresh browser profile for an end-to-end check. Run the swinging-log lesson
 
 Every test with raiders is scored: how many were put out of the fight, hurt or knocked down, how many wounds there were, and when the first one was out. The test panel sets the running test beside the last one and the best one. **All runs** lists them with what changed in the build, and any earlier build can be put back on the bench. Undo reverses that.
 
+Each run also has a **Reset cost**: what a siege would charge after that fight to set the trap up again. **Likely reset cost** is the average over the tests of the same build, whoever the enemy was, with the parts that make it up and how often each was lost. The Long Siege shows it in goods.
+
 - `src/game/testRuns.ts` does the scoring from the recording. Only runs with the same enemy, start, path and wind are compared.
+- `DesignTest` prices the reset with `assessTraps`, the same bill Survival and the Long Siege use, twice a second and at the end. Only the design is billed, never the yard around it. `src/game/resetCost.ts` turns the bills into the likely cost. A test worked by hand does not count, nor one in which the trap did nothing, unless it is the only one.
 - Runs last as long as the plan stays open. Opening another plan, or leaving the designer, clears them.
