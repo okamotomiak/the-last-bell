@@ -15,6 +15,7 @@ import { TrapResets } from './TrapResets.tsx';
 import { NewRaiders } from './WaveBadges.tsx';
 import { WaveWarning } from './WaveWarning.tsx';
 import { risenText } from '../../sim/veterans.ts';
+import { Remark } from './Taunt.tsx';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -90,6 +91,7 @@ export function Between() {
     <>
       <h2>Before wave {sv.wave}</h2>
       <WaveWarning key={sv.wave} warning={warning} weather={weather} waveKey={`${sv.seed}-${sv.army}-${sv.wave}`}/>
+      <Remark />
       {locked && <p className="warning">Resume this wave with your current castle.</p>}
       {sv.practice && <p className="warm">Practice · No high scores</p>}
       <Unlocks wave={sv.wave} />

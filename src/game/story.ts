@@ -297,13 +297,15 @@ const warlords: Record<Style, string> = {
   engineer: 'orc', rider: 'orc', butcher: 'troll', pair: 'orc', wary: 'troll', trickster: 'goblin',
 };
 
+/** What the player calls a commander. */
+export const titleOf = ({ army, n, style }: { army: Army; n: number; style: Style }) => army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : `The ${warlords[style]} warlord`;
+
 /** What the player hears of the raiders' plans: who leads, what their scouts looked at and what they remember. Never whom they bring. */
 export function commandSays(s: CommandIntel, showSights = true): string[] {
   const commander = commanderOf(s), { intel, rival } = s, out: string[] = [];
   if (!commander) return intel ? [`The dead got furthest on the ${intel.side}. They have no captain, they only follow each other.`] : [];
   if (!intel && !s.scouted && !rival) return out;
-  const { army, n, style } = commander;
-  const name = army === 'classic' ? `Captain ${humanName({ id: `captain-${n}` })}` : `The ${warlords[style]} warlord`;
+  const { army, n, style } = commander, name = titleOf(commander);
   const fresh = rival ? !rival.by : intel?.fresh, by = rival ? rival.by : fresh ? undefined : intel?.threat, saw = noticed(s.scouted);
   if (army === 'classic' && n > 1 && fresh) out.push(`${name} leads the raiders now. The last captain fell, and what they knew went with them.`);
   out.push(`${name} ${LIKES[style]}.`);

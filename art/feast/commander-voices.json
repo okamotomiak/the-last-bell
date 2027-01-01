@@ -1,0 +1,14 @@
+[
+  {"commander": "classic-engineer", "name": "Victor - The Cunning Villain - Posh British Character", "voice_id": "ttNi9wVM8M97tsxE7PFZ", "generation_ids": ["q5IxcNIM83xN03RLy427"]},
+  {"commander": "classic-rider", "name": "Harry - Fierce Warrior", "voice_id": "SOYHLrjzK2X1ezoPC6cr", "generation_ids": ["V9TVt30KVrBO2n7nDbNY"]},
+  {"commander": "classic-butcher", "name": "Bjorn The Viking", "voice_id": "ljo9gAlSqKOvF6D8sOsX", "generation_ids": ["wnVc8cunnBkjV9nGIGU5"]},
+  {"commander": "classic-pair", "name": "Medraut - Theatrical Villain & Sardonic Sovereign", "voice_id": "dG7SBJDxDoZkQUrwvqrD", "generation_ids": ["1rOFNU4SHoKW36uhyQHz"]},
+  {"commander": "classic-wary", "name": "Silas - Weathered Villain", "voice_id": "WzVKtqQpTUUQ2JNx8YxI", "generation_ids": ["uB6d5fCbIgZXhRKxPiKl"]},
+  {"commander": "classic-trickster", "name": "Reginald - Intense Villian", "voice_id": "QUOYMor9zfZEmffKPlfx", "generation_ids": ["Lbc2Gi332qebJvkjDaIX"]},
+  {"commander": "fantasy-engineer", "name": "Bloodgrin VF - Evil, Demonic Villain", "voice_id": "KTAbPR4QFlhaTpde6md8", "generation_ids": ["9CRXsllCOcpRjAWSkozB"]},
+  {"commander": "fantasy-rider", "name": "Villain - harsh, abrasive, and volatile", "voice_id": "TDTTIZEngvvWARkECefs", "generation_ids": ["AoYbUeoRH1KfPX3mOlM3"]},
+  {"commander": "fantasy-butcher", "name": "Ancient Beast - Monster and Villain", "voice_id": "C6J5avpvCt5D3XfSKeaC", "generation_ids": ["CKC4pqjAbvMJas149FYy", "RUZ6gpqGX5IOl25kyZ5P"]},
+  {"commander": "fantasy-pair", "name": "Branok - Evil and Villainous", "voice_id": "Vs5CmVCVJwW4odQS2pVf", "generation_ids": ["Mm8QTrRBH5DRmIAH6RCo"]},
+  {"commander": "fantasy-wary", "name": "Azgar - Indimidating Orc Troll", "voice_id": "3VkFsBHdRPqWKsitgYhJ", "generation_ids": ["v2pZCp6JIS9AKhK7aFcE"]},
+  {"commander": "fantasy-trickster", "name": "Nib - Mischievous Goblin", "voice_id": "orASQhpwBqekbsFnmI9m", "generation_ids": ["yGJ8mV9ITtuFQhLpeq8k"]}
+]
