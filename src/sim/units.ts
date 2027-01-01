@@ -48,7 +48,7 @@ import { fearless, large } from './morale.ts';
 import { airBefore, dazed, flock, flyer, hunting } from './air.ts';
 import { evade, mounted, mountUp, rein, rides, ridingIn, saddles } from './saddle.ts';
 import { loaded, scorched } from './demolition.ts';
-import { awaited, irregularsBefore, jarred, putDownForBell, shard, unseen } from './irregulars.ts';
+import { awaited, irregularsBefore, jarred, putDownLoad, shard, unseen } from './irregulars.ts';
 import { Saps } from './sapping.ts';
 import { points } from './pikes.ts';
 import { baseSpeed, bodyShape, brawny, FOLK, hulk, isMount, isRaiderKind, unitMass } from './roster.ts';
@@ -594,6 +594,8 @@ export class Units {
     if (u.state === state && u.reason === reason && !route) return; u.state = state; u.reason = reason; let pts: number[] | null = null; const n = this.sim.nav;
     if (route) { pts = []; for (let i = u.pi; i < u.path.length; i += i + 3 < u.path.length ? 3 : 1) { const c = u.path[i]; pts.push(n.x(c), n.height[c] + 0.08, n.z(c)); } }
     this.sim.note({ tick: this.sim.tick, id: u.id, state, reason, route: pts, ...(patient && { patient }),
+      ...(typeof u.mem.ramCall === 'string' && state === 'seek' ? { engine: u.mem.ramCall } :
+        u.engine && u.pose === ANIM.push ? { engine: u.engine } : {}),
       ...(state === 'work' && u.pose === ANIM.work && typeof u.mem.at === 'string' ? {site: u.mem.at} : state === 'repair' && u.pose === ANIM.repair && typeof u.mem.mends === 'string' ? {site: u.mem.mends} : u.mem.hauls && typeof u.mem.piece === 'string' ? {site: u.mem.piece} : {}) });
   }
   /** Sends someone somewhere. Replans at once when the goal moved. */
@@ -1456,7 +1458,7 @@ export class Units {
       // Only put down a weapon if he could really take the bell. A
       // contested or obstructed approach can still call for a fight.
       if (u.type === 'siegeGiant') {
-        if (putDownForBell(this, u)) return true;
+        if (putDownLoad(this, u)) return true;
         // He can reach the rope from here. Don't keep walking his old
         // route into the roof while he pulls, or turn back towards the load.
         this.root(u); u.face = B;
@@ -1515,5 +1517,6 @@ export class Units {
   }
   /** Every raider has come, and none is left who could still win. */
   done() { return this.sim.tick > this.lastWave && (this.sim.s.id !== 'survival' || this.sim.s.groups.every((g,i) => this.admittedByGroup[i] === g.count)) && this.spawned > 0 && this.list.every(u => u.side === 'home' || u.b.gone || u.state === 'down' || u.state === 'retreat'); }
-  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, ...(u.equipment && {equipment:u.equipment}), wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
+  /** Whoever was sent out past the edge of the yard is back where he started by the next wave. */
+  survivors(): Unit[] { const orig = new Map((this.sim.bp.units ?? []).map(u => [u.id, u])); return this.home.filter(u => !u.b.gone && u.state !== 'down' && !u.mem.raised && !u.mem.called && !u.mem.flock).map(u => ({ ...orig.get(u.id)!, ...(u.equipment && {equipment:u.equipment}), wind: this.sim.realm && tires(u) && u.stamina < .95 ? +u.stamina.toFixed(2) : undefined, ...(u.career && {career: structuredClone(u.career)}), ...(u.type === 'villager' ? { x: +u.x.toFixed(2), z: +u.z.toFixed(2) } : u.mem.moved && this.sim.nav.cell(u.home[0], u.home[2]) >= 0 ? { x: u.home[0], y: u.home[1], z: u.home[2], ...(u.mem.form != null ? { yaw: +(wrap(Number(u.mem.form)) * 180 / Math.PI).toFixed(1) } : null) } : null), hp: u.hp, wounds: u.wounds.length ? u.wounds : undefined, ...(u.mem.held ? { held: u.mem.held as number } : {}) })); }
 }

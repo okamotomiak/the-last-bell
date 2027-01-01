@@ -2,9 +2,10 @@
 // the rider is the one who thinks and gives it somewhere to go. Either can be lost without the other. Also the two calls for help, the horn and the eagle.
 import { DRIVE, jar, tire, weary } from './wind.ts';
 import { chased } from './chase.ts';
+import type { Engine } from './engines.ts';
 import { LEVELS } from './nav.ts';
 import { isBow, label, type V3 } from './model.ts';
-import { ANIM, HZ } from './tune.ts';
+import { ANIM, CAMP, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
 import { isMount } from './roster.ts';
 import { down, far, footing, hunting, soar } from './air.ts';
@@ -46,8 +47,15 @@ export function saddles(us: Units) {
 }
 /** Down off its back, on whichever side there is room. */
 function dismount(us: Units, u: Person, m: Person) { const S = us.sim; let at: V3 | null = null; for (const s of [1, -1]) for (const d of [.75, 1]) { const x = u.x + Math.cos(m.yaw) * s * d, z = u.z - Math.sin(m.yaw) * s * d, y = footing(us, u, x, z, us.feet(m) + 1.4, .3, .5); if (y !== null && !at) at = [x, y, z]; } if (!at) return false; u.b.rb.setTranslation({ x: at[0], y: at[1] + u.hh + u.r + .03, z: at[2] }, true); land(us, u); us.note(u, u.side === 'home' ? 'guard' : 'seek', 'Down from the saddle'); m.mem.rider = null; S.emit('recover', u.id, `${label(u.id)} got down`, at); return true; }
-const send = (us: Units, m: Person, x: number, z: number, r: number, why: string) => us.go(m, { x, z, r, why }, { links: false, ...(m.side === 'home' ? { map: us.sim.nav.homeDanger, fear: .2 } : {}) });
-const halt = (us: Units, m: Person) => { us.go(m, { x: m.x, z: m.z, r: 1, why: 'Standing' }, { links: false }); us.root(m); };
+/** Inside the yard, or in the camp behind it. */
+const lands = (us: Units, x: number, z: number) => { const Y = us.sim.s.yard; return us.sim.nav.cell(x, z) >= 0 || (x > Y.x0 + .6 && x < Y.x1 - .6 && z > Y.z1 - .5 && z < Y.z1 + CAMP); };
+/** Out there, or on the way in or out, it or a horse of ours goes straight for where it is going. */
+const astray = (us: Units, m: Person, x = m.x, z = m.z) => (m.type === 'griffin' || m.side === 'home') && (us.sim.nav.cell(m.x, m.z) < 0 || us.sim.nav.cell(x, z) < 0);
+const send = (us: Units, m: Person, x: number, z: number, r: number, why: string) => {
+  if (astray(us, m, x, z)) { const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz), k = Math.min(1, Math.max(0, d - r) / (d || 1)); if (m.goal) us.go(m, null); m.seat = d > r && lands(us, m.x + dx * k, m.z + dz * k) ? [m.x + dx / d * Math.min(1, d - r), m.y, m.z + dz / d * Math.min(1, d - r)] : null; return; }
+  us.go(m, { x, z, r, why }, { links: false, ...(m.side === 'home' ? { map: us.sim.nav.homeDanger, fear: .2 } : {}) });
+};
+const halt = (us: Units, m: Person) => { if (astray(us, m)) { m.seat = null; if (m.goal) us.go(m, null); us.root(m); return; } us.go(m, { x: m.x, z: m.z, r: 1, why: 'Standing' }, { links: false }); us.root(m); };
 const enemies = (us: Units, u: Person) => us.list.filter(o => o.side !== u.side && able(o) && o.state !== 'retreat' && !o.mem.hidden && !o.b.animal && !isMount(o.type));
 
 /** The mount itself. With nobody in the saddle it runs, or flies, away. */
@@ -132,7 +140,7 @@ function open(us: Units, m: Person, x: number, z: number) { const n = us.sim.nav
 const rams = (us: Units, u: Person, m: Person, o: Person, harm: number, why: string) => o.mem.ride ? us.hurt(o, harm, u.id, why, 'cut') : bowl(us, u, m, o, harm, why);
 /** Rides at them, on through them, clear of them, and round for the next run. Whoever is hemmed in fights where they stand until there is a gap to ride out through. */
 function charge(us: Units, u: Person, m: Person) {
-  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; const all = enemies(us, u), comp = us.war.at(m), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o));
+  const S = us.sim, t = S.tick, w = u.mem, Y = S.s.yard; w.born ??= t; m.mem.out = 0; if (m.side === 'home') m.seat = null; const all = enemies(us, u), comp = us.war.at(m), rest = us.list.filter(o => o !== m && isMount(o.type) && o.side === m.side && able(o));
   // whoever can be got at before anyone who cannot, and not all at the same one
   const taken = (o: Person) => far(o, u) + 2 * us.list.filter(k => k !== u && k.type === u.type && able(k) && k.mem.foe === o.id).length + (S.nav.cell(m.x, m.z) >= 0 && S.nav.cell(o.x, o.z) >= 0 && us.war.ground(o.x, o.z, us.feet(o)) !== comp ? 60 : 0), prey = quarries(us, u, all);
   // somebody at the bell cannot wait for a run-up: the three nearest go for him where he stands, and stay on him
@@ -218,9 +226,9 @@ function swoop(us: Units, u: Person, g: Person, all: Person[]): boolean {
   for (const [o] of up.map(o => [o, s(o)] as const).sort((a, b) => b[1] - a[1]).slice(0, 6)) { if (others.some(k => Math.hypot(+k.mem.fx! - o.x, +k.mem.fz! - o.z) < 3)) continue; const at = over(us, g, o); if (!at) continue; [u.mem.fx, u.mem.fy, u.mem.fz] = at; u.mem.hunts = o.id; u.mem.back = 0; return true; } return false;
 }
 /** The ground they will be on when it gets there, or right beside that. */
-function over(us: Units, g: Person, o: Person): V3 | null { const k = Math.min(2.5, far(o, g) / 6 + (g.mem.ride ? .1 : .7)), y = us.feet(o); for (const lead of [k, 0]) for (const [a, b] of [[0, 0], [0, 1.1], [1.1, 0], [-1.1, 0], [0, -1.1]]) { const x = o.x + o.vx * lead + a, z = o.z + o.vz * lead + b, h = us.sim.nav.cell(x, z) < 0 ? null : footing(us, g, x, z, y + 1); if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
+function over(us: Units, g: Person, o: Person): V3 | null { const k = Math.min(2.5, far(o, g) / 6 + (g.mem.ride ? .1 : .7)), y = us.feet(o); for (const lead of [k, 0]) for (const [a, b] of [[0, 0], [0, 1.1], [1.1, 0], [-1.1, 0], [0, -1.1]]) { const x = o.x + o.vx * lead + a, z = o.z + o.vz * lead + b, h = lands(us, x, z) ? footing(us, g, x, z, y + 1) : null; if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
 /** Somewhere to land a few steps from one too big to land on. */
-function near(us: Units, g: Person, o: Person): V3 | null { const y = us.feet(o), a0 = Math.atan2(g.x - o.x, g.z - o.z); for (const r of [3.6, 5]) for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, h = us.sim.nav.cell(x, z) < 0 ? null : footing(us, g, x, z, y + 1); if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
+function near(us: Units, g: Person, o: Person): V3 | null { const y = us.feet(o), a0 = Math.atan2(g.x - o.x, g.z - o.z); for (const r of [3.6, 5]) for (let k = 0; k < 12; k++) { const a = a0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6, x = o.x + Math.sin(a) * r, z = o.z + Math.cos(a) * r, h = lands(us, x, z) ? footing(us, g, x, z, y + 1) : null; if (h !== null && Math.abs(h - y) < 1) return [x, h, z]; } return null; }
 /** It stands with them on its right hand, where the spear is clear of its own neck, and comes round to that. */
 const flanks = (us: Units, g: Person, f: Person) => { halt(us, g); const by = wrap(Math.atan2(f.x - g.x, f.z - g.z) + .6 - g.yaw); if (Math.abs(by) > .12) g.yaw = wrap(g.yaw + clamp(by, -.03, .03)); };
 /** Down among them, then round those who lie there with the spear, and up again when it has its breath back. What it cannot throw down it leaves alone, unless told `heavy`.
@@ -234,11 +242,11 @@ function prowl(us: Units, u: Person, g: Person, near: (o: Person) => boolean, he
   if (!walks) return false; send(us, g, walks.x, walks.z, 1.6, 'Closing in'); g.slow = 1.6; u.yaw += wrap(g.yaw - u.yaw) * .14; us.note(u, 'fight', `Riding at ${us.name(walks)}`); return true;
 }
 function griffin(us: Units, u: Person, g: Person) {
-  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride;
+  const S = us.sim, t = S.tick, w = u.mem; w.born ??= t; w.sated ??= t; u.pose = SEATED.ride; g.seat = null;
   if (w.order) w.passing = 0;
   if (w.order) { // sent somewhere, from the ground or in the middle of a flight: the nearest place to it with room to land that no other rider is making for
     w.order = 0; const x = +w.ox!, z = +w.oz!; let at: V3 | undefined;
-    for (const r of [0, .8, 1.6, 2.4]) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, y = footing(us, g, px, pz, +w.oy! + 1); if (y !== null && Math.abs(y - +w.oy!) < 1 && S.nav.cell(px, pz) >= 0 && !us.list.some(o => o !== u && o.type === u.type && able(o) && o.mem.fx != null && Math.hypot(+o.mem.fx - px, +o.mem.fz! - pz) < 2)) at = [px, y, pz]; }
+    for (const r of [0, .8, 1.6, 2.4]) for (let k = 0; k < (r ? 12 : 1) && !at; k++) { const px = x + Math.sin(k * Math.PI / 6) * r, pz = z + Math.cos(k * Math.PI / 6) * r, y = footing(us, g, px, pz, +w.oy! + 1); if (y !== null && Math.abs(y - +w.oy!) < 1 && lands(us, px, pz) && !us.list.some(o => o !== u && o.type === u.type && able(o) && o.mem.fx != null && Math.hypot(+o.mem.fx - px, +o.mem.fz! - pz) < 2)) at = [px, y, pz]; }
     if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.hunts = null; w.sent = w.ordered = 1; us.quit(u); } else S.emit('noway', u.id, 'No room for the griffin to land there', [x, +w.oy!, z]);
   }
   if (w.fx !== undefined && w.fx !== null) {
@@ -253,9 +261,10 @@ function griffin(us: Units, u: Person, g: Person) {
     const B = us.objective(u); if (t - Number(w.born) > 60 && t >= Number(w.retry ?? 0)) { w.retry = t + 90; for (const r of [3.4, 4.6, 6]) for (let k = 0; k < 10; k++) { const x = B[0] + Math.sin(k * .628) * r, z = B[2] + Math.cos(k * .628) * r, y = footing(us, g, x, z, 3); if (y !== null && y < .5 && S.nav.cell(x, z) >= 0) { [w.fx, w.fy, w.fz] = [x, y, z]; return; } } } halt(us, g); spear(us, u, g, marks(us, u, () => true)); return;
   }
   const high = us.feet(g) > 1.2 && (!S.nav.tall || us.war.at(g) !== us.war.home), back = called(us, u);
-  const own = t > 100 ? chased(us, u)?.person : undefined;
-  if (own) { // told to go for one of them, wherever it is
-    if (prowl(us, u, g, o => o === own, true)) return;
+  // told to go for one of them, wherever it is. Shown an engine, it goes for the people who work it
+  const mark = t > 100 ? chased(us, u) : null, hands = mark?.engine ? marks(us, u, atWork(us, mark.engine)) : null, own = mark?.person ?? hands?.sort((a, b) => far(a, g) - far(b, g))[0]; if (hands && !own) w.attack = null;
+  if (own) {
+    if (prowl(us, u, g, hands ? o => hands.includes(o) : o => o === own, true)) return;
     if (t >= Number(w.retry ?? 0) && far(own, g) > 6) { w.retry = t + 30; const at = near(us, g, own); if (at) { [w.fx, w.fy, w.fz] = at; w.back = 0; w.hunts = null; w.passing = 1; return; } }
     halt(us, g); us.note(u, 'fight', `Going after ${us.name(own)}`); return;
   }
@@ -267,8 +276,10 @@ function griffin(us: Units, u: Person, g: Person) {
   if (!back && t >= Number(w.retry ?? 0) && (d > 7 || Math.abs(hy - us.feet(g)) > 1)) { w.retry = t + 60; if (footing(us, g, hx, hz, hy + 1) !== null) { [w.fx, w.fy, w.fz] = u.home; w.back = 2; return; } }
   if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); } else if (d > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Looking for raiders'); }
 }
+/** The crew of an engine, and whoever else is right beside it. */
+const atWork = (us: Units, e: Engine) => { const p = us.sim.pos(e.b); return (o: Person) => e.crew.includes(o.id) || Math.hypot(o.x - p[0], o.z - p[2]) < 4; };
 /** Whom a castle's griffin goes for: anybody who comes near its post, whoever it is shown, nearly anybody on the order to sally, and only those at the bell once told to fall back. A raider's goes for everyone. */
-function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; if (u.mem.attack) return (o: Person) => o.id === u.mem.attack; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : u.mem.held ? SPEAR.reach : us.sim.orders.sally ? HUNT.sally : HUNT.post; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
+function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; if (u.mem.attack) { const e = us.sim.engines.find(u.mem.attack as string); return e ? atWork(us, e) : (o: Person) => o.id === u.mem.attack; } const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : u.mem.held ? SPEAR.reach : us.sim.orders.sally ? HUNT.sally : HUNT.post; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
 
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {

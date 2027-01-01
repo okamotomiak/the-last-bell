@@ -7,6 +7,7 @@ import { isPiece, isWooden, type Body, type Link, type Simulation } from './sim.
 import type { FastenKind } from './model.ts';
 import { able, type Person, type Units } from './units.ts';
 import { called, job, post, walk, guardApproach } from './duty.ts';
+import { inCamp, marchOut, venture } from './camp.ts';
 import { ahead, chased, keepUp, told, wayTo } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isMount, isRaiderKind } from './roster.ts';
@@ -64,6 +65,7 @@ export function defenderBrain(us: Units, u: Person) {
   if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (!isBow(u.type) && sawRope(us, u)) return;
   if (due) { if (!us.high(u) && !(u.mem.job === 'mend' && works.get(u)?.kind === 'douse') && !trusts(us, u) && us.war.dodge(u)) return; if (u.state === 'dodge') { u.mem.job = ''; u.state = 'guard'; u.reason = ''; } } if (u.state === 'dodge') return;
+  if (venture(us, u, due)) return;
   if (us.saps.delve(u)) return;
   if (S.realm?.rescue.think(S.realm, u)) return;
   // whoever fights an engine by hand goes at it as a guard does
@@ -118,7 +120,7 @@ export function march(us: Units, ids: string[], x: number, y: number, z: number,
   // a griffin needs no stairs: it goes wherever there is room to land
   const fly = who.filter(u => u.type === 'griffinKnight' && mountOf(us, u)); for (const u of who) { u.mem.attack = null; u.mem.held = 0; u.mem.fight = fight ? 1 : 0; u.mem.run = run ? 1 : 0; } for (const u of fly) { u.mem.order = 1; u.mem.ox = x; u.mem.oy = y; u.mem.oz = z; }
   if (fly.length) { who = who.filter(u => !fly.includes(u)); if (!who.length) return; }
-  if (at < 0) return no('Nobody can stand there');
+  if (at < 0) { if (!inCamp(us, x, z)) return no('Nobody can stand there'); if (!marchOut(us, who, x, z)) no('No way out there'); return; }
   const hole = quiet || form ? null : us.saps.at(x, z); for (const u of who) { u.mem.into = hole?.id ?? null; u.mem.shun = null; } // pointed at a hole: down it
   // where no stairs lead a dwarf goes by cable
   for (const u of who) if (u.type === 'demolitionist') u.mem.prey = u.mem.postx = null;

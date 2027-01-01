@@ -256,7 +256,7 @@ Scouts look at the castle when a raid ends; the commander scores everything they
 | trebuchet | 260-420 kg stone, very high arc, long range | 16 s |
 | ballista | 18 kg bolt at 38 m/s, flat. Can split thin timber or lodge in thick timber. Speed and angle matter | 6 s |
 | volley | Ten light bolts at people, flat, in 0.6 s. Knocks down and pins | 15 s |
-| ram | 4 crew. Prefers gates, then weaker wall sections. Swings every 2 s and widens the gap | |
+| ram | Starts with 4 crew. Infantry and orcs count as 1, trolls 2, empty-handed siege giants 4. Needs 2 to roll. At 4 it swings every 2 s at full force. Captains rally replacements. Spare shield bearers screen against arrows | |
 | tower | Siege tower of 2 to 4 storeys, 4, 6 or 8 crew, rolls to a wall, drops a ramp at the top. Walls of 2 to 7.5 m | |
 | bastion | Stone siege tower of the Fantasy army, 3 to 6 storeys, pushed by one siege giant or two, six orc archers inside, ramp for walls of 2 to 11 m | |
 Scripted shots (`engine.shots`) keep puzzle challenges repeatable. Without shots an engine aims for itself with `aim` (`habit` in `model.ts` when a mission sets none), seeded scatter that tightens as it ranges in, and wind correction. Engines stop when their crew is gone (nearby raiders may take over), when wrecked by impact, fire or a sally, or when their footing fails. A wrecked engine falls apart into logs.

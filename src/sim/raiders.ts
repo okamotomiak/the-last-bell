@@ -1,14 +1,15 @@
 // What raiders decide to do. See "Raider thinking" in DESIGN.md.
 // War holds what the whole band knows: where the bell can be reached from, who can see what, where stones will land, and the breach they agreed on.
 import { hitStone, resistance, stoneSection, wallStone } from './stoneBreach.ts';
-import { haul, pullPlan, section } from './timberBreach.ts';
+import { MOVE, SWING } from './engine-roll.ts';
+import { haul, pullPlan, ramWear, section } from './timberBreach.ts';
 import { WRECK } from './infernalStats.ts';
 import { ROCK } from './craft.ts';
 import { findPassages, tryCrawl, type Passage } from './crawling.ts';
 import { told } from './chase.ts';
 import { strike, raiderStrike } from './melee.ts';
 import { isBlade, isBow, isPlated, label, rolls, surfaceAt, type V3 } from './model.ts';
-import { arr, hash, rot, v } from './math.ts';
+import { clamp, arr, hash, rot, v } from './math.ts';
 import { railPose } from './railCrossing.ts';
 import { shelter, shows } from './cover.ts';
 import { CELL, LEVELS, type NavLink } from './nav.ts';
@@ -32,6 +33,7 @@ import { awaken, clear, golemBrain, lies, SKIRT } from './golem.ts';
 import { dornakBrain, ride } from './dornak.ts';
 import { ridden } from './neck.ts';
 import { tossing } from './fuse.ts';
+import { recoverRams, answerRamCall } from './ramCrew.ts';
 import { gallery, takesOver } from './bastion.ts';
 import { HOT } from './fire.ts';
 import { GOODS } from './village.ts';
@@ -84,6 +86,21 @@ export function breachForce(u: Person, b: Body) {
   return (u.type === 'siegeGiant' ? 6.6 : WRECK[u.type] ?? 3.8) * scale;
 }
 
+const chopTicks = (u: Person) => u.type === 'siegeGiant' ? armed(u) ? SMASH : POUND : cutsStone(u) ? 92 : 54;
+
+// Compare the quickest hand breach (including pulling lashings) to walking
+// back, rolling the ram into contact and swinging with the available crew.
+export function quickerByRam(S: Simulation, u: Person, b: Body, target: Body, walk: number, roll: number, rate: number) {
+  const force = breachForce(u, b) * S.T.chopRate;
+  const cuts = wallStone(b) ? resistance(S, b, force / 6).work * 6 : chopTime(b);
+  const blows = opening(S, u, b)?.blows ?? Math.ceil(cuts / force);
+  const byHand = blows * chopTicks(u) / HZ;
+  const impact = wallStone(target) ? .14 : isRigid(target) ? .145 / S.T.woodStrength : ramWear(target) / S.T.woodStrength;
+  const left = wallStone(target) ? resistance(S, target, impact * rate).work : 1 - target.wear;
+  const swings = Math.ceil(left / (impact * rate));
+  return walk / 1.6 + (roll / MOVE.ram.speed + swings * SWING) / rate < byHand;
+}
+
 function opening(S: Simulation, u: Person, b: Body) {
   const hits = Math.ceil(chopTime(b) / (breachForce(u, b) * S.T.chopRate) - 1e-12);
   return pullPlan(S, u, b, hits, fist(u));
@@ -115,6 +132,7 @@ export class War {
     const crowd = this.us.list.length; if (crowd !== this.crowd) { this.crowd = crowd; this.planAt = Math.min(this.planAt, t - 170); }
     if (t - this.planAt > 180) { this.planAt = t; this.relent(); this.replan(); }
     if (S.nav.heedless && t % 60 === 0 && !this.us.list.some(u => u.side === 'raid' && able(u) && u.state !== 'retreat')) { S.nav.heedless = false; S.later(() => S.refresh()); } // the next lot looks for a way of its own
+    if (t % 24 === 7) recoverRams(this.us);
     for (const u of this.us.list) if (u.engine && able(u)) this.man(u);
   }
   captain() { return this.us.list.find(u => u.side === 'raid' && u.type === 'captain' && able(u) && u.state !== 'retreat' && u.state !== 'hesitate' && u.state !== 'regroup'); }
@@ -169,7 +187,10 @@ export class War {
     return (this.size[comp] ?? 0) * CELL * CELL / EACH - (this.held.get(comp) ?? 0);
   }
   /** The connected ground somebody is on. */
-  at(u: Person) { const n = this.sim.nav, c = n.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2); return c < 0 ? 0 : this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
+  at(u: Person) { const n = this.sim.nav, c = n.stand(u.x, u.z, u.y - u.hh - u.r, +(u.mem.parked ?? 0) > 2), Y = this.sim.s.yard;
+    // one of ours behind the yard can go wherever the ground at its edge leads
+    if (c < 0 && u.side === 'home' && u.z > Y.z1 - .5) return this.ground(clamp(u.x, Y.x0 + 1, Y.x1 - 1), Y.z1 - .6);
+    return c < 0 ? 0 : this.comp[c] || this.comp[n.nearestFree(c, 1)]; }
   reach(u: Person) { const n = this.sim.nav, c = this.us.cell(u), o = this.open[u.size]; return c >= 0 && (!!o[c] || (!!n.blocked[u.size][c] && !!o[n.nearestFree(c, u.size)])); }
   /** How many archers can see this cell. */
   seen(c: number) { let b = this.sight[this.tile[c]], k = 0; while (b) { b &= b - 1; k++; } return k; }
@@ -415,6 +436,7 @@ export function raiderBrain(us: Units, u: Person) {
     return;
   }
   if (u.type === 'pikeman' && us.foe(u, 7, o => o.state !== 'retreat' && !us.perched(o) && (Math.hypot(o.x - u.x, o.z - u.z) < 1.3 || covers(us, u, o, 2.5)))) { us.go(u, { x: u.x, z: u.z, r: .5, why: 'Holding the pike' }); u.mem.job = 'pike'; us.root(u); return pikeBrain(us, u); }
+  if (u.mem.ramCall && answerRamCall(us, u)) return;
   if (takesOver(us, u)) return; if (irregular(us, u)) return; if (u.mem.job === 'own') u.mem.job = '';
   if (u.sweep) return sweep(us, u); if (us.testudos.hold(u)) return;
   if ((S.tick + u.i) % 6 === 0 || u.mem.job === undefined) think(us, W, u); act(us, W, u);
@@ -800,7 +822,7 @@ function act(us: Units, W: War, u: Person) {
     /** Low on a standing post, high on a hanging one. */
     const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : 0.3, u.z]); };
     us.root(u);
-    const every = giant ? club ? SMASH : POUND : big ? 92 : 54;
+    const every = chopTicks(u);
     if (pry(us, u, b, q, every)) return;
     const action = giant ? club ? 'clubbing' : 'pounding on' : big ? 'smashing' : 'chopping';
     if (u.mem.on !== b.id || u.mem.prying) {

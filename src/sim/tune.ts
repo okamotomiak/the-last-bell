@@ -2,6 +2,8 @@
 import { SPEC, type EngineType, type Fastening, type FastenKind, type Kind, type Piece, type RaiderType, type Unit, type UnitKind, type V3 } from './model.ts';
 
 export const HZ = 60, SETTLE = 90, SAMPLE = 3, AFTERMATH = 240;
+/** Trebuchets and their crews stand behind the edge of the yard, where there are no ways to plan. A griffin comes down there as well, as far back as this. */
+export const CAMP = 13;
 export const timeOf = (tick: number) => (tick - SETTLE) / HZ;
 export const tickOf = (t: number) => Math.round(t * HZ) + SETTLE;
 
@@ -133,7 +135,7 @@ export type AgentState =
   | 'seek' | 'wait' | 'capture' | 'fallen' | 'recovering' | 'hesitate' | 'regroup' | 'retreat' | 'breach' | 'muster' | 'ladder' | 'climb' | 'push' | 'crew' | 'fight' | 'shoot' | 'down'
   | 'guard' | 'sally' | 'repair' | 'return' | 'dodge' | 'work' | 'hide';
 /** What one person is doing and why. route is flat x,y,z. */
-export interface AgentNote { patient?: string; site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
+export interface AgentNote { engine?: string; patient?: string; site?: string; tick: number; id: string; state: AgentState; reason: string; route: number[] | null }
 /** A loaded or aimed engine: where the next shot should land. Shown to the player and avoided by raiders. */
 export interface AimNote { tick: number; id: string; fireAt: number; from: V3; target: V3; flight: number; side: Side; /** a trebuchet's arm from now on, see Cast in trebuchet.ts */ cast?: number[] }
 export const ARROW = { speed: 34, wind: 0.22, life: 4 };

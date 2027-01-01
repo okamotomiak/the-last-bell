@@ -666,7 +666,7 @@ function lowerStone(us: Units, u: Person, k: number) {
 
 /** Restart if interrupted with the load still in hand. Once it is on the
  * ground, a short interruption can neither skip nor restart the recovery. */
-export function putDownForBell(us: Units, u: Person) {
+export function putDownLoad(us: Units, u: Person, ram?: V3) {
   const t = us.sim.tick, m = u.mem;
   const rising = m.lowerAt !== undefined && Number(m.lowerTick) >= Number(m.lowerAt) + RELEASE && t < Number(m.lowerAt) + LOWER;
   if (m.lowerTick !== t - 1 && !rising) {
@@ -677,8 +677,8 @@ export function putDownForBell(us: Units, u: Person) {
   const k = t - Number(m.lowerAt), stone = m.lowerPose === ANIM.setStone;
   if (k >= LOWER || k < RELEASE && !(stone ? m.holds : armed(u))) return false;
   m.lowerTick = t;
-  us.root(u); u.face = k > RELEASE ? us.objective(u) : null;
-  us.note(u, 'seek', stone ? 'Setting down the stone to ring the bell' : 'Setting down the log to ring the bell');
+  us.root(u); u.face = k > RELEASE ? (ram ?? us.objective(u)) : null;
+  us.note(u, 'seek', `Setting down the ${stone ? 'stone' : 'log'} to ${ram ? 'push the ram' : 'ring the bell'}`);
   u.pose = Number(m.lowerPose); u.poseT = k / LOWER;
   if (stone) lowerStone(us, u, k);
   else lowerClub(us, u, k);

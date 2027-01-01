@@ -146,3 +146,14 @@ test('told to hold a deck a griffin knight stays there, whoever is about; told t
   const g = stage(TOWER(), [['griffinKnight', 0, -6]]); try { const u = g.us.home[0]; g.s.command({ type: 'move', ids: [u.id], x: 0, y: 3, z: 3 }); assert.ok(g.step(600, () => g.said(/landed at a new post/)), g.told()); for (const x of [-4, 4]) { const o = g.us.recruit('footman', x, 9); o.hold = 1e9; } g.step(10 * HZ); assert.ok(g.us.feet(u) > 2.5, g.told()); } finally { g.free(); }
   const k = stage(null, [['griffinKnight', 0, -5]]); try { k.s.command({ type: 'stance', stance: 'back' } as never); const o = k.us.recruit('footman', 0, 9); o.hold = 1e9; k.step(10 * HZ); assert.ok(k.us.home[0].z < -2, k.told()); } finally { k.free(); }
 });
+test('a griffin gets at a trebuchet behind the edge of the yard: by landing beside it, shown one of its crew, or shown the engine', () => {
+  const run = (tell: (g: ReturnType<typeof stage>, x: number, z: number) => void, until: (g: ReturnType<typeof stage>) => boolean) => {
+    const g = stage(null, [['griffinKnight', 0, 2], ['griffinKnight', 4, 2]]); try {
+      const z = g.s.s.yard.z1 + 8, e = g.s.engines.bring('trebuchet', 0, z, false); g.step(60); assert.equal(e.crew.length, 3, 'worked by three'); assert.ok(g.s.nav.cell(0, z) < 0, 'outside the yard');
+      const crew = e.crew.map(id => g.us.find(id)!); tell(g, 0, z); assert.ok(g.step(25 * HZ, () => until(g)), g.told()); return { g, crew, z, said: g.log.filter(k => /noway/.test(k.type)).length };
+    } finally { g.free(); }
+  }, both = (g: ReturnType<typeof stage>) => g.us.home.map(u => u.id), down = (g: ReturnType<typeof stage>) => !g.us.list.some(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.hp > 0);
+  const moved = run((g, x, z) => g.s.command({ type: 'move', ids: both(g), x: x + 5, y: 0, z }), g => g.said(/landed at a new post/) === 2); assert.equal(moved.said, 0);
+  run((g) => g.s.command({ type: 'attack', ids: both(g), id: g.us.list.find(o => o.type === 'crew')!.id }), g => g.us.list.filter(o => o.type === 'crew' && (o.state === 'down' || o.hp <= 0)).length > 0);
+  run((g) => g.s.command({ type: 'attack', ids: both(g), id: g.s.engines.list.find(e => e.type === 'trebuchet')!.id }), down);
+});
