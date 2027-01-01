@@ -185,7 +185,8 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   const lastMaterial = useRef<Tool>(defaults.stock);
   const [brush, configure] = useState<Brush>(defaults),
     [snap, latch] = useState(true),
-    [autoJoin, setAutoJoin] = useState(true);
+    [autoJoin, setAutoJoin] = useState(true),
+    [autoDetach, setAutoDetach] = useState(false);
   const [view, camera] = useState(() => viewpoint(request.example ? 'Angle' : request.aside?.view ?? 'Front')),
     [plane, depth] = useState(0);
   const [limit, markLimit] = useState<string>();
@@ -305,6 +306,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
     exitDesigner();
   }
   const assist = autoJoin && !lesson && !tracing;
+  const detach = autoDetach && !lesson && !tracing;
   const binding = assist && supplies && tieLock('iron', supplies.known) ? 'rope' : 'iron';
   const wave = yardSc?.survivalWave;
   const waveIssue = mechanismLock(bp.pieces, wave);
@@ -754,7 +756,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
   }
   function lift(amount: number) {
     if (stock) configure({ ...brush, lift: +((brush.lift ?? 0) + amount).toFixed(3) });
-    else if (part) apply(shiftParts(bp, ids, [0, amount, 0]), part.id);
+    else if (part) apply(shiftParts(bp, ids, [0, amount, 0], detach), part.id);
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -999,6 +1001,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
         </div></ToolStrip>
         <DesignBoard
           autoJoin={assist ? binding : undefined}
+          autoDetach={detach}
           village={!!supplies}
           message={message}
           corner={!testing && <>
@@ -1091,13 +1094,22 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
           data-success={coach?.done || undefined}
         >
           {!testing && !drawing && !lesson && !tracing && (
-            <label className="bench-check bench-auto">
-              <input type="checkbox" checked={autoJoin} onChange={e => {
-                setAutoJoin(e.target.checked);
-                message(e.target.checked ? 'New timber joints will fasten automatically.' : 'Place loose parts. Use Join to fasten them by hand.');
-              }} />
-              Auto join
-            </label>
+            <>
+              <label className="bench-check bench-auto">
+                <input type="checkbox" checked={autoJoin} onChange={e => {
+                  setAutoJoin(e.target.checked);
+                  message(e.target.checked ? 'New timber joints will fasten automatically.' : 'Place loose parts. Use Join to fasten them by hand.');
+                }} />
+                Auto join
+              </label>
+              <label className="bench-check bench-auto" title="Lift a fixed piece or move it away from a joint. Selected parts stay joined to each other.">
+                <input type="checkbox" checked={autoDetach} onChange={e => {
+                  setAutoDetach(e.target.checked);
+                  message(e.target.checked ? 'Move apart to release joints. Ropes and joints within your selection stay attached.' : 'Joints will hold when you move parts.');
+                }} />
+                Auto detach
+              </label>
+            </>
           )}
           {coach && (
             <strong aria-label={'Step ' + coach.step + ' of ' + coach.total}>
@@ -1506,6 +1518,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             <small>Rewind to inspect this rope before it broke.</small>
           ) : (
             <Selection
+              autoDetach={detach}
               {...{ bp, film, edit, activate, remove, copy, ids, multi, addMore, apply, area }}
               reflect={() => reflectAt(mirrorAt === undefined ? 0 : undefined)}
               piece={part}

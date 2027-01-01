@@ -30,6 +30,8 @@ test('the same raider counts once', () => { const r = wave(3, many(4, 'oil-1'));
 test('giants, engines, water, captains and three at once', () => {
   assert.deepEqual(ids(earned(wave(3, ['oil-1', 'oil-1'], { types: ['troll', 'ram'] }))), ['trapBig', 'trapEngine']);
   assert.deepEqual(ids(earned(wave(3, many(5, 'water')))), ['drown']); assert.deepEqual(ids(earned(wave(3, ['archer-1'], { types: ['captain'] }))), ['captain']);
+  assert.deepEqual(ids(earned(wave(3, ['archer-1'], { types: ['pitLord'] }))), ['pitLord']); const host = (infernal: string, observed: string) => ids(earned(wave(3, [], { events: [{ tick: 50, type: 'infernal', id: 'x-1', infernal, observed, pos: [0, 0, 0], contacts: [] }] })));
+  assert.deepEqual(host('cut', ''), ['chain']); assert.deepEqual(host('spill', 'The belfry broke and the Imps spilled out'), ['belfry']); assert.deepEqual(host('spill', 'The empty belfry broke'), []);
   assert.deepEqual(ids(earned(wave(3, many(3, 'ballista-1'), { gap: 60 }))), ['blow']); assert.deepEqual(ids(earned(wave(3, many(3, 'ballista-1'), { gap: 61 }))), []); assert.deepEqual(ids(earned(wave(3, many(3, 'archer-1'), { gap: 10 }))), []);
 });
 test('holding is what counts for the rest, and only once the wave is booked', () => {
@@ -54,5 +56,5 @@ test('a save keeps them, and throws out what cannot be', () => {
 });
 test('the list is sound', () => {
   assert.equal(new Set(FEATS.map(f => f.id)).size, FEATS.length); assert.equal(new Set(FEATS.map(f => f.name)).size, FEATS.length);
-  for (const f of FEATS) assert(f.points > 0 && !/[–—]/.test(f.name + f.text)); assert.deepEqual((['classic', 'fantasy', 'zombies'] as const).map(a => FEATS.length - featsFor(a).length), [0, 1, 2]); assert.equal(featPoints({ trap5: 1, trap10: 4 }), 150);
+  for (const f of FEATS) assert(f.points > 0 && !/[–—]/.test(f.name + f.text)); assert.deepEqual((['classic', 'fantasy', 'zombies', 'infernal'] as const).map(a => FEATS.length - featsFor(a).length), [3, 4, 5, 2]); assert.equal(featPoints({ trap5: 1, trap10: 4 }), 150);
 });

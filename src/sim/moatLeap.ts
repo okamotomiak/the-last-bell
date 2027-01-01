@@ -1,4 +1,4 @@
-// Wargs spring over a moat that is one section wide. See "Moat" in DESIGN.md.
+// Wargs and Hellhounds spring over a moat that is one section wide. See "Moat" in DESIGN.md.
 import { label, type Dug } from './model.ts';
 import { CELL } from './nav.ts';
 import { spring, WARG_RISE } from './fantasy.ts';
@@ -54,7 +54,7 @@ export function overMoat(us: Units, W: War, u: Person, open: boolean): boolean {
   const s = best, dx = s.tx - u.x, dz = s.tz - u.z, d = Math.hypot(dx, dz);
   const busy = us.list.some(o => o !== u && !o.b.gone && Math.hypot(o.x - s.tx, o.z - s.tz) < .7);
   if (Math.hypot(s.x - u.x, s.z - u.z) < .4 && d <= FAR && !busy && S.tick >= Number(u.mem.jumpReady ?? 0) && Math.abs(u.b.rb.linvel().y) <= .35) {
-    u.mem.over = null; spring(us, u, dx / d, dz / d, d, 'Leaping over the moat', `Warg leapt over ${label(s.r.id)}`); return true;
+    u.mem.over = null; spring(us, u, dx / d, dz / d, d, 'Leaping over the moat', `${u.type === 'hellhound' ? 'Hellhound' : 'Warg'} leapt over ${label(s.r.id)}`); return true;
   }
   if (u.mem.over !== s.r.id) { u.mem.over = s.r.id; us.note(u, out ? 'retreat' : 'seek', 'Running up to the moat'); }
   us.go(u, { x: s.x, z: s.z, r: .15, why: 'Running up to jump' }, {});

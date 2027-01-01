@@ -106,6 +106,7 @@ import { kneels, tornOff, WHOLE } from './creatureLimbs.ts';
 import { missing } from './beastLame.ts';
 import { OverWall } from './overWall.ts';
 import { slumps, WRING, cleft, fateAt, lyingAt } from './gore.ts';
+import { ablaze, flamesOn, type Blaze } from './ablaze.ts';
 import { faces, swats } from './swarmed.ts';
 import { HEAVY, felledOf } from './plateFell.ts';
 import { PlateFall, PlateWin } from './plateFinish.ts';
@@ -129,7 +130,7 @@ const CLEAR = 0.74;
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
 /** tone: 0 normal, 1 allowed, 2 not allowed */
-export interface Flame { source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
+export interface Flame { /** one more flame of a fire that has a glow, smoke and sparks already */ licks?: boolean; source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
   sel: string | null; target: string | null; overlay: boolean; only: Set<string> | null; wind: number; hide: ReadonlySet<string> | null; /** everything selected along with `sel` */ picked?: ReadonlySet<string>;
@@ -713,7 +714,7 @@ export class Painter {
   }
 
   private speed(r: Recording, slot: number, fi: number) { const a = r.frames[Math.max(0, fi - 1)], b = r.frames[Math.min(fi + 1, r.frames.length - 1)], o = slot * STRIDE; return slot < a.n && slot < b.n && b.tick > a.tick ? (hypot2(b.xf[o] - a.xf[o], b.xf[o + 2] - a.xf[o + 2]) / QP / (b.tick - a.tick)) * 60 : 0; }
-  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; }
+  private spot(l: Flame[], n: number, x: number, y: number, z: number, k: number, r: number, seed: number) { const f = (l[n] ??= { x: 0, y: 0, z: 0, k: 0, r: 0, seed: 0 }); f.x = x; f.y = y; f.z = z; f.k = k; f.r = r; f.seed = seed; f.stage = this.stage; f.source = this.source; f.licks = false; }
   private bellCord = new THREE.Vector3();
   private eastCord = new THREE.Vector3();
   private stage = 1;
@@ -1392,6 +1393,9 @@ export class Painter {
     if (Math.floor(a[8] + 1e-3) === ANIM.hide) { this.walks.delete(b.slot >= 0 ? b.slot : b.id); return; }
     // The creature shaders use negative heat for a valid placement ghost.
     if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !creature(b.type) && !pen.heat && !pen.ghost) pen.heat = HOME;
+    const blaze = this.s.rec && this.idx && b.slot >= 0 && !pen.ghost ? ablaze(this.idx.wounds.get(b.id), this.s.tick) : undefined; this.people.blaze = blaze;
+    if (blaze) pen.scorch = Math.max(pen.scorch, blaze.char);
+    if (blaze && !this.peeks && (b.type === 'dornak' || b.type === 'warg' || b.type === 'golem' || creature(b.type))) this.engulfs(b, a, blaze, seed);
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
     if ((b.type === 'reliefCavalry' || b.type === 'griffinKnight') && !this.lanced) { this.lanced = true; loadLances().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain lances', e)); }
@@ -1411,7 +1415,7 @@ export class Painter {
         if (w.tick >= 0 && d < 1 && Math.abs(s.tick-w.tick) < 30) w.d += s.tick<w.tick ? -d : d;
       }
       w.tick=s.tick; w.x=a[0]; w.z=a[2];
-      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d,this.fi)) return;
+      if (this.infernals.draw(b.type,b,a,s.tick,s.rec ? s.tick/HZ : s.time,seed,speed,w.d,this.fi,this.idx,this.backs)) return;
       // Always show a placement and a hittable body while its mesh streams in.
       b={...b,type:'footman'};
     }
@@ -1571,8 +1575,8 @@ export class Painter {
     this.people.aloft = !!hung; if (hung) this.people.slack = dangling.free; /* or his boots would look for ground in the air, and hold on to it */ this.people.astride = seat && { turn: seat.turn, gait: seat.gait, run: seat.run, rise: seat.rise, lance: b.type === 'reliefCavalry' ? lanceOf(s.rec, b, s.tick) : undefined, spear: b.type === 'griffinKnight' ? spearOf(s.rec, b, s.tick, seat.at, code === ANIM.strike ? a[8] - code : 1) : undefined, aim: code === ANIM.shoot && s.rec ? aimOf(s.rec, b, s.tick, a[8] - code, seat.at) : undefined, heave: seat.heave, nose: seat.nose, rush: seat.rush, veer: seat.veer, air: seat.air, beat: seat.beat };
     if (b.type === 'stealthGrappler') this.people.knives = takesKnife(s.rec, this.idx, b.id, b.slot, s.tick, a); this.people.keg = !((this.idx?.blown.get(b.id) ?? Infinity) <= s.tick);
     this.people.look = lookOf(b.nameId ?? rootId(b.id), b.type ?? 'footman', this.s.blueprint.seed);
-    const tracked = hulk(b.type) && !down && !pen.ghost && !!this.idx?.barbs.length;
-    const bed = gets ? this.beds.get(b.id) : undefined, mine = bed || tracked ? this.people.model(b.type!, seed) : undefined, nth = mine?.n ?? 0;
+    const tracked = hulk(b.type) && !down && !pen.ghost && !!this.idx?.barbs.length, alight = !!blaze && b.type !== 'warg';
+    const bed = gets ? this.beds.get(b.id) : undefined, mine = bed || tracked || alight ? this.people.model(b.type!, seed) : undefined, nth = mine?.n ?? 0;
     const brawl = this.people.brawl = hulk(b.type) && this.idx && b.slot >= 0 && s.rec ? brawlAt(s.rec, this.idx, b, s.tick, tall / 1.74, headingOf([Q.x, Q.y, Q.z, Q.w], 0), this.people.sink) ?? tossAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) ?? struggleAt(this.idx, b, s.tick, tall / 1.74, U.set(V.x, V.y - this.people.sink, V.z), headingOf([Q.x, Q.y, Q.z, Q.w], 0)) : undefined, lies = brawl?.lies; for (const l of this.people.maimed) { const from = s.rec && !l.from && woundIn(this.idx!, b.slot, l.tick, l.off, tall / 1.74); if (from && l.at) flung(this.idx!, b.slot, l, U.fromArray(from), S.fromArray(l.at)); } if (brawl) { speed *= 1 - brawl.w; bar = this.people.lost = undefined; /* whoever is seized drops what he holds, but he does not */ if (!seat && !hung) at.compose(V, Q.premultiply(q2.setFromAxisAngle(U.set(0, 1, 0), brawl.turn)), S.set(1, 1, 1)); } if (lies) { code = ANIM.move; flop = 0; this.people.low = this.people.mauled = this.people.last = undefined; } // he lies as the clip leaves him, and not as the battle tips him over
     this.people.leansOn = !down && s.rec && this.idx
       ? pushing ? handsOn(s.rec, this.idx, b.type, V, code, s.tick) : careHands(s.rec, this.idx, b, a, code, s.tick)
@@ -1584,6 +1588,10 @@ export class Painter {
       code === ANIM.climb && bar && !span ? this.crossing.rail && this.crossing.ascent.poles ? this.crossing.ascent : this.rails.ascent(b.slot, V) : undefined,
       code !== ANIM.capture ? undefined : V.distanceToSquared(this.bellCord)<12 ? this.bellCord : V.distanceToSquared(this.eastCord)<12 ? this.eastCord : undefined, b.id, code === ANIM.pull && this.cutting, rail, lies && !own?.off ? undefined : own, held];
     if (this.peeks) this.peeks = this.unseen(b, how, this.heads); else if (!this.beheads(b, how)) this.people.draw(...how); this.people.maimed = WHOLE; if (brawl && this.idx && rideOf(this.idx, b.id, s.tick)) this.people.back(b.id, this.backs); this.people.brawl = undefined; if (bed && mine?.fine && mine.n > nth) mine.wakes(nth, bed, stirred(s.tick - b.born));
+    if (alight && !this.peeks) {
+      const K = buildOf(b.type ?? 'footman', seed, tall / 1.74);
+      flamesOn(blaze, this.reduced || this.nFlames > 60, seed, (bone, y, k, r, n) => { V.set(0, y, 0); if (!mine?.spot(nth, bone, V)) V.set((n % 2 - .5) * .2, tall * (.35 - .1 * n), 0).applyQuaternion(Q).add(P); const big = Math.max(0, K - 1.15); /* out of the flesh of a giant */ this.flame(V.x + big * .42 * Math.sin(n * 2.4 + seed * 6), V.y + big * .18, V.z + big * .42 * Math.cos(n * 2.4 + seed * 6), k * (1 + .6 * Math.min(1.5, big)), r * K, (seed + n * .37) % 1); this.flames[this.nFlames - 1].licks = n > 0 && blaze.fire > .02; });
+    }
     if (tracked && mine && mine.n > nth) this.mounts.cables.hides.set(b.id, { actor: mine, instance: nth, gore: this.people.gore });
     if (club.on && !down) { const log = clubPose(s.rec!, this.idx!, this.people.shaft, tall / 1.74, s.tick); if (log) { this.body(log.meta, log.pose, 0, undefined, 0, true); } }
     if (b.type === 'warg' && !b.animal && s.rec && this.idx && b.slot >= 0) this.wargs.draw(this.people.model('warg', seed)!, b, s.tick, s.rec, this.idx, this.people.gore, pen.ghost, this.people.look, this.people.sink);
@@ -1591,6 +1599,13 @@ export class Painter {
     if (lift?.held) { pen.tint(C.boulder); this.b.boulder.put(lift.matrix); }
     const f = this.people.torch; if (f && pen.ghost < 0.3 && flop < 0.8) this.flame(f.x, f.y, f.z, b.type && OWN_GLOW.has(b.type) ? this.people.glow : code === ANIM.shoot ? .045 : .14, 0, seed);
     const t = this.people.brand; if (t && pen.ghost < .3 && flop < .8) this.flame(t.x, t.y, t.z, .039, 0, seed);
+  }
+  /** Flames on a beast, or on anybody else who is no person with a skeleton of ours: along the back and the flanks. */
+  private engulfs(b: BodyMeta, a: Float32Array, blaze: Blaze, seed: number) {
+    const k = b.type === 'golem' ? 0 /* stone */ : Math.max(blaze.fire, .4 * blaze.singe); if (k < .03) return;
+    const [r, hh] = b.dims, tall = (r + hh) * 2, man = tall > r * 2.6 && (b.type === 'dornak' || DWARF.has(b.type!)), long = man ? r * .5 : Math.max(.5, r * 1.5), N = this.reduced ? 2 : blaze.fire > .03 ? 5 : 1;
+    const yaw = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), lies = Math.floor(a[8] + 1e-3) === ANIM.down, low = sole(a, b.dims);
+    for (let i = 0; i < N; i++) { const at = (N > 1 ? i / (N - 1) - .5 : 0) * 2 * long, side = (i % 2 - .5) * r * (man ? .9 : 1.5), up = lies ? .15 + .1 * (i % 2) : tall * (man ? .3 + .1 * i : .62 + .1 * (i % 2)); this.flame(a[0] + Math.sin(yaw) * at + Math.cos(yaw) * side, low + up, a[2] + Math.cos(yaw) * at - Math.sin(yaw) * side, .7 * k, .1 + r * .3, (seed + i * .37) % 1); this.flames[this.nFlames - 1].licks = i > 0; }
   }
   /** How far those at an engine are drawn from where the battle has them, which way round, and when that was. */
   private posts = new Map<number, Hands & { x: number; z: number; yaw: number; tick: number; idle: boolean }>();

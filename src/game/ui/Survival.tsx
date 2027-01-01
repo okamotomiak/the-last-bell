@@ -4,7 +4,7 @@ import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import { featPoints, featsFor, type FeatId } from '../../sim/feats.ts';
 import type { Call } from '../../sim/saddle.ts';
-import { CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
+import { waveEarnings, CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS, weatherWords } from '../story.ts';
 import { useGame } from '../store.ts';
@@ -75,7 +75,7 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
 /** Between two waves: what happened, what it paid, what is broken, what comes next. */
 export function Between() {
   const { sv, mend, heal, clear, restore, locked, bespeak, bests } = usePick('sv', 'bests', 'bespeak', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
-  const h = sv.history.at(-1), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
+  const h = sv.history.at(-1), income = h && waveEarnings(sv, h), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0;
@@ -114,6 +114,13 @@ export function Between() {
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><UnitIcon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>}
       {h && <details className="wave-recap">
         <summary>Wave {h.wave} {h.won ? 'held' : 'lost'}<b><Icon n="coin" size={18}/>+{h.earned}</b></summary>
+        {income && <ul className="rebuild-bill wave-income" aria-label="Credits earned">
+          <li>Wave held<b className="num">+{income.held}</b></li>
+          {!!income.ground && <li>Hard ground<b className="num">+{income.ground}</b></li>}
+          {income.raiders > 0 && <li>Raider bounties<b className="num">+{income.raiders}</b></li>}
+          {income.engines > 0 && <li>Engines wrecked<b className="num">+{income.engines}</b></li>}
+          {income.frame > 0 && <li>Bell frame intact<b className="num">+{income.frame}</b></li>}
+        </ul>}
         <p>{s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p>
         {!!sv.lastReset?.count && <p>{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits ? s1(sv.lastReset.credits,'credit') : 'Free'}</p>}
         <p>Score {Math.round(sv.score)}{!sv.practice && best > 0 && ` · Best ${Math.max(best, Math.round(sv.score))}`}</p>

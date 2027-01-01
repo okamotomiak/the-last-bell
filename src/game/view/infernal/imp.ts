@@ -4,7 +4,7 @@ import { flinch, RISING, usual, yaw, type ClipRig, type Look, type Unit } from '
 
 const { atan2, cos, floor, min, PI, sin } = Math, ease = T.MathUtils.smoothstep, clamp = T.MathUtils.clamp;
 const Y = new T.Vector3(0, 1, 0), Z = new T.Vector3(0, 0, 1), up = new T.Vector3(), q = new T.Quaternion();
-const TAIL = ['tail', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6'];
+const LEGS = /^(base|hip|knee|foot|toe|tail)/, TAIL = ['tail', 'tail1', 'tail2', 'tail3', 'tail4', 'tail5', 'tail6'];
 /** Seconds of the landing the simulation holds him for. The roll runs on past it. */
 const ROLL = .35;
 
@@ -84,7 +84,8 @@ const unit: Unit = {
     if (code === ANIM.strike) blow(rig, l);
     else if (code === ANIM.vault) { if (before?.code === ANIM.leap) rig.play('Roll', (l.tick - before.at) / HZ); else rig.phase('Vault', l.phase); }
     else if (code === ANIM.climb) rig.phase('Climb', l.phase * 2 % 1); // two hands up the ladder for each turn of the act
-    else if (code === ANIM.repair || code === ANIM.crank || code === ANIM.work || code === ANIM.pull || code === ANIM.push) rig.play('Repair', l.time, 1, true);
+    else if (code === ANIM.repair || code === ANIM.crank || code === ANIM.work || code === ANIM.pull) rig.play('Repair', l.time, 1, true);
+    else if (code === ANIM.push || code === ANIM.throw) { about(rig, l); rig.play('Carry', l.time, 1, true, j => !LEGS.test(j)); }
     else if (code === ANIM.move) {
       if (before?.code === ANIM.strike) through(rig, l, before);
       const since = before ? (l.tick - before.at) / HZ : Infinity;

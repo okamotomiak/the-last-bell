@@ -9,7 +9,7 @@ import { chopTime, nearest, PACE, type Plan, type War } from './raiders.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** What one of them moves, in kg: held in his arms and walked off with, or dragged along the ground with his heels in it. A great stone is 473 kg, a post 181. */
-const STRONG: Partial<Record<Person['type'], [hold: number, drag: number]>> = { orc: [85, 320], torch: [40, 160] }, MAN: [number, number] = [50, 190];
+const STRONG: Partial<Record<Person['type'], [hold: number, drag: number]>> = { orc: [85, 320], torch: [40, 160], imp: [25, 90], chainFiend: [85, 320], hellsmith: [70, 260] }, MAN: [number, number] = [50, 190];
 export const strength = (u: Person) => STRONG[u.type] ?? MAN;
 /** As many as find a hold on one piece. */
 const HANDS = 6;
@@ -33,7 +33,7 @@ const CALM = 4 * HZ;
 /** Everything but people: a dragged stone does not run over those who drag it. */
 const APART = 0xfffefffe;
 /** Not archers or animals, nor those with a trade of their own. The captain only lends a hand when nobody else is left. */
-const HAULERS = new Set(['footman', 'axeman', 'shield', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman']);
+const HAULERS = new Set(['footman', 'axeman', 'shield', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman', 'imp', 'chainFiend', 'hellsmith']);
 
 const ease = (u: number) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 /** Part of the way from one turn to another, the short way round. */

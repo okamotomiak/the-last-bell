@@ -290,7 +290,7 @@ function follow(bp: Blueprint, map: Map<string, Piece>, ties: Fastening[], movin
     }
 }
 
-function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false, swing = false): Change {
+function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false, swing = false, autoDetach = false): Change {
   const old = new Map(bp.pieces.map((p) => [p.id, p]));
   const map = new Map(pieces.map((p) => [p.id, p]));
   const fit = (id: string, k: V3) => rescale(old.get(id)!, map.get(id)!, k);
@@ -402,11 +402,17 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
       if (issue) return problem(bp, issue, p.id);
     }
   const touching = new Set(contacts(pieces, []).map((s) => pairKey(s.a, s.b)));
+  const detached = new Set<string>();
   for (const f of ties)
     if (
       !f.cable &&
       (!touching.has(pairKey(f.a, f.b)) || (f.b === ground && Math.abs(map.get(f.a)!.y - half(map.get(f.a)!)[1]) > 0.00001))
-    )
+    ) {
+      // Only release joints across the selection boundary when contact is lost.
+      if (autoDetach && moving.has(f.a) !== moving.has(f.b)) {
+        detached.add(f.id);
+        continue;
+      }
       return problem(
         bp,
         f.b === ground
@@ -414,7 +420,8 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
           : 'A joint is holding. Include the attached part or free the joint.',
         f.id,
       );
-  return { bp: { ...bp, pieces, fastenings } };
+    }
+  return { bp: { ...bp, pieces, fastenings: detached.size ? fastenings.filter(f => !detached.has(f.id)) : fastenings } };
 }
 
 /** Try the plain edit first. If something holds it back or a rope has to grow, take the attached parts along. */
@@ -449,11 +456,11 @@ function limited(bp: Blueprint, at: (t: number) => Change): Change {
   }
   return { ...stop, bp: low < 0.0001 ? bp : best };
 }
-export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
+export function shiftParts(bp: Blueprint, ids: string[], delta: V3, autoDetach = false): Change {
   if (!ids.length || len(delta) < 0.000001) return { bp };
   const moving = new Set(ids);
   // A hand never drags dead level. What is footed in the ground slides along it; only a straight lift is refused.
-  if ((delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
+  if (!autoDetach && (delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
   return limited(bp, (t) =>
     constrain(
       bp,
@@ -461,6 +468,7 @@ export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
       bp.fastenings,
       false,
       moving,
+      false, false, autoDetach,
     ),
   );
 }

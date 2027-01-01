@@ -43,6 +43,21 @@ void main() {
   if (_blend.z > 0.) worldPose += pose(_bones.z) * _blend.z;
   if (_blend.w > 0.) worldPose += pose(_bones.w) * _blend.w;
 `;
+/** Whoever has burnt is black with soot, in patches first and at the end all over. How much is in the same place as for timber: the second number of iA. */
+function chars(shader: { vertexShader: string; fragmentShader: string }) {
+  if (!shader.fragmentShader.includes('#include <lights_physical_fragment>')) return;
+  const has = /attribute vec4 iA;/.test(shader.vertexShader);
+  shader.vertexShader = (has ? '' : 'attribute vec4 iA;\n') + 'varying vec4 vSoot;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoot = vec4(position, iA.y);').replace('vec3 transformed = (worldPose', 'vSoot = vec4(position, iA.y);\nvec3 transformed = (worldPose');
+  shader.fragmentShader = 'varying vec4 vSoot;\n' + shader.fragmentShader.replace('#include <lights_physical_fragment>', /* glsl */ `
+if (vSoot.w > .001) {
+  vec3 sp = vSoot.xyz * 9.;
+  float soot = .5 + .25 * sin(sp.x * 1.7 + 2. * sin(sp.y * .9 + sp.z)) + .25 * sin(sp.y * 1.3 + sp.z * 2.1 + 1.6 * sin(sp.x * 1.1));
+  soot = smoothstep(0., .45, vSoot.w * 1.45 - soot * .8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.018, .015, .013) + diffuseColor.rgb * .07, soot * .96);
+  roughnessFactor = mix(roughnessFactor, .95, soot); metalnessFactor *= 1. - .8 * soot;
+}
+#include <lights_physical_fragment>`);
+}
 export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow: boolean, /** whether the instance says which row is his (people), or they are drawn as they come (engines). Said every time, as a program made for the one draws the other in pieces */ row: boolean) {
   const previous = mat.onBeforeCompile;
   mat.customProgramCacheKey = () => (shadow ? 'lb-actor-depth' : 'lb-actor') + (row ? '' : '-siege');
@@ -53,6 +68,7 @@ export function animate(mat: T.Material, poses: { value: T.DataTexture }, shadow
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nobjectNormal = normalize(mat3(worldPose) * objectNormal);')
       .replace('#include <begin_vertex>', 'vec3 transformed = (worldPose * vec4(position, 1.)).xyz;')
       .replace('normal / (iSc * iSc)', 'objectNormal / (iSc * iSc)');
+    if (row && !shadow) chars(shader);
   };
 }
 
@@ -439,6 +455,8 @@ export class ActorBatch extends Batch {
     for (const [i, m] of own.entries()) if (m && i !== 3 && i !== 7) this.bone(i, m, BIND(i)); this.elbow(true, own[3]!, 0, own[2]); this.elbow(false, own[7]!, 0, own[6]); this.n = all;
   }
   /** All the bones of the nth of those drawn, the finer ones too, and then that one put `1 - k` of the way back to how others lie. */
+  /** Takes a point on one bone of somebody drawn here to the yard. False while the model is not there. */
+  spot(n: number, bone: number, at: T.Vector3) { const bind = this.binds[bone]; if (!bind || n >= this.n) return false; at.applyMatrix4(scratch.copy(bind).invert()).applyMatrix4(scratch.fromArray(this.poses.value.image.data as Float32Array, (n * this.joints + bone) * 16)); return true; }
   bones(n: number) { const data = this.poses.value.image.data as Float32Array; return Array.from({ length: this.joints - 1 }, (_, i) => new T.Matrix4().fromArray(data, (n * this.joints + i) * 16).multiply(scratch.copy(this.binds[FINE(i)]).invert())); }
   eases(n: number, was: T.Matrix4[], k: number) {
     const all = this.n, own = this.bones(n); this.n = n + 1;

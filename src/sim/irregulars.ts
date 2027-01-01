@@ -38,7 +38,7 @@ export const LEAPS = 30;
 const HIT = .55, BLAST = 2.7, /** how far a keg reaches what is built, its push on a square metre of face right beside it, and the wear it leaves */ BREACH = 3, PUSH = 17000, /** the fastest it throws anything, m/s */ FLING = 13, KEG = { stone: .42, wood: .85, gate: 1.7 }, /** what it brings to a ready-made castle's own masonry, where a dwarf's barrel brings 2000 */ MASONRY = 800, SPOT = 1.05, CLIMB = 1.05;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
+export const step = (us: Units, u: Person, s: string) => { u.mem.step = s; u.mem.from = us.sim.tick; };
 const busy = (u: Person) => { u.mem.job = 'own'; };
 /** How far through a deed of so many ticks they are, drawn as such. */
 const deed = (us: Units, u: Person, pose: number, ticks: number) => { const k = us.sim.tick - Number(u.mem.from), p = k / ticks; u.pose = pose; u.poseT = Math.min(.99, p); return k; };

@@ -4,8 +4,7 @@ import type { Box, Rect } from './model.ts';
 export type SurvivalMap = 'yard' | 'ford' | 'switchback' | 'split' | 'shelf' | 'lake' | 'ruins' | 'gorge' | 'orchard';
 export interface Ground { id: SurvivalMap; name: string; note: string; terrain: () => Box[]; moats?: () => Rect[]; build: { x0: number; x1: number };
   /** Credits to start with on Normal, 280 when left out. Open ground costs more to close off, so it brings more. Set from tests/purse.lab.ts. */ purse?: number;
-  /** Credits on top of the usual pay for every wave held, on Normal. For grounds that go on asking for more castle than the others. Set from tests/need.lab.ts.
-   * `parseSurvival` checks the pay in a save against this, so a new amount has to let sieges that were paid the old one still load. */ wage?: number }
+  /** Credits on top of the usual pay for every wave held, on Normal. For grounds that go on asking for more castle than the others. Set from tests/need.lab.ts. */ wage?: number }
 
 const box = (x0: number, x1: number, z0: number, z1: number, top: number): Box => ({ c: [(x0 + x1) / 2, top / 2, (z0 + z1) / 2], h: [(x1 - x0) / 2, top / 2, (z1 - z0) / 2] });
 const rock = (x0: number, x1: number, z0: number, z1: number) => box(x0, x1, z0, z1, 3.8);

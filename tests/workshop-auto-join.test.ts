@@ -94,3 +94,24 @@ test('Post fitting respects a deck leaned with the rotation handles', () => {
   const upright = locate(bp, stock(bp, 'post', 0, 2.4), aim, true, true);
   assert.equal(snapFrame(bp, upright, aim, 2, 60, 'fitPost'), upright);
 });
+
+test('Auto detach lifts an assembly intact and leaves its original blueprint available for undo', () => {
+  const { bp } = put(post(), 'plank', [0.12, 2.4, 0]);
+  const ids = bp.pieces.map(p => p.id);
+  const before = structuredClone(bp);
+  assert.match(shiftParts(bp, ids, [0, 1, 0]).reason!, /Foot is fixed/);
+  const lifted = shiftParts(bp, ids, [0, 1, 0], true);
+  assert.equal(lifted.reason, undefined);
+  assert.equal(lifted.bp.pieces[0].y, 2.2);
+  assert.deepEqual(lifted.bp.fastenings, bp.fastenings.filter(f => f.b !== 'ground'));
+  assert.deepEqual(shiftParts(bp, ids, [1, 0, 0], true).bp.fastenings, bp.fastenings);
+  assert.deepEqual(bp, before);
+});
+
+test('Auto detach frees a deck from a stationary post without disturbing the foot', () => {
+  const { bp } = put(post(), 'plank', [0.12, 2.4, 0]);
+  const lifted = shiftParts(bp, [bp.pieces[1].id], [0, 1, 0], true);
+  assert.equal(lifted.reason, undefined);
+  assert.deepEqual(lifted.bp.fastenings, bp.fastenings.filter(f => f.b === 'ground'));
+  assert.deepEqual(lifted.bp.pieces[0], bp.pieces[0]);
+});

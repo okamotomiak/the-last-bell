@@ -11,6 +11,7 @@ import type { Duel } from './duels.ts';
 import { fights, type Big, type Blow } from './dwarfBlows.ts';
 import { falls } from './dwarfFalls.ts';
 import { brace } from './giantStrain.ts';
+import type { Blaze } from './ablaze.ts';
 import { tensionAt } from './riding.ts';
 import { pinned } from '../../sim/breakaway.ts';
 import { feels, givesWay, planted, reeled, shaken, type Fall, type Felt } from './dwarfHurt.ts';
@@ -72,6 +73,7 @@ export function afoot(r: Recording, slot: number, tick: number) {
 export class VanguardRig extends Clips {
   protected carrying = false;
   readonly type = 'vanguard'; readonly does = none(); /** how far he has tipped over */ tips = 0; /** he is on a beast that carries him along, so that its pace is not his */ borne = false; /** whom he fights on foot, and how much of a fight it is */ duel?: Duel; fights = 0; /** how much of that one is a beast or a giant */ readonly big: Big = { by: 0, up: 0, opens: 0 }; /** how a blow of his ends that began at a tick, and where */ ends?: (began: number, hands: Blow['hands'], which: number) => Pick<Blow, 'ends' | 'cleave' | 'aim'>; /** he has one axe */ protected single = false; /** the way he is drawn */ face = 0; /** how he goes down, if he does */ fall: Fall = { way: 'Death', lasts: 1.5, turn: 0, from: 0 }; /** how much of a knock has had time to throw him */ caught = 1; /** the blows he still feels, and how firmly he is on his own feet */ protected felt: Felt[] = []; protected firm = 0;
+  /** on fire, see ablaze.ts */ blaze?: Blaze;
   /** The falls his own clips do not have, made on his own sculpt. */
   learns(g: T.BufferGeometry) { Object.assign(this.clips, falls(Object.keys(this.id), this.parents, this.rest, g)); }
   sees(r: Recording | null | undefined, slot: number, tick: number) { if (r) doing(r, slot, tick, this.does); else Object.assign(this.does, none()); this.felt = r ? feels(r, slot, tick) : []; this.firm = r && this.felt.length ? planted(r, slot, tick) : 0; }
@@ -242,11 +244,20 @@ export class VanguardRig extends Clips {
     }
     // He looks where he turns, and round him while he stands.
     const calm = rest * (1 - goes); this.swing('neck', Y, clamp(s.turn * .1, -.35, .35) * (1 - lies) + calm * .22 * Math.sin(time * .7 + seed * 9) * Math.sin(time * .31 + seed * 4)); this.swing('head', X, calm * .05 * Math.sin(time * 1.1 + seed * 7));
+    const burns = this.burns(time, seed, rest, lies);
     for (let i = 0; i < this.at.length; i++) { const p = this.parents[i]; if (p < 0) this.at[i].copy(this.rest[i]).add(v.fromArray(this.move)); else this.at[i].copy(this.rest[i]).sub(this.rest[p]).applyQuaternion(this.q[p]).add(this.at[p]); }
-    const blows = this.blows(does); if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies), blows, 1 - seg(speed, .3, 1), this.single, time, seed, this.big, shaken(this.felt));
+    const blows = this.blows(does); if (this.duel && this.fights > 0) fights(this, this.duel, this.fights * (1 - lies) * (1 - burns), blows, 1 - seg(speed, .3, 1), this.single, time, seed, this.big, shaken(this.felt));
     // Then what he has just been dealt, over all of it. While he strikes himself he gives way less, and least as his own axe bites, or it would be knocked off whom he hits.
     const bites = blows.reduce((s, o) => max(s, o.w * seg(o.p, .3, .5) * (1 - seg(o.p, .6, .85))), 0), strikes = does.now.code === ANIM.strike ? does.mix : does.was.code === ANIM.strike ? 1 - does.mix : 0;
     givesWay(this, this.felt, this.face, this.firm * (1 - lies) * (1 - max(.4 * strikes, .8 * bites)), hit, this.free);
+  }
+  /** He throws his short arms about and beats at his beard. Not on a cable, in a blow or with a keg in his hands: `rest` is what those leave of him. Once he is down he only jerks, less and less. */
+  private burns(time: number, seed: number, rest: number, lies: number) {
+    const b = this.blaze; if (!b || this.free < .5) return 0; const t = b.dead === undefined ? 0 : b.dead / HZ, by = b.dead === undefined ? rest * max(b.fire, .7 * b.singe) : lies * .5 * (1 - seg(t, 1.2, 3.2)) * b.fire; if (by < .01) return 0;
+    const a = time * 11 + seed * 40, wild = .5 + .5 * Math.sin(a * .31 + seed * 9);
+    for (const [j, k, u, f] of [['R', -1, wild, 0], ['L', 1, 1 - wild, 1.9]] as const) { const s = Math.sin(a + f), c = Math.cos(a * .8 + f);
+      this.point('upper' + j, 'fore' + j, k * (.75 + .3 * c), -.45 + 1.15 * u + .35 * s, .55 + .3 * c, by); this.point('fore' + j, 'hand' + j, k * (.35 - .95 * (1 - u) + .3 * s), .35 + .75 * u + .4 * c, .75, by); }
+    this.swing('neck', X, -.2 * by * (1 + Math.sin(a * .8))); this.swing('neck', Y, .5 * by * Math.sin(a * .6)); bank.setFromEuler(lean.set(.09 * Math.sin(a * .47) * by, .32 * Math.sin(a * .55) * by, .15 * Math.sin(a * .39 + 2) * by)); for (const q of this.q) q.premultiply(bank); return by;
   }
   /** The blows he is in the middle of: the one he strikes, and what is left of the one before. */
   private blows(does: Does): Blow[] {
