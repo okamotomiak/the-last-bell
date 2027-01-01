@@ -276,7 +276,7 @@ Siege towers come in heights (`src/sim/belfry.ts`, `EngineSpec.storeys`; without
 One giant alone moves a tower for two at half the pace, and another may take the empty place. The Sandbox lets the player choose the height and shows the price. Taller ones get over what nothing else does, but the climb is long and those who come down inside arrive one at a time, so they do not win more often for the money.
 
 ## Fire and weather
-A fresh 40 cm post lasts 26 seconds at full flame, about 28 seconds from ignition in dry weather. Full-flame time grows in proportion to diameter. Burning wood can ignite wood within 0.55 m. Masons, rain and water can put it out. Rain drops stone friction from 0.8 to 0.5, limits fire and shortens bow range. Wind pushes arrows strongly, moves stones a little and changes the direction of fire spread.
+A fresh 40 cm post lasts 26 seconds at full flame, about 28 seconds from ignition in dry weather. Full-flame time grows in proportion to diameter, and a block thicker than 40 cm burns as long as a post that thick. Burning wood can ignite wood within 0.55 m. Masons, rain and water can put it out. Rain drops stone friction from 0.8 to 0.5, limits fire and shortens bow range. Wind pushes arrows strongly, moves stones a little and changes the direction of fire spread.
 
 ## Moat
 Terrain holes with water 0.35 m below ground. Logs float, stones sink. Ordinary troops drown. Siege giants, trolls and golems can stand on the bed. They turn back toward their last dry footing and look along that bank for space to climb out. They still need a crossing to get through. The castle's own people keep their feet on the bank wherever they are posted (`shy` in `sim/moat.ts`); raiders do so only at water the player dug. Closed bridge = raised.

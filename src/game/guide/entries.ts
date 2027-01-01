@@ -990,7 +990,7 @@ raider('crew', [], {
 
 raider('torch', [['Found in', 'The Long Siege']], {
   what: 'A raider with a burning brand who has no interest in your bell.',
-  how: ['They run for farms, houses and wooden walls and set them alight, then look for the next thing.', 'A thicker log takes longer to burn through. Fire spreads between wooden things that stand close together. A burning building brings in nothing, and in the end it is gone.'],
+  how: ['They run for farms, houses and wooden walls and set them alight, then look for the next thing.', 'A thicker log or block takes longer to burn through. Fire spreads between wooden things that stand close together. A burning building brings in nothing, and in the end it is gone.'],
   steps: ['They come from the third wave on, a few at a time.', 'They go for whatever burns and can be reached.', 'Once something is alight they move on.'],
   good: ['Buildings outside the wall', 'Houses packed tightly together'], bad: ['Archers with a clear view of the road', 'A stone wall, and gaps of a metre or more between buildings', 'Masons, who put fires out'], also: ['farm', 'mason', 'archer'],
   know: { text: 'Burning the countryside was a plan, not an accident. In the autumn of 1355 the Black Prince rode from Bordeaux to Narbonne and back. His men burned some 500 castles, towns and villages in two months.', source: 'Warfare History Network', url: 'https://warfarehistorynetwork.com/?p=12641' },

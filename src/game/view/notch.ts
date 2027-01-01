@@ -106,6 +106,16 @@ function blowsOn(r: Recording, idx: Index, slot: number) {
 }
 /** No more cuts than this in one timber. Whoever strikes elsewhere widens the nearest. */
 const CUTS = 4, V = new T.Vector3(), Q = new T.Quaternion(), P = new T.Vector3();
+/** What a broken half still has of the cuts in the whole. The one it parted at is its torn end now. */
+const halves = new WeakMap<BodyMeta, Notch[]>();
+function inherited(r: Recording, idx: Index, b: BodyMeta): Notch[] {
+  const done = halves.get(b); if (done) return done; const p = b.parent ? r.bodies.find(o => o?.id === b.parent) : undefined, tag = b.id.slice(-1), ax = b.kind === 'log' ? 1 : 0;
+  let list: Notch[] = []; if (p && p.kind === b.kind && (tag === 'a' || tag === 'b') && p.dims.every((d, i) => i === ax || Math.abs(d - b.dims[i]) < .001)) {
+    const last = Math.max(p.born, p.died - 1), L = b.dims[ax], mid = (tag === 'a' ? -1 : 1) * (p.dims[ax] - L) / 2; if (!Number.isFinite(last) || !pose(r, p.slot, last, frameAt(r, last), START)) return [];
+    list = cutsIn(r, idx, p, last, 1 - START[9]).map(c => ({ ...c, at: c.at - mid })).filter(c => Math.abs(c.at) < L / 2 && (tag === 'a' ? L / 2 - c.at : c.at + L / 2) > .3);
+  }
+  halves.set(b, list); return list;
+}
 const STRIKER = new Float32Array(POSE);
 /** A round post records a blow on the centre line. Recover the face from the
  * attacker's approach at impact, in the timber's own frame so the cut can turn
@@ -120,6 +130,11 @@ function logFace(r: Recording, hit: Blow, inverse: T.Quaternion) {
 }
 /** The cuts in a timber at a tick. `worn`: 0 to 1 by now. */
 export function cutsIn(r: Recording, idx: Index, b: BodyMeta, tick: number, worn: number): Notch[] {
+  const old = inherited(r, idx, b), fresh = hewn(r, idx, b, tick, worn); if (!old.length) return fresh;
+  // whoever goes on at an old cut goes on from as deep as it was
+  const list = old.map(c => ({ ...c })); for (const c of fresh) { const o = list.find(o => Math.abs(o.at - c.at) + Math.abs(o.over - c.over) * .6 + (1 - Math.cos(o.side - c.side)) * .5 < .5); if (o) o.deep += (1 - o.deep) * c.deep; else list.push(c); } return list;
+}
+function hewn(r: Recording, idx: Index, b: BodyMeta, tick: number, worn: number): Notch[] {
   const blows = blowsOn(r, idx, b.slot); if (!blows || blows[0].tick > tick) return [];
   const whole = Math.max(b.born, blows[0].tick - 2 * SAMPLE); // the recording keeps every few ticks, and the first blow shows in the one before it
   const before = pose(r, b.slot, whole, frameAt(r, whole), START) ? 1 - START[9] : 0, by = clamp((worn - before) / Math.max(.01, 1 - before)); if (by <= .01) return [];
@@ -160,7 +175,7 @@ export class Notches {
   begin() { for (const h of this.held.values()) { h.batch.begin(); h.used = false; } }
   /** What to draw instead of the whole timber, or nothing if nobody has cut into it. `long`: what is left of its length between broken ends, `from`: how far the middle of that is from the middle of it all. */
   of(r: Recording, idx: Index, b: BodyMeta, tick: number, worn: number, long: number, from = 0): Batch | undefined {
-    if (worn <= .01 || b.frame) return; const cuts = cutsIn(r, idx, b, tick, worn).map(c => ({ ...c, at: clamp(c.at - from, -long / 2, long / 2), deep: Math.max(STEP, Math.round(c.deep / STEP) * STEP) })); if (!cuts.length) return;
+    if (worn <= .01 && !b.parent || b.frame) return; const cuts = cutsIn(r, idx, b, tick, worn).map(c => ({ ...c, at: clamp(c.at - from, -long / 2, long / 2), deep: Math.max(STEP, Math.round(c.deep / STEP) * STEP) })); if (!cuts.length) return;
     const key = `${long.toFixed(2)} ${cuts.map(c => `${c.at.toFixed(2)} ${c.side.toFixed(2)} ${c.over.toFixed(2)} ${c.deep.toFixed(3)} ${c.blunt}`)}`; let h = this.held.get(b.id);
     if (!h) { this.held.set(b.id, h = { key: '', batch: new Batch(new T.BufferGeometry(), { cap: 1 }), used: true }); h.batch.whole = true; h.batch.begin(); this.group.add(h.batch.mesh); }
     if (h.key !== key) { const log = b.kind === 'log'; h.key = key; h.batch.install({ geometry: notched({ round: log, long, thick: log ? b.dims[0] : b.dims[1], wide: log ? b.dims[0] : b.dims[2], boards: !log && b.dims[2] > .7 ? 4 : 1 }, cuts), materials: [this.skin ??= woodMaterial('chopped timber')] }, true); }
