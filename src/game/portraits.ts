@@ -27,7 +27,7 @@ const workshopArt: Record<string, string> = {
 };
 export const workshopWoodcut = (tool: string) => workshopArt[tool] ?? tool;
 /** Workshop tools and construction presets without a standalone piece kind. */
-const guideTools = new Set(['watchtower', 'platform', 'hoarding', 'arch', 'timberWall', 'woodCrenels', 'stoneCrenels', 'rope', 'trip', 'plate', 'lever', 'contact', 'signal', 'bow', 'slide', 'cart', 'pitch', 'water', 'alarm', 'wire', 'chain', 'pulley', 'spikes', 'bear', 'dog']);
+const guideTools = new Set(['watchtower', 'platform', 'hoarding', 'arch', 'timberWall', 'crenels', 'rope', 'trip', 'plate', 'lever', 'contact', 'signal', 'bow', 'slide', 'cart', 'pitch', 'water', 'alarm', 'wire', 'chain', 'pulley', 'spikes', 'bear', 'dog']);
 export function subjectPicture(kind: string) {
   if (isKind(kind)) return buildPicture(kind);
   return unitPortrait(kind) ?? portrait(kind) ?? (CUTS.includes(kind) ? woodcut(kind) : null);

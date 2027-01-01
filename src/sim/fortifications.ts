@@ -22,14 +22,17 @@ export function timber(posts: number, braces = true, deck = false, pitch = PALE,
     const lo = x(ends[b]) - (b ? -0.01 : 0.2), hi = x(ends[b + 1]) + (b < bays - 1 ? -0.01 : 0.2), long = r4(hi - lo); top.push(['beam', r4((lo + hi) / 2) + 0, z, 0, 0, long === 2.5 ? undefined : [long, 0.3, 0.3]]);
   }
   if (deck) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 0.84)); for (let i = 0; i < n; i++) top.push(['plank', r4(((i + 0.5) * long) / n - long / 2) + 0, -WALK / 2, 90, 0, [WALK + 0.4, 0.14, r4(long / n - 0.02)]]); }
-  if (deck && shields) { const long = wide + 0.4, n = Math.max(1, Math.round(long / 0.78)); for (let i = 0; i < n; i++) top.push(['merlon', r4(((i + 0.5) * long) / n - long / 2) + 0, 0.03, 0, 0, [r4(long / n - 0.02), 1.12, 0.34]]); }
+  if (deck && shields) for (const [kind, x, , ...of] of crenels(wide + 0.4)) top.push([kind, x, 0.03, ...of]);
   return { parts: [...up, ...lean, ...top], feet: up.length + lean.length };
 }
 const wall = timber(4);
-// Two thin stones stood on end, an archer's gap between them. Half a stone each: they only have to stop arrows.
-const SLAB: V3 = [0.5, 0.9, 0.25];
-const stoneCrenels: Part[] = [['stone', -0.55, 0, 0, 0, SLAB], ['stone', 0.55, 0, 0, 0, SLAB]];
-const woodCrenels: Part[] = [['plank', 0, 0]];
+/** How thick a row of crenels is, and how high it stands: over a crouching archer, and low enough to shoot over. */
+export const CRENEL = { wood: 0.34, stone: 0.25, high: 1.12 } as const;
+/** A row of crenels without gaps, as long as asked for: timber shields, or thin stones stood on end. Archers shoot over the top. */
+export function crenels(long: number, stone = false): Part[] {
+  const n = Math.max(1, Math.round(long / 0.78)), cut: V3 = [r4(long / n - (stone ? 0.01 : 0.02)), CRENEL.high, stone ? CRENEL.stone : CRENEL.wood];
+  return Array.from({ length: n }, (_, i) => [stone ? 'stone' : 'merlon', r4(((i + 0.5) * long) / n - long / 2) + 0, 0, 0, 0, cut]);
+}
 // A hollow square about 1.9 m across with a doorway in front. Courses turn the
 // corners in turn and half stones square off the jambs. The lintel, the back of
 // every other course and the floor are single long stones, since each joint costs mortar.
@@ -46,9 +49,6 @@ for (let row = 0; row < 4; row++) {
 }
 watchtower.push(['stone', 0, 0, 0, 0, [1.86, 0.2, 1.86]]);
 for (const x of [-0.7, 0.7]) for (const z of [-0.7, 0.7]) watchtower.push(['stone', x, z, 0, 0, [0.46, 0.8, 0.46]]);
-for (const side of [-1, 1]) {
-  woodCrenels.push(['merlon', side * 0.85, 0.23]);
-}
 /** A piece of timberwork, its middle in metres from the middle of the whole at the height it stands on. */
 export type Timberwork = Pick<Piece, 'kind' | 'x' | 'y' | 'z' | 'cut' | 'span' | 'slate' | 'pegged' | 'rise'> & { yaw?: number };
 /** How thick the posts under a roof are, how high the boards along the front of a hoarding, and the thickness of its floor. */
@@ -61,9 +61,9 @@ export function canopy(wide: number, deep: number, slate?: boolean, drop: number
 }
 /** A hoarding: a floor of planks across the top of a wall, boards along the front to stand behind, and a roof on posts. `legs` are the lengths of the
  *  posts that hold up the back, on the left and on the right, 0 where the wall itself does. The gap above the boards is for bows and for rocks. */
-export function gallery(wide: number, deep: number, slate?: boolean, legs: [number, number] = [2, 2]): Timberwork[] {
+export function gallery(wide: number, deep: number, slate?: boolean, legs: [number, number] = [2, 2], /** how far in from its ends they stand */ inset = wide > 1 ? 0.3 : 0.2): Timberwork[] {
   const out: Timberwork[] = [], roof = roofing(wide, deep, slate), front = deep / 2, boards = Math.ceil(wide / 2), top = FLOOR + ROOF.clear;
-  legs.forEach((h, i) => { if (h) out.push({ kind: 'post', x: (i ? 1 : -1) * (wide / 2 - (wide > 1 ? 0.3 : 0.2)), y: -h / 2, z: -front + LEG / 2 + 0.02, cut: [LEG, h, LEG] }); });
+  legs.forEach((h, i) => { if (h) out.push({ kind: 'post', x: (i ? 1 : -1) * (wide / 2 - inset), y: -h / 2, z: -front + LEG / 2 + 0.02, cut: [LEG, h, LEG] }); });
   for (let i = 0; i < wide; i++) out.push({ kind: 'plank', x: i - (wide - 1) / 2, y: FLOOR / 2, z: 0, yaw: 90, cut: [deep, FLOOR, 0.98], pegged: true });
   for (let i = 0; i < boards; i++) out.push({ kind: 'merlon', x: (i + 0.5 - boards / 2) * (wide / boards), y: FLOOR + GUARD / 2, z: front - 0.07, cut: [+(wide / boards - 0.04).toFixed(3), GUARD, 0.12] });
   for (const x of [-1, 1]) for (const z of [front - 0.15 - PROP / 2, -front + PROP / 2 + 0.03]) out.push({ kind: 'post', x: x * (wide / 2 - PROP / 2 - 0.03), y: FLOOR + ROOF.clear / 2, z, cut: [PROP, ROOF.clear, PROP] });
@@ -74,8 +74,7 @@ const hoarding = gallery(2, 2).map(({ kind, x, z, yaw, cut, span, slate }): Part
 const LONE = rows(-1.51, 1.51), platform = storey({ xs: LONE, zs: LONE, drop: () => 0, clear: () => true, joined: () => false, beyond: () => null, reach: () => 1 }, STOREY).parts.map(({ kind, x, z, yaw, cut, rise }): Part => [kind, x, z, yaw, 0, cut, rise ? { rise } : undefined]);
 export const BUILDS = {
   platform: { name: 'Platform', line: 'A floor on posts or stone pillars, as large as you drag it, with battlements and stairs. Drag another one on top for the next level of your castle.', parts: platform, base: 'post', feet: 4 },
-  woodCrenels: { name: 'Wood crenels', line: 'Wooden crenellations. A deck with two timber shields and a firing gap. Turn the shields toward the attack.', parts: woodCrenels, base: 'plank', feet: 1 },
-  stoneCrenels: { name: 'Stone crenels', line: 'Two thin stones stood on end with a gap to shoot through. Set them on a wall top or level ground.', parts: stoneCrenels, base: 'stone', feet: 2 },
+  crenels: { name: 'Crenels', line: 'A breastwork of timber shields or thin stones, without gaps. People keep behind it and shoot over the top. It goes to the nearest edge of a floor or a wall.', parts: crenels(2), base: 'merlon', feet: 3 },
   timberWall: { name: 'Timber wall', line: 'Posts with a beam across the top and braces leaning on them from behind, tied as they go up. Drag to make it as long as you need, with a walkway on top if you want one.', parts: wall.parts, base: 'post', feet: wall.feet },
   watchtower: { name: 'Tower', line: 'Stone courses in a hollow square with a doorway, a floor on top and a raised stone at each corner. Place an archer on top.', parts: watchtower, base: 'stone', feet: 5 },
   hoarding: { name: 'Hoarding', line: 'A roofed wooden gallery that hangs out over the top of a wall. People inside shoot and drop rocks from under cover.', parts: hoarding, base: 'roof', feet: 2 },

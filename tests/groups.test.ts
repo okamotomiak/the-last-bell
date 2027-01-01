@@ -35,8 +35,8 @@ test('a tower is one group from the start: it moves and turns whole, with its mo
 test('Raise never leaves a tower hanging, and one that hangs can be let down', () => {
   const high = ghosts({ tool: 'watchtower', yaw: 0, roll: null, lift: 0.5, fastenWith: 'mortar', wall: WALL }, at(0, 0), at(0, 0), empty, sc);
   assert.ok(high.every(g => g.error === 'Nothing would hold it up there')); assert.equal(place(high, sc)(empty), empty);
-  // Crenels can still hang from a wall they touch.
-  const post = put(put(empty, 'post', -0.8, -0.66), 'post', 0.8, -0.66), deck = ghosts({ tool: 'woodCrenels', yaw: 0, roll: null, lift: 1, fastenWith: 'rope', wall: WALL }, at(0, 0), at(0, 0), post, sc);
+  // Crenels hang from nothing but what they touch.
+  const post = [-0.8, 0, 0.8].reduce((bp, x) => put(bp, 'post', x, -0.38), empty), deck = ghosts({ tool: 'crenels', yaw: 0, roll: null, lift: 1, fastenWith: 'rope', wall: WALL }, at(0, 0), at(0, 0), post, sc);
   assert.equal(deck[0].error, null); stands(place(deck, sc)(post));
   const b = put(empty, 'watchtower', 0, 0);
   const ids = members('stone-1', b); assert.equal(turnedAll(ids, { lift: 0.25 }, b, sc)![0].error, 'Nothing would hold it up there');

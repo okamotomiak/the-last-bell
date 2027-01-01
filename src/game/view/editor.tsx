@@ -7,7 +7,7 @@ import { tieLock } from '../../sim/village.ts';
 import type { TrapPlan } from '../trapPlans.ts';
 import { preview } from '../preview.ts';
 import { type V3, SPEC, sizeOf, obb, canFasten, contacts, stoneUnits, isStone, pairKey, type Scenario } from '../../sim/model.ts';
-import { GRID, applyGhost, cycleFastening, floorOf, ghosts, isPlacing, place, removePiece, spotFor, standing, type Aim, type Brush, type Spot } from '../editing.ts';
+import { GRID, applyGhost, cycleFastening, floorOf, ghosts, isPlacing, place, removePiece, spotFor, standing, tieOf, type Aim, type Brush, type Spot } from '../editing.ts';
 import { alive, frameAt, placeAt, type Recording } from '../recording.ts';
 import { liftable, pickMore, pickToo, raise } from '../actions.ts';
 import { chosen, draggedAll, isPerson, members, nudgedAll } from '../groups.ts';
@@ -68,10 +68,10 @@ export function Pointer({ s }: { s: Scenario }) {
     const el = gl.domElement, G = () => useGame.getState();
     const tieFor = (g: ReturnType<typeof G>) => g.tool === 'logroll' && g.wall.deadfall
       ? !g.ledger || !tieLock('iron',g.ledger.known) ? 'iron' : 'rope'
-      : g.tool === 'platform' && floorOf(g.wall, g.ledger).stone ? 'mortar' : g.fastenWith;
+      : g.tool === 'platform' && floorOf(g.wall, g.ledger).stone ? 'mortar' : g.tool === 'crenels' ? tieOf(g.tool, g.wall, g.fastenWith, s.allowed, g.ledger) : g.fastenWith;
     const building = () => { const g = G(); return g.phase === 'build' || (g.tool !== 'select' && open4work(g)); }, brush = (): Brush => { const g = G(); return { supplies: g.ledger ?? undefined, tool: g.tool, yaw: g.yaw, roll: g.roll, lift: g.lift, fastenWith: tieFor(g), free: !g.snap, wall: g.tool === 'platform' ? { ...g.wall, storey: floorOf(g.wall, g.ledger) } : g.wall }; };
-    /** What a placing tool aims at. A platform keeps to the level its first corner is on, also past the edge of the floor it stands on. */
-    const aimed = (r: THREE.Ray): Aim | null => { const f = from.current, on = f && G().tool === 'platform' ? null : pickBuild(r, G().bp, s, undefined, 'through'); if (!f || G().tool !== 'platform') {
+    /** What a placing tool aims at. A row of crenels is drawn out at the height it begins, also where the pointer leaves the wall. A platform keeps to the level its first corner is on, also past the edge of the floor it stands on. */
+    const aimed = (r: THREE.Ray): Aim | null => { const f = from.current; if (f?.floor !== undefined && G().tool === 'crenels') { const at = r.intersectPlane(F.set(P.set(0, 1, 0), -f.floor), new THREE.Vector3()); if (at) return { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; } const on = f && G().tool === 'platform' ? null : pickBuild(r, G().bp, s, undefined, 'through'); if (!f || G().tool !== 'platform') {
       if (G().tool !== 'platform') return on; const shown = below(G().bp, cut()); // the corner of a floor counts a little past the edge of it as well
       for (const y of floorsOf(shown).reverse()) { if (on && on.y > y - 0.1) break; const at = r.intersectPlane(F.set(P.set(0, 1, 0), -y), new THREE.Vector3()), c = at && onto(shown, y, at.x, at.z); if (c) return { x: c[0], y, z: c[1], n: [0, 1, 0], id: null }; }
       return on; } const at = r.intersectPlane(F.set(P.set(0, 1, 0), -(f.y ?? 0)), new THREE.Vector3()); return at && { x: at.x, y: at.y, z: at.z, n: [0, 1, 0], id: null }; };

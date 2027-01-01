@@ -13,7 +13,7 @@ import { newVillage, longScenario, priceOf } from '../src/sim/village.ts';
 import { newSurvival, survivalScenario, spend } from '../src/sim/survival.ts';
 import { raise } from '../src/game/actions.ts';
 import { useGame } from '../src/game/store.ts';
-import { WALL, ghosts, place } from '../src/game/editing.ts';
+import { WALL, ghosts, place, spotFor, type Brush } from '../src/game/editing.ts';
 import { CastleView } from '../src/game/view/castle.ts';
 
 function advance(sim: Simulation, frames: number) {
@@ -315,18 +315,24 @@ test('a walkway takes a 110 kg stone at the top of its posts without coming apar
   assert.equal(r.events.filter(e => e.type === 'release').length, 0);
 });
 
-test('wood crenels stand on a braced deck: a timber shield weighs what boards do, not a solid block', async () => {
+test('crenels stand on a braced deck: a timber shield weighs what boards do, not a solid block', async () => {
   const { yard, run } = await import('./people.lab.ts'), { plan } = await import('../src/sim/layout.ts'), { timber, BUILDS } = await import('../src/sim/fortifications.ts');
   const wall = timber(4, true, true).parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5, yaw, roll, cut]);
-  const crenels = BUILDS.woodCrenels.parts.map(([k, x, z, yaw, roll]) => [k, x, z - 1.5, yaw, roll]);
+  const crenels = BUILDS.crenels.parts.map(([k, x, z, yaw, roll, cut]) => [k, x, z - 1.5 + 0.23, yaw, roll, cut]);
   const r = run(plan(SCENARIOS.timber, [...wall, ...crenels] as never), yard([], { duration: 4 }));
   assert.equal(r.events.filter((e) => e.type === 'release').length, 0, 'no tie gives way');
   assert.ok(r.sim.body('merlon-1')!.rb.mass() < 60, 'a timber shield is boards, not a solid block');
 });
 
-test('Stone crenels stand on a wall top, and are refused where one would hang over the end', () => {
+test('Crenels keep to the wall top: shorter near its ends, and refused only where there is no room', () => {
   const sc = { ...SCENARIOS.sandbox, terrain: [] }, wall = [-0.93, 0, 0.93].map((x, i) => ({ id: `stone-${i + 1}`, kind: 'stone' as const, x, y: .25, z: 0, yaw: 0 }));
-  const at = (x: number) => ghosts({ tool: 'stoneCrenels', wall: WALL, lift: 0 } as any, { x, z: 0, yaw: 0 } as any, { x, z: 0, yaw: 0 } as any, { ...SCENARIOS.sandbox.starter, pieces: wall, fastenings: [], units: [] }, sc);
-  assert.deepEqual(at(0).map((g) => [g.error, g.piece!.y]), [[null, .95], [null, .95]]);
-  assert.match(at(1).find((g) => g.error)!.error!, /hangs over the edge/);
+  for (const masonry of [false, true]) for (const x of [-1.3, 0, 1, 1.33]) {
+    const bp = { ...SCENARIOS.sandbox.starter, pieces: wall, fastenings: [], units: [] }, brush: Brush = { tool: 'crenels', yaw: 0, roll: null, lift: 0, fastenWith: 'mortar', wall: { ...WALL, masonry } };
+    const from = spotFor(brush, { x, y: .5, z: .1, n: [0, 1, 0], id: wall[x < -.47 ? 0 : x > .47 ? 2 : 1].id }, bp, sc), row = ghosts(brush, from, from, bp, sc);
+    assert.deepEqual(row.map(g => g.error), row.map(() => null), `${masonry} ${x}`);
+    const ends = row.map(g => [g.piece!.x - g.piece!.cut![0] / 2, g.piece!.x + g.piece!.cut![0] / 2]).sort((a, b) => a[0] - b[0]);
+    assert.ok(ends[0][0] >= -1.4 && ends.at(-1)![1] <= 1.4, 'nothing over the end'); assert.ok(Math.abs(ends.at(-1)![1] - ends[0][0] - 2) < .1, 'two metres for a click');
+    for (let i = 1; i < ends.length; i++) assert.ok(ends[i][0] - ends[i - 1][1] < .03, 'no gaps');
+    assert.ok(row.every(g => g.piece!.kind === (masonry ? 'stone' : 'merlon') && Math.abs(g.piece!.y - 1.06) < .01));
+  }
 });

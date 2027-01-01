@@ -2,17 +2,18 @@
 import {
   hireCount, lockedCastle,
   cableError, fasteningMembers, wireError,
-  suspensionError, canRound, roundStone, type Fastening, ARCH, ARCH_SIZE, type ArchSize, RACK, RISE, boxObb, cost, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
+  suspensionError, canRound, roundStone, type Fastening, ARCH, ARCH_SIZE, type ArchSize, RACK, RISE, boxObb, cost, ROOF, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
 
 import type { BuildingSupplies } from '../sim/village.ts';
 import { footOf, previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
 import { hungPiece, type Load } from '../sim/suspension.ts';
-import { stoneFloors } from '../sim/village.ts';
-import { BUILDS, LEG, canopy, corners, gallery, isBuild, PALE, timber, type Build, type Part, type Timberwork } from '../sim/fortifications.ts';
+import { lockOf, stoneFloors, tieLock } from '../sim/village.ts';
+import { BUILDS, LEG, canopy, CRENEL, crenels, corners, gallery, isBuild, PROP, PALE, timber, type Build, type Part, type Timberwork } from '../sim/fortifications.ts';
 import { BOARDS, EDGE, OVER, PILLAR, STOREY, THICK, rows, storey, type Side, type Storey } from '../sim/storeys.ts';
 import { SCENARIOS } from '../sim/scenarios.ts';
+import { edgeOf, isParapet, perch, reach, room, shelterSpot, upright } from './perch.ts';
 export type Tool = Build | 'select' | Kind | FieldKind | 'arch' | 'fasten' | 'erase';
 export const isPieceTool = (t: Tool): t is Kind => Object.hasOwn(SPEC, t);
 export const isUnitTool = (t: Tool): t is FieldKind => Object.hasOwn(UNIT_SPEC, t);
@@ -25,13 +26,13 @@ export interface Aim { x: number; y: number; z: number; n: V3; id: string | null
 /** yaw and roll in degrees. roll null means the usual slant. */
 /** Sizes for the wall tools: a stone wall so many stones wide and high, a timber wall with braces and a walkway or without. */
 type CopiedShape = Pick<Piece, 'kind' | 'cut' | 'sawn' | 'pitch' | 'spikes' | 'rim' | 'slate'>;
-export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; braces: boolean; deck: boolean; /** timber shields along the front of the walkway */ shields?: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
+export interface Wall { shape?: CopiedShape; arch?: ArchSize; /** stones dressed to a ball */ round?: boolean; plan?: TrapPlan; deadfall?: Deadfall; stones?: number; swing?: Load; postHeight?: number; wide: number; high: number; braces: boolean; deck: boolean; /** timber shields along the front of the walkway */ shields?: boolean; /** crenels of stone in place of wood */ masonry?: boolean; /** stairs: steps to build, 0 to fit what they are aimed at */ steps: number; /** roofs and hoardings: metres along the ridge and across it */ span?: [number, number]; /** slates in place of wet hides */ slate?: boolean; /** a roof without posts of its own */ bare?: boolean; /** platforms */ storey?: Storey }
 export const WALL: Wall = { wide: 1, high: 1, braces: true, deck: false, steps: 0 };
 /** Steps for stairs away from any wall: as chosen, or a standard flight. */
 const stepsFor = (b: Brush) => b.wall?.steps || 6;
 export interface Brush { supplies?: BuildingSupplies; tool: Tool; yaw: number; roll: number | null; lift: number; fastenWith: FastenKind; /** no snapping at all */ free?: boolean; wall?: Wall }
 /** A snapped place for a tool. */
-export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** why nothing fits here */ error?: string; /** how high the pointer was: floors well above that are not in the way */ on?: number }
+export interface Spot { mounted?: true; /** a roof that goes on timber already there */ onTop?: true; /** the height of the floor or wall top it goes on */ floor?: number; /** on the edge of one, and nothing else */ edge?: true; x: number; z: number; yaw: number; roll: number; y?: number; rise?: number; /** why nothing fits here */ error?: string; /** how high the pointer was: floors well above that are not in the way */ on?: number }
 export interface Ghost { mortared?: boolean; assembly?: { base: Blueprint; next: Blueprint; copied?: boolean }; piece?: Piece; unit?: Unit; error: string | null }
 
 const r3 = (v: number) => +v.toFixed(3), grid = (v: number, s = 0.1) => Math.round(v / s) * s, rad = (d: number) => (d * Math.PI) / 180, deg = (a: number) => ((Math.round((a * 180) / Math.PI) % 360) + 360) % 360;
@@ -104,13 +105,20 @@ function rackSpot(a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, y
 }
 /** The storey a platform is built as. In the Long Siege it is wood until both squared stones and mortar are known. */
 export const floorOf = (w: Wall, ledger?: { known: readonly string[] } | null): Storey => { const o = w.storey ?? STOREY; return o.stone && ledger && !stoneFloors(ledger.known) ? { ...o, stone: false } : o; };
+/** What crenels are made of: as chosen, as far as stone can be had here. */
+export const stoneCrenels = (w: Wall = WALL, allowed?: readonly Kind[], ledger?: { known: readonly string[] } | null) => (!!w.masonry || (!!allowed && !allowed.includes('merlon'))) && (!allowed || allowed.includes('stone')) && (!ledger || !lockOf('stone', ledger.known));
+/** What new pieces are tied with. Stone floors and thin stones on edge go in mortar, as soon as there is any. */
+export const tieOf = (t: Tool, w: Wall, kind: FastenKind, allowed?: readonly Kind[], ledger?: { known: readonly string[] } | null): FastenKind => (t === 'platform' && w.storey?.stone) || (t === 'crenels' && stoneCrenels(w, allowed, ledger)) ? (ledger && tieLock('mortar', ledger.known) ? 'rope' : 'mortar') : kind;
 /** The size a roof or a hoarding is built in. A hoarding hangs out over the wall and still has to stand on it, so it is never less than 2 m deep. */
 export const spanFor = (tool: Tool, w: Wall = WALL): [number, number] => { const [wide, deep] = w.span ?? spanOf({}); return [wide, tool === 'hoarding' ? Math.max(2, deep) : deep]; };
 /** What a roof or a hoarding of this size is made of. */
 export const piecesOf = (tool: 'roof' | 'hoarding', w: Wall): Timberwork[] => { const [wide, deep] = spanFor(tool, w), all = tool === 'hoarding' ? gallery(wide, deep, w.slate) : canopy(wide, deep, w.slate); return tool === 'roof' && w.bare ? all.slice(-1) : all; };
+/** The quarter turn nearest to `yaw` that is square to something at `base`. */
+const along = (base: number, yaw: number) => (((base + Math.round((yaw - base) / 90) * 90) % 360) + 360) % 360;
+const onFloor = (p: Parameters<typeof shelterSpot>[0], yaw: number, [wide, deep]: [number, number], slate: boolean | undefined, bp: Blueprint, sc: Scenario) => shelterSpot(p, yaw, wide, deep, sizeOf({ kind: 'roof', ...roofing(wide, deep, slate) })[1], ROOF.clear, PROP, bp.pieces, sc);
 /** A roof lines up with the roofs beside it. Without posts of its own, or aimed at a post or a beam, it centres on the timber that will carry it. */
 function roofSpot(b: Brush, a: Aim, hit: Piece | undefined, bp: Blueprint, sc: Scenario, own: Pick<Piece, 'span' | 'id'> = { id: '' }): Spot {
-  const span = b.wall ? spanFor('roof', b.wall) : spanOf(own), [ex, , ez] = aabbHalf(obb({ kind: 'roof', x: 0, y: 0, z: 0, yaw: b.yaw, span })), h = [ex, ez], onTop = !!hit && (hit.kind === 'post' || hit.kind === 'beam'), out = b.free ? [a.x, a.z] : [grid(a.x, GRID), grid(a.z, GRID)];
+  const span = b.wall ? spanFor('roof', b.wall) : spanOf(own), [ex, , ez] = aabbHalf(obb({ kind: 'roof', x: 0, y: 0, z: 0, yaw: b.yaw, span })), h = [ex, ez], top = own.id ? null : perch(a, hit, bp.pieces, sc), onTop = !!hit && (hit.kind === 'post' || hit.kind === 'beam') && !(top && top.y > hit.y + aabbHalf(obb(hit))[1] + 0.05), out = b.free ? [a.x, a.z] : [grid(a.x, GRID), grid(a.z, GRID)];
   if (onTop || b.wall?.bare || own.id) {
     // everything one roof could reach from here, and of that as much as fits under it along each side
     const reach = bp.pieces.filter(p => (p.kind === 'post' || p.kind === 'beam') && !p.inactive && !p.sling && Math.abs(p.x - a.x) < 2 * h[0] + 0.3 && Math.abs(p.z - a.z) < 2 * h[1] + 0.3).map(p => ({ p, h: aabbHalf(obb(p)) })), top = Math.max(...reach.map(k => k.p.y + k.h[1])), on = reach.filter(k => k.p.y + k.h[1] > top - 0.05);
@@ -122,6 +130,14 @@ function roofSpot(b: Brush, a: Aim, hit: Piece | undefined, bp: Blueprint, sc: S
     const q = aabbHalf(obb(p)), c = [p.x, p.z], at = [a.x, a.z]; if (Math.abs(c[0] - at[0]) > h[0] + q[0] + 0.5 || Math.abs(c[1] - at[1]) > h[1] + q[2] + 0.5) continue;
     for (const i of [0, 1]) for (const to of [c[i], c[i] - q[i * 2] - h[i] - 0.02, c[i] + q[i * 2] + h[i] + 0.02]) if (Math.abs(to - at[i]) < PULL) out[i] = to;
   }
+  if (top && !onTop && b.wall) {
+    // on a floor the posts stand on the boards; a wall too thin for them has the roof in front of the side that is pointed at
+    const yaw = along(top.yaw, b.yaw); if (b.wall.bare) return { x: r3(out[0]), z: r3(out[1]), yaw, roll: 0, floor: top.y };
+    const beside = Math.hypot(out[0] - top.x, out[1] - top.z) < PULL * 1.5 ? out : [top.x, top.z], spot = onFloor({ ...top, x: beside[0], z: beside[1] }, yaw, span, b.wall.slate, bp, sc) ?? onFloor(top, yaw, span, b.wall.slate, bp, sc);
+    if (spot) return { x: r3(spot.x), z: r3(spot.z), yaw, roll: 0, floor: top.y };
+    if (Math.abs(a.n[1]) > 0.5) return { x: r3(a.x), z: r3(a.z), yaw, roll: 0, floor: top.y, error: 'Too narrow for the posts of a roof. Try a hoarding' };
+    for (const i of [0, 1]) if (Math.abs(a.n[i * 2]) > 0.3) out[i] = [a.x, a.z][i] + Math.sign(a.n[i * 2]) * (h[i] + 0.03);
+  }
   const B = sc.build; for (const [i, lo, hi] of [[0, B.x0, B.x1], [1, B.z0, B.z1]] as const) if (hi - lo > 2 * h[i]) out[i] = Math.min(hi - h[i], Math.max(lo + h[i], out[i]));
   return { x: r3(out[0]), z: r3(out[1]), yaw: b.yaw, roll: 0, ...(onTop && { onTop }) };
 }
@@ -130,7 +146,7 @@ const ROOM = 1.6;
 export const within = (pieces: Piece[], on?: number) => (on === undefined ? pieces : pieces.filter(p => p.y - aabbHalf(obb(p))[1] < on + ROOM));
 /** Where the tool lands for a cursor position, after snapping. */
 export function spotFor(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): Spot {
-  const s = spotOf(b, a, bp, sc, skip); if (s.y !== undefined || s.mounted || !(isPieceTool(b.tool) || isBuild(b.tool)) || b.tool === 'roof') return s;
+  const s = spotOf(b, a, bp, sc, skip); if (s.floor !== undefined) return { ...s, on: s.floor }; if (s.y !== undefined || s.mounted || !(isPieceTool(b.tool) || isBuild(b.tool)) || b.tool === 'roof') return s;
   // timber aimed at the side of a post or a wall may go up on top of it
   const hit = a.id ? bp.pieces.find(p => p.id === a.id) : undefined, on = hit && Math.abs(a.n[1]) < 0.5 ? Math.max(a.y, hit.y + aabbHalf(obb(hit))[1]) : a.y;
   return within(bp.pieces, on).length < bp.pieces.length ? { ...s, on } : s;
@@ -165,8 +181,14 @@ function spotOf(b: Brush, a: Aim, bp: Blueprint, sc: Scenario, skip?: string): S
   if (b.tool === 'platform') { // aimed at the side of something it goes in front of it
     const x = a.x + (side ? a.n[0] * 0.3 : 0), z = a.z + (side ? a.n[2] * 0.3 : 0); return { x: r3(x), z: r3(z), yaw: b.yaw, roll: 0, y: r3(side ? surfaceAt(x, z, bp.pieces, sc.terrain, 0.05, a.y + 0.05) : a.y) };
   }
-  if (b.tool === 'hoarding') { // aimed at the face of a wall it goes on top of that wall
+  if (b.tool === 'hoarding') { // aimed at the face of a wall it goes on top of that wall, and out over the nearest edge of it
+    const top = b.free ? null : perch(a, hit, bp.pieces, sc), edge = top && edgeOf(top, sc, b.yaw, 2.4, 0.6); if (top) return { x: r3(top.x), z: r3(top.z), yaw: edge ? edge.yaw : along(top.yaw, b.yaw), roll: 0, floor: top.y };
     const [x, z] = snapped('merlon', b.yaw, a.x - (side ? a.n[0] * 0.15 : 0), a.z - (side ? a.n[2] * 0.15 : 0), [], sc, undefined, 0, b.free); return { x, z, yaw: b.yaw, roll: 0 };
+  }
+  if (b.tool === 'crenels') { // to the nearest edge of what is pointed at, or along the middle of a thin wall
+    const top = perch(a, hit, bp.pieces, sc), edge = top && !b.free ? edgeOf(top, sc, b.yaw) : null, thick = stoneCrenels(b.wall, sc.allowed, b.supplies) ? CRENEL.stone : CRENEL.wood;
+    if (top) { const d = edge ? (edge.deep < 0.75 ? edge.out - edge.deep / 2 : edge.out - thick / 2 - 0.01) : 0, yaw = edge ? edge.yaw : b.yaw; return { x: r3(top.x + Math.sin(rad(yaw)) * d), z: r3(top.z + Math.cos(rad(yaw)) * d), yaw, roll: 0, floor: top.y, ...(edge && { edge: true as const }), ...(thick === CRENEL.stone && edge && edge.deep < 0.5 && SPEC[hit!.kind].mat === 'wood' && { error: 'Stone would fall off a beam. Choose wood, or add a walkway' }) }; }
+    const [x, z] = side ? [a.x + a.n[0] * thick / 2, a.z + a.n[2] * thick / 2] : snapped('merlon', b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free); return { x: r3(x), z: r3(z), yaw: b.yaw, roll: 0 };
   }
   if (isBuild(b.tool)) {
     const [x, z] = snapped(BUILDS[b.tool].base, b.yaw, a.x, a.z, bp.pieces, sc, undefined, 0, b.free);
@@ -244,6 +266,7 @@ export function ghosts(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenar
   if (b.tool === 'roof') return abreast(b, from, to, bp, sc, canopies);
   if (b.tool === 'hoarding') return abreast(b, from, to, bp, sc, hoarding);
   if (b.tool === 'timberWall') return timberWall(b, from, dx, dz, bp, sc);
+  if (b.tool === 'crenels') return crenelRow(b, from, dx, dz, bp, sc);
   if (isBuild(b.tool)) { const g = fortification(BUILDS[b.tool].parts, BUILDS[b.tool].feet, from, bp, sc, b.lift, b.fastenWith); if (b.tool === 'watchtower') { const group = nextSet(bp.pieces); for (const x of g) x.piece!.group = group; } return g; }
   if ((b.tool === 'stone' || b.tool === 'block') && b.wall && !b.wall.round && (b.wall.wide > 1 || b.wall.high > 1)) return stoneWall(b.tool, b.wall, from, to, b.free, bp, sc, b.lift);
   if (b.tool === 'arch') return arch(from, bp, sc, b.lift, b.wall?.arch);
@@ -331,7 +354,7 @@ export const hangs = (feet: Piece[], rest: Piece[], joints: Fastening[]) => { co
 function fortification(parts: readonly Part[], feet: number, at: Spot, bp: Blueprint, sc: Scenario, lift: number, kind: FastenKind): Ghost[] {
   const all = [...bp.pieces], list: Piece[] = [];
   const a = rad(at.yaw), ca = Math.cos(a), sa = Math.sin(a);
-  let error: string | null = null;
+  let error: string | null = at.error ?? null;
   for (const [kind, x, z, yaw = 0, roll, cut] of parts) {
     const piece: Piece = { kind, id: nextId(kind, all), x: r3(at.x + ca * x + sa * z) + 0, z: r3(at.z - sa * x + ca * z) + 0 /* never -0, which a save would change */, yaw: (at.yaw + yaw) % 360, y: 0 }; if (roll) piece.roll = roll; if (cut) piece.cut = [...cut];
     // Only the foundation follows the terrain. Projecting an upper course
@@ -356,6 +379,19 @@ function timberWall(b: Brush, from: Spot, dx: number, dz: number, bp: Blueprint,
   // of the two ways it can face along this line the one nearer to the way it faced; for a line straight ahead a degree decides
   const way = rad(from.yaw - 1), s = -dz * Math.sin(way) + dx * Math.cos(way) < 0 ? -1 : 1, yaw = ((Math.atan2(-dz * s, dx * s) * 180) / Math.PI + 360) % 360;
   return fortification(parts, feet, { ...from, x: from.x + dx / 2, z: from.z + dz / 2, yaw: r3(yaw) }, bp, sc, b.lift, b.fastenWith);
+}
+/** A row of crenels: two metres for a click, as long as the drag otherwise. On an edge it keeps to it. It ends where the floor ends or something stands already, and goes right up to that. */
+function crenelRow(b: Brush, from: Spot, dx: number, dz: number, bp: Blueprint, sc: Scenario): Ghost[] {
+  const stone = stoneCrenels(b.wall, sc.allowed, b.supplies), thick = stone ? CRENEL.stone : CRENEL.wood, L = Math.hypot(dx, dz), drawn = L > 0.4; let yaw = from.yaw;
+  if (drawn && !from.edge) { const way = rad(yaw - 1), s = -dz * Math.sin(way) + dx * Math.cos(way) < 0 ? -1 : 1; yaw = ((Math.atan2(-dz * s, dx * s) * 180) / Math.PI + 360) % 360; }
+  const c = Math.cos(rad(yaw)), s = Math.sin(rad(yaw)), run = drawn ? dx * c - dz * s : 0, CLICK_LONG = 2, CLOSE = 0.3;
+  const base = bp.pieces.filter(p => !isParapet(p) && p.kind !== 'roof' && p.kind !== 'brace' && !isTrap(p.kind)), on = from.floor === undefined ? null : { x: from.x, y: from.floor, z: from.z, yaw, base }, y = from.floor ?? surfaceAt(from.x, from.z, base, sc.terrain, 0.06, 0.5);
+  const free = room(from.x, from.z, y, yaw, thick, drawn ? [run < 0 ? -run + CLOSE : CLOSE, run > 0 ? run + CLOSE : CLOSE] : [CLICK_LONG, CLICK_LONG], on, bp.pieces, sc);
+  // a drag ends at the pointer, unless what is left up to the edge or the next piece is hardly a gap
+  const end = (i: 0 | 1, want: number) => (free[i] < want + CLOSE - 0.001 ? free[i] : want); let lo = end(0, Math.max(0, -run)), hi = end(1, Math.max(0, run));
+  if (!drawn) { const long = Math.min(CLICK_LONG, free[0] + free[1]); lo = Math.min(free[0], Math.max(long / 2, long - free[1])); hi = long - lo; }
+  const long = lo + hi, short = long < 0.3, mid = short ? 0 : (hi - lo) / 2, parts = crenels(short ? CLICK_LONG : long, stone), spot: Spot = { ...from, x: from.x + c * mid, z: from.z - s * mid, yaw: r3(yaw), on: y };
+  return fortification(parts, parts.length, short ? { ...spot, error: 'No room for crenels here' } : spot, bp, sc, b.lift, tieOf('crenels', b.wall ?? WALL, b.fastenWith, sc.allowed, b.supplies));
 }
 /** The smallest a platform is dragged, how large it is for a click, and how many squares go in one drag, m. */
 const LEAST = 2, CLICK = 3, MANY = 48;
@@ -440,9 +476,14 @@ function abreast(b: Brush, from: Spot, to: Spot, bp: Blueprint, sc: Scenario, on
 /** A roof on posts of its own, long enough each to reach it from the ground under them, or a roof laid on what stands there. */
 function canopies(b: Brush, at: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
   const [wide, deep] = spanFor('roof', b.wall), slate = b.wall?.slate, a = rad(at.yaw);
+  if (at.floor !== undefined && !b.wall?.bare) {
+    const base = bp.pieces.filter(p => !isParapet(p) && p.kind !== 'roof' && p.kind !== 'brace' && !isTrap(p.kind)), fit = at.error ? null : onFloor({ x: at.x, y: at.floor, z: at.z, yaw: at.yaw, base }, at.yaw, [wide, deep], slate, bp, sc), list = canopy(wide, deep, slate);
+    if (fit) for (const [i, [x, z]] of fit.posts.entries()) { list[i].x = x; list[i].z = z; }
+    const made = timberwork(list, fit ? { ...at, x: r3(fit.x), z: r3(fit.z) } : at, at.floor + Math.max(0, b.lift), bp, sc, fit ? null : at.error ?? 'No room for the posts of a roof here'); if (b.lift > 0) for (const g of made) g.error ??= NO_HOLD; return made;
+  }
   if (b.wall?.bare || at.onTop) {
-    const piece: Piece = { id: nextId('roof', bp.pieces), kind: 'roof', x: at.x, y: 0, z: at.z, yaw: at.yaw, ...roofing(wide, deep, slate) }, rest = restY(piece, bp.pieces, sc.terrain); piece.y = r3(rest + Math.max(0, b.lift));
-    return [{ piece, error: placementError(piece, bp.pieces, sc, bp.rubble) ?? (rest - sizeOf(piece)[1] / 2 < 0.05 && b.lift <= 0 ? 'Set it on posts or beams' : null) }];
+    const piece: Piece = { id: nextId('roof', bp.pieces), kind: 'roof', x: at.x, y: 0, z: at.z, yaw: at.yaw, ...roofing(wide, deep, slate) }, flat = at.floor !== undefined ? 'It would lie on the floor. Choose With posts' : null, rest = restY(piece, bp.pieces, sc.terrain); piece.y = r3(rest + Math.max(0, b.lift));
+    return [{ piece, error: flat ?? placementError(piece, bp.pieces, sc, bp.rubble) ?? (rest - sizeOf(piece)[1] / 2 < 0.05 && b.lift <= 0 ? 'Set it on posts or beams' : null) }];
   }
   const feet = corners(wide, deep).map(([x, z]) => surfaceAt(at.x + Math.cos(a) * x + Math.sin(a) * z, at.z - Math.sin(a) * x + Math.cos(a) * z, bp.pieces, sc.terrain)), top = Math.max(...feet);
   const made = timberwork(canopy(wide, deep, slate, feet.map(y => r3(top - y))), at, top + Math.max(0, b.lift), bp, sc, top - Math.min(...feet) > 2.5 ? 'The posts need more level ground' : null);
@@ -452,15 +493,26 @@ function canopies(b: Brush, at: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
 /** Its floor lies across the top of a wall and hangs out over the front. Where the wall is too thin to carry the back as well, posts behind it do. */
 const JUT = 0.8;
 function hoarding(b: Brush, at: Spot, bp: Blueprint, sc: Scenario): Ghost[] {
-  const [wide, deep] = spanFor('hoarding', b.wall), a = rad(at.yaw), sa = Math.sin(a), ca = Math.cos(a), /* past the joint between two stones */ top = (x: number, z: number) => Math.max(...[-0.07, 0.07].map(d => surfaceAt(at.x + ca * (x + d) + sa * z, at.z - sa * (x + d) + ca * z, bp.pieces, sc.terrain, 0.03))), y = top(0, 0);
-  const edge = (s: number) => { let d = 0; while (d < 3 && Math.abs(top(0, s * (d + 0.05)) - y) < 0.04) d += 0.05; return d; }, front = edge(1), back = edge(-1), thick = front + back; let error: string | null = null;
-  if (y < 0.95 || y - top(0, front + 0.3) < 0.6) error = 'Aim at the top of a wall';
+  const [wide, deep] = spanFor('hoarding', b.wall), a = rad(at.yaw), sa = Math.sin(a), ca = Math.cos(a), base = bp.pieces.filter(p => !isParapet(p)), near = base.filter(p => Math.hypot(p.x - at.x, p.z - at.z) < wide + 9);
+  const top = (x: number, z: number) => Math.max(...[-0.07, 0.07].map(d => surfaceAt(at.x + ca * (x + d) + sa * z, at.z - sa * (x + d) + ca * z, near, sc.terrain, 0.03, at.floor === undefined ? Infinity : at.floor + 0.3))), y = top(0, 0);
+  const edge = (s: number) => { const on = (d: number) => Math.abs(top(0, s * d) - y) < 0.04; let d = 0; for (let step; d < 6 && (step = [0.05, 0.1, 0.15].find(s => on(d + s))); ) d += step; let far = d + 0.05; for (let i = 0; i < 4; i++) { const m = (d + far) / 2; if (on(m)) d = m; else far = m; } return d; }, front = edge(1), back = edge(-1), thick = front + back; let error: string | null = at.error ?? null;
+  if (y < 0.95 || y - top(0, front + 0.3) < 0.6) error ??= 'Aim at the top of a wall';
   // hung out as far as leaves its weight on the wall, or with posts behind to hold it down
   const alone = Math.min(JUT, 0.3 * deep), held = deep - alone - thick <= 0.05, jut = held ? alone : Math.max(0.3, Math.min(JUT, deep - thick - LEG - 0.06)), mid = front + jut - deep / 2;
-  for (let i = 0; i < wide && !error; i++) if (Math.abs(top(i - (wide - 1) / 2, (front - back) / 2) - y) > 0.04) error = 'The wall is too short for that width';
-  const spot: Spot = { ...at, x: r3(at.x + sa * mid), z: r3(at.z + ca * mid) }, foot = (s: number) => { const h = r3(y - top(s * (wide / 2 - (wide > 1 ? 0.3 : 0.2)), mid - deep / 2 + LEG / 2 + 0.02)); return h < 0.05 ? 0 : h; }, legs: [number, number] = error ? [2, 2] : held ? [0, 0] : [foot(-1), foot(1)];
-  if (error && y < 0.95) { spot.x = at.x; spot.z = at.z; } if (legs.some(h => h > 0 && h < 0.2)) error ??= 'Something behind the wall is in the way';
-  return timberwork(gallery(wide, deep, b.wall?.slate, legs), spot, Math.max(y, error ? 2 : 0), bp, sc, error);
+  const level = (shift: number) => Array.from({ length: wide }, (_, i) => top(shift + i - (wide - 1) / 2, front - Math.min(0.15, thick / 2))).every(h => Math.abs(h - y) <= 0.04);
+  const build = (shift: number, inset: number, error: string | null) => {
+    const spot: Spot = { ...at, x: r3(at.x + sa * mid + ca * shift), z: r3(at.z + ca * mid - sa * shift) }, foot = (s: number) => { const h = r3(y - top(shift + s * (wide / 2 - inset), mid - deep / 2 + LEG / 2 + 0.02)); return h < 0.05 ? 0 : h; }, legs: [number, number] = error ? [2, 2] : held ? [0, 0] : [foot(-1), foot(1)];
+    if (error && y < 0.95) { spot.x = at.x; spot.z = at.z; } if (legs.some(h => h > 0 && h < 0.2)) error ??= 'Something behind the wall is in the way';
+    return timberwork(gallery(wide, deep, b.wall?.slate, legs, inset), spot, Math.max(y, error ? 2 : 0), bp, sc, error);
+  };
+  const inset = wide > 1 ? 0.3 : 0.2; if (error) return build(0, inset, error);
+  // near the end of a wall, or beside another one, it moves along to where it fits. Its posts step aside for the braces of a timber wall
+  const shifts = Array.from({ length: 41 }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.1).filter(level); if (!shifts.length) return build(0, inset, 'The wall is too short for that width');
+  const shields = bp.pieces.filter(p => isParapet(p) && Math.abs(p.y - sizeOf(p)[1] / 2 - y) < 0.1 && Math.hypot(p.x - at.x, p.z - at.z) < wide + deep + 4).map(p => obb(p)), free = shifts.filter(shift => { const o = upright(at.x + sa * mid + ca * shift, y + 0.05, at.z + ca * mid - sa * shift, [wide / 2 - 0.01, 0.8, deep / 2 - 0.01], at.yaw); return !shields.some(q => overlaps(o, q)); });
+  if (!free.length) return build(0, inset, 'Crenels or a hoarding stand there already. Take them off first, or choose a roof');
+  let first: Ghost[] | null = null;
+  for (const shift of free.slice(0, 24)) for (const step of held || wide < 2 ? [0] : [0, 0.15, 0.3, 0.45]) { const made = build(shift, inset + step, null); if (made.every(g => !g.error)) return made; first ??= made; }
+  return first!;
 }
 /** The same roof in another size or covering, on what carries it now. */
 export function reroof(p: Piece, slate: boolean): Piece { const { slate: _, ...rest } = p; return slate ? { ...rest, slate: true } : rest; }
@@ -661,7 +713,7 @@ export function placedAlone(t: Tool): Blueprint {
 const walled = (): Blueprint => { const empty = { ...FLAT.starter, pieces: [], units: [], fastenings: [], rubble: [] }, at: Spot = { x: 0, z: 0, yaw: 0, roll: 0 }; return place(stoneWall('stone', { ...WALL, wide: 5, high: 4 }, at, at, false, empty, FLAT, 0), FLAT)(empty); };
 /** What placing it there costs, ties included: the price on its tile. */
 export function listPrice(t: Tool, wall: Wall = WALL, fastenWith: FastenKind = 'rope') {
-  if (t === 'platform' && wall.storey?.stone) fastenWith = 'mortar';
+  fastenWith = tieOf(t, wall, fastenWith);
   if (!isPlacing(t) || (fastenWith === 'rope' && wall === WALL)) return cost(placedAlone(t)) - (t === 'hoarding' ? cost(walled()) : 0);
   const empty = t === 'hoarding' ? walled() : { ...FLAT.starter, pieces: [], units: [], fastenings: [], rubble: [] };
   const at: Spot = { x: 0, z: 0, yaw: 0, roll: 0 };

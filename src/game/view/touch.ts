@@ -39,7 +39,7 @@ export class Pair {
 
 /** True for what can be drawn out into a row, a course of stones or a larger floor. The others stand alone, whatever the finger does. */
 export const stretches = (t: Tool, wall?: Pick<Wall, 'plan' | 'swing' | 'deadfall'>) => isPlacing(t) && !ALONE.has(t) && !(t === 'logroll' && (wall?.plan || wall?.swing || wall?.deadfall));
-const ALONE = new Set<Tool>(['arch', 'bridge', 'wedge', 'woodCrenels', 'stoneCrenels', 'watchtower']);
+const ALONE = new Set<Tool>(['arch', 'bridge', 'wedge', 'watchtower']);
 
 /** Where the grips of a waiting ghost stand on screen. They keep clear of the piece, so no finger covers it: under it, or over it near the lower edge. `far` is the end that is drawn out. */
 export function gripsAt(foot: XY, far: XY | null, w: number, h: number, bottom: number): { move: XY; stretch: XY | null } {

@@ -3,7 +3,7 @@
 // [click|tap] in the text shows the first word with a mouse and the second on a touch screen.
 // Numbers that could change belong in `facts`, where they are read from the game's own tables.
 import { hint, type Own } from '../keys.ts';
-import { BUILDS, buildCost, partStock, type Build } from '../../sim/fortifications.ts';
+import { BUILDS, buildCost, CRENEL, partStock, type Build } from '../../sim/fortifications.ts';
 import { HEIGHTS, OVER } from '../../sim/storeys.ts';
 import { REPAIR } from '../../sim/defenders.ts';
 import { HOME_BALLISTA, KIT, RAID_VOLLEY } from '../../sim/engine-throw.ts';
@@ -169,49 +169,56 @@ piece('build', 'block', [strong(TUNE.splitBlock)], {
 piece('build', 'wedge', [strong(TUNE.splitBlock)], {
   what: 'A stone cut wider at the top than at the bottom. Seven of them make an arch.',
   how: ['Because each one is a wedge, it cannot drop out of the ring. The stones on both sides pinch it tighter the harder it is pushed down.', 'The weakness is a missing neighbour. In the demo one stone is knocked out of line and the whole arch follows.'],
-  steps: ['Use the Arch tool first. It places all seven at the right slant and adds the mortar.', 'Pick a single Arch stone to mend an arch or to build your own curve.', 'Turn and tilt it until its sides lie flat against the next stone.'],
-  good: ['Mending a broken arch for less', 'Building a curve of your own'],
+  steps: ['Use the Arch tool. It places all seven at the right slant and adds the mortar.', 'To mend a broken arch, remove what is left of it and set a new one.'],
+  good: ['Weight pressing down from above', 'Openings wider than one beam'],
   bad: ['A heavy blow from the side', 'A foot that slides outward'], also: ['arch', 'mortar'],
   know: { text: 'The Roman builders of the Pont du Gard in France cut marks into the arch stones for their level and position. The blocks are not interchangeable, which may be why. The arches have no mortar.', source: 'Electrum Magazine', url: 'https://www.electrummagazine.com/2018/12/pont-du-gard-why-did-roman-engineers-number-the-stones/' },
 });
 piece('build', 'merlon', [], {
-  what: SPEC.merlon.blurb, how: ['Archers keep behind it between shots and lean out to shoot. It covers what it hides: a taller or wider one covers more, and arrows from the side go past it.', 'Set it on the front edge of the deck and leave half a metre behind it to stand on. A broken tie can leave it loose.'],
-  steps: ['Pick Wood crenels to place a matched pair on a deck.', 'Select either shield to move it or change its ties.'],
-  good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['woodCrenels', 'plank'],
+  what: SPEC.merlon.blurb, how: ['Archers keep behind it between shots and shoot over the top. It covers what it hides: a taller or wider one covers more, and arrows from the side go past it.', 'Set it on the front edge of the deck and leave half a metre behind it to stand on. A broken tie can leave it loose.'],
+  steps: ['Pick Crenels to place a whole row at the edge of a deck.', 'Select one shield to move it or change its ties.'],
+  good: ['Cover on a narrow walk', 'Arrows from the front'], bad: ['Fire', 'A heavy stone to the front'], also: ['crenels', 'plank'],
   know: all.find(e => e.id === 'plank')!.know,
 });
 const HIDES_FACT = { text: 'Besiegers and defenders both feared fire. A siege tower might be covered in animal skins soaked in water, or in metal plates, so that it would not burn.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/article/1230/siege-warfare-in-medieval-europe' };
 piece('build', 'roof', [['Sizes', `1×1 to ${ROOF.wide}×${ROOF.deep} m`], ['In slate', `Twice as strong, at ${ROOF.slate} times the price and weight`]], {
   what: 'A ridged roof on posts. It keeps off arrows, tipped rocks and anything that dives out of the sky, for whoever stands under it.',
   how: ['Bats, harpies and the rest cannot come down on people under a roof. The sides are open, so what flies low or lands beside it still can get at them, and so can anybody on foot.', 'Wet hides seldom catch fire. Slate never does, but the posts under it are wood and still burn.', 'Slate takes twice the blow that hides do. A mangonel breaks hides from anywhere, but slate only with its longest throws. A stone from a catapult or a trebuchet goes straight through either, and the pieces come down on whoever is there.', 'It turns see-through when somebody under it is hidden from you, and whenever you have people selected.'],
-  steps: ['Pick Roof and choose the covering, how wide and how deep.', '[Click|Aim] at the ground for a roof on four posts of its own. Point at a post or a beam, or choose Roof only, to lay it on what stands there.', '[Drag for a row of them.|Place the next one beside it. They line up.]', 'To pick somebody under it, [click|tap] on them as if the roof were not there. [Click|Tap] any other part of the roof to select the roof.'],
+  steps: ['Pick Roof and choose the covering, how wide and how deep.', '[Click|Aim] at the ground for a roof on four posts of its own. At a floor its posts stand on the boards. Point at a post or a beam, or choose Roof only, to lay it on what stands there.', '[Drag for a row of them.|Place the next one beside it. They line up.]', 'To pick somebody under it, [click|tap] on them as if the roof were not there. [Click|Tap] any other part of the roof to select the roof.'],
   good: ['Archers and masons when there are bats or harpies about', 'Crews and people waiting behind the wall', 'Bowmen who shoot down from a height'], bad: ['Stones from catapults and trebuchets', 'Axes and fire at the posts', 'An engine of yours that throws high. It hits the roof over it'], also: ['hoarding', 'post', 'harpy'],
   know: HIDES_FACT,
 });
-for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding' && id !== 'platform')) {
-  const { parts, base, line } = BUILDS[id], wood = id === 'woodCrenels' || id === 'timberWall', tower = id === 'watchtower', frame = id === 'timberWall';
-  const title = tower ? 'Stone tower' : frame ? 'Timber wall' : wood ? 'Wooden crenellations' : 'Stone crenellations';
+for (const id of (Object.keys(BUILDS) as Build[]).filter(id => id !== 'hoarding' && id !== 'platform' && id !== 'crenels')) {
+  const { parts, base, line } = BUILDS[id], frame = id === 'timberWall';
+  const title = frame ? 'Timber wall' : 'Stone tower';
   add('build', id, title, id, [['Pieces', String(parts.length)], ['Before ties', price(buildCost(id))], ['Weight', kg(parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
     what: line,
-    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : tower ? 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.' : 'The raised ends are called merlons. The opening between them is a crenel. Archers keep behind a merlon between shots and lean out to shoot. Cut it taller or wider and it covers more. Arrows from the side still go past it.',
+    how: [frame ? 'The beam spreads a blow along every post under it. Braces behind push back when the front is struck.' : 'Each course turns its corners the other way over the joints below. The floor on top spreads an archer across all four walls.',
       'Every piece takes hits on its own. Losing the support below can bring down everything above.'],
-    steps: [frame ? 'Press where it begins and drag along level ground to where it ends. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', wood ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
-      frame ? 'Add a walkway on top to give archers a place to stand. It gets a second row of posts behind and a floor as deep as two people. Timber shields along its front edge give them cover.' : tower ? 'Set an archer on the flat platform between the raised sides.' : 'Set them on the front edge and leave half a metre of floor behind them. With no room to step back, nobody can hide there.'],
-    good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: wood ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
-    also: [base, frame ? 'brace' : wood ? 'merlon' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
+    steps: [frame ? 'Press where it begins and drag along level ground to where it ends. Turn it so the braces face your side.' : 'Aim at a level surface. Turn the preview until the opening faces the raiders.', frame ? 'Tie the timber with rope or iron.' : 'Choose Dry for a cheaper build or Mortar for a stronger joint.',
+      frame ? 'Add a walkway on top to give archers a place to stand. It gets a second row of posts behind and a floor as deep as two people. Timber shields along its front edge give them cover.' : 'Set an archer on the flat platform between the raised sides.'],
+    good: frame ? ['Building a long wall fast', 'Holding back a crowd'] : ['Sheltering archers', 'Covering a narrow approach'], bad: frame ? ['Fire', 'Axemen'] : ['High hits from a catapult', 'Loose stones on a narrow base'],
+    also: [base, frame ? 'brace' : 'mortar', frame ? 'beam' : 'archer'], know: all.find(e => e.id === base)!.know,
   });
 }
+add('build', 'crenels', 'Crenels', 'crenels', [['Length', '2 m for a click, or as long as you drag it'], ['Height', `${CRENEL.high} m`], ['Before ties', `${price(buildCost('crenels'))} for 2 m in wood`]], {
+  what: BUILDS.crenels.line,
+  how: ['Archers crouch behind the row between shots and rise to shoot over it. There are no gaps for an arrow to come through. Arrows from the side still go past the end.', 'In wood it is light and cheap, but it burns. In stone it does not burn and is set in mortar.', 'Every piece takes hits on its own. Losing the floor below brings down what stands on it.'],
+  steps: ['Pick Crenels and choose wood or stone.', '[Click|Tap] the top of a wall or a floor. The row goes to the nearest edge and never hangs over the end.', '[Drag along the edge for a longer row.|Pull the dashed grip for a longer row.] It closes up with the next row or the corner.', 'Leave half a metre of floor behind it. With no room to step back, nobody can hide there.'],
+  good: ['Sheltering archers on a wall', 'Arrows from the front'], bad: ['A heavy stone to the front', 'Fire, when it is of wood'], also: ['merlon', 'timberWall', 'archer'],
+  know: all.find(e => e.id === 'stone')!.know,
+});
 add('build', 'platform', 'Platform', 'platform', [['Sizes', 'From 2×2 m, as large as you drag it'], ['Floor at', HEIGHTS.map(h => `${+(h + OVER).toFixed(1)} m`).join(' or ')], ['Before ties', `${price(buildCost('platform'))} for 3×3 m in wood`], ['Highest floor', `about ${Math.floor(HIGHEST - 1.1)} m`]], {
   what: BUILDS.platform.line,
   how: ['It is built of ordinary pieces: posts, beams, boards, shields and stairs, or stone pillars, stone beams and slate. You can take any of them away, move them, and build on with whatever you like.', 'In stone it does not burn and axes cannot touch it. It costs more, and stone cannot stand on a wooden floor. Wood on stone is fine.', 'Everything above hangs on the posts below. Three floors high is a lot of weight to come down when a corner is knocked away.', 'People find their way up and down by themselves, also over several floors. Raiders do as well, once they are at the foot of the stairs.'],
   steps: ['Pick Platform and choose wood or stone, how high the floor is, walls or an open space below it, battlements and stairs.', '[Press at one corner and drag to the opposite one.|Drag from corner to corner, then press Place.] The price moves along with it.', 'Drag on top of the floor for the next one. It lines up with the posts below, and can be smaller, so that a terrace is left in front.', 'Turn it to have the stairs on another side. Without room beside the platform they go up through a hole in the floor.', 'Open View and choose a level under Floors to hide everything above it. You can build there, select people or send them there. Choose All to see the whole castle.'],
-  good: ['Several rows of archers over one gate', 'A last place to hold when the wall is lost', 'Raising engines and lookouts'], bad: ['Heavy stones at the pillars', 'Fire and axes, when it is of wood', 'Raiders who find the stairs unguarded'], also: ['stairs', 'post', 'woodCrenels', 'roof'],
+  good: ['Several rows of archers over one gate', 'A last place to hold when the wall is lost', 'Raising engines and lookouts'], bad: ['Heavy stones at the pillars', 'Fire and axes, when it is of wood', 'Raiders who find the stairs unguarded'], also: ['stairs', 'post', 'crenels', 'roof'],
   know: all.find(e => e.id === 'plank')!.know,
 });
 add('build', 'hoarding', 'Hoarding', 'hoarding', [['Sizes', `1×2 to ${ROOF.wide}×${ROOF.deep} m`], ['Before ties', `${price(buildCost('hoarding'))} for 2×2 m`], ['Weight', kg(BUILDS.hoarding.parts.reduce((sum, part) => sum + weight(part[0]) * riseShare(partStock(part)), 0))]], {
   what: BUILDS.hoarding.line,
   how: ['Boards a metre high hide whoever stands behind them, and the roof stops what comes from above. The gap between the two is for bows.', 'It hangs out over the front, so a guard with a pile of rocks can heave them over the boards on to whoever is at the foot of the wall.', 'It is held down by the wall and by posts behind it. When either goes, the whole gallery goes.'],
-  steps: ['Build a wall about two metres high or more.', 'Pick Hoarding, choose the size and the covering, and point at the top of the wall. Turn it if it hangs out on the wrong side.', 'Put archers behind the boards, or a rock pile at the front with a guard behind it.', 'Lean a flight of stairs against the back, so that others can get up to it.'],
+  steps: ['Build a wall about two metres high or more.', 'Pick Hoarding, choose the size and the covering, and point at the top of the wall or near the edge of a floor. It moves along to where it fits. Turn it if it hangs out on the wrong side.', 'Put archers behind the boards, or a rock pile at the front with a guard behind it.', 'Lean a flight of stairs against the back, so that others can get up to it.'],
   good: ['Raiders at the foot of the wall', 'Archers under fire', 'Bats and harpies'], bad: ['A stone from a mangonel or a catapult', 'Fire at the posts behind it', 'A wall that is knocked away under it'], also: ['roof', 'rocks', 'archer'],
   know: all.find(e => e.id === 'plank')!.know,
 });

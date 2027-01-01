@@ -1,6 +1,6 @@
 // The little sieges behind the field guide. Each is a real blueprint and yard, run by the real simulation.
 // The page shows one held at its first moment, then plays it. tests/guide.test.ts runs them all.
-import { BUILDS, canopy, gallery } from '../../sim/fortifications.ts';
+import { BUILDS, canopy, crenels, gallery } from '../../sim/fortifications.ts';
 import { plan, range, row, shoulders, type Put, type PutUnit } from '../../sim/layout.ts';
 import { LONG, SITE, newVillage, type Village } from '../../sim/village.ts';
 import { CALM, type Blueprint, type BuildingKind, type EngineSpec, type FastenKind, type Group, type Impact, type RaiderType, type Scenario, type V3 } from '../../sim/model.ts';
@@ -106,8 +106,7 @@ const make: Record<string, Make> = {
   hoarding: { puts: [...[0, 1, 2, 3].flatMap(() => row('stone', 5, -1.84, 0.92, 0)), ...gallery(3, 2).map((p): Put => [p.kind, p.x, p.z + 0.31, p.yaw, 0, p.cut, { ...(p.span && { span: p.span }), ...(p.pegged && { pegged: true as const }) }]), ['rocks', 0, 0.85]], mortar: true, units: [['archer', -1, 0.6], ['archer', 1, 0.6], ['guard', 0, 0]], raid: [['footman', 4]], from: 7, end: 16, eye: [5.6, 4.6, 7], at: [0, 1.9, 0.6], key: { type: 'hurt', id: /^footman/ }, stands: /^(stone|plank|roof)/ },
   platform: { trap: castle(), units: [['archer', 2.6, -3], ['archer', 2.6, -4]], raid: [['footman', 3]], village: { stock: { wood: 0, stone: 0, food: 0 }, raid: [{ type: 'footman', x: -0.4, z: 14, hp: 3 }, { type: 'footman', x: 0.8, z: 15, hp: 3 }] }, orders: [[0.5, { type: 'move', ids: ['archer-1'], x: -1, y: 5.68, z: -0.8 }], [0.5, { type: 'move', ids: ['archer-2'], x: -1, y: 2.84, z: -1 }]], end: 18, eye: [8.5, 7.5, 6.5], at: [-1, 2.6, -2.5], key: { type: 'hurt', id: /^footman/ }, stands: /^(post|beam|plank|stairs)/ },
   timberWall: { puts: BUILDS.timberWall.parts, hits: [hit(1.5, 0.35, 1.6, 110)], end: 5, eye: [4, 2.6, 6], at: [0, 1.2, 0], key: { type: 'impact' }, stands: /^post/ },
-  woodCrenels: { puts: BUILDS.woodCrenels.parts, hits: [hit(1.5, 0.85, 0.8, 70)], end: 5, eye: [2.8, 2, 4], at: [0, 0.7, 0], key: { type: 'impact' } },
-  stoneCrenels: { puts: BUILDS.stoneCrenels.parts, hits: [hit(1.5, 0.55, 0.6, 120)], end: 5, eye: [2.4, 1.7, 3.4], at: [0, 0.5, 0], key: { type: 'impact' } },
+  crenels: { puts: [...crenels(2).map(([k, x, z, yaw, roll, cut]): Put => [k, x - 1.2, z, yaw, roll, cut]), ...crenels(2, true).map(([k, x, z, yaw, roll, cut]): Put => [k, x + 1.2, z, yaw, roll, cut])], hits: [hit(1.5, -0.8, 0.8, 70), hit(2.5, 0.8, 0.7, 120)], end: 5, eye: [3.2, 2.2, 5], at: [0, 0.6, 0], key: { type: 'impact' } },
   watchtower: { puts: BUILDS.watchtower.parts, units: [['archer', 0, 0]], hits: [hit(2, 0.7, 2.6, 220)], end: 6, eye: [4.2, 3.8, 5.8], at: [0, 1.7, 0], key: { type: 'impact' } },
   // ---- fastenings ----
   rope: { puts: [['post', -1.4, 0], ['post', 1.4, 0]], retie: [/^post-2/, null], hits: [hit(1.5, -1.4, 1.6, 40), hit(1.5, 1.4, 1.6, 40)], end: 5, eye: [2.6, 2.4, 5.6], at: [0, 1, 0], key: { type: 'shift', id: /^post-2/ }, stands: /^post-1/, falls: /^post-2/ },

@@ -1358,7 +1358,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
             </div>
             {mechanisms && !lesson && <button type="button" className="btn bench-guide" onClick={readGuide}><Icon n="book" size={18} />How these work</button>}
             <div className="bench-parts" data-pairs={mechanisms || undefined}>
-              {(mechanisms ? devices : timberParts).map(t => t === 'wedge' ? [toolButton('arch'), toolButton(t)] : toolButton(t))}
+              {(mechanisms ? devices : timberParts).map(t => toolButton(t === 'wedge' ? 'arch' : t))}
             </div>
             {mechanisms && <><h2>Wild animals</h2><div className="bench-parts" data-pairs>{toolButton('dog')}{toolButton('bear')}</div>
               <small className="animal-note">Keep them penned. They attack either side.</small></>}

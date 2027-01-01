@@ -38,6 +38,8 @@ const DRAWN = {
   powderKeg: `<path d="M92 44Q90 22 112 24 128 26 130 14" fill="none" stroke-width="8"/><path d="M92 44Q90 22 112 24 128 26 130 14" fill="none" stroke="${ROPE}" stroke-width="3"/><path fill="${OCHRE}" stroke="${RED}" stroke-width="4" d="M134-2l4 10 11-3-6 9 9 7-11 1-1 11-8-8-10 5 4-10-8-8 11-1Z" transform="translate(-4 4)"/>
     <path fill="${OCHRE}" d="M40 52Q22 104 40 158 88 172 136 158 154 104 136 52Z"/><ellipse cx="88" cy="52" rx="48" ry="14" fill="${BROWN}"/>${hatch('M58 66q-8 40 0 96M78 68q-4 44 0 98M98 68q4 44 0 98M118 66q8 40 0 96', 4)}
     <path fill="${IRON}" d="M34 74Q88 92 142 74L145 90Q88 108 31 90ZM31 124Q88 142 145 124L142 140Q88 158 34 140Z"/><path fill="${RED}" d="M88 92l22 20-22 20-22-20Z"/>${rivet(46, 86)}${rivet(130, 86)}${rivet(46, 137)}${rivet(130, 137)}${hatch('M46 100v16M50 104v12M126 102v14M130 100v12M68 146v10M108 148v8M72 50h14M94 54h14')}`,
+  crenels: `${[[14, 54], [64, 54], [114, 54]].map(([x, y]) => `<path fill="${OCHRE}" d="M${x} ${y}H${x + 50}V134H${x}Z"/><path fill="#8b8680" d="M${x} ${y + 12}H${x + 50}V${y + 24}H${x}ZM${x} 112H${x + 50}V124H${x}Z"/>${[y + 18, 118].flatMap(v => [x + 12, x + 38].map(u => rivet(u, v, 3))).join('')}${hatch(`M${x + 17} ${y + 30}v24M${x + 34} ${y + 36}v18M${x + 25} ${y + 32}v10`, 3)}`).join('')}
+    <path fill="${BROWN}" d="M14 54 26 40H176L164 54Z"/><path fill="${BROWN}" d="M164 54 176 40V122L164 134Z"/><path fill="${OCHRE}" d="M4 134H172V154H4Z"/>${hatch('M30 144h34M88 146h40M140 142h18', 3)}`,
   hinge: `<path fill="${OCHRE}" d="M66 18H164V158H66Z"/>${hatch('M98 18V158M132 18V158', 4)}${hatch('M80 26v22M86 30v12M112 78v26M118 84v14M146 80v24M152 30v16M80 78v20M112 128v22M148 134v16M84 134v16')}<path fill="${STONE}" d="M10 8H50V168H10Z"/>${hatch('M10 58H50M10 114H50', 4)}${hatch('M18 46l10-10M26 48l8-8M18 102l10-10M20 158l10-10M28 160l8-8')}
     ${[44, 122].map(y => `<path fill="${IRON}" d="M62 ${y - 12}H132L152 ${y} 132 ${y + 12}H62Z"/><path fill="${IRON}" d="M14 ${y - 12}H50V${y + 12}H14Z"/><path fill="#8b8680" d="M46 ${y - 19}H68V${y + 19}H46Z"/>${hatch(`M46 ${y - 6}H68M46 ${y + 6}H68`, 4)}${rivet(28, y)}${rivet(86, y)}${rivet(112, y)}`).join('')}`,
   ring: `${rope('M88 96 40 166')}${rope('M88 96 136 166')}${rope('M88 6V92')}<g transform="translate(88 92)">${rope('M-20-16Q24-22 20 0 16 16-16 10')}${rope('M20 14Q-26 26-22 2-18-8 14-6')}</g><path fill="${RED}" d="M74 26h28v18H74Z"/>${hatch('M78 32h20M78 38h20')}`,
@@ -49,6 +51,8 @@ const DRAWN = {
 };
 /** Stands on the plan of the yard, with nothing behind it. */
 const CLEAR = 'tree-mark';
+/** On the build bar as well, so they are kept with its pictures. */
+const BAR = new Set(['crenels']);
 /** The raiders' own cart: the one from the build bar in their red, by the colour of its wood alone. */
 const RED_CART = 'raidVolley';
 
@@ -56,7 +60,7 @@ const uri = f => `data:image/webp;base64,${readFileSync(f).toString('base64')}`;
 // Existing guide portraits may be custom illustrations. Only replace an existing file by explicit request.
 const only = process.argv.slice(2);
 const todo = [...Object.keys(CUT), ...Object.keys(DRAWN), RED_CART].filter(id =>
-  only.length ? only.includes(id) : !existsSync(`public/ui/guide/${id}.webp`));
+  only.length ? only.includes(id) : !existsSync(`public/ui/${BAR.has(id) ? 'build' : 'guide'}/${id}.webp`));
 if (!todo.length) process.exit(0);
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), page = await browser.newPage();
 for (const id of todo) {
@@ -68,6 +72,6 @@ for (const id of todo) {
     if (red) { const d = g.getImageData(0, 0, SIZE, SIZE), p = d.data; for (let i = 0; i < p.length; i += 4) { const [r, gr, b] = [p[i], p[i + 1], p[i + 2]], sat = (r - b) / Math.max(r, 1), k = Math.min(1, Math.max(0, (sat - .32) / .2)); if (r > gr) { p[i] = r * (1 - .14 * k); p[i + 1] = gr * (1 - .56 * k); p[i + 2] = b + (r * .16 - b) * k * .5; } } g.putImageData(d, 0, 0); }
     return can.toDataURL('image/webp', .92);
   }, [src, c, id === RED_CART, SIZE, PAPER, id === CLEAR]);
-  writeFileSync(`public/ui/guide/${id}.webp`, Buffer.from(out.split(',')[1], 'base64')); console.log(id);
+  writeFileSync(`public/ui/${BAR.has(id) ? 'build' : 'guide'}/${id}.webp`, Buffer.from(out.split(',')[1], 'base64')); console.log(id);
 }
 await browser.close();

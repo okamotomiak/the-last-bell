@@ -17,8 +17,8 @@ import { HZ, type EvType } from '../../sim/tune.ts';
 import { TrapResets } from './TrapResets.tsx';
 import { DesignerTile, PlansButton } from './TrapPlans.tsx';
 import { pickTool } from '../actions.ts';
-import { BUILDS, isBuild, partStock } from '../../sim/fortifications.ts';
-import { piecesOf, storeyAlone, floorOf, type Tool, type Wall } from '../editing.ts';
+import { BUILDS, crenels, isBuild, partStock } from '../../sim/fortifications.ts';
+import { piecesOf, storeyAlone, floorOf, stoneCrenels, type Tool, type Wall } from '../editing.ts';
 import { alive, capLeader, hpAt, indexOf, since, type Recording } from '../recording.ts';
 import { order, player, small, useGame, type Long } from '../store.ts';
 import { ENEMIES, RAIDERS, about, isDown, threatAt } from '../story.ts';
@@ -81,19 +81,19 @@ const ARMY: UnitKind[] = ['archer', 'guard', 'mason', 'longbow', 'crossbow', 'kn
 type Cat = 'Village' | (typeof GROUPS)[number]['name'] | 'Units';
 const CATS: { name: Cat; icon: string; kinds: Tool[] }[] = [
   { name: 'Village', icon: 'house', kinds: ['farm', 'lumber', 'quarry', 'pile', 'house', 'study', 'store', 'healer'] },
-  // Village construction offers full arches and battlements, never loose parts or a drawbridge.
-  ...GROUPS.map(g => ({ ...g, kinds: g.kinds.filter(k => k !== 'wedge' && k !== 'merlon' && k !== 'bridge') })),
+  // Village construction offers full arches and battlements, never loose shields or a drawbridge.
+  ...GROUPS.map(g => ({ ...g, kinds: g.kinds.filter(k => k !== 'merlon' && k !== 'bridge') })),
   { name: 'Units', icon: 'guard', kinds: ['barracks', ...ARMY] },
 ];
 /** Everything that can be built by now, in the order of the dock. */
 export const onLongBar = (known: string[]) => CATS.flatMap(k => k.kinds).filter(t => !lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, known));
-const priceOfTool = (t: Tool, wall: Wall): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? priceOf(archAlone(wall)) : PRICE[t as Kind]);
+const priceOfTool = (t: Tool, wall: Wall, known?: readonly string[]): Price => (t === 'platform' ? storeyAlone(wall).reduce<Price>((sum, p) => add(sum, materialPrice(p)), {}) : t === 'crenels' ? crenels(2, stoneCrenels(wall, undefined, known && { known })).reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'roof' || t === 'hoarding' ? piecesOf(t, wall).reduce<Price>((sum, p) => add(sum, materialPrice(p as Piece)), {}) : isBuild(t) ? BUILDS[t].parts.reduce<Price>((sum, part) => add(sum, materialPrice(partStock(part) as Piece)), {}) : t === 'arch' ? priceOf(archAlone(wall)) : PRICE[t as Kind]);
 function Tile({ t, L, call }: { t: Tool; L: Ledger; /** the first steps ask for it */ call?: boolean }) {
   const wall = useGame(g => g.wall), { postHeight } = wall;
   const on = useGame(g => g.tool === t), a = about(t)!;
   const name = t === 'longbow' ? 'Longbow pair' : a.name;
   const lock = lockOf(isBuild(t) ? BUILDS[t].base : t === 'arch' ? 'wedge' : t, L.known);
-  const p = ARMY.includes(t as UnitKind) ? trainingPrice(t as UnitKind) : t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall);
+  const p = ARMY.includes(t as UnitKind) ? trainingPrice(t as UnitKind) : t === 'platform' ? priceOfTool(t, { ...wall, storey: floorOf(wall, L) }) : t === 'post' ? times(PRICE.post, riseShare({kind:t,postHeight})) : priceOfTool(t, wall, L.known);
   const picture = <BuildIcon n={t} />;
   const tile = ARMY.includes(t as UnitKind) ? 'tile unit-tile' : 'tile';
   if (lock) return <button type="button" className={tile + ' shut'} data-call={call} title={`${name}. Work out ${lock.name} in a workshop first.`} aria-label={`${name}, locked. Needs ${lock.name}.`} onClick={() => useGame.setState({ ideas: true, tool: 'select' })}>{picture}<span>{name}</span><i><BuildIcon n="research" size={15} />{lock.name.startsWith(name) ? 'Research' : lock.name.replace(' and ', ' & ')}</i></button>;
