@@ -1315,7 +1315,12 @@ export class Painter {
   /** Until its model arrives, a plain back with a head and a platform. */
   private dornak(b: BodyMeta, a: Float32Array, seed: number) {
     const s = this.s, floor = sole(a, b.dims);
-    if (this.dornaks.draw(b, a, floor, s.tick, seed, pen.ghost, pen.heat, !!pen.sel, s.rec, this.idx, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : [], this.people.blood, this.people.gore)) return;
+    if (this.dornaks.draw(b, a, floor, s.tick, seed, pen.ghost, pen.heat, !!pen.sel, s.rec, this.idx, this.idx ? activeWounds(this.idx, b.id, s.tick, this.injuries) : [], this.people.blood, this.people.gore, this.people.blaze?.char)) {
+      const z = this.people.blaze, k = z ? Math.max(z.fire, .4 * z.singe) : 0;
+      if (z && k >= .03 && !this.peeks) this.dornaks.flames(z.fire > .03 ? this.reduced ? 4 : 10 : 1, (at, n) => { this.flame(at.x, at.y - .22, at.z, .8 * k, .3, (seed + n * .37) % 1); this.flames[this.nFlames - 1].licks = n % 5 > 0; });
+      return;
+    }
+    if (this.people.blaze && !this.peeks) this.engulfs(b, a, this.people.blaze, seed);
     const part = (x: number, y: number, z: number, sx: number, sy: number, sz: number) => this.b.lump.put(M.compose(V.set(x, y, z).applyQuaternion(Q).add(U.set(a[0], floor, a[2])), Q, S.set(sx / 2, sy / 2, sz / 2)));
     pen.tint(C.golem, .8); part(0, 1.55, -.8, 1.7, 1.5, 3.4); part(0, 1.45, 1.6, .9, .9, 1.3); part(0, 2.4, -.41, 1.5, .16, 1.9);
     for (const x of [.7, -.7]) for (const z of [.7, -1.5]) part(x, .6, z, .45, 1.3, .45);
@@ -1398,7 +1403,7 @@ export class Painter {
     if (b.side === 'home' && b.type !== 'dornak' && b.type !== 'golem' && !creature(b.type) && !pen.heat && !pen.ghost) pen.heat = HOME;
     const blaze = this.s.rec && this.idx && b.slot >= 0 && !pen.ghost ? ablaze(this.idx.wounds.get(b.id), this.s.tick) : undefined; this.people.blaze = blaze;
     if (blaze) pen.scorch = Math.max(pen.scorch, blaze.char);
-    if (blaze && !this.peeks && (b.type === 'dornak' || b.type === 'warg' || b.type === 'golem' || creature(b.type))) this.engulfs(b, a, blaze, seed);
+    if (blaze && !this.peeks && (b.type === 'warg' || b.type === 'golem' || creature(b.type))) this.engulfs(b, a, blaze, seed);
     if (b.type === 'dornak') return this.dornak(b, a, seed);
     if (CARRIERS.has(b.type ?? '') && !this.geared) { this.geared = true; loadGear().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain tools', e)); }
     if ((b.type === 'reliefCavalry' || b.type === 'griffinKnight') && !this.lanced) { this.lanced = true; loadLances().then(kit => { fitKit(kit, 'person', this.people.gearing); this.mounts.redraw?.(); }).catch(e => console.warn('Using plain lances', e)); }
@@ -1606,7 +1611,7 @@ export class Painter {
   /** Flames on a beast, or on anybody else who is no person with a skeleton of ours: along the back and the flanks. */
   private engulfs(b: BodyMeta, a: Float32Array, blaze: Blaze, seed: number) {
     const k = b.type === 'golem' ? 0 /* stone */ : Math.max(blaze.fire, .4 * blaze.singe); if (k < .03) return;
-    const [r, hh] = b.dims, tall = b.animal === 'dog' ? .56 : b.animal === 'bear' ? 1.6 : (r + hh) * 2, man = tall > r * 2.6 && (b.type === 'dornak' || DWARF.has(b.type!)), long = man ? r * .5 : Math.max(.5, r * 1.5), N = this.reduced ? 2 : blaze.fire > .03 ? 5 : 1;
+    const [r, hh] = b.dims, tall = b.animal === 'dog' ? .56 : b.animal === 'bear' ? 1.6 : (r + hh) * 2, man = tall > r * 2.6 && DWARF.has(b.type!), long = man ? r * .5 : Math.max(.5, r * 1.5), N = this.reduced ? 2 : blaze.fire > .03 ? 5 : 1;
     const yaw = Math.atan2(2 * (a[3] * a[5] + a[4] * a[6]), 1 - 2 * (a[3] * a[3] + a[4] * a[4])), lies = Math.floor(a[8] + 1e-3) === ANIM.down, low = sole(a, b.dims);
     for (let i = 0; i < N; i++) { const at = (N > 1 ? i / (N - 1) - .5 : 0) * 2 * long, side = (i % 2 - .5) * r * (man ? .9 : 1.5), stood = tall * (man ? .3 + .1 * i : .62 + .1 * (i % 2)), lain = (b.animal === 'bear' ? .6 : .15) + .1 * (i % 2), up = lies ? stood + (lain - stood) * Math.min(1, (blaze.dead ?? 60) / 48) /* they sink with it as it falls */ : stood; this.flame(a[0] + Math.sin(yaw) * at + Math.cos(yaw) * side, low + up, a[2] + Math.cos(yaw) * at - Math.sin(yaw) * side, (b.animal === 'dog' ? .36 : .7) * k, b.animal === 'dog' ? .1 : .1 + r * .3, (seed + i * .37) % 1); this.flames[this.nFlames - 1].licks = i > 0; }
   }
