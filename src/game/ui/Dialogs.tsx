@@ -3,6 +3,7 @@ import { Players } from './Players.tsx';
 import { storage } from '../storage.ts';
 import { preload } from '../sound.ts';
 import { openDesigner } from '../designMode.ts';
+import { exportPlays } from '../actions.ts';
 import { useState } from 'react';
 import { canRead, openGuide } from '../guide/open.tsx';
 import { useGame, coarse, modeOf, presetOf } from '../store.ts';
@@ -58,8 +59,9 @@ function Settings({ close }: { close: () => void }) {
       <details className="fold"><summary>Credits</summary><p className="dim">Forest golem: “Ancient Forest Golem - Guardian of the Woods” by <a href="https://sketchfab.com/3d-models/ancient-forest-golem-guardian-of-the-woods-bad042da35f3454ea7e2f3666e389a9f" target="_blank" rel="noreferrer">LBruene on Sketchfab</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Adapted for this game with a new skeleton, animation, glowing runes and moss. The adaptation is shared under the same licence. No endorsement is implied. <a href="/actors/golem-credits.txt" target="_blank" rel="noreferrer">Full credit</a></p><p className="dim">Dornak: supplied by the project owner.</p><p className="dim">Zombie bear: model supplied by the project owner. Skeleton and movement made for this game.</p></details>
       {!storageOk && <p className="warn">Your castles are not being saved. Use Export to keep one.</p>}
       {storage.folder && <p className="dim">Your saves are files on this computer, in {storage.folder}</p>}
+      <button type="button" className="item" onClick={() => void exportPlays()}><Icon n="scroll" size={18} /><span>Export play log<small>Every battle you fought, to help balance the game. It stays on this computer unless you share it</small></span></button>
       <hr />
-      {sure ? <div role="alert"><p>This removes every castle, trap plan, star and score of the player you are now. Other players keep theirs. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
+      {sure ? <div role="alert"><p>This removes every castle, trap plan, star and score, and the play log, of the player you are now. Other players keep theirs. It cannot be undone.</p><div className="flex gap-2 mt-2"><button type="button" className="btn danger" onClick={() => void wipe()}>Clear everything</button><button type="button" className="btn" autoFocus onClick={() => setSure(false)}>Keep it</button></div></div> : <button type="button" className="item" onClick={() => setSure(true)}><Icon n="erase" size={18} /><span>Clear saved data</span></button>}
     </Dialog>
   );
 }

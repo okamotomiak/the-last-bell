@@ -216,6 +216,8 @@
 :is(.item, .bench-check) input[type=checkbox]::before { content: ''; width: 14px; height: 14px; background: #241608; clip-path: polygon(12% 48%, 0 61%, 38% 98%, 100% 21%, 86% 9%, 37% 70%); opacity: 0; }
 :is(.item, .bench-check) input[type=checkbox]:checked { background: var(--color-ochre); border-color: var(--color-ochre); }
 :is(.item, .bench-check) input[type=checkbox]:checked::before { opacity: 1; }
+/* The dark strip of the other panels hid the ink. */
+.vellum .item:hover:not(:disabled) { background: rgb(74 48 20 / .16); }
 .vellum :is(.item, .bench-check) input[type=checkbox] { border-color: var(--ink); background: #fbf4e2; }
 .vellum :is(.item, .bench-check) input[type=checkbox]:checked { background: var(--ink); }
 .vellum :is(.item, .bench-check) input[type=checkbox]::before { background: #ffe2a3; }

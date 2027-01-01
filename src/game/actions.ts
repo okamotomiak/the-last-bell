@@ -1,4 +1,6 @@
 'use client';
+import { load, saved } from './storage.ts';
+import { PLAY } from './playLog.ts';
 import { canSally, isRaiderKind } from '../sim/roster.ts';
 // What buttons and keys do. Both call these, so touch, mouse and keyboard always behave the same.
 import { SAMPLE, type Command } from '../sim/tune.ts';
@@ -183,6 +185,12 @@ export const command = (n: number) => {
 const design = () => { const g = G(), m = modeOf(g.sid); return m === 'survival' ? g.sv : m === 'challenge' ? g.bp : { ...g.bp, siege: g.siege, mode: m }; };
 function download(b: Blob, name: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 export const exportJson = () => download(new Blob([JSON.stringify(design(), null, 1)], { type: 'application/json' }), `last-bell-${G().sid}.json`);
+/** Every battle fought so far in one file, for whoever balances the game. */
+export async function exportPlays() {
+  const keys = (await saved()).filter(k => k.startsWith(PLAY)); if (!keys.length) return G().say('No battles in the play log yet');
+  const parts: BlobPart[] = []; for (const k of keys) { const x = await load(k); if (x) parts.push(JSON.stringify(x) + '\n'); }
+  download(new Blob(parts, { type: 'application/json' }), 'last-bell-play-log.jsonl');
+}
 /** Puts a link that holds this castle on the clipboard, or opens the share sheet where there is no clipboard. */
 export async function copyLink() {
   try { const url = await linkTo(JSON.stringify(design())); if (navigator.clipboard) { await navigator.clipboard.writeText(url); G().say('Link copied. Whoever opens it gets a copy of this castle.'); } else await navigator.share({ url }); }

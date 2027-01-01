@@ -54,7 +54,7 @@ export function plan(map, name) {
     ['ballista', -4, back - 1.2], archers[7], guards[5], ['oil', order[1], z + 3.4], ['pit', order[5] ?? 0, z + 1.8], ['mangonel', 3.4, back - 1.6], archers[8], guards[6], ['knight', 0, -4.4], ['knight', 1.4, -4.4], ['knight', -1.4, -4.4], archers[9], ...order.map(x => ['post', x, z - 1.8]), ['knight', 2.6, -4.6], ['pikeman', 0, -3.6], ['pikeman', .8, -3.6]);
   return [...men, ...wall, ...late].filter(i => i && i.every(v => typeof v === 'string' || Number.isFinite(v)));
 }
-const PEOPLE = new Set(['archer', 'guard', 'mason', 'knight', 'pikeman']);
+const PEOPLE = new Set(['archer', 'guard', 'mason', 'knight', 'pikeman', 'crossbow']);
 /** Buys down the list. Skips what is locked, blocked or has no room yet, and saves up for the first thing that is only too dear. */
 export function shop(s, list) {
   const want = {}; let planned = [];
