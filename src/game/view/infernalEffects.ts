@@ -59,6 +59,8 @@ function bodyAt(r:Recording, id:string, tick:number) {
   return r.bodies[slot];
 }
 
+/** How long a chain that was cut takes to come home, in ticks. */
+const LOOSE=54;
 export class InfernalEffects {
   private batches:Batch[]=[];
   private atlas?:T.Texture;
@@ -143,6 +145,17 @@ export class InfernalEffects {
   }
   // Position the hook before the skin and shadow palette is written.
   aim(r:Recording,tick:number,rig:HostRig|ClipRig,world:T.Matrix4,e?:SimEvent) {
+    if(e?.infernal==='cut' && rig instanceof ClipRig && tick-e.tick<LOOSE){
+      // A dwarf has cut himself loose: the end drops to the ground where he stood and is dragged home.
+      const age=(tick-e.tick)/HZ, hook=rig.joints.tooth; if(!hook)return;
+      const floor=ground(r,e.pos[0],e.pos[2],e.pos[1])+.07, home=ease(tick-e.tick,14,LOOSE);
+      end.set(e.pos[0],max(floor,e.pos[1]+.2-4.9*age*age),e.pos[2]).applyMatrix4(M.copy(world).invert());
+      start.setFromMatrixPosition(hook.world); dir.subVectors(end,start); const gap=dir.length(); dir.normalize();
+      rig.place('tooth',p.copy(start).addScaledVector(dir,max(0,gap-HOOK_LONG)*(1-home)));
+      Q.setFromRotationMatrix(M.extractRotation(hook.parent!.world)).invert().multiply(R.setFromUnitVectors(DOWN,dir));
+      hook.q.slerp(Q,1-home);
+      return rig.solve();
+    }
     if(e?.infernal!=='hook' || !e.other || tick-e.tick>=HOOK.ticks || !bodyAt(r,e.other,tick))return;
     if(rig instanceof ClipRig){
       // Off his hand at .14, in the mark at a third, point first; home in the last eighth.
@@ -181,6 +194,16 @@ export class InfernalEffects {
       this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
     }
   }
+  /** The chain with nobody on it: it hangs from his hand and lies on the ground. */
+  private slack(floor:number,down:number) {
+    const length=dir.subVectors(end,start).length(), n=min(90,Math.ceil(length/.111)); if(length<.04)return;
+    const along=(t:number,out:T.Vector3)=>{out.lerpVectors(start,end,t); out.y=max(min(floor,out.y),out.y-.45*length*down*4*t*(1-t)); return out;};
+    scale.set(1.72,1.72,1.72);
+    for(let i=0;i<n;i++){
+      along(i/n,p); along((i+1)/n,next); next.sub(p).normalize(); Q.setFromUnitVectors(Y,next);
+      this.links.put(M.compose(p,i%2?R.copy(Q).multiply(quarter):Q,scale));
+    }
+  }
   draw(r:Recording, tick:number, b:BodyMeta, code:number, rig:HostRig|ClipRig, world:T.Matrix4, e?:SimEvent) {
     if(code===ANIM.down || tick>=b.died)return;
     const m=world.elements, x=m[12],y=m[13],z=m[14], yaw=Math.atan2(m[8],m[10]);
@@ -216,6 +239,10 @@ export class InfernalEffects {
       const hook=rig.joints.tooth;
       end.copy(hook.origin).applyMatrix4(hook.matrix).applyMatrix4(world);
       this.chain(e?.infernal==='hook' ? age/HOOK.ticks : 1);
+    } else if(b.type==='chainFiend' && e?.infernal==='cut' && age<LOOSE && rig instanceof ClipRig && rig.joints.tooth && rig.joints.grip) {
+      start.copy(rig.joints.grip.origin).applyMatrix4(rig.joints.grip.matrix).applyMatrix4(world);
+      end.copy(rig.joints.tooth.origin).applyMatrix4(rig.joints.tooth.matrix).applyMatrix4(world);
+      this.slack(ground(r,x,z,y)+.04,min(1,age/12));
     } else if(e?.infernal==='call' && code===ANIM.shoot && age<CALL.ticks && e.other && bodyAt(r,e.other,tick)) {
       const k=age/CALL.ticks;
       for(let i=0;i<3;i++) {

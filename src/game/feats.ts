@@ -15,10 +15,12 @@ export function earned(r: Recording, history?: SurvivalState['history']): Map<Fe
   for (const e of r.events) {
     if (e.tick > end) break;
     if (e.type === 'capture-start') rung = true;
+    if (e.infernal === 'cut') got('chain', e.tick);
+    if (e.infernal === 'spill' && /^The belfry broke and/.test(e.observed)) got('belfry', e.tick);
     const foe = raid.get(e.id); if (!foe || (e.type !== 'down' && e.type !== 'wrecked') || seen.has(e.id)) continue; seen.add(e.id);
     const by = e.other ?? '', trap = whose(by), piece = pieces.get(rootId(by)), engine = !trap && piece && !isTrap(piece.kind) && SPEC[piece.kind].mat === 'engine';
     if (e.type === 'wrecked') { if (trap) got('trapEngine', e.tick); continue; }
-    if (foe.type === 'captain') got('captain', e.tick);
+    if (foe.type === 'captain') got('captain', e.tick); if (foe.type === 'pitLord') got('pitLord', e.tick);
     if (by === 'water' || e.inferred?.startsWith('Swept into the water')) { if (++drowned === 5) got('drown', e.tick); }
     if (trap) { trapped++; if (large({ type: foe.type ?? '' })) got('trapBig', e.tick); }
     const key = trap ?? (engine ? piece.id : men.has(by) ? by : null); if (!key) continue;

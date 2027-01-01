@@ -234,9 +234,9 @@ function settle(rig: ClipRig, l: Look, u: Unit, deep = 2) {
   if (old && (was!.standing === l.standing || upright(was!.standing ? l : was!))) rig.ease(old, 1 - T.MathUtils.smoothstep((l.tick - turn!.at) / fade, 0, 1));
 }
 /** The whole pose of one unit, ready to write. */
-export function animate(rig: ClipRig, l: Look, u: Unit) {
+export function animate(rig: ClipRig, l: Look, u: Unit, /** bends the finished pose before loose gear is laid on it */ more?: () => void) {
   settle(rig, l, u);
-  rig.solve(); if (u.finish) { u.finish(rig, l); rig.solve(); }
+  rig.solve(); more?.(); if (u.finish) { u.finish(rig, l); rig.solve(); }
 }
 /** Where to draw it. */
 export function stand(l: Look, out: T.Matrix4) {

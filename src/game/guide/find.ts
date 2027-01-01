@@ -83,9 +83,9 @@ const CHART: Record<string, Row> = {
   sapper: ['archer mason mangonel'], stealthGrappler: ['guard'], powderGoblin: ['archer mason', 'guard pikeman'],
   troll: ['archer dog snare vanguard demolitionist', 'guard'], siegeGiant: ['dog ballista mangonel oil vanguard demolitionist mountainMage'], golem: ['ballista mangonel logroll stone vanguard', 'archer guard'], dornak: ['archer ballista mangonel oil vanguard', 'guard'], warg: ['guard dog'], zombear: ['archer guard'],
   batSwarm: ['guard', 'archer'], harpy: ['archer'], wyvern: ['guard pikeman ballista'],
-  imp: ['archer guard caltrops'], hellhound: ['guard pikeman snare'], cinderborn: ['archer crossbow', 'guard'], chainFiend: ['archer crossbow'],
+  imp: ['archer guard caltrops'], hellhound: ['guard pikeman snare'], cinderborn: ['archer crossbow', 'guard'], chainFiend: ['archer crossbow vanguard'],
   gargoyle: ['crossbow', 'caltrops'], succubus: ['archer longbow'], hellsmith: ['archer crossbow'], infernalGolem: ['ballista mangonel'],
-  soulReaper: ['archer crossbow'], pitLord: ['ballista mangonel', 'guard'],
+  soulReaper: ['archer crossbow'], pitLord: ['ballista mangonel vanguard', 'guard'],
   catapult: ['archer guard ballista mangonel stone demolitionist mountainMage'], trebuchet: ['archer guard demolitionist mountainMage'], bolt: ['archer ballista stone'], raidVolley: ['mangonel guard stone'], ram: ['archer guard ballista mangonel stone demolitionist'], tower: ['archer guard demolitionist'], bastion: ['dog ballista mangonel stone'], ladder: ['archer guard rocks stone'],
 };
 export type Mark = 'stops' | 'wasted';

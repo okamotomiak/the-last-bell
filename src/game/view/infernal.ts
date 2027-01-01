@@ -7,7 +7,7 @@ import { blendPose, keepPose, braceFall, collapse, DROP_IN, fallTransform, HostS
 import { ReaperCuts } from './hostBlows.ts';
 import { strikeTurn, turnBlow, lowTarget, gaitSpeed, outgoing, windupPhase, rakeAge, hostPhase, poseSculpt, swingRelease, type StrikeRelease } from './hostMotion.ts';
 import { INFERNAL_RIDERS } from '../../sim/model.ts';
-import { type Recording } from '../recording.ts';
+import { type Index, type Recording } from '../recording.ts';
 import { Batch, pen } from './batch.ts';
 import { InfernalEffects } from './infernalEffects.ts';
 import { animate } from './actors.ts';
@@ -15,11 +15,14 @@ import { depth, modelMaterial } from './material.ts';
 import { loader, Retry } from './gltf.ts';
 import { animate as playUnit, ClipRig, Look, skinned, stand } from './infernalPlay.ts';
 import { UNITS } from './infernal/units.ts';
+import { backOf, carries, strain } from './hostStrain.ts';
+import { rideOf, shaking, type Backs } from './riding.ts';
+import { swatAt } from './toss.ts';
 
 const {sin,cos,PI,max,min} = Math;
 const ease = T.MathUtils.smoothstep;
 const v = new T.Vector3(), pos = new T.Vector3(), q = new T.Quaternion(), transform = new T.Matrix4();
-const translate = new T.Matrix4();
+const translate = new T.Matrix4(), q0 = new T.Matrix4();
 const palette = (joints:number, rows:number) => new T.DataTexture(new Float32Array(rows*joints*16), joints*4, rows, T.RGBAFormat, T.FloatType);
 type Pivots = Record<string, [string, [number, number, number]]>;
 type Joint = { parent?: Joint; origin: T.Vector3; matrix: T.Matrix4; rotation: T.Euler; offset:T.Vector3; scale:number };
@@ -283,7 +286,8 @@ export class InfernalHost {
     this.falls.set(id,step);
     return step;
   }
-  draw(kind:InfernalKind,b:BodyMeta,a:Float32Array,tick:number,time:number,seed:number,speed:number,distance:number,fi:number) {
+  draw(kind:InfernalKind,b:BodyMeta,a:Float32Array,tick:number,time:number,seed:number,speed:number,distance:number,fi:number,
+    /** who hangs on whom, and where to write down the back he hangs on */ idx?:Index|null,backs?:Backs) {
     const model=this.models.get(kind);
     if(!model){void this.request(kind);return false}
     const size=b.dims[0]+b.dims[1],code=Math.floor(a[8]+.001);
@@ -303,10 +307,18 @@ export class InfernalHost {
     }
     if(model.rig instanceof ClipRig){
       const rig=model.rig, look=new Look({kind,body:b,rec:this.rec??null,tick,time:time+seed*5,speed,walked:distance,seats,souls,broken:missing},this.lives.get(b.id)??[],a);
-      playUnit(rig,look,UNITS[kind]);
+      // with a dwarf on his back or a powder barrel at his feet, his body does more than any clip knows of
+      const big=kind==='pitLord'||kind==='infernalGolem', shaken=big && idx && !look.dead ? shaking(idx,b,tick) : undefined;
+      const strained=shaken ?? (big && idx && !look.dead ? swatAt(idx,b.id,tick) : undefined);
+      if(strained)stand(look,transform);
+      const seen=strained && !shaken ? idx!.boots.get(b.id)?.findLast(e=>e.tick<=tick) : undefined;
+      const barrel=seen && {at:new T.Vector3(...seen.pos).applyMatrix4(q0.copy(transform).invert()),age:tick-seen.tick};
+      playUnit(rig,look,UNITS[kind],strained && (()=>strain(rig,strained,barrel)));
       stand(look,transform);
+      if((code===ANIM.push||code===ANIM.throw) && kind!=='infernalGolem' && !look.dead)carries(rig,look,transform);
+      if(idx && backs && big && rideOf(idx,b.id,tick))backOf(rig,transform,b.id,backs);
       const live=this.rec && !pen.ghost;
-      if(live && kind==='chainFiend' && code===ANIM.pull && !look.dead)this.effects?.aim(this.rec!,tick,rig,transform,latest);
+      if(live && kind==='chainFiend' && (code===ANIM.pull || latest?.infernal==='cut') && !look.dead)this.effects?.aim(this.rec!,tick,rig,transform,latest);
       model.stamp(transform);
       if(kind==='infernalGolem' && !missing)this.riders(rig,seats,size,time,seed);
       if(live)this.effects?.draw(this.rec!,tick,b,code,rig,transform,latest);

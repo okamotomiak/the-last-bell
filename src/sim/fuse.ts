@@ -1,4 +1,4 @@
-// A demolitionist's barrel once it has left his hands: it falls, lies there with its fuse burning, and blows up. A troll, a siege giant or a golem that sees it in time
+// A demolitionist's barrel once it has left his hands: it falls, lies there with its fuse burning, and blows up. A troll, a siege giant, a golem or one of the two giants of the Infernal Host that sees it in time
 // kicks it or throws it back toward the castle, where it goes up among the wrong people. Out of sight behind its back it is safer. See "Dwarven demolitionist" in DESIGN.md.
 import { label, type V3 } from './model.ts';
 import { HZ } from './tune.ts';
@@ -21,7 +21,7 @@ export const TOSS = { kick: { at: 36, all: 72 }, swat: { at: 44, all: 90 }, thro
 /** How far ahead of its middle the barrel has to lie for that. It steps up to it first, or back from it. */
 export const STANCE = { kick: 1.1, swat: 1.5, throw: .95 } as const;
 export type Toss = keyof typeof TOSS;
-export const TOSSES: Readonly<Partial<Record<string, Toss>>> = { troll: 'kick', siegeGiant: 'throw', golem: 'swat' };
+export const TOSSES: Readonly<Partial<Record<string, Toss>>> = { troll: 'kick', siegeGiant: 'throw', golem: 'swat', /** with the flat of his axe */ pitLord: 'swat', infernalGolem: 'swat' };
 /** How often it sees the barrel in time: when it lies before its eyes, when it is busy fighting, and when it lies behind its back. It needs `takes` ticks for that, and `near` metres is as far as it goes for one. */
 export const NOTICE = { front: .55, busy: .4, back: .1, takes: 10, near: 2.6 } as const;
 /** How far it sends it at most, how far off the mark it lands, and seconds it is in the air. */
@@ -68,7 +68,7 @@ const inHands = (us: Units, o: Person): V3 => { const f = rot(yawQ(o.yaw), [0, 0
 /** The first one big enough to come near it has one chance to see it. */
 function notice(us: Units, c: Charge) {
   const S = us.sim, gap = (o: Person) => Math.hypot(o.x - c.at[0], o.z - c.at[2]) - o.r;
-  const o = us.list.filter(o => o.side !== c.side && TOSSES[o.type] && able(o) && !o.b.gone && !o.mem.rider && !o.mem.ride && !o.mem.toss && !o.engine && !o.mem.stone && !lies(o) && !us.packs.busy(o) && gap(o) < NOTICE.near && Math.abs(us.feet(o) - c.at[1]) < 1).sort((a, b) => gap(a) - gap(b))[0]; if (!o) return; c.seen = true;
+  const o = us.list.filter(o => o.side !== c.side && TOSSES[o.type] && able(o) && !o.b.gone && !o.mem.rider && !o.mem.ride && !o.mem.toss && !o.castAt && !o.engine && !o.mem.stone && !lies(o) && !us.packs.busy(o) && gap(o) < NOTICE.near && Math.abs(us.feet(o) - c.at[1]) < 1).sort((a, b) => gap(a) - gap(b))[0]; if (!o) return; c.seen = true;
   const front = Math.cos(wrap(Math.atan2(c.at[0] - o.x, c.at[2] - o.z) - o.yaw)) > .1, busy = !!o.act || !!o.sweep || o.mem.job === 'fight', sees = !front ? NOTICE.back : busy ? NOTICE.busy : NOTICE.front; if (o.act && o.act.kind !== 'strike' || S.rand(S.tick, o.i + 241) >= sees) return;
   const how = armed(o) && TOSSES[o.type] === 'throw' ? 'kick' : TOSSES[o.type]!; // with a post in its fists it uses its foot
   if (c.due - S.tick < TOSS[how].at + 12) return; o.act = undefined; o.sweep = undefined; o.mem.toss = how; o.mem.tossAt = null; o.mem.tossed = c.id; o.path = []; o.goal = null; us.duels.quit(us, o);
