@@ -102,6 +102,10 @@ export interface Survey { supply?: Supply; study?: Observations; held?:string[];
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** A whole roof, not what is left of one. */
 export const isRoof = (b: Pick<Body, 'type' | 'parent'>) => b.type === 'roof' && !b.parent;
+/** A very heavy stone that comes down slower than this, in m/s, does not break by it: about a drop of five centimetres. */
+const EASY = 1;
+/** The stone a piece came from: its name without the letters its breaks added. */
+const kin = (id: string) => id.replace(/(\d)[a-z]+$/, '$1');
 /** The blow that breaks a roof, N s, under wet hides and under slate. */
 const ROOF_HOLDS = { hides: 400, slate: 800 };
 /** The pegs in the floor of a hoarding: N per m of slack, N per m/s, and the most they push with, N. */
@@ -1175,7 +1179,9 @@ export class Simulation {
       // a ball has no long side to snap across, so it holds by its whole section
       const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : this.stoneHolds(b) * (f?.by.startsWith('boulder') && shatters(this, b) ? SHOT : 1)) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       if (isRoof(b)) { this.batter(b, weak); continue; }
-      const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
+      // A very heavy stone may settle, by a few centimetres, on the ground or among the pieces it broke into, without going to bits under its own weight.
+      const gentle = b.kind === 'stone' ? b.rb.mass() * EASY : 0, settles = !!f && gentle > this.stoneHolds(b) && (f.by === 'ground' || !!b.parent && kin(f.by) === kin(b.id)) && f.J * f.perp < gentle;
+      const J = f && !settles ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
