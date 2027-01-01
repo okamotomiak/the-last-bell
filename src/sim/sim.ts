@@ -1264,6 +1264,8 @@ export class Simulation {
   /** Adds wear from chopping, burning or blows. Breaks the body when nothing is left. Returns true when it broke. */
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
     if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount);
+    // Repeated fractional cuts can leave an exact final hit a few ulps short.
+    if (b.kind === 'log' && b.wear > 1 - 1e-12) b.wear = 1;
     if (this.study && b.wear > was && !this.result) {
       const attacker = this.units.find(by);
       if (attacker?.side === 'raid') credit(this.study,attacker.type as RaidKind,(b.wear-was)*6,attacker.x);

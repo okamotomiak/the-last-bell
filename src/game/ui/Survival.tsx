@@ -146,7 +146,19 @@ export function Ending() {
 }
 /** Asked before a running wave is left. */
 export function Leaving() {
-  const { leaving, stay, leave, resume } = usePick('leaving', 'stay', 'leave', 'resume'); if (!leaving) return null;
+  const { leaving, stay, leave, resume, waveFault, recoverWave } = usePick('leaving', 'stay', 'leave', 'resume', 'waveFault', 'recoverWave');
+  if (!leaving) return null;
+  if (waveFault) return (
+    <div className="ending"><div className="panel rise vellum" role="alertdialog" aria-label="Wave interrupted">
+      <h2>Wave interrupted</h2>
+      <p>The simulation stopped. Your castle and credits are as they were before the wave.</p>
+      <p style={{ overflowWrap: 'anywhere' }}>{waveFault}</p>
+      <div className="row2">
+        <button type="button" className="go" onClick={() => recoverWave(true)}>Retry wave</button>
+        <button type="button" className="btn" onClick={() => recoverWave(false)}>Back to Build</button>
+      </div>
+    </div></div>
+  );
   return (
     <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="Leave this wave?">
       <h2>Leave this wave?</h2><p>It starts over when you come back, with the castle you sent into it. You can build again once it is fought.</p>

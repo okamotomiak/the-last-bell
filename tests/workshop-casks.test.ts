@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Rig } from './trial-machines.ts';
 import { blank, designPlan, openDesign, stock } from '../src/game/designer.ts';
 import { configureGear, orientCask } from '../src/game/workshopEdits.ts';
 import { stage } from './reinforce.lab.ts';
@@ -46,3 +47,27 @@ for (const kind of ['water', 'pitch'] as const) {
     }
   });
 }
+
+test('releasing a sealed barrel down a ramp past a brazier leaves the battle running', () => {
+  const rig = new Rig();
+  const deck = rig.add('plank', -3.2, 1.504, 3, { yaw: 180, cut: [3.6, .14, 2.2], roll: 17.17 });
+  for (const z of [2.15, 3.85]) rig.post(-4.47, z, 1.823, .3);
+  for (const z of [2.25, 3.75]) {
+    const support = rig.post(-1.85, z, 1, .3);
+    rig.tie(support, deck);
+  }
+  const barrel = rig.gear('pitch', -4.05, 3.25, 90, { sealed: true }, 2.309);
+  barrel.roll = 90;
+  rig.gear('brazier', -1.05, 3.25, 90);
+  const line = rig.rope(deck, barrel, [1.656, 0, 0]);
+  const g = stage({ ...blank(), pieces: rig.pieces, fastenings: rig.fastenings });
+  try {
+    assert.equal(g.said(/spilled oil/), 0, g.log.map(e => e.observed).join(', '));
+    const tether = g.s.links.find(l => l.id === line.id)!;
+    g.s.release(tether, null, g.s.flex(tether), 'Released by a trigger cord', true);
+    g.step(500);
+    assert.equal(g.said(/spilled oil/), 1, g.log.map(e => e.observed).join(', '));
+    assert.ok(g.said(/alight|caught fire/));
+    assert.ok(g.s.tick >= 600 && !g.s.ended);
+  } finally { g.free(); }
+});
