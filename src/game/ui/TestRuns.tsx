@@ -67,9 +67,9 @@ export function RunList({ runs, now, village, use }: { runs: readonly TestRun[];
             <li key={r.n}>
               <div>
                 <b>Run {r.n} · {FOES[r.opponent]}{like.length > 1 && bestOf(like) === r && <em>Best</em>}</b>
-                <span>{s.out} of {s.raiders} out of the fight · {s.hurt} hurt · {s.knocked} knocked down{r.reset && ` · ${r.reset.credits ? 'reset ' + resetText(r.reset, village) : 'free to reset'}`}</span>
+                <span>{s.out} of {s.raiders} out of the fight · {s.hurt} hurt · {s.knocked} knocked down</span>
                 {say && <strong data-mood={say.mood}>{say.text}</strong>}
-                <small>{[before && changes(before.bp, r.bp), live ? 'Running now' : !finished(s) && `Stopped at ${s.ran.toFixed(0)} s`, r.helped && 'You worked it by hand'].filter(Boolean).join(' · ')}</small>
+                <small>{[r.reset && (r.reset.credits ? `Costs ${resetText(r.reset, village)} to reset` : 'Free to reset'), before && changes(before.bp, r.bp), live ? 'Running now' : !finished(s) && `Stopped at ${s.ran.toFixed(0)} s`, r.helped && 'You worked it by hand'].filter(Boolean).join(' · ')}</small>
               </div>
               {use && !live && <button type="button" className="btn" aria-label={`Go back to the build of run ${r.n}`} onClick={() => use(r)}>Use this build</button>}
             </li>
