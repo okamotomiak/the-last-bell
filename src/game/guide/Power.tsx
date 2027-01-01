@@ -2,6 +2,7 @@
 // The power score in the field guide: how it adds up on the page of each fighter, and a page of flat charts that compares them all.
 // The numbers are worked out in power.ts. Blue is always your people and red the raiders, as in the charts of the review.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { INFERNAL_RIDERS } from '../../sim/model.ts';
 import { guidePicture } from '../portraits.ts';
 import { Icon } from '../ui/icons.tsx';
 import { entryOf } from './entries.ts';
@@ -61,6 +62,7 @@ function basis(p: Power) {
     case 'bear': return `One bear at ${cost} credits. Only ordinary swipes count.`;
     case 'dog': return `One dog at ${cost} credits. Pack tactics are excluded.`;
     case 'batSwarm': return `One swarm of ${BLOWS.bat.swarm} bats for ${cost} Sandbox credits.`;
+    case 'infernalGolem': return `Golem and ${INFERNAL_RIDERS} Imps for ${cost} Sandbox credits. The score assumes all the riders join the fight.`;
     case 'dornak': return `Dornak and ${BLOWS.dornak.riders} riders for ${cost} Sandbox credits.`;
     case 'mountedArcher': return `Archer and horse together for ${cost} Sandbox credits.`;
     case 'pikeman': return `One pikeman at ${cost} credits, braced beside another pikeman.`;
@@ -68,7 +70,7 @@ function basis(p: Power) {
   }
 }
 
-const GROUPS = { all: 'Everyone', own: 'Your side', classic: TAGS.classic.name, fantasy: TAGS.fantasy.name, zombies: TAGS.zombies.name } as const;
+const GROUPS = { all: 'Everyone', own: 'Your side', classic: TAGS.classic.name, fantasy: TAGS.fantasy.name, zombies: TAGS.zombies.name, infernal: TAGS.infernal.name } as const;
 type Pick = keyof typeof GROUPS;
 const CHARTS = {
   power: 'Power score', worth: 'Power per credit', harm: 'Damage per credit', duels: 'Duels won',
@@ -261,7 +263,7 @@ export function PowerPage({ go }: { go: Go }) {
       {chart === 'power' && <><p>A footman scores 100. Select a fighter for the breakdown.</p><Bars of={of} metric="power" say={big} go={go} /></>}
       {chart === 'worth' && <><p>Power per credit. Pairs and calls split their cost. Raiders use Sandbox prices.</p><Bars of={of} metric="worth" say={worthText} go={go} /></>}
       {chart === 'harm' && <><p>Expected damage per second per credit against one target. Only repeatable main attacks count.</p><Bars of={of} metric="harm" say={v => v.toFixed(3)} go={go} /></>}
-      {chart === 'duels' && <><p>Tested fighters started 9 m apart on open ground. Draws count as half a win.</p><Bars of={of} metric="duels" say={share} go={go} /></>}
+      {chart === 'duels' && <><p>Fighters started 9 m apart on open ground and took turns on each side. Each opponent counts equally. A draw counts as half a win.</p><Bars of={of} metric="duels" say={share} go={go} /></>}
       {chart === 'price' && <>
         <p>Above the dashed line, each credit buys more Power than usual. Each step roughly doubles the value.</p>
         <Scatter key={g} of={of.filter(p => p.cost !== null)} x={['Price in credits', p => p.cost!]} y={['Power score', p => p.power]}

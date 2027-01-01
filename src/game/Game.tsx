@@ -17,7 +17,7 @@ import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';
 import Scene from './Scene.tsx';
-import { camOf, coarse, modeOf, open4work, saveNow, useGame } from './store.ts';
+import { camOf, coarse, modeOf, open4work, saveNow, noteOpen, useGame } from './store.ts';
 import { Grips, Swing } from './ui/Touch.tsx';
 import { usePhone, B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, Purse, allowed } from './ui/Build.tsx';
@@ -26,6 +26,7 @@ import { GroundBar } from './ui/Ground.tsx';
 import { groundKey } from './view/ground-input.ts';
 import { Guide, GuideRig, canRead, openGuide } from './guide/open.tsx';
 import { Coach, News, Said, Toast, Turned } from './ui/Guide.tsx';
+import { Taunting } from './ui/Taunt.tsx';
 import { Picked, Review } from './ui/Review.tsx';
 import { Lookout, Run, Status, Timeline, Transport } from './ui/Run.tsx';
 import { Ending, Leaving } from './ui/Survival.tsx';
@@ -33,7 +34,7 @@ import { MODE, Menus, Sway, toMenu } from './ui/Title.tsx';
 import type { Tool } from './editing.ts';
 import { meaning, nameOf, onControl, shown, typing, type Where } from './keys.ts';
 import { chooseBand, nextShape, numberBand, regroupSoldiers, wheelAbout } from './bands.ts';
-import { canMove, charge, placing, squadOf, stay } from './squad.ts';
+import { canMove, charge, placing, squadOf, hurry, stay } from './squad.ts';
 import { cancelPending, nudgeKey, underMouse } from './view/editor.tsx';
 import { Floors } from './ui/Floors.tsx';
 import { nextFloor } from './floors.ts';
@@ -93,7 +94,7 @@ const DO: Record<string, (e: KeyboardEvent) => void> = {
     const g = useGame.getState(); if (g.tool !== 'select' || !g.sel || onControl(e.target as HTMLElement)) return;
     if (g.phase === 'run' && isBuilding(g.sel.split('-')[0]) && sure !== g.sel) { sure = g.sel; return g.say(`Press ${shown(nameOf(e))} again to take ${label(g.sel)} down.`); } sure = null; remove(); // there is no undo for an old building
   },
-  keg: placing, group: regroup, band: regroupSoldiers, charge, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
+  keg: placing, group: regroup, band: regroupSoldiers, charge, run: hurry, stop: () => stay(), stay: () => stay(true), shape: e => (e.shiftKey ? wheelAbout(Math.PI / 4) : nextShape()), ideas: () => { const g = useGame.getState(); g.set({ ideas: !g.ideas }); }, threat: nextThreat, slower: () => faster(-1), faster: () => faster(1), rush, movie: () => shoot('movie'), follow: followOn, hop: e => hop(e.shiftKey), rebuild: () => useGame.getState().leave('build'),
   frameback: () => step(-1), framenext: () => step(1), eventback: () => leap(-1), eventnext: () => leap(1), again: () => document.querySelector<HTMLElement>('[data-again]')?.click(), // only while that button is there
 };
 for (let n = 1; n <= 8; n++) DO[`order${n}`] = () => order(n);
@@ -125,7 +126,7 @@ const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.deta
 export default function Game() {
   const tight = usePhone();
   const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), filming = useGame(g => g.filming), scenario = useScenario(), play = screen === 'play';
-  useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
+  useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) { saveNow(); noteOpen(); } if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
   const design=useDesign(g=>g.request);
@@ -137,7 +138,7 @@ export default function Game() {
       {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{(play || screen === 'guide') && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Minimap /><Grips /></>}</div>}
       {play && phase === 'review' && <Review />}
       {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
-      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
+      {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{play && <Taunting />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
     </main>
   );
 }

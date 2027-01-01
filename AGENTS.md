@@ -24,6 +24,10 @@ For Edrun, campaign missions, the world map, cinematics, cast, voice, vegetation
 
 When resuming Survival narration on a machine with ElevenLabs access, see [the wave 2 catapult recording handoff](docs/survival-voice.md) for the line, voice, asset path and playback checks.
 
+## Balance and play tests
+
+Every battle a person fights is kept in the play log. Before changing prices, pay or raids, read it with `tools/play-log.ts` and fight those battles again: see [the play log](docs/play-log.md). `tests/purse.lab.ts` and `tests/need.lab.ts` play the Survival maps without anybody.
+
 ## The player's saves
 
 `npm run dev` keeps saves as files in `~/The Last Bell Saves`, shared by every checkout and port. When you test, start the server with `BELL_SAVES` set to a scratch folder. A headless or webdriver browser keeps to its own storage, but the app's browser pane does not.

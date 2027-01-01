@@ -4,7 +4,7 @@
 import { label, type Dug, type V3 } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, v, yawQ, qmul, axisQ } from './math.ts';
-import { hulk } from './roster.ts';
+import { brawny } from './roster.ts';
 import { CELL } from './nav.ts';
 import { lob } from './moat.ts';
 import type { Body } from './sim.ts';
@@ -13,10 +13,10 @@ import { able, type Person, type Units } from './units.ts';
 
 /** Length and radius of a bundle, m, and what it weighs, kg. */
 export const FASCINE = { long: 1.3, r: 0.2, kg: 16 };
-/** Those who do it. Archers and captains do not, nor whoever carries a shield: he covers the others. */
-const FILLERS = new Set<Person['type']>(['footman', 'axeman', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman']);
+/** Those who do it. Archers and captains do not, nor whoever carries a shield: he covers the others. Of the Infernal Host those with hands to spare do. */
+const FILLERS = new Set<Person['type']>(['footman', 'axeman', 'ladder', 'crew', 'mason', 'orc', 'torch', 'pikeman', 'imp', 'chainFiend', 'hellsmith']);
 /** Measured in ordinary bundles. A dropped load keeps its original size. */
-const capacity = (u: Person) => u.type === 'siegeGiant' ? 4 : u.type === 'troll' ? 2 : 1;
+const capacity = (u: Person) => u.type === 'siegeGiant' ? 4 : u.type === 'troll' || u.type === 'pitLord' ? 2 : 1;
 const loadOf = (b: Body) => (b.mass ?? FASCINE.kg) / FASCINE.kg;
 /** At most this many at once, or they get in each other's way. */
 const CREW = 10;
@@ -40,7 +40,7 @@ export class Filling {
   /** Sections an engine is waiting at, and until when that counts. */ private lanes = new Map<string, number>();
   constructor(us: Units, W: War) { this.us = us; this.W = W; }
   private get S() { return this.us.sim; }
-  private willing(u: Person) { return u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && !u.engine && (FILLERS.has(u.type) || hulk(u.type)); }
+  private willing(u: Person) { return u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && !u.engine && (FILLERS.has(u.type) || brawny(u.type)); }
 
   /** What lies between this ground and the bell, if it begins with a moat. Walls count, but they are for later. */
   private way(u: { x: number; z: number }, comp: number): Way | null {
@@ -174,7 +174,7 @@ export class Filling {
     if (up < GATHER) { this.us.root(u); u.pose = ANIM.push; u.poseT = (up / GATHER) * 0.3; u.face = S.pos(b); this.us.note(u, 'breach', `Picking up ${name}`); return; }
     const x = n.x(Number(u.mem.spot)), z = n.z(Number(u.mem.spot)), r = S.moats.rect(u.mem.moat as string);
     if (!u.mem.throwing) {
-      u.pose = ANIM.push; u.poseT = 0.5; u.mem.laden = hulk(u.type) ? 1 : LADEN; u.face = null; this.us.note(u, 'breach', `Carrying ${name} to the moat`); this.us.go(u, { x, z, r: 0.15, why: 'To the moat' }, {});
+      u.pose = ANIM.push; u.poseT = 0.5; u.mem.laden = brawny(u.type) ? 1 : LADEN; u.face = null; this.us.note(u, 'breach', `Carrying ${name} to the moat`); this.us.go(u, { x, z, r: 0.15, why: 'To the moat' }, {});
       if (Math.hypot(x - u.x, z - u.z) > 0.35 || !r) return; u.mem.throwing = t;
     }
     const w = (t - Number(u.mem.throwing)) / THROW, to: V3 = r ? [clamp(u.x, r.x0 + 0.5, r.x1 - 0.5) * 0.5 + (r.x0 + r.x1) / 4, -0.35, clamp(u.z, r.z0 + 0.5, r.z1 - 0.5) * 0.5 + (r.z0 + r.z1) / 4] : [u.x, 0, u.z];
@@ -207,8 +207,8 @@ export class Filling {
       const { b, by: u } = k; if (b.gone) { this.bundles.delete(id); continue; }
       if (!u) { if (t - k.since > LIES) { this.bundles.delete(id); S.later(() => S.remove(b)); } continue; }
       if (!able(u) || u.mem.bundle !== id) { this.drop(k); if (u.mem.bundle === id) this.free(u); continue; }
-      const reach = hulk(u.type) ? (u.hh + u.r) / 0.9 : 1;
-      const up = (t - k.since) / GATHER, rise = clamp((up - GRIPS) / (1 - GRIPS), 0, 1), e = rise * rise * (3 - 2 * rise), out = b.dims[0] + 0.27 * reach + 0.03 * (1 - e), w = u.mem.throwing ? clamp((t - Number(u.mem.throwing)) / THROW / LETS_GO, 0, 1) : 0, y = this.us.feet(u) + b.dims[0] + reach * (e * 0.86 + w * 0.35);
+      const reach = brawny(u.type) || u.type === 'imp' ? (u.hh + u.r) / 0.9 : 1, head = u.type === 'imp'; // it is longer than an Imp is tall: he runs with it over his head
+      const up = (t - k.since) / GATHER, rise = clamp((up - GRIPS) / (1 - GRIPS), 0, 1), e = rise * rise * (3 - 2 * rise), out = head ? .42 - .4 * e : b.dims[0] + 0.27 * reach + 0.03 * (1 - e), w = u.mem.throwing ? clamp((t - Number(u.mem.throwing)) / THROW / LETS_GO, 0, 1) : 0, y = this.us.feet(u) + b.dims[0] + (head ? e * 1.12 + w * .1 : reach * (e * 0.86 + w * 0.35));
       if (rise <= 0) { b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); continue; } // still tying it up
       const p = S.pos(b), to: V3 = [u.x + Math.sin(u.yaw) * out, y, u.z + Math.cos(u.yaw) * out], m = Math.min(1, 0.15 + e); b.rb.setTranslation(v([p[0] + (to[0] - p[0]) * m, p[1] + (to[1] - p[1]) * m, p[2] + (to[2] - p[2]) * m]), true);
       b.rb.setRotation(qo(qmul(yawQ(u.yaw), axisQ([0, 0, 1], Math.PI / 2))), true); b.rb.setLinvel({ x: u.vx, y: 0, z: u.vz }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);

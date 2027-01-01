@@ -2,14 +2,15 @@
 import { CAMPAIGN } from '../sim/campaign.ts';
 import { FORTS } from '../sim/challenges/castles.ts';
 import { LONG_GROUNDS, type LongMap } from '../sim/longMaps.ts';
+import { plan, row } from '../sim/layout.ts';
 import type { Scenario } from '../sim/model.ts';
 import { CHALLENGES, SCENARIOS, TRIAL_YARDS } from '../sim/scenarios.ts';
 import { survivalField } from '../sim/survival.ts';
-import { GROUNDS, type SurvivalMap } from '../sim/survivalMaps.ts';
+import { GROUNDS, groundOf, type SurvivalMap } from '../sim/survivalMaps.ts';
 import { landOf } from '../sim/village.ts';
 
 // Keep existing save keys. Several modes have a yard, a ford or a frost map.
-export type Location = 'yard' | keyof typeof FORTS | `survival-${SurvivalMap}` | `long-${LongMap}` | `challenge-${string}` | `campaign-${string}`;
+export type Location = 'yard' | 'infernal' | keyof typeof FORTS | `survival-${SurvivalMap}` | `long-${LongMap}` | `challenge-${string}` | `campaign-${string}`;
 type Field = Pick<Scenario, 'terrain' | 'moats' | 'yard' | 'build' | 'entry' | 'bell' | 'ring' | 'markY'
   | 'land' | 'scenery' | 'view' | 'fixed' | 'hills' | 'steep' | 'snow' | 'ground' | 'longMap' | 'campaignSite'>;
 interface Site {
@@ -24,7 +25,24 @@ function site(id: Location, source: Scenario, name = source.name): Site {
   return { id, name, starter: source.starter, weather: source.weather, field: { terrain, moats, yard, build, entry, bell, ring, markY, land, scenery, view, fixed, hills, steep, snow } };
 }
 const challenge = (id: string) => site(`challenge-${id}`, SCENARIOS[id]);
+// A separate Sandbox slot keeps this starter and any edits out of the player's yard.
+// The archers stand high enough for the Golem to pick them over the front rank.
+function infernalField(): Site {
+  const field = survivalField(groundOf('shelf'));
+  field.entry = { x0: -7, x1: 7, z0: 17, z1: 20.5 };
+  field.build.z1 = 7;
+  const starter = plan({ ...SCENARIOS.sandbox, terrain: field.terrain, seed: 829 }, [
+    ...row('post', 6, -4.8, .48, 2), ...row('post', 6, 2.4, .48, 2),
+  ], 'rope', [
+    ['archer', -3.6, -.25], ['archer', -2.4, -.25], ['archer', -1.2, -.25],
+    ['archer', 1.2, -.25], ['archer', 2.4, -.25], ['archer', 3.6, -.25],
+    ['guard', -5.4, 1.6], ['guard', 5.4, 1.6], ['knight', -.6, 1.6], ['knight', .6, 1.6],
+    ['guard', -1, -4.4], ['guard', 1, -4.4],
+  ]);
+  return { id: 'infernal', name: 'Infernal Host', field, starter };
+}
 export const LOCATION_GROUPS: { label: string; maps: Site[] }[] = [
+  { label: 'Example battle', maps: [infernalField()] },
   { label: 'Castles', maps: (Object.keys(FORTS) as (keyof typeof FORTS)[]).map(id => site(id, FORTS[id])) },
   { label: 'Survival', maps: GROUNDS.map(g => ({ id: `survival-${g.id}`, name: g.name, field: { ...survivalField(g), ground: g.id } })) },
   { label: 'The Long Siege', maps: LONG_GROUNDS.map(g => {

@@ -1,12 +1,14 @@
 // Whole sieges on every survival ground, from the first purchase to the wave that breaks the castle. Shows which grounds need more money to get going.
 // node --experimental-strip-types tests/purse.lab.ts <part> <of> <out.jsonl> [seeds 1,2] [purses 280] [maps] [plans] [difficulty] [army] [last wave]
+// Plans: shut, mouth and high run out at about wave 6; even, bows and blades, from need.lab.ts, go on for as long as there is money.
 // Start one process per core, each with its own part. Runs that are already in the file are skipped.
 // @ts-nocheck
 import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { run } from './lab.ts';
-import { autoFasten, boxObb, inRect, isStone, nextId, placementError, restY, surfaceAt, unitError } from '../src/sim/model.ts';
+import { SPEC, autoFasten, boxObb, inRect, isStone, nextId, placementError, restY, surfaceAt, unitError } from '../src/sim/model.ts';
 import { applyResult, buy, heal, newSurvival, rebuild, repairAll, salvageAll, survivalScenario } from '../src/sim/survival.ts';
 import { GROUNDS, groundOf } from '../src/sim/survivalMaps.ts';
+import { endlessPlan } from './need.lab.ts';
 
 const PITCH = .775;
 /** Where a wall across the ground needs the fewest posts: the player reads the map before building. */
@@ -54,21 +56,21 @@ export function plan(map, name) {
     ['ballista', -4, back - 1.2], archers[7], guards[5], ['oil', order[1], z + 3.4], ['pit', order[5] ?? 0, z + 1.8], ['mangonel', 3.4, back - 1.6], archers[8], guards[6], ['knight', 0, -4.4], ['knight', 1.4, -4.4], ['knight', -1.4, -4.4], archers[9], ...order.map(x => ['post', x, z - 1.8]), ['knight', 2.6, -4.6], ['pikeman', 0, -3.6], ['pikeman', .8, -3.6]);
   return [...men, ...wall, ...late].filter(i => i && i.every(v => typeof v === 'string' || Number.isFinite(v)));
 }
-const PEOPLE = new Set(['archer', 'guard', 'mason', 'knight', 'pikeman']);
-/** Buys down the list. Skips what is locked, blocked or has no room yet, and saves up for the first thing that is only too dear. */
-export function shop(s, list) {
+const PEOPLE = new Set(['archer', 'guard', 'mason', 'knight', 'pikeman', 'crossbow']);
+/** Buys down the list. Skips what is locked, blocked or has no room yet, and saves up for the first thing that is only too dear. `flat` keeps people off posts and stones and out from under the bell, and piles nothing higher than one on one. */
+export function shop(s, list, flat = false) {
   const want = {}; let planned = [];
   for (const [kind, x, z] of list) {
     const bp = s.blueprint, sc = survivalScenario(s); let after;
     if (PEOPLE.has(kind)) {
       want[kind] = (want[kind] ?? 0) + 1; if (bp.units.filter(u => u.kind === kind).length >= want[kind]) continue;
       const u = { id: nextId(kind, bp.units), kind, x, y: 0, z, yaw: 0 }; let ok = false;
-      for (let i = 0; i < 40 && !ok; i++) { const r = i && .3 + i * .07; u.x = x + r * Math.cos(i * 2.4); u.z = z + r * Math.sin(i * 2.4); u.y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain); ok = !unitError(u, bp.pieces, bp.units, sc); }
+      for (let i = 0; i < 40 && !ok; i++) { const r = i && .3 + i * .07; u.x = x + r * Math.cos(i * 2.4); u.z = z + r * Math.sin(i * 2.4); u.y = surfaceAt(u.x, u.z, bp.pieces, sc.terrain); ok = !unitError(u, bp.pieces, bp.units, sc) && !(flat && (u.y > surfaceAt(u.x, u.z, [], sc.terrain) + .1 || Math.hypot(u.x - sc.bell[0], u.z - sc.bell[2]) < .7)); }
       if (!ok) continue; after = { ...bp, units: [...bp.units, u] };
     } else {
-      const ghost = { id: `plan-${planned.length}`, kind, x, y: 0, z, yaw: 0 }; ghost.y = restY(ghost, planned, sc.terrain); planned.push(ghost);
+      const ghost = { id: `plan-${planned.length}`, kind, x, y: 0, z, yaw: 0 }; ghost.y = restY(ghost, planned, sc.terrain); const high = surfaceAt(x, z, [], sc.terrain) + SPEC[kind].size[1] / 2 + .75; if (flat && ghost.y > high) continue; planned.push(ghost);
       if (bp.pieces.some(p => p.kind === kind && Math.hypot(p.x - x, p.z - z) < .35 && Math.abs(p.y - ghost.y) < .45)) continue;
-      const p = { ...ghost, id: nextId(kind, bp.pieces) }; p.y = restY(p, bp.pieces, sc.terrain); if (Math.abs(p.y - ghost.y) > .3 || placementError(p, bp.pieces, sc, bp.rubble)) continue;
+      const p = { ...ghost, id: nextId(kind, bp.pieces) }; p.y = restY(p, bp.pieces, sc.terrain); if (Math.abs(p.y - ghost.y) > .3 || (flat && p.y > high) || placementError(p, bp.pieces, sc, bp.rubble)) continue;
       const pieces = [...bp.pieces, p]; after = { ...bp, pieces, fastenings: [...bp.fastenings, ...autoFasten([p.id], pieces, bp.fastenings, sc.terrain, 'rope').map((f, i) => ({ ...f, id: `w${s.wave}-${p.id}-${i}` }))] };
     }
     const r = buy(s, after); if (typeof r !== 'string') s = r; else if (r.startsWith('You need')) break;
@@ -76,9 +78,9 @@ export function shop(s, list) {
   return s;
 }
 export function siege(map, name, seed, purse, difficulty = 'normal', army = 'classic', last = 15) {
-  let s = { ...newSurvival(difficulty, seed, army, false, map), ...(purse && { credits: purse }) }; const list = plan(map, name), waves = [], t0 = performance.now(); purse = s.credits;
+  let s = { ...newSurvival(difficulty, seed, army, false, map), ...(purse && { credits: purse }) }; const endless = ['even', 'bows', 'blades'].includes(name), list = endless ? endlessPlan(map, name) : plan(map, name), waves = [], t0 = performance.now(); purse = s.credits;
   while (!s.over && s.wave <= last) {
-    s = shop(rebuild(heal(repairAll(salvageAll(s)))), list); const sc = survivalScenario(s), bp = s.blueprint, spare = s.credits;
+    s = shop(rebuild(heal(repairAll(salvageAll(s)))), list, endless); const sc = survivalScenario(s), bp = s.blueprint, spare = s.credits;
     const r = run(bp, sc), survey = r.sim.survey();
     s = applyResult(s, { won: r.result.won, reason: r.result.reason, tick: r.result.tick, events: r.events, survey, frameIntact: r.result.frameIntact }); r.sim.free?.();
     const h = s.history.at(-1); waves.push({ w: h.wave, won: h.won, t: Math.round(h.t), built: bp.pieces.length, men: bp.units.length, fell: h.fell, lost: h.lost, down: h.down, spare: Math.round(spare), earned: h.earned, ...(!h.won && { reason: h.reason }) });

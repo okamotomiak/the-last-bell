@@ -116,3 +116,16 @@
 .wave-tip strong, .wave-tip small { display: block; color: #ffce7e; }
 .wave-tip strong { font: 600 18px var(--font-display), serif; margin-bottom: 3px; }
 .wave-tip small { margin-top: 5px; }
+
+.rebuild-bill { margin: 0 4px 6px; padding: 0; list-style: none; font-size: .95rem; }
+.rebuild-bill li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; border-bottom: 1px solid #79634466; }
+.rebuild-bill li:last-child { border-bottom: 0; }
+.rebuild-bill b { margin-left: auto; color: var(--color-ochre); font-weight: 500; white-space: nowrap; }
+.chores .go .num { margin-left: 10px; white-space: nowrap; }
+
+.wave-recap .wave-income {
+  margin: 2px 0 8px;
+  padding: 4px 9px;
+  background: #10171e66;
+  border-left: 2px solid #967849;
+}

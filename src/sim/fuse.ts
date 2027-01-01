@@ -1,4 +1,4 @@
-// A demolitionist's barrel once it has left his hands: it falls, lies there with its fuse burning, and blows up. A troll, a siege giant or a golem that sees it in time
+// A demolitionist's barrel once it has left his hands: it falls, lies there with its fuse burning, and blows up. A troll, a siege giant, a golem or one of the two giants of the Infernal Host that sees it in time
 // kicks it or throws it back toward the castle, where it goes up among the wrong people. Out of sight behind its back it is safer. See "Dwarven demolitionist" in DESIGN.md.
 import { label, type V3 } from './model.ts';
 import { HZ } from './tune.ts';
@@ -10,6 +10,7 @@ import { nearest } from './raiders.ts';
 import { isHuge } from './vanguard.ts';
 import type { Body, Simulation } from './sim.ts';
 import { able, type Person, type Units } from './units.ts';
+import { mods, GAIN } from './veterans.ts';
 
 /** Seconds the fuse burns once the barrel has left his hands. */
 export const FUSE = 3;
@@ -20,7 +21,7 @@ export const TOSS = { kick: { at: 36, all: 72 }, swat: { at: 44, all: 90 }, thro
 /** How far ahead of its middle the barrel has to lie for that. It steps up to it first, or back from it. */
 export const STANCE = { kick: 1.1, swat: 1.5, throw: .95 } as const;
 export type Toss = keyof typeof TOSS;
-export const TOSSES: Readonly<Partial<Record<string, Toss>>> = { troll: 'kick', siegeGiant: 'throw', golem: 'swat' };
+export const TOSSES: Readonly<Partial<Record<string, Toss>>> = { troll: 'kick', siegeGiant: 'throw', golem: 'swat', /** with the flat of his axe */ pitLord: 'swat', infernalGolem: 'swat' };
 /** How often it sees the barrel in time: when it lies before its eyes, when it is busy fighting, and when it lies behind its back. It needs `takes` ticks for that, and `near` metres is as far as it goes for one. */
 export const NOTICE = { front: .55, busy: .4, back: .1, takes: 10, near: 2.6 } as const;
 /** How far it sends it at most, how far off the mark it lands, and seconds it is in the air. */
@@ -67,7 +68,7 @@ const inHands = (us: Units, o: Person): V3 => { const f = rot(yawQ(o.yaw), [0, 0
 /** The first one big enough to come near it has one chance to see it. */
 function notice(us: Units, c: Charge) {
   const S = us.sim, gap = (o: Person) => Math.hypot(o.x - c.at[0], o.z - c.at[2]) - o.r;
-  const o = us.list.filter(o => o.side !== c.side && TOSSES[o.type] && able(o) && !o.b.gone && !o.mem.rider && !o.mem.ride && !o.mem.toss && !o.engine && !o.mem.stone && !lies(o) && !us.packs.busy(o) && gap(o) < NOTICE.near && Math.abs(us.feet(o) - c.at[1]) < 1).sort((a, b) => gap(a) - gap(b))[0]; if (!o) return; c.seen = true;
+  const o = us.list.filter(o => o.side !== c.side && TOSSES[o.type] && able(o) && !o.b.gone && !o.mem.rider && !o.mem.ride && !o.mem.toss && !o.castAt && !o.engine && !o.mem.stone && !lies(o) && !us.packs.busy(o) && gap(o) < NOTICE.near && Math.abs(us.feet(o) - c.at[1]) < 1).sort((a, b) => gap(a) - gap(b))[0]; if (!o) return; c.seen = true;
   const front = Math.cos(wrap(Math.atan2(c.at[0] - o.x, c.at[2] - o.z) - o.yaw)) > .1, busy = !!o.act || !!o.sweep || o.mem.job === 'fight', sees = !front ? NOTICE.back : busy ? NOTICE.busy : NOTICE.front; if (o.act && o.act.kind !== 'strike' || S.rand(S.tick, o.i + 241) >= sees) return;
   const how = armed(o) && TOSSES[o.type] === 'throw' ? 'kick' : TOSSES[o.type]!; // with a post in its fists it uses its foot
   if (c.due - S.tick < TOSS[how].at + 12) return; o.act = undefined; o.sweep = undefined; o.mem.toss = how; o.mem.tossAt = null; o.mem.tossed = c.id; o.path = []; o.goal = null; us.duels.quit(us, o);
@@ -98,12 +99,13 @@ export function tossing(us: Units, o: Person): boolean {
 }
 
 export function explode(us: Units, at: V3, by: string, side: 'raid' | 'home', id?: string) {
-  const S = us.sim, p: V3 = [at[0], at[1] + .25, at[2]], R = POWDER.reach, how = `Blown up by ${label(by)}`, spares = (o: { side?: string }) => !POWDER.own && o.side === side, near = (d: number) => clamp((R - d) / (R - POWDER.full), 0, 1), much = (of: readonly [number, number], n: number) => of[1] + (of[0] - of[1]) * n;
+  const shards = us.find(by)?.equipment === 'demolitionist' ? 1 : 0;
+  const S = us.sim, p: V3 = [at[0], at[1] + .25, at[2]], trained = (m => ({ harm: 1 + GAIN.blast * m.blast, reach: m.wide ? 1.25 : 1 }))(((o?: Person) => mods(o?.type, o?.career))(us.find(by) ?? undefined)), R = POWDER.reach * trained.reach, how = `Blown up by ${label(by)}`, spares = (o: { side?: string }) => !POWDER.own && o.side === side, near = (d: number) => clamp((R - d) / (R - POWDER.full), 0, 1), much = (of: readonly [number, number], n: number) => trained.harm * (of[1] + (of[0] - of[1]) * n);
   S.emit('blast', by, `The barrel of ${label(by)} blew up`, p, { power: 1.6, ...(id && { other: id }) });
   for (const e of S.engines.list) { if (!e.alive || e.b.gone || spares(e)) continue; const q = nearest(S, e.b, p), d = dist(q, p); if (d < R && (d < .8 || S.shots.sees(p, q, [e.id]))) S.engines.blown(e, much(POWDER.engine, near(d)), by, how, p); }
   for (const o of [...us.list]) {
     if (o.b.gone || o.state === 'down' || o.mem.hidden || spares(o)) continue; const flat = Math.hypot(o.x - p[0], o.z - p[2]), foot = us.feet(o), high = Math.max(0, foot - p[1], p[1] - foot - (o.hh + o.r) * 2), d = Math.max(0, Math.hypot(flat, high) - o.r); if (d > R || !S.shots.sees(p, [o.x, Math.max(foot + .3, Math.min(o.y, p[1] + 1)), o.z], [o.id])) continue;
-    const n = near(d), dir: V3 = [o.x - p[0], .4, o.z - p[2]]; if (o.type === 'golem') us.batter(o, much(POWDER.harm, n), by, how, 'blow', [p[0] + (o.x - p[0]) * .5, Math.max(p[1], foot + .6), p[2] + (o.z - p[2]) * .5], dir, POWDER.force * n, `barrel-${by}`); else us.hurt(o, much(POWDER.harm, n), by, how, 'blow', undefined, dir, false, 900 * n);
+    const n = near(d), dir: V3 = [o.x - p[0], .4, o.z - p[2]]; if (o.type === 'golem') us.batter(o, much(POWDER.harm, n), by, how, 'blow', [p[0] + (o.x - p[0]) * .5, Math.max(p[1], foot + .6), p[2] + (o.z - p[2]) * .5], dir, POWDER.force * n, `barrel-${by}`); else us.hurt(o, much(POWDER.harm, n) + shards, by, how, 'blow', undefined, dir, false, 900 * n);
     if (o.hp > 0) { us.push(o, [dir[0], 0, dir[2]], 2.5 + 3 * n, by); if (n > .25 && !isHuge(o)) us.topple(o, 'Blown off their feet', by); }
   }
   burst(S, p, by, POWDER.walls, POWDER.own ? undefined : side); if (POWDER.own || side === 'raid') crack(S, p, by, POWDER.stone, POWDER.reach);

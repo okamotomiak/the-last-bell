@@ -5,11 +5,12 @@ import * as T from 'three';
 import { graphics } from '../src/game/graphics.ts';
 import { field } from '../src/game/view/field.ts';
 import { cutMaterial, modelMaterial, woodMaterial, fx } from '../src/game/view/material.ts';
-import { HULK_SKIN, SORT, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
+import { HULK_SKIN, SORT, SURFACE_FINISH, sortOf, surface, thin, thinness } from '../src/game/view/surface.ts';
 import { bloodMaps, StainLayer } from '../src/game/view/blood.ts';
 import { ROLES, vary } from '../src/game/view/variety.ts';
 import { samples } from '../src/game/view/warm.ts';
 import { ActorBatch, animate } from '../src/game/view/actors.ts';
+import { loader } from '../src/game/view/gltf.ts';
 
 const shaderOf = (m: T.Material) => { const { vertexShader, fragmentShader, uniforms } = T.ShaderLib.standard, s = { vertexShader, fragmentShader, uniforms: { ...uniforms } }; m.onBeforeCompile(s as never, null as never); return s; };
 
@@ -113,4 +114,25 @@ test("the sky's edge is faint on a giant's cloth", () => {
 test('polished plate keeps its shape: the picture hardly dents it', () => {
   const f = shaderOf(modelMaterial(new T.MeshStandardMaterial({ name: 'knight', map: new T.Texture() }))).fragmentShader, m = f.match(/mix\(([.\d]+), ([.\d]+), min\(1\., steel/);
   assert.ok(m); assert.ok(+m[2] <= +m[1] / 3);
+});
+
+test('rain runs down a gate that was modelled lying as well as one modelled upright, and not across it', () => {
+  // the shader's own three choices, read out of it and worked out here for each way a piece can have been made
+  const pick = (name: string) => { const m = SURFACE_FINISH.match(new RegExp(`${name} = (?:abs\\()?ups\\.y >= max\\(ups\\.x, ups\\.z\\) \\? (\\w+) : ups\\.x > ups\\.z \\? \\w+\\.(\\w{3}) : \\w+\\.(\\w{3})`)); assert.ok(m, name); return ['xyz', m[2], m[3]]; };
+  for (const name of ['along', 'faces']) { const [upright, onX, onZ] = pick(name); assert.equal(upright[1], 'y'); assert.equal(onX[1], 'x'); assert.equal(onZ[1], 'z'); for (const o of [upright, onX, onZ]) assert.equal([...o].sort().join(''), 'xyz'); }
+  assert.match(SURFACE_FINISH, /run = texture\(uN, vec3\(side \* \.62, along\.y \* \.035/, 'long in the way that is up'); assert.match(SURFACE_FINISH, /streak = .*smoothstep\(\.72, \.92, max\(ups/, 'none on what leans');
+});
+
+test('the helmet of everybody in plate is drawn as steel, also the relief knight\'s, and the cross on the chest is not', async t => {
+  const good = loader.loadAsync; t.after(() => { loader.loadAsync = good; });
+  // a spot on the helmet, one on the shin, one on the cross
+  const spots = [[0, .95, .05], [.05, .28, .04], [0, .7, .1]], bones = 14, unit = new T.Matrix4().toArray();
+  loader.loadAsync = (async () => {
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(spots.flat(), 3)); g.setAttribute('normal', new T.Float32BufferAttribute(spots.flatMap(() => [0, 0, 1]), 3)); g.setAttribute('uv', new T.Float32BufferAttribute(new Array(6).fill(0), 2));
+    g.setAttribute('_bones', new T.Float32BufferAttribute(new Array(12).fill(0), 4)); g.setAttribute('_blend', new T.Float32BufferAttribute(spots.flatMap(() => [1, 0, 0, 0]), 4)); g.setIndex([0, 1, 2]);
+    const m = new T.Mesh(g, new T.MeshStandardMaterial({ map: new T.Texture() })); m.userData.inverseBind = Array.from({ length: bones }, () => unit); return { scene: new T.Group().add(m) };
+  }) as unknown as typeof loader.loadAsync;
+  const marks = async (name: string) => { const b = new ActorBatch() as unknown as { generation: number; ready(n: string, u: string, g: number): Promise<{ geometry: T.BufferGeometry }> }, w = await b.ready(name, '', b.generation), s = w.geometry.attributes.aS; return spots.map((_, i) => s.getY(i)); };
+  for (const name of ['knight', 'guard', 'reliefCavalry']) assert.deepEqual(await marks(name), [-1, -1, 0], name);
+  assert.equal((await marks('griffinKnight'))[0], 0, 'who rides the griffin is bare-headed');
 });

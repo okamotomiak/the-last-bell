@@ -1,7 +1,8 @@
 // Flames: catching, spreading, burning through, and being put out.
+import { burnSpan } from './timberBreach.ts';
 import { label, type V3 } from './model.ts';
 import { clamp, rot, sub } from './math.ts';
-import { isRoof, isWooden, type Body, type Simulation } from './sim.ts';
+import { isPiece, isRoof, isWooden, type Body, type Simulation } from './sim.ts';
 import { closeToFire } from './morale.ts';
 import { ruinOf } from './ruins.ts';
 import { HZ } from './tune.ts';
@@ -17,8 +18,6 @@ const reach = (b: Body) => Math.hypot(...b.dims) / 2 + (b.kind === 'log' ? b.dim
 
 /** A roof or a wall that came off a building burns out where it lies. It neither sets others alight nor keeps people away: the building does that, and losing its roof must not make its fire worse. */
 const shed = (b: Body) => (ruinOf(b.wreckPart)?.cell.stage ?? 3) < 3;
-/** Seconds of full flame something stands. */
-const span = (b: Body) => (b.kind === 'building' ? 62 : 26);
 export class Fire {
   sim: Simulation;
   private hurtAt = new Map<Body, number>();
@@ -76,13 +75,16 @@ export class Fire {
           const ladders = S.units.ladders;
           if ('burn' in ladders && typeof ladders.burn === 'function') ladders.burn(b);
         });
-      } else if (b.wear + heat / span(b) < 1) S.damage(b, heat / span(b), 'fire', 'Burnt');
-      else S.later(() => {
-        if (b.gone) return;
-        const p = S.pos(b);
-        b.fire = 0; // A split normally passes the parent's fire to both halves.
-        if (S.damage(b, heat / span(b), 'fire', 'Burnt', this.foot(b))) { this.burnt(b, p); this.topple(b); }
-      });
+      } else {
+        const wear = heat / burnSpan(b);
+        if (b.wear + wear < 1 - 1e-12) S.damage(b, wear, 'fire', 'Burnt');
+        else S.later(() => {
+          if (b.gone) return;
+          const p = S.pos(b);
+          b.fire = 0; // A split normally passes the parent's fire to both halves.
+          if (S.damage(b, wear, 'fire', 'Burnt', this.foot(b))) { this.burnt(b, p); this.topple(b); }
+        });
+      }
     }
   }
 
@@ -147,6 +149,9 @@ export class Fire {
 
   ignite(b: Body, by: string, at?: V3) {
     if (b.gone || !isWooden(b) || b.fire || b.wear >= 1 || (b.parent && this.spent.has(b.parent))) return;
+    // Near a fire warden the castle's own wood is wetted down.
+    const damp = isPiece(b) && b.type !== 'oil' ? this.sim.units.damp(this.sim.pos(b)) : 0;
+    if (damp && (damp >= 1 || this.sim.rand(this.sim.tick, b.slot + 4247) < damp)) return;
     if (b.type === 'bastion' && this.sim.rand(this.sim.tick, b.slot + 4241) > STONE) return;
     if (isRoof(b) && (b.slate || this.sim.rand(this.sim.tick, b.slot + 4243) > HIDES)) return;
     b.fire = 0.15;

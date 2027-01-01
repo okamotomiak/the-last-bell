@@ -8,7 +8,7 @@ import { alive, frameAt, indexOf, since, type Recording } from '../recording.ts'
 
 export const SIZE = 64, HALF = 40, KEY = 12;
 const CELL = 2 * HALF / SIZE, AGES = 5;
-export interface Puff { x: number; y: number; z: number; k: number; r: number }
+export interface Puff { x: number; y: number; z: number; k: number; r: number; licks?: boolean }
 /** Lays a soft heap of dust on the map: how much there is of it in all does not depend on how far it has spread. */
 export function heap(to: Float32Array, x: number, z: number, r: number, much: number, channel = 0) {
   const s = Math.max(CELL, r), u = (x + HALF) / CELL - .5, v = (z + HALF) / CELL - .5, n = 2 * s / CELL, peak = much / (s * s * 3.14);
@@ -62,7 +62,7 @@ export class Murk {
   fill(r: Recording | null, tick: number, wind: readonly [number, number], dry: number, fires: readonly Puff[] = [], n = 0) {
     const S = this.sum, t = Math.max(0, tick / KEY - 1), i = Math.floor(t), u = t - i; let most = 0;
     if (r?.frames.length) { const a = this.key(r, i, wind), b = this.key(r, i + 1, wind); for (let j = 0; j < S.length; j += 2) { S[j] = (a[j] + (b[j] - a[j]) * u) * dry; S[j + 1] = a[j + 1] + (b[j + 1] - a[j + 1]) * u; } } else if (n || this.most) S.fill(0); else return;
-    for (let j = 0, by = Math.max(1, Math.ceil(n / 24)); j < n; j += by) { const f = fires[j]; if (f.k > .1) for (let s = 0; s < 5; s++) { const age = .5 + s * 1.3; heap(S, f.x + wind[0] * age * .5, f.z + wind[1] * age * .5, .8 + age * .7, by * f.k * (.6 + f.r) * .8 * Math.exp(-age / 3), 1); } }
+    for (let j = 0, by = Math.max(1, Math.ceil(n / 24)); j < n; j += by) { const f = fires[j]; if (f.k > .1 && !f.licks) for (let s = 0; s < 5; s++) { const age = .5 + s * 1.3; heap(S, f.x + wind[0] * age * .5, f.z + wind[1] * age * .5, .8 + age * .7, by * f.k * (.6 + f.r) * .8 * Math.exp(-age / 3), 1); } }
     for (let j = 0; j < S.length; j++) if (S[j] > most) most = S[j]; const was = this.most; this.most = most < .004 ? 0 : most; if (!this.most && !was) return;
     for (let j = 0; j < S.length; j++) this.half[j] = S[j] < .001 ? 0 : THREE.DataUtils.toHalfFloat(Math.min(4, S[j])); this.map.needsUpdate = true;
   }

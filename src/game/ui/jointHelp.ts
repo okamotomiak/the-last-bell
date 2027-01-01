@@ -16,7 +16,7 @@ export const jointHelp = {
   },
   pin: {
     name: 'Swivel Joint',
-    hint: 'Turns around one point. Turn off Free rotation to limit each axis separately.',
+    hint: 'Turns every way around one point. For an arm that sweeps flat, turn off Free rotation and set X and Y to 0°.',
   },
   rope: {
     name: 'Rope Binding',

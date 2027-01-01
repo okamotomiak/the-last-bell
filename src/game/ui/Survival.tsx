@@ -4,7 +4,7 @@ import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import { featPoints, featsFor, type FeatId } from '../../sim/feats.ts';
 import type { Call } from '../../sim/saddle.ts';
-import { CALLS, brokenCount, heal as healed, healCost, rebuild, lodging, repair, repairCost, salvageValue, type SurvivalState } from '../../sim/survival.ts';
+import { waveEarnings, CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS, weatherWords } from '../story.ts';
 import { useGame } from '../store.ts';
@@ -14,9 +14,15 @@ import { BuildIcon, Icon, ResultBell, UnitIcon } from './icons.tsx';
 import { TrapResets } from './TrapResets.tsx';
 import { NewRaiders } from './WaveBadges.tsx';
 import { WaveWarning } from './WaveWarning.tsx';
+import { risenText } from '../../sim/veterans.ts';
+import { Remark } from './Taunt.tsx';
 import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** A price as it changes the purse: what it costs is below 0. */
+const signed = (cost: number) => cost >= 0 ? `−${cost}` : `+${-cost}`;
+const billed = ({ what, name, n }: RebuildLine) => what === 'piece' ? n > 1 ? `${name} × ${n}` : name : what === 'ties' ? `${s1(n, 'joint or rope', 'joints and ropes')} on them`
+  : what === 'repair' ? `${s1(n, 'repair')} to what still stands` : `${s1(n, 'broken part')} cleared away`;
 function Feats({ sv }: { sv: SurvivalState }) {
   const all = featsFor(sv.army), when = (id: string) => sv.feats?.[id as FeatId];
   return (
@@ -60,9 +66,7 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
   return <div className="wave-room">
     <BuildIcon n="guard" size={32}/>
     {free > 0 ? <>Defender slots <b>{free} open</b></>
-      : free < 0 ? <>Shelter <b>{room} places</b></>
-      : more === null ? <>Defenders <b>At wave limit</b></>
-      : <>Next defender <b title="Build this much more in wood or stone to add a defender slot">
+      : <>Next defender <b title="The first extra slot needs 24 credits in structures. Each following slot needs 2 more than the last. This is how much you still need to build.">
         <Icon n="coin" size={18}/>{more} <span className="sr-only">credits </span>in walls
       </b></>}
   </div>;
@@ -71,31 +75,37 @@ function DefenderRoom({ sv }: { sv: SurvivalState }) {
 /** Between two waves: what happened, what it paid, what is broken, what comes next. */
 export function Between() {
   const { sv, mend, heal, clear, restore, locked, bespeak, bests } = usePick('sv', 'bests', 'bespeak', 'mend', 'heal', 'clear', 'restore', 'locked'), s = useScenario(); if (!sv) return null;
-  const h = sv.history.at(-1), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
+  const h = sv.history.at(-1), income = h && waveEarnings(sv, h), fix = repairCost(sv), rubble = sv.blueprint.rubble, back = rubble.reduce((n, r) => n + salvageValue(r), 0), worn = sv.blueprint.pieces.filter(p => p.wear).length, care = healCost(sv), ill = sv.blueprint.units.filter(u => healCost(sv, u.id)).length;
   const used = sv.blueprint.pieces.filter(p => !p.inactive && p.wear && trapCapacity(p.kind));
   const spent = used.filter(p => trapDepletion(p) === 1).length;
   const bill = (all: number, after: typeof sv) => { const paid = Math.round(sv.credits - after.credits); return { paid, all: paid >= all }; }, mends = bill(fix, repair(sv)), cures = bill(care, healed(sv)), fell = h?.fell ?? 0;
   const calls = (Object.keys(CALLS) as Call[]).filter(k => sv.wave >= CALLS[k].from || sv.calls?.[k]);
   // Give advice without claiming we measured the current gaps in the walls.
-  const warning = sv.wave === 1 && sv.army !== 'zombies' ? 'Watch both side paths.' : s.brief;
+  const warning = sv.wave === 1 && sv.army !== 'zombies' && sv.army !== 'infernal' ? 'Watch both side paths.' : s.brief;
   const weather = weatherWords(s);
   const best = bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]?.score ?? 0;
-  const lost = brokenCount(sv), redo = lost || fix > 0 || rubble.length ? Math.round(sv.credits - rebuild(sv).credits) : 0;
+  const lost = brokenCount(sv), redo = lost ? rebuildBill(sv) : null;
   return (
     <>
       <h2>Before wave {sv.wave}</h2>
       <WaveWarning key={sv.wave} warning={warning} weather={weather} waveKey={`${sv.seed}-${sv.army}-${sv.wave}`}/>
+      <Remark />
       {locked && <p className="warning">Resume this wave with your current castle.</p>}
       {sv.practice && <p className="warm">Practice · No high scores</p>}
       <Unlocks wave={sv.wave} />
       <DefenderRoom sv={sv}/>
+      {!!h?.rose?.length && <p className="good rose"><Icon n="star" size={18}/> {risenText(h.rose)}.</p>}
       <Company />
       <Scouts of={sv} compact />
       <NewRaiders army={sv.army ?? 'classic'} wave={sv.wave}/>
       <TrapResets survival={sv}/>
       {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair to rearm.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
-        {lost > 0 && <button type="button" className="go" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{redo >= 0 ? `−${redo}` : `+${-redo}`}</b></button>}
+        {redo && <><button type="button" className="go" aria-describedby="rebuild-bill" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {redo.left ? `${lost - redo.left} of ${s1(lost, 'piece')}` : s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{signed(redo.total)}</b></button>
+          <ul id="rebuild-bill" className="rebuild-bill" aria-label="What makes up this price">
+            {redo.lines.map(l => <li key={l.what + l.name}><span>{billed(l)}</span><b className="num">{signed(l.credits)}</b></li>)}
+            {redo.left > 0 && <li className="warm">{s1(redo.left, 'piece')} can’t go back yet: too few credits, or something is in the way.</li>}
+          </ul></>}
         {fix > 0 && <button type="button" className="btn" disabled={!mends.paid} onClick={() => mend()}><Icon n="repair" size={18} /><span>{mends.all || !mends.paid ? 'Repair' : 'Repair some of'} {used.length && used.length === worn ? s1(used.length, 'trap') : worn ? s1(worn, 'worn piece') : 'loose joints'}</span><b className="num">−{mends.paid || fix}</b></button>}
         {care > 0 && <button type="button" className="btn" disabled={!cures.paid} onClick={() => heal()}><Icon n="people" size={18} /><span>{cures.all || !cures.paid ? 'Heal' : 'Heal some of'} {s1(ill, 'wounded defender')}</span><b className="num">−{cures.paid || care}</b></button>}
         {rubble.length > 0 && <button type="button" className="btn" onClick={() => clear()}><Icon n="erase" size={18} /><span>Clear {s1(rubble.length, 'broken part')}</span><b className="num">+{Math.round(back)}</b></button>}
@@ -104,6 +114,13 @@ export function Between() {
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><UnitIcon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>}
       {h && <details className="wave-recap">
         <summary>Wave {h.wave} {h.won ? 'held' : 'lost'}<b><Icon n="coin" size={18}/>+{h.earned}</b></summary>
+        {income && <ul className="rebuild-bill wave-income" aria-label="Credits earned">
+          <li>Wave held<b className="num">+{income.held}</b></li>
+          {!!income.ground && <li>Hard ground<b className="num">+{income.ground}</b></li>}
+          {income.raiders > 0 && <li>Raider bounties<b className="num">+{income.raiders}</b></li>}
+          {income.engines > 0 && <li>Engines wrecked<b className="num">+{income.engines}</b></li>}
+          {income.frame > 0 && <li>Bell frame intact<b className="num">+{income.frame}</b></li>}
+        </ul>}
         <p>{s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p>
         {!!sv.lastReset?.count && <p>{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits ? s1(sv.lastReset.credits,'credit') : 'Free'}</p>}
         <p>Score {Math.round(sv.score)}{!sv.practice && best > 0 && ` · Best ${Math.max(best, Math.round(sv.score))}`}</p>
@@ -129,7 +146,19 @@ export function Ending() {
 }
 /** Asked before a running wave is left. */
 export function Leaving() {
-  const { leaving, stay, leave, resume } = usePick('leaving', 'stay', 'leave', 'resume'); if (!leaving) return null;
+  const { leaving, stay, leave, resume, waveFault, recoverWave } = usePick('leaving', 'stay', 'leave', 'resume', 'waveFault', 'recoverWave');
+  if (!leaving) return null;
+  if (waveFault) return (
+    <div className="ending"><div className="panel rise vellum" role="alertdialog" aria-label="Wave interrupted">
+      <h2>Wave interrupted</h2>
+      <p>The simulation stopped. Your castle and credits are as they were before the wave.</p>
+      <p style={{ overflowWrap: 'anywhere' }}>{waveFault}</p>
+      <div className="row2">
+        <button type="button" className="go" onClick={() => recoverWave(true)}>Retry wave</button>
+        <button type="button" className="btn" onClick={() => recoverWave(false)}>Back to Build</button>
+      </div>
+    </div></div>
+  );
   return (
     <div className="ending"><div className="panel rise vellum" role="dialog" aria-label="Leave this wave?">
       <h2>Leave this wave?</h2><p>It starts over when you come back, with the castle you sent into it. You can build again once it is fought.</p>

@@ -37,3 +37,19 @@ test('with Shift the second click turns the last order into a run instead of add
     go(s, 20, () => u.z > 1.5); assert.ok(running(u)); 
   } finally { s.free(); }
 });
+test('R makes those on the way run, a second time they walk, and the place they were sent to stays', () => {
+  const s = field([unit('guard-1', 0, -6), unit('archer-1', 2, -6), unit('guard-2', 6, -6)]), [a, b, c] = s.units.home, ids = [a.id, b.id, c.id]; try {
+    s.drains(); s.command({ type: 'run', ids }); const no = s.drains().flatMap(o => o.events).find(e => e.type === 'noway'); assert.match(no!.observed, /somewhere first/);
+    s.command({ type: 'move', ids: [a.id, b.id], x: 0, y: 0, z: 14 }); go(s, 1); const home = [...a.home]; assert.ok(!running(a) && !running(b));
+    s.command({ type: 'run', ids }); assert.ok(running(a) && running(b) && !running(c)); assert.deepEqual(a.home, home); go(s, .5); assert.ok(running(a));
+    s.command({ type: 'run', ids }); assert.ok(!running(a) && !running(b) && a.mem.march); a.stamina = SPENT - .1; b.stamina = SPENT - .1;
+    s.drains(); s.command({ type: 'run', ids }); assert.match(s.drains().flatMap(o => o.events).find(e => e.type === 'noway')!.observed, /Too tired/);
+    go(s, 20); assert.ok(Math.abs(a.z - 14) < 2, `${a.z}`);
+  } finally { s.free(); }
+});
+test('R counts for the orders after this one as well, and for an attack', () => {
+  const s = field([unit('guard-1', 0, -6)]), u = s.units.home[0]; try {
+    s.command(to(u.id, 0)); s.command(to(u.id, 10, { then: true })); s.command({ type: 'run', ids: [u.id] }); const q = s.drain().events.filter(e => e.queue).at(-1)!.queue!; assert.ok(q.legs.length === 2 && q.legs.every(l => 'run' in l && l.run));
+    go(s, 20, () => u.z > 2); assert.ok(running(u)); const o = s.units.recruit('footman', 0, 20); s.command({ type: 'attack', ids: [u.id], id: o.id }); assert.ok(!running(u)); s.command({ type: 'run', ids: [u.id] }); assert.ok(running(u)); assert.equal(u.mem.attack, o.id);
+  } finally { s.free(); }
+});

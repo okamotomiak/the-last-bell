@@ -73,9 +73,13 @@ button.row-open { cursor: pointer; } button.row-open:hover { background: #563910
 .trends > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; } .trends .columns .well { height: 46px; }
 
 /* The yard from above. */
-.map-fig { display: grid; grid-template-columns: minmax(0, 226px) minmax(104px, 1fr); align-items: start; gap: 12px; }
-.map-fig > svg { width: 100%; height: auto; background: #f0e2bf66; outline: 1px solid #6b4f2e; outline-offset: 2px; border: 1px solid #6b4f2e88; cursor: pointer; }
-.map-key { display: grid; gap: 6px; font-size: .84rem; line-height: 1.15; } .map-key li { display: flex; align-items: center; gap: 6px; } .map-key svg { flex: none; } .map-key b { font-size: .95rem; } .map-key .dim { margin-top: 4px; font-size: .82rem; }
+.map-fig { display: grid; gap: 10px; }
+.map-fig > svg { width: calc(100% - 6px); margin: 3px; height: auto; background: #f0e2bf66; outline: 1px solid #6b4f2e; outline-offset: 2px; border: 1px solid #6b4f2e88; cursor: pointer; }
+.map-key { display: flex; flex-wrap: wrap; gap: 5px 14px; font-size: .88rem; line-height: 1.15; } .map-key li { display: flex; align-items: center; gap: 6px; } .map-key svg { flex: none; } .map-key b { font-size: .95rem; } .map-key .dim { flex-basis: 100%; font-size: .84rem; }
+.larger-map { justify-self: start; }
+.dialog.map-dialog { width: fit-content; max-width: calc(100vw - 24px); } .map-dialog .map-fig > svg { max-width: 100%; margin-inline: auto; } .map-dialog .map-key { justify-content: center; font-size: 1rem; } .map-dialog .map-key .dim { text-align: center; justify-content: center; font-size: .95rem; }
+/* On a phone the panel is already as wide as the window could show it. */
+@media (max-width: 699px), (max-height: 560px) { .review .body > .larger-map { display: none; } }
 #hatch line { stroke: #6b4f2e; stroke-width: 1; opacity: .45; } .map-fig .rock { fill: url(#hatch); } .map-fig .water { fill: #6f868b; opacity: .42; }
 .map-fig .way { fill: none; stroke: var(--raid); stroke-width: 1; opacity: .3; } .map-key .way { stroke-width: 1.5; opacity: .55; }
 .map-fig .taker { fill: none; stroke: var(--raid); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; } .map-fig .taker.under { stroke: #f0e2bf; stroke-width: 6; opacity: .8; } .map-fig .arrow { fill: var(--raid); stroke: #f0e2bf; stroke-width: 1; }
@@ -95,4 +99,3 @@ button.row-open { cursor: pointer; } button.row-open:hover { background: #563910
 }
 /* At the large text size the three labels take two lines each. */
 @media (max-width: 699px) and (orientation: portrait) { html[data-big='true'] .review > footer :is(.go, .btn) { flex: 1 1 0; padding-inline: 13px; font-size: .88rem; } }
-@media (max-height: 560px) { .map-fig { grid-template-columns: minmax(0, 1fr) minmax(98px, .7fr); } }

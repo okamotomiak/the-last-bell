@@ -23,11 +23,12 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other, two] = only.split('-'), type = who as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
-  const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f);
+  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
+  const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f, pet ? { animal: who } : {});
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
+  else if (what === 'burn') burns(g, put, other, x0, z0);
   else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
   else if (what === 'bout') bout(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0);
@@ -42,6 +43,17 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain|blackKnight/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** On fire from 1 s. singe: burnt once. run: alight and running. die: it kills him at 3.4 s. Otherwise he stands in burning oil. */
+function burns(g: Show, put: (x: number, yaw: number, f?: Anim) => string, how: string | undefined, x0: number, z0: number) {
+  const dies = 3.4, runs = how === 'run' || how === 'die', id = put(runs ? -3 : 0, runs ? 90 : 0, (t, a) => {
+    if (runs) a[0] += 2.3 * Math.min(Math.max(0, t), how === 'die' ? dies : 99);
+    if (how !== 'die' || t < dies) return;
+    const u = Math.min(1, (t - dies) / 1.1), pitch = u * u * (3 - 2 * u) * Math.PI / 2; [a[3], a[4], a[5], a[6]] = tipped(Math.PI / 2, pitch);
+    a[1] = .27 + (a[1] - .27) * Math.cos(pitch); a[8] = ANIM.down; a[9] = 0;
+  });
+  for (const [i, t] of (how === 'singe' ? [1] : how === 'die' ? [1, 2.2, dies] : [1, 2.2, 3.4, 4.6]).entries()) g.wound(t, id, (['armL', 'legR', 'body', 'armR'] as const)[i], 'burn', { by: how === 'singe' ? 'log-1' : 'oil-1', ...(t === dies && how === 'die' && { last: true as const }) });
+  if (how === 'die') g.at(dies, 'down', id, [x0 - 3 + 2.3 * dies, 1, z0], 0, 'oil-1');
 }
 /** The two take turns: each blow is parried and answered, the last but one goes home. The one strikes at the first of these ticks, the other at the next, and so on. */
 function bout(g: Show, type: RaiderType | UnitKind, foe: RaiderType | UnitKind, side: 'home' | 'raid', x0: number, z0: number) {

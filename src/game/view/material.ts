@@ -9,7 +9,7 @@ import { sortOf, surface as surfaces, SURFACE_HEAD, SURFACE_FINISH, SURFACE_NORM
 import { field, FIELD_HEAD, FIELD_COLOR, FIELD_NORMAL, GRAINED, GRAIN_HEAD, GRAIN_COLOR, GRAIN_NORMAL } from './field.ts';
 
 /** What a triangle is made of. */
-export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21 } as const;
+export const S = { plain: 0, wood: 1, stone: 2, iron: 3, skin: 4, bronze: 5, rope: 6, rock: 7, lamp: 8, grass: 9, ground: 10, thatch: 11, plaster: 12, bark: 13, hide: 14, wool: 15, face: 16, mail: 17, cliff: 18, lime: 19, brush: 20, mud: 21, forged: 22 } as const;
 export type Surf = keyof typeof S;
 /** Centres of the hemp lashings and their contact shadows, in metres. */
 export const MAT_TIE = .73;
@@ -71,7 +71,7 @@ if (aS.w > 0.0) {
 const VERT_HEAD = /* glsl */ `
 attribute vec3 aCol; attribute vec4 aS; attribute vec3 aOff; attribute vec3 iCol; attribute vec4 iA; attribute vec4 iB;
 uniform float uTime; uniform vec3 uWind;
-varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying vec3 vUp; varying float vWY;
 #include <common>`;
 // aOff is in metres and ignores the instance scale, so bevels, knots and rope keep their size on a piece of any length.
 const VERT = /* glsl */ `
@@ -83,7 +83,11 @@ vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), le
   vec3 off = aOff;
 #endif
 transformed += off / iSc;
-vLocal = position * iSc + off;${RISE}${HEM}${BEND}
+vLocal = position * iSc + off;
+#ifdef LB_WOOD
+  if (aWood.x > 4.5) vLocal.x += (iB.z + 300.) * .1;
+#endif
+${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS;
 if (aS.x == 19.) {
@@ -96,12 +100,13 @@ vA = iA; vB = iB; vLN = normal;
 #else
   vWN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * (normal / (iSc * iSc)));
 #endif
+{ mat3 to = mat3(modelMatrix) * mat3(instanceMatrix); vUp = normalize(vec3(to[0].y, to[1].y, to[2].y) / iSc); } // which way of its own is up, as a gate may have been made lying down
 vWY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;`;
 /** Alpha over 1 tells the last pass what shines, see grade.js. */
 const LIT = '#include <opaque_fragment>\n#ifdef OPAQUE\n  gl_FragColor.a += .1 * min(1., fLit);\n#endif';
 const FRAG_HEAD = /* glsl */ `
 uniform highp sampler3D uN; uniform float uTime, uWet, uLamp, uIce; uniform vec2 uMix;
-varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying float vWY;
+varying float vBuild; varying vec3 vCol; varying vec4 vS; varying vec4 vA; varying vec4 vB; varying vec3 vLocal; varying vec3 vLN; varying vec3 vWN; varying vec3 vUp; varying float vWY;
 float fRough, fMetal; vec3 fGlow; /* light of its own, which the last pass spreads */ float fLit;
 float bayer(vec2 p) { vec2 q = floor(mod(p, 4.0)); vec2 a = mod(q, 2.0), b = floor(q * 0.5); return (4.0 * (2.0 * abs(a.x - a.y) + a.y) + 2.0 * abs(b.x - b.y) + b.y + 0.5) / 16.0; }
 #include <common>`;
@@ -150,7 +155,18 @@ if (vBuild < 0.) discard;
   bool ice = uIce > .5 && (s == 2. || s == 7. || s == 19.);
   if (ice) {${ICE}
   } else
-  if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
+  if (s == 22.) {
+    // Scratches follow the workpiece as the weapon turns. The mipmapped
+    // noise volume fades file marks and pits out at battlefield distance.
+    float scale = texture(uN, P * 1.65 + seed).r;
+    float grit = texture(uN, P * 9. + seed).r;
+    float file = texture(uN, vec3(P.x + .32 * P.y, P.y * 18., P.z * 4.) + seed).r;
+    float pits = smoothstep(.68, .88, grit + .25 * (scale - .5));
+    c *= (.46 + .63 * scale + .28 * grit + .17 * file) * (1. - .48 * pits);
+    c = mix(c, vec3(.087,.048,.022), .32 * smoothstep(.69,.86,scale));
+    fRough = .31 + .25 * scale + .19 * pits;
+    fMetal = .68 - .18 * pits;
+  } else if (s == 20.) { // Long strips of cambium showing through the bark of small branches.
     vec3 along = vS.y < .5 ? P.yxz : P;
     float fibre = texture(uN, along * vec3(2.7, .23, 2.7) + seed).r;
     c *= .63 + .6 * fibre;
@@ -170,12 +186,14 @@ if (vBuild < 0.) discard;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
     #ifdef LB_WOOD
-      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r;
+      // cracks run along the grain: across it these would be worms, and the picture of a sawn end has its own
+      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r + end + (vWood.x > 5.5 ? 1. : 0.);
     #else
       c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
       float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
     #endif
-    c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
+    // a crack thinner than a pixel grows fainter, where it would come apart into dots
+    float gape = 0.02 + 0.06 * wear, blur = min(.2, fwidth(k)); c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, gape + blur, abs(k - 0.5))) * gape / (gape + blur);
     if (vB.z > -90.0) {
       float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.03 + 0.11 * wear) * face, deep = Q.z - vB.z + (g - 0.5) * 0.045, d = abs(deep);
       // hewn like a V: the lower side of the cut lies in the light and the upper one in the shade
@@ -186,8 +204,10 @@ if (vBuild < 0.) discard;
     float b = texture(uN, P * 0.75 + seed).r, m = texture(uN, P * 0.035 + seed * 2.0).r;
     c *= 0.78 + 0.26 * n + 0.2 * b; c = mix(c, c * vec3(1.1, 1.0, 0.84), m);
     c = mix(c, vec3(0.2, 0.23, 0.13), 0.4 * smoothstep(0.62, 0.8, n) * smoothstep(0.3, 0.9, vWN.y));
-    float k = texture(uN, P * 0.085 + seed + 0.5).r + (b - 0.5) * 0.05;
-    c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, 0.006 + 0.028 * wear, abs(k - 0.5)));
+    // a crack is as wide as it is anywhere, also where the noise it follows is flat: there it would spread into a smudge
+    float k0 = texture(uN, P * 0.085 + seed + 0.5).r, steep = length(vec2(dFdx(k0), dFdy(k0))) / max(1e-5, max(length(dFdx(P)), length(dFdy(P)))), px = max(length(dFdx(P)), length(dFdy(P)));
+    float off = abs(k0 + (b - 0.5) * 0.05 - 0.5) / max(steep, 0.12), gape = (0.004 + 0.026 * wear) * smoothstep(0.28, 0.58, texture(uN, P * 0.21 + seed).r + (b - 0.5) * 0.3); // and it opens and closes along its way
+    c *= 1.0 - 0.85 * smoothstep(0.06, 0.4, wear) * (1.0 - smoothstep(0.0, gape + px, off)) * min(1.0, 2.0 * gape / px) * smoothstep(0.03, 0.12, steep);
     #ifdef LB_SHOT
       // Fracture planes and exposed grains rotate with the projectile.
       vec3 bed = vec3(P.x, P.y + .34 * P.x - .2 * P.z, P.z);

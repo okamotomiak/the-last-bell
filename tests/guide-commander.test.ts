@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { CASTLES, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, castleOf, earliest, fitOf, plan, topicPortrait, type Plan } from '../src/game/guide/commander.ts';
+import { CASTLES, FITS, FROM, LEADERS, NAMES, START, TO, TOPICS, castleOf, earliest, fitOf, leaderOf, plan, topicPortrait, type Plan } from '../src/game/guide/commander.ts';
 import { ENTRIES } from '../src/game/guide/entries.ts';
 import { search } from '../src/game/guide/find.ts';
 import { pageOf } from '../src/game/guide/faces.ts';
@@ -11,7 +11,7 @@ import { STYLE, styleOf } from '../src/sim/commander.ts';
 import { commanderPortrait } from '../src/game/portraits.ts';
 import { commanderOf, commandSays } from '../src/game/story.ts';
 
-const ids = new Set(ENTRIES.map(e => e.id)), armies = ['classic', 'fantasy'] as const;
+const ids = new Set(ENTRIES.map(e => e.id)), armies = ['classic', 'fantasy', 'infernal'] as const;
 
 test('the pages about the commander have a picture, an id of their own and can be found', () => {
   for (const t of TOPICS) { assert.ok(existsSync(`public${t.face}`), t.face); assert.ok(!ids.has(t.id)); assert.equal(search(t.name)[0].page.id, t.id); }
@@ -40,6 +40,14 @@ test('the pages say what the game says about each commander', () => {
   for (const f of FITS) for (const k of f.of) assert.ok(Object.values(CASTLES).every(c => fitOf(c, k) > 0), k);
   const text = ['Commander.tsx', 'commander.ts'].map(f => readFileSync(new URL(`../src/game/guide/${f}`, import.meta.url), 'utf8')).join(''); assert.doesNotMatch(text, /[\u2013\u2014]/);
 });
+test('Infernal commanders match their scout reports and only favour their own army', () => {
+  for (const { style } of LEADERS) {
+    const l = leaderOf(style, 'infernal'), p = { ...START, army: 'infernal' as const, style };
+    assert.ok(plan(p).says.includes(l.name + ' ' + l.heard + '.'), l.name);
+    assert.ok(l.likes.length && l.likes.every(k => k in ARRIVES.infernal), l.name);
+  }
+});
+
 // Numbers written on the pages that have no name to import.
 test('numbers on the commander pages still match the simulation', () => {
   const has = (f: string, s: string) => assert.ok(readFileSync(new URL(`../src/sim/${f}.ts`, import.meta.url), 'utf8').includes(s), `${f}.ts no longer has "${s}". Update src/game/guide/Commander.tsx`);
@@ -47,7 +55,7 @@ test('numbers on the commander pages still match the simulation', () => {
   has('scouting', '* .65'); has('scouting', 'FEW = 5'); has('scouting', 'FORGET = 3'); has('raiders', 'same.eta *= 0.75'); has('units', "this.scare(p, 7, 0.8, 'captain', u)"); has('units', "isPlated(u.type) && met === 'arrow'"); has('model', "k === 'captain' || k === 'knight'");
 });
 
-test('each commander has a distinct human and fantasy woodcut in the planner and field guide', () => {
+test('each commander has a distinct woodcut per army in the planner and field guide', () => {
   const faces = new Set<string>();
   for (const army of armies) for (const { style } of LEADERS) {
     const path = commanderPortrait(army, style), p = { ...START, army, style };
@@ -58,7 +66,7 @@ test('each commander has a distinct human and fantasy woodcut in the planner and
     assert.equal(topicPortrait(TOPICS.find(t => t.id === 'commander-plan')!, p), path);
     assert.equal(topicPortrait(TOPICS.find(t => t.id === 'commander-six')!, p), path);
   }
-  assert.equal(faces.size, 12);
+  assert.equal(faces.size, armies.length * LEADERS.length);
 });
 
 test('scouts follow the actual leader across saves, succession and fantasy rotations', () => {

@@ -254,6 +254,8 @@ export interface Ride { by: string; on: string; from: number; to: number; how?: 
 export interface Tether { shot: SimEvent; tight: number; end: number; /** the giant tore it loose, see sim/breakaway.ts */ breakaway?: SimEvent['breakaway'] }
 /** Lookups over a growing recording. Each call only reads what arrived since the last one. */
 export class Index {
+  // Equipment bought during a live Long Siege appears only from this tick.
+  equippedAt = new Map<string,number>();
   /** id → slot, and slot → slots of the parts it broke into, low end first. */
   slot = new Map<string, number>();
   private priorSlot = new Map<number, number>();
@@ -432,6 +434,7 @@ export class Index {
     }
     for (; this.ne < r.events.length; this.ne++) {
       const e = r.events[this.ne];
+      if (e.equipped) this.equippedAt.set(e.id,e.tick);
       if(e.device){
         const list=this.devices.get(e.id);
         if(list)list.push(e);else this.devices.set(e.id,[e]);
@@ -502,7 +505,7 @@ export class Index {
       }
       if (e.type === 'scar') this.marks.push(e);
       if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
-      if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
+      if (e.type === 'chop' && (e.haul || e.id.startsWith('siegeGiant'))) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.type === 'cable' && e.other) this.barbs.push(e);
@@ -524,6 +527,7 @@ export class Index {
       if (e.hole) this.mines.push(e);
       if (e.type === 'boot' && e.inferred) { const l = this.boots.get(e.id); if (l) l.push(e); else this.boots.set(e.id, [e]); }
       if (e.type === 'blast') { this.blown.set(e.id, e.tick); this.dirty(e.tick, e.pos, 'ash', 1); }
+      if (e.type === 'heave' && e.observed.endsWith('out of the ground')) this.dirty(e.tick, e.pos, 'dent', .5);
       if (e.type === 'slam' && e.power === 1 && e.id.startsWith('golem')) this.dirty(e.tick, e.pos, 'dent', .95);
       if (e.type === 'drop' && !e.other) this.unhooked.set(e.id, [...(this.unhooked.get(e.id) ?? []), e.tick]);
       if (e.type === 'climb' && e.line) this.borrowed.set(e.id, [...(this.borrowed.get(e.id) ?? []), { tick: e.tick, line: e.line }]);
@@ -639,7 +643,9 @@ export class Index {
       if (m.parent?.startsWith('siegeGiant') && b.tick < m.born + IN_FIST) continue; // swung about in his hand it hits nothing
       const jump = hypot3((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
-      if (heavy && jump > 3.5) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
+      // a crater where it comes down, and none where somebody sends it off or stops it in the air
+      const after = Math.hypot(c.xf[o] - b.xf[o], c.xf[o + 1] - b.xf[o + 1], c.xf[o + 2] - b.xf[o + 2]) / QP / d2, lands = after < sp && b.xf[o + 1] / QP - m.dims[0] < .35 + Math.max(0, -vy) * d2;
+      if (heavy && jump > 3.5 && lands) this.dirty(b.tick, [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], 'dent', Math.min(1.1, .22 + m.dims[0] * .85 + jump * .017));
       if (jump > (heavy ? 3.5 : 2.4)) this.thumps.push({ tick: b.tick, p: [b.xf[o] / QP, b.xf[o + 1] / QP, b.xf[o + 2] / QP], v: [vx, vy, vz], power: Math.min(heavy ? 3 : 1.1, jump * (heavy ? 0.2 : 0.16)), slot: s, stone: heavy || m.kind === 'stone' || m.kind === 'wedge' });
     }
   }
@@ -653,16 +659,29 @@ export class Index {
   golemsAt(tick: number) { return this.golems.map(g => g.b).filter(b => tick >= b.born && tick < b.died + 2 * HZ); }
   /** How far an engine standing at x, z and facing yaw has turned toward its target, in radians. */
   turn(id: string, tick: number, x: number, z: number, yaw: number): number {
+    // Use the actual crew motion, including pauses and reversals. Older recordings use aim notes.
+    const slot = this.slot.get(id), body = slot === undefined ? undefined : this.r.bodies[slot];
+    if (slot !== undefined && body?.kind === 'engine') {
+      const fi = frameAt(this.r, tick), a = this.r.frames[fi], b = this.r.frames[fi + 1];
+      const start = a?.traverse?.[slot], end = b?.traverse?.[slot];
+      if (start !== undefined || end !== undefined) {
+        const from = start ?? 0;
+        return end === undefined || b.tick <= a.tick ? from : from + (end - from) * (tick - a.tick) / (b.tick - a.tick);
+      }
+    }
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a)), to = (n?: AimNote) => (n ? wrap(Math.atan2(n.target[0] - x, n.target[2] - z) - yaw) : 0), a = to(l[i - 1]), k = Math.min(1, (tick - l[i].tick) / 45);
     return a + wrap(to(l[i]) - a) * k * k * (3 - 2 * k);
   }
-  /** How far up an engine that shoots flat points, in radians. It is laid within 45 ticks, and level again for the winding. */
+  /** How far up an engine that shoots flat points, in radians. Known mounts hold their pitch through winding and release. */
   tilt(id: string, tick: number): number {
     const l = this.aims.get(id); if (!l) return 0; let i = l.length - 1; while (i >= 0 && l[i].tick > tick) i--; if (i < 0) return 0;
     const ease = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
-    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, hypot2(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (1 - ease((tick - n.fireAt - 60) / 60)) : 0);
-    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / 45);
+    // Finish tipping before the winch starts, then hold even if the crew is delayed.
+    const slot = this.slot.get(id), body = slot === undefined ? undefined : this.r.bodies[slot];
+    const locked = body?.type === 'ballista' || body?.type === 'volley';
+    const up = (n?: AimNote) => (n ? Math.max(-.6, Math.min(.6, Math.atan2(n.target[1] - n.from[1] + 4.9 * n.flight ** 2, hypot2(n.target[0] - n.from[0], n.target[2] - n.from[2])))) * (locked ? 1 : 1 - ease((tick - n.fireAt - 60) / 60)) : 0);
+    const a = up(l[i - 1]); return a + (up(l[i]) - a) * ease((tick - l[i].tick) / (locked ? 30 : 45));
   }
   private lit = new Map<string, [number, [number, number, number]]>();
   /** Where on an engine its latest fire began, in the engine's own frame. */

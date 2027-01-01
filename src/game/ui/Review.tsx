@@ -24,13 +24,14 @@ import { clockAt, coarse, modeOf, order, player, small, useGame } from '../store
 import { about, clock, isDown, raidersAt, trapEvents } from '../story.ts';
 import { noteOn, trapRead } from '../trapRead.ts';
 import { focusSelected, onScreen } from '../view/camera.tsx';
-import { level, grade } from '../../sim/veterans.ts';
+import { SPECIALTIES, level, grade, pending, type Trade } from '../../sim/veterans.ts';
+import { careerAt } from '../tank.ts';
 import { Stamina, windOfBand } from './Bands.tsx';
 import { flip, useHud } from './hud.ts';
 import { usePhone, B, Kbd, Rank, Seg, usePick, useTick } from './bits.tsx';
 import { Icon, UnitIcon } from './icons.tsx';
 import { attributedInjuries, engineAt, hitSource, injuriesAt, sourceName } from '../condition.ts';
-import { steamAt } from '../../sim/steam.ts';
+import { tankOf } from '../tank.ts';
 import { mightAt } from '../../sim/craft.ts';
 import { EngineCondition, PersonCondition, GrapplerTools, SteamGauge, MightGauge } from './Condition.tsx';
 import { woodcut } from '../portraits.ts';
@@ -165,7 +166,7 @@ export function Picked({ children }: { children?: ReactNode }) {
         </button>}
       {why && <p className="dim">{namesIn(why, r)}</p>}
       {person && (b.type === 'vanguard' || b.type === 'demolitionist') && b.born <= c && !isDown(r, b.id, c) &&
-        <SteamGauge value={steamAt(past, b.id, c)} />}
+        <SteamGauge {...tankOf(r, b.id, b.type!, c)} />}
       {person && b.type === 'mountainMage' && b.born <= c && !isDown(r, b.id, c) && <MightGauge value={mightAt(past, b.id, c)} />}
       {person && b.type === 'stealthGrappler' && b.born <= c && <GrapplerTools r={r} id={b.id} tick={c} />}
       {person && b.born <= c && <Shape key={b.id} r={r} b={b} />}
@@ -205,11 +206,10 @@ function Shape({ r, b }: { r: Recording; b: BodyMeta }) {
   </>;
   const thoughts = moodletsAt(r, b, c, list);
   const soldier = r.blueprint.units.find(u=>u.id===b.id);
-  const earned = r.events.findLast(e=>e.type==='rank' && e.id===b.id && e.tick<=c && e.promotion);
-  const xp = earned?.promotion?.xp ?? soldier?.career?.xp;
+  const career = careerAt(r, b.id, c), xp = career?.xp, trade = career?.spec !== undefined && Object.hasOwn(SPECIALTIES, b.type ?? '') ? SPECIALTIES[b.type as Trade][career.spec].name : '';
   const held = r.events.findLast(e => e.type === 'rank' && e.id === b.id && e.tick <= c)?.power ?? r.blueprint.units.find(u => u.id === b.id)?.held;
   return <>
-    {b.side === 'home' && (xp!==undefined ? <p className="warm">Level {level(xp)} · {grade(level(xp))}</p> : <Rank held={held} kind={b.type as UnitKind} />)}
+    {b.side === 'home' && (xp!==undefined ? <p className="warm">Level {level(xp)} · {trade || grade(level(xp))}{pending(career) ? ' · Choose a specialty' : ''}</p> : <Rank held={held} kind={b.type as UnitKind} />)}
     {thoughts.length > 0 && <ul className="moodlets" aria-label="Moodlets">
       {thoughts.map(m => <li key={m.icon}><MoodSymbol icon={m.icon} />
         <span><strong className={m.tone}>{m.title}</strong> {m.text}</span></li>)}

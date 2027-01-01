@@ -5,6 +5,7 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import { ANIM, QP, QS, STRIDE } from '../../sim/tune.ts';
 import { alive, frameAt, pose, POSE, since, type Index, type Recording } from '../recording.ts';
 import { act, forget, type Cue } from './folkPoses.ts';
+import { cheering } from './cheer.ts';
 import { FILLING, fillingSince, holesOf } from './holes.ts';
 
 const KINDS = new Set(['orc', 'captain', 'shield', 'ladder', 'mason', 'villager', 'powderGoblin', 'torch', 'sapper', 'necromancer']);
@@ -17,7 +18,9 @@ const BACK = 240;
 
 /** Fills act for the next one drawn. */
 export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
-  forget(); const type = b.type ?? '', note = idx.note(b.id, tick);
+  forget();
+  if (b.side === 'home' && b.slot >= 0) { const u = cheering(r, b.id, b.slot, tick); if (u !== undefined && pose(r, b.slot, tick, frameAt(r, tick), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { act.cue = 'cheer'; act.u = u; return; } }
+  const type = b.type ?? '', note = idx.note(b.id, tick);
   const loots = b.side === 'raid' && !!note && /^(Grabbing what|Running off with)/.test(note.reason); if (!KINDS.has(type) && !loots) return;
   const fi = frameAt(r, tick), o = b.slot * STRIDE; if (b.slot < 0 || !pose(r, b.slot, tick, fi, at)) return;
   // since when they do this, and what they did before

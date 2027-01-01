@@ -1,4 +1,6 @@
 // A sword or club keeps the same cadence, reach and impact when its owner changes teams.
+import { isInfernalKind } from './roster.ts';
+import { INFERNAL_HIT, INFERNAL_MELEE } from './infernalStats.ts';
 import { spent, weary } from './wind.ts';
 import { flyer } from './air.ts';
 import { board, through } from './shields.ts';
@@ -6,6 +8,7 @@ import { isBlade, label } from './model.ts';
 import { ANIM, HZ } from './tune.ts';
 import { AFTER } from './demolition.ts';
 import { able, type Person, type Units } from './units.ts';
+import { mods } from './veterans.ts';
 
 /** Kicks and the knight's existing heavy shove share a recovery window. */
 const recovered = (t: number, u: Person, foe: Person) =>
@@ -60,7 +63,20 @@ export function strike(us: Units, u: Person, f: Person) {
   us.swing(u, g ? (big ? 50 : 56) : 84, ANIM.strike, () => {
     const n = (u.mem.blows = Number(u.mem.blows ?? 0) + 1);
     const hit = S.rand(S.tick, u.i + 50) < (g ? 0.66 : 0.3) * (u.type === 'demolitionist' ? AFTER.hits : 1) * us.combat(u).hit;
-    if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut');
+    const bash = u.equipment === 'guard' && n % 4 === 0;
+    if (bash) us.hurt(f, 2, u.id, 'Bashed with a spiked shield', 'blow');
+    else if (hit) us.hurt(f, big ? 2 : 1, u.id, `Struck by ${label(u.id)}`, u.type === 'mason' ? 'blow' : 'cut');
+    let swept: Person | undefined;
+    if (hit && u.equipment === 'knight') {
+      const other = swept = us.list.find(o => o !== f && o.side !== u.side && !o.b.gone && o.state !== 'down' &&
+        !o.mem.hidden && Math.abs(o.y-u.y)<1 && Math.hypot(o.x-u.x,o.z-u.z)<1.55 &&
+        Math.hypot(o.x-f.x,o.z-f.z)<1.25 && (o.x-u.x)*(f.x-u.x)+(o.z-u.z)*(f.z-u.z)>0 &&
+        S.shots.sees(us.eye(u), [o.x,o.y,o.z], [u.id,o.id,f.id]));
+      if (other) us.hurt(other, 1, u.id, 'Caught in a greatsword sweep', 'cut');
+    }
+    // A champion's sword goes on into one more, whoever a greatsword has caught already.
+    const second = hit && mods(u.type, u.career).cleave ? us.foe(u, 1.8, o => o !== f && o !== swept && o.state !== 'retreat') : null;
+    if (second) us.hurt(second, 1, u.id, `Struck by ${label(u.id)}`, 'cut');
     const shove = n % 4 === 0 && (!big || recovered(S.tick, u, f));
     if (f.state !== 'down') us.push(f, [f.x - u.x, 0, f.z - u.z], g ? (shove ? 3.4 : 1.5) : 0.6, u.id);
   }, f);
@@ -69,6 +85,17 @@ export function strike(us: Units, u: Person, f: Person) {
 export function raiderStrike(us: Units, u: Person, f: Person) {
   const S = us.sim, t = S.tick;
   u.face = [f.x, f.y, f.z];
+  if (isInfernalKind(u.type)) {
+    const { damage, ticks } = INFERNAL_MELEE[u.type];
+    const blunt = u.type === 'infernalGolem' || u.type === 'hellsmith';
+    return us.swing(u, ticks, ANIM.strike, () => {
+      const vsBlade = damage >= 3 ? .62 : damage === 2 ? .51 : .36;
+      if (S.rand(t, u.i) < (isBlade(f.type) && able(f) ? vsBlade : INFERNAL_HIT) * us.combat(u).hit)
+        us.hurt(f, damage, u.id, 'Struck by ' + us.name(u), blunt ? 'blow' : 'cut');
+      if (u.type === 'pitLord') S.emit('infernal', u.id, 'A royal seal scorched the earth', [f.x, us.feet(f), f.z], { infernal: 'stamp' });
+      us.push(f, [f.x - u.x, 0, f.z - u.z], damage >= 3 ? 3.6 : .7, u.id);
+    }, f);
+  }
   const long = u.type === 'blackKnight', blunt = u.type === 'zombie' || u.type === 'crew' || u.type === 'ladder' || u.type === 'mountainMage';
   us.swing(u, u.type === 'warg' ? 49 : u.type === 'orc' ? 62 : long ? 56 : 72, ANIM.strike, () => {
     if (u.type === 'orc') u.mem.blows = Number(u.mem.blows ?? 0) + 1;

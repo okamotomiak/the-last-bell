@@ -2,6 +2,7 @@
 // only `down` puts it back among the others, on clear footing. One field, mem.caught, says who carries someone, so nobody is ever carried twice.
 // Raiders: bats, harpy, wyvern. The castle: the giant eagle. The griffin shares the flight and lives in saddle.ts.
 import { isBow, isKnight, label, type V3 } from './model.ts';
+import { INFERNAL_MELEE } from './infernalStats.ts';
 import { FLIGHT_SPEED as SPEED } from './roster.ts';
 import { ANIM, HZ } from './tune.ts';
 import { clamp, qo, wrap, yawQ } from './math.ts';
@@ -15,7 +16,7 @@ import { able, type Person, type Units } from './units.ts';
 /** What the recording shows a flyer doing. On the ground it uses the ordinary codes. */
 export const WING = { fly: ANIM.wall, dive: ANIM.roof, land: ANIM.work, clutch: ANIM.crank, shove: ANIM.sweep } as const;
 export const FLOCK = 5, BATS_STAY = 20 * HZ, DAZED = 55, LONELY = 2.4;
-const ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
+const ROOM: Record<string, number> = { batSwarm: 1.1, harpy: 2, gargoyle: 1.8, wyvern: 2.2, giantEagle: 2.4, griffin: 1.8 };
 export const flyer = (u: { type: string }) => u.type in SPEED;
 export const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 const middle = (u: Person) => u.hh + u.r + .03, foes = (us: Units, u: Person, pick: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && able(o) && !o.b.animal && !o.mem.hidden && o.state !== 'retreat' && !unseen(o, u) && !(u.mem.ride && sheltered(us, o)) && pick(o));
@@ -24,6 +25,7 @@ export const sheltered = (us: Units, o: Person) => !!us.sim.roofOver(o.x, o.y, o
 
 /** Steers through the air towards the middle of `to`, over anything in between. Returns how far there is to go. `touch` allows it down to the height asked for. */
 export function soar(us: Units, u: Person, to: V3, touch = false, k = 1): number {
+  if (u.type === 'griffin' && u.mem.rider && us.find(String(u.mem.rider))?.equipment === 'griffinKnight') k *= 1.25;
   const S = us.sim, rb = u.b.rb, p = rb.translation(), lv = rb.linvel(), dx = to[0] - p.x, dz = to[2] - p.z, d = Math.hypot(dx, dz), sp = SPEED[u.type] * k; if (!u.mem.ride) lift(u);
   if ((S.tick + u.i) % 3 === 0 || u.mem.over === undefined) { let top = 0; for (const a of [0, .7, 1.5, 2.4]) { const e = Math.min(a, d) / (d || 1), h = under(us, p.x + dx * e, 18, p.z + dz * e); if (h) top = Math.max(top, h.y); } u.mem.over = top; }
   const near = touch && d < .9, clear = Number(u.mem.over) + ROOM[u.type] * (touch ? clamp(d / 3, .2, 1) : 1) + middle(u), y = near ? to[1] : Math.max(clear, to[1] + (touch ? Math.min(2.5, d * .4) : 0)), low = clear - p.y;
@@ -102,7 +104,38 @@ function rake(us: Units, u: Person, f: Person, harm: number, why: string): boole
   const S = us.sim, t = S.tick, m = u.mem; if (t < Number(m.ready ?? 0)) { const a = t * .02 + u.i; soar(us, u, [f.x + Math.sin(a) * 3.4, f.y + 3.6, f.z + Math.cos(a) * 3.4]); return false; }
   if (sheltered(us, f)) { m.mark = null; m.ready = t + HZ; return false; }
   const d = soar(us, u, [f.x + f.vx * .4, f.y + f.hh + f.r + u.hh, f.z + f.vz * .4], true, 1.25), k = Math.min(d, over(u, f)); u.pose = k < 1.6 ? ANIM.strike : WING.dive; u.poseT = k < 1.6 ? .55 : .5; us.note(u, 'fight', `Diving at ${us.name(f)}`); if (k > .75) return false;
-  m.ready = t + 130; m.hits = Number(m.hits ?? 0) + 1; const l = u.b.rb.linvel(); us.hurt(f, harm, u.id, why, 'cut', undefined, [l.x, -1, l.z]); if (f.hp > 0 && !f.mem.ride && f.mass < 200) us.topple(f, why, u.id); return true;
+  m.ready = t + 130; if (u.type === 'gargoyle') m.ready = t + INFERNAL_MELEE.gargoyle.ticks; m.hits = Number(m.hits ?? 0) + 1; const l = u.b.rb.linvel(); us.hurt(f, harm, u.id, why, 'cut', undefined, [l.x, -1, l.z]); if (f.hp > 0 && !f.mem.ride && f.mass < 200) us.topple(f, why, u.id); return true;
+}
+// A stone ambusher dives at exposed bowmen. When all targets are under
+// cover, land near the objective and approach on foot.
+function gargoyle(us: Units, u: Person): boolean {
+  const m = u.mem, t = us.sim.tick;
+  if (u.state === 'capture') return true;
+  if (u.state === 'retreat') { leave(us, u, 'Flying off'); return true; }
+  m.sated ??= t;
+  if (!m.ride && m.landed && t < Number(m.landed) + 5 * HZ) return false;
+  if ((t + u.i) % 18 === 0 || m.mark === undefined) {
+    const targets = foes(us, u, o => !o.mem.ride && !sheltered(us, o) && (u.side === 'raid' || far(o, u) <= 20));
+    m.mark = targets.sort((a,b) => far(a,u) - far(b,u) + 60 * (+isBow(b.type) - +isBow(a.type)))[0]?.id ?? null;
+  }
+  const f = m.mark ? us.find(String(m.mark)) : undefined;
+  if (f && able(f) && !sheltered(us,f)) {
+    m.tx = null; m.landed = null;
+    rake(us, u, f, INFERNAL_MELEE.gargoyle.damage, 'Struck by a diving Gargoyle');
+    return true;
+  }
+  if (m.landed && !m.ride) return false;
+  const p = u.side === 'raid' ? us.objective(u) : u.home;
+  if (m.tx == null && (m.search === undefined || t >= Number(m.search))) {
+    const where = beside(us, u, p[0], p[2], p[1], 1.15, .32, .75, 4);
+    if (where) [m.tx,m.ty,m.tz] = where;
+    m.search = t + HZ;
+  }
+  if (m.tx == null) { soar(us, u, [p[0], p[1] + 4, p[2]]); return true; }
+  const landed = down(us, u, [Number(m.tx),Number(m.ty),Number(m.tz)], .32,.75);
+  if (landed === null) m.tx = null;
+  if (landed) { m.landed = t; m.sated = t - 20 * HZ; m.tx = null; }
+  return !landed;
 }
 function harpy(us: Units, u: Person) {
   const S = us.sim, t = S.tick, m = u.mem; m.born ??= t; if (u.state === 'retreat' || (u.side === 'raid' && t - Number(m.born) > 70 * HZ)) return leave(us, u, 'Flying off');
@@ -141,9 +174,11 @@ function eagle(us: Units, u: Person) {
   m.prey = null; if (m.off || waveOver(us, u)) { m.off = 1; return leave(us, u, 'Flying home'); }
   const thief = us.list.find(o => o.side !== u.side && o.mem.prey && able(o)), prey = thief && us.find(thief.mem.prey as string);
   if (prey) { const d = soar(us, u, [prey.x + prey.vx * .45, prey.y + prey.hh + prey.r + middle(u) + .02 - GRIP, prey.z + prey.vz * .45], true, 1.3); u.pose = WING.dive; u.poseT = clamp(1 - d / 6, 0, .99); us.note(u, 'fight', `After ${us.name(thief!)}`); if (Math.hypot(prey.x - u.x, prey.z - u.z) < .8 && Math.abs(prey.y + prey.hh + prey.r + middle(u) - u.y) < .9) { const from = thief!; seize(us, u, prey); m.tx = null; from.mem.ready = t + 2 * HZ; S.emit('climb', u.id, `${label(u.id)} took ${us.name(prey)} back from ${us.name(from)}`, us.at(prey), { other: from.id }); us.note(prey, 'hesitate', 'Caught by the eagle'); } return; }
-  // whoever stands about without a shield over them, engine crews before anyone
-  if ((t + u.i) % 30 === 0 || !m.mark) { const open = foes(us, u, o => o.type !== 'shield' && o.mass < 200 && !us.skies.busy(o) /* its mate sees to those */), s = (o: Person) => far(o, u) - (o.engine ? 30 : isBow(o.type) ? 6 : 0); open.sort((a, b) => s(a) - s(b)); m.mark = (open.find(o => o.id !== mate?.mem.mark) ?? open[0])?.id ?? null; } // not the one its mate is after, unless there is nobody else
-  const f = m.mark ? us.find(m.mark as string) : undefined; if (f && able(f) && !us.skies.busy(f)) { rake(us, u, f, 2, 'Struck by a giant eagle'); return; } const e = S.s.entry, a = t * .015 + (mate && mate.i < u.i ? Math.PI : 0); us.note(u, 'guard', 'Circling over the yard'); soar(us, u, [(e.x0 + e.x1) / 2 + Math.sin(a) * 5, 6, e.z0 - 4 + Math.cos(a) * 4]);
+  // whoever stands about with nothing over them, engine crews before anyone. Shield bearers, trolls and the like only when there is nobody softer, but never idle while one is left
+  const fit = (o?: Person): o is Person => !!o && able(o) && !us.skies.busy(o) && !sheltered(us, o);
+  let f = m.mark ? us.find(m.mark as string) : undefined;
+  if ((t + u.i) % 30 === 0 || !fit(f)) { const all = foes(us, u, fit), soft = all.filter(o => o.type !== 'shield' && o.mass < 200), open = soft.length ? soft : all, s = (o: Person) => far(o, u) - (o.engine ? 30 : isBow(o.type) ? 6 : 0); open.sort((a, b) => s(a) - s(b)); f = open.find(o => o.id !== mate?.mem.mark) ?? open[0]; m.mark = f?.id ?? null; } // not the one its mate is after, unless there is nobody else
+  if (f) { rake(us, u, f, 2, 'Struck by a giant eagle'); return; } const e = S.s.entry, a = t * .015 + (mate && mate.i < u.i ? Math.PI : 0); us.note(u, 'guard', 'Circling over the yard'); soar(us, u, [(e.x0 + e.x1) / 2 + Math.sin(a) * 5, 6, e.z0 - 4 + Math.cos(a) * 4]);
 }
 
 // ---- wyvern ----
@@ -292,5 +327,5 @@ function quarry(us: Units, u: Person): Spot | null {
 /** True while they are in the air, or carried through it. */
 export function airborne(us: Units, u: Person): boolean {
   if (u.mem.caught) { u.pose = ANIM.cower; u.poseT = .9; return true; } // past .8 they dangle
-  switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
+  switch (u.type) { case 'batSwarm': bat(us, u); return true; case 'gargoyle': return gargoyle(us, u); case 'harpy': harpy(us, u); return true; case 'giantEagle': eagle(us, u); return true; case 'wyvern': return wyvern(us, u); default: return false; }
 }

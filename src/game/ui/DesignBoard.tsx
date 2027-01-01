@@ -145,6 +145,7 @@ export type DesignBoardProps = {
   plane: number;
   snap: boolean;
   autoJoin?: Binding;
+  autoDetach?: boolean;
   village: boolean;
   message: (text: string) => void;
   scout: V3;
@@ -439,12 +440,12 @@ export function DesignBoard(props: DesignBoardProps) {
     return props.autoJoin && !brush.lift ? snapFrame(bp, placed, pos, axis, frame.scale, mode) : placed;
   }
   function canSnapDrag(g: Drag) {
-    return props.autoJoin && g.part && (!props.ids.includes(g.part.id) || props.ids.length === 1) && freeToJoin(bp, g.part.id);
+    return props.autoJoin && g.part && (!props.ids.includes(g.part.id) || props.ids.length === 1) && (props.autoDetach || freeToJoin(bp, g.part.id));
   }
   function movePart(g: Drag, pt: XY) {
     const p = g.part!;
     const ids = props.ids.includes(p.id) ? props.ids : [p.id];
-    const change = kept(shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p))));
+    const change = kept(shiftParts(bp, ids, sub(centre(getPiece(pt, g)!), centre(p)), props.autoDetach));
     if (!props.autoJoin || !canSnapDrag(g) || change.reason || change.bp === bp) return {...change, marks: []};
     return {...change, ...joinFrame(change.bp, p.id, props.autoJoin)};
   }
@@ -487,7 +488,7 @@ export function DesignBoard(props: DesignBoardProps) {
   const chosen = !film && !props.guide && tool === 'select' ? props.ids.map((id) => bp.pieces.find((p) => p.id === id)!).filter(Boolean) : [];
   const hub: V3 | undefined = chosen.length ? (chosen.map(centre).reduce(add).map((n) => n / chosen.length) as V3) : undefined;
   const shape = (o: Op, at?: XY) => {
-    const result = hub && working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap });
+    const result = hub && working(o, at, { bp, ids: props.ids, hub, space: frame, view: view.view, snap, autoDetach: props.autoDetach });
     return result && { ...result, change: kept(result.change) };
   };
   const doing = useMemo(() => op && shape(op, cursor), [op, cursor, bp, frame, snap, yard]);
@@ -575,7 +576,7 @@ export function DesignBoard(props: DesignBoardProps) {
       const step = fine ? 0.05 : stockTool ? 0.5 : 0.25;
       const pt = { x: mouse.x + frame.scale * d.x * step, y: mouse.y + frame.scale * d.y * step };
       if (stockTool) pointAt(pt);
-      else if (timber) props.apply(shiftParts(bp, props.ids, sub(world(pt), world(mouse))), timber.id);
+      else if (timber) props.apply(shiftParts(bp, props.ids, sub(world(pt), world(mouse)), props.autoDetach), timber.id);
     } else {
       const px = fine ? 12 : 35;
       camera({ ...view, focus: add(view.focus, sub(world({ x: d.x * px, y: d.y * px }), world({ x: 0, y: 0 }))) });

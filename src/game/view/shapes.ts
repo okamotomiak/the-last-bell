@@ -119,10 +119,6 @@ export const ringStoneGeo = () => {
   return facing(geo);
 };
 export const stoneGeo = () => kit(k => k.box(1, 1, 1, { s: 'stone', c: '#ffffff', tint: true }, 0.028, true));
-export const brokenGeo = () => kit(k => { // rough face on a cracked stone, pointing +x, unit cross section
-  const n = 4, q = (i: number, j: number) => [i && j && i < n && j < n ? (hash(i * 7, j) - 0.35) * 0.11 : 0, j / n - 0.5, i / n - 0.5, 0, (j ? (j === n ? -1 : 0) : 1) * 0.02, (i ? (i === n ? -1 : 0) : 1) * 0.02];
-  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) k.raw([q(i, j), q(i, j + 1), q(i + 1, j + 1), q(i, j), q(i + 1, j + 1), q(i + 1, j)], { s: 'stone', tint: true, c: '#e9e2d2' });
-});
 export const wedgeGeo = () => kit(k => {
   const o = ARCH.outerChord / 2, i = o * ARCH.taper, h = 0.25, z = 0.25, b = 0.022, P = (x: number, y: number, e: number): [number, number, number] => [x, y, e];
   const front: P3[] = [P(-i + b, -h + b, z), P(i - b, -h + b, z), P(o - b, h - b, z), P(-o + b, h - b, z)], rim: P3[] = [P(-i, -h, z - b), P(i, -h, z - b), P(o, h, z - b), P(-o, h, z - b)], put = { s: 'stone', c: '#ffffff', tint: true } as Put;

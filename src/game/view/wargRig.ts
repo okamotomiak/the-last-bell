@@ -27,8 +27,9 @@ export interface Ask {
   /** the head: nose down, to its left, over to its side */ nod: number; look: number; tilt: number;
   gape: number; /** 1 while it has something in its mouth, or is about to: its breathing no longer moves the jaw */ grasp: number;
   /** how far its head has gone to `at`, and which way it holds it there */ reach: number; at: T.Vector3; hold: T.Quaternion; thick: boolean; /** how far its neck gives, in metres: less once it leans back on what it holds */ neck: number;
+  /** on fire: its tail whipped to its left, and drawn in under it */ lash: number; tuck: number;
 }
-export const newAsk = (): Ask => ({ phase: 0, speed: 0, time: 0, seed: 0, leap: -1, waits: false, dead: 0, trunk: new T.Matrix4(), paws: new Float64Array(12), aside: new Float64Array(4), slack: 0, nod: 0, look: 0, tilt: 0, gape: 0, grasp: 0, reach: 0, at: V(), hold: Q(), thick: true, neck: .56 });
+export const newAsk = (): Ask => ({ phase: 0, speed: 0, time: 0, seed: 0, leap: -1, waits: false, dead: 0, trunk: new T.Matrix4(), paws: new Float64Array(12), aside: new Float64Array(4), slack: 0, nod: 0, look: 0, tilt: 0, gape: 0, grasp: 0, reach: 0, at: V(), hold: Q(), thick: true, neck: .56, lash: 0, tuck: 0 });
 /** What it does while it waits, once in so many seconds. */
 const TURN = 11;
 /** Its voice while it waits, if it barks or howls just now: which, and how far through. No two of a pack are at it together for long. */
@@ -39,6 +40,7 @@ export function voice(time: number, seed: number): ['Howl' | 'Bark', number] | u
 
 const LEGS = [['shoulder_R', 'elbow_R', 'wrist_R', 'paw_R'], ['shoulder_L', 'elbow_L', 'wrist_L', 'paw_L'], ['hip_R', 'stifle_R', 'hock_R', 'hindpaw_R'], ['hip_L', 'stifle_L', 'hock_L', 'hindpaw_L']];
 const a = V(), b = V(), c = V(), d = V(), n = V(), r = Q(), r2 = Q(), base = V(), was = V(), size = V(), lay = Q(), by = V();
+const TAIL = [['tail1', .55], ['tail2', .35], ['tail3', .3], ['tail4', .25]] as const;
 export class WargRig extends Clips {
   private slide: number[]; private legs: number[][]; private under: boolean[][]; private skull: number[]; private home: T.Vector3[];
   /** Its head as the sculpt has it is turned a little to one side. */
@@ -71,6 +73,7 @@ export class WargRig extends Clips {
     // Off with the hind legs, stretched out through the air, down on the forepaws.
     if (leap) { const down = seg(s.leap, .45, .95); this.add('Leap_Bite', (10.5 + 5.5 * seg(s.leap, 0, .6)) / 45, 1 - down); this.add('Leap_Bite', (25 + 3 * s.leap) / 45, down); this.move[1] *= .25; this.move[2] = .1; }
     let short = 0; w.forEach((x, i) => { this.add(GAITS[i][0], (s.phase + GAITS[i][2]) / GAITS[i][1], x * go); short += x * go * (1 - l[i] / GAITS[i][3]); });
+    if (s.lash || s.tuck) for (const [j, k] of TAIL) { this.swing(j, Y, s.lash * k); this.swing(j, X, -s.tuck * k); }
     this.place(); const feet = legs.map(l => q[l[3]].clone()); legs.forEach((l, i) => { const p = this.paw[i].copy(at[l[3]]), o = i * 3; p.z -= short * (p.z - home[i].z); p.y += s.paws[o]; p.z += s.paws[o + 1]; p.x += s.aside[i]; });
     s.trunk.decompose(a, r, size); if (Math.abs(r.w) < 1 - 1e-9 || a.lengthSq() > 1e-9) for (let i = 0; i < at.length; i++) { at[i].applyMatrix4(s.trunk); q[i].premultiply(r); }
     legs.forEach((_, i) => { if (!leap) this.step(i, this.paw[i], feet[i], s.paws[i * 3 + 2], s.slack); });

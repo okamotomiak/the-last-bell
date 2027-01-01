@@ -30,7 +30,7 @@ test('a heavy stone can take a limb off each of them, a light one never does, an
   }
 });
 test('a crewed ballista takes a limb off a troll that lives through its bolts', () => {
-let gone = 0, hits = 0; for (let seed = 1; seed <= 6; seed++) { const bp = D('timber', [['ballista', 0, -3]]); bp.pieces[0].y = .45; man(bp, 'guard', 0, -4.2); field('troll', (s, u) => { run(s, 700); hits += u.wounds.filter(w => w.how === 'bolt').length; gone += off(u).length; }, { hp: 1000, bp, seed, at: [0, 8] }); }
+let gone = 0, hits = 0; for (let seed = 1; seed <= 6; seed++) { const bp = D('timber', [['ballista', 0, -3]]); bp.pieces[0].y = .45; man(bp, 'guard', 0, -4.2); field('troll', (s, u) => { run(s, 700); hits += u.wounds.filter(w => w.how === 'bolt').length; gone += off(u).length; }, { hp: 1000, bp, seed, at: [0, 14] /* far enough off for a shot to be turned and wound */ }); }
   assert.ok(gone > 0 && gone < hits, `${gone} limbs from ${hits} bolts`);
 });
 test('arrows, blades, spikes and fire never take a limb, whatever they hit, and nobody else loses one', () => {

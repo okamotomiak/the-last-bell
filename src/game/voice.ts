@@ -1,10 +1,14 @@
 // Spoken lines. A captain calls out what matters in a siege, soldiers answer when picked or sent.
 // Recordings live in public/voice as c-<cue>-<line>-<take>.mp3 and s<voice>-<cue>-<line>-<take>.mp3, two takes of each.
-// The two dwarves speak for themselves: d1-… is the vanguard, d2-… the demolitionist.
+// The two dwarves with cables speak for themselves: d1-… is the vanguard, d2-… the demolitionist. The rest of the castle's own
+// fighters have a voice each, and their lines are in replies.ts.
 import type { BodyMeta, Command, SimEvent } from '../sim/tune.ts';
 import { fellShort } from '../sim/goals.ts';
+import { REPLIES } from './replies.ts';
 import { speak } from './sound.ts';
+import { woman } from './view/cast.ts';
 import { modeOf, useGame } from './store.ts';
+import { after, afterWave, beforeWave, leader, onTheRoad, type Taunt } from './taunts.ts';
 
 export const CAPTAIN = {
   wave: ['Here they come! Stand ready!', 'Raiders on the road! To your posts!', 'Another wave! Hold your ground!'],
@@ -77,18 +81,10 @@ export const DWARF = {
     back: ['He is sending it back!', 'Not at me! Not at me!'],
     boom: ['Now that was a bang.', 'Lovely. Just lovely.'],
   },
-  /** he has the demolitionist's voice, and of his lines those that are true of him too */
-  mountainMage: {
-    yes: ['What is it?'],
-    go: ['Going. Do not rush me.', 'On my way.', 'Mind your backs.'],
-    no: ['No way there.', 'Cannot be done from here.'],
-    ready: ['Ready when you are.'],
-    together: ['We go together.'],
-  },
 } as const;
 type Shout = 'leap' | 'latch' | 'thrown' | 'kill' | 'fuse' | 'back' | 'boom';
 /** The lines of a dwarf, and the name his recordings go by. */
-const dwarf = (id: string | null | undefined) => id?.startsWith('vanguard-') ? { file: 'd1', name: 'Vanguard', lines: DWARF.vanguard as Partial<Record<string, readonly string[]>> } : id?.startsWith('demolitionist-') ? { file: 'd2', name: 'Demolitionist', lines: DWARF.demolitionist as Partial<Record<string, readonly string[]>> } : id?.startsWith('mountainMage-') ? { file: 'd2', name: 'Mountain mage', lines: DWARF.mountainMage as Partial<Record<string, readonly string[]>> } : null;
+const dwarf = (id: string | null | undefined) => id?.startsWith('vanguard-') ? { file: 'd1', name: 'Vanguard', lines: DWARF.vanguard as Partial<Record<string, readonly string[]>> } : id?.startsWith('demolitionist-') ? { file: 'd2', name: 'Demolitionist', lines: DWARF.demolitionist as Partial<Record<string, readonly string[]>> } : null;
 /** What shield bearers yell from the yard. Two voices, one per take, recorded as r-<cue>-<line>-<voice>.mp3. */
 export const RAIDER = {
   form: ['Testudo! Lock shields!', 'Turtle formation! Shields up!', 'Lock shields! Stay close!'],
@@ -153,7 +149,7 @@ export function shoutOf(e: SimEvent, events: readonly SimEvent[]): { cue: Shout;
     case 'cable': return e.other ? { cue: 'leap', by: e.id } : null;
     case 'latch': return e.other?.startsWith('dornak') ? { cue: 'latch', by: e.id, line: 1 /* he is on the platform, not at the neck */ } : { cue: 'latch', by: e.id };
     case 'unlatch': return e.inferred === 'thrown' ? { cue: 'thrown', by: e.id } : null;
-    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
+    case 'down': return e.other?.startsWith('vanguard-') && /^(troll|siegeGiant|golem|dornak|infernalGolem|pitLord)/.test(e.id) ? { cue: 'kill', by: e.other } : null;
     case 'plant': return { cue: 'fuse', by: e.id };
     case 'boot': { const by = e.inferred && events.findLast(x => x.type === 'plant' && x.tick <= e.tick)?.id; return by ? { cue: 'back', by } : null; }
     case 'blast': return { cue: 'boom', by: e.id };
@@ -206,6 +202,7 @@ useGame.subscribe((g, before) => {
 export function call(c: Cue, crossing = false) {
   const v = level(), t = now(), r = rank(c); if (!v) return;
   if (t - (last[c] ?? -99) < (QUIET[c] ?? 25)) return;
+  if (t < chiefBusy) { if (c === 'wave' || c === 'big') waiting = c; if (r < 5) return; hushChief(); } // their commander has the word, unless it is urgent
   if (t < busy && r <= busyRank) return; // something as urgent is being said
   const request = ++captainRequest;
   last[c] = t; stop?.(); busy = t + 3; busyRank = r;
@@ -218,13 +215,20 @@ export function call(c: Cue, crossing = false) {
     stop = p.stop; busy = now() + p.secs + (r >= 8 ? 0.3 : 1.2); show(text, p.secs);
   });
 }
-/** A soldier answers. Each soldier keeps the same one of three voices. Being sent somewhere cuts in over being picked. */
+/** The lines of a soldier whose kind has a voice of its own. */
+const replies = (id: string | null | undefined) => { const kind = id?.replace(/-\d+$/, ''); return kind && Object.hasOwn(REPLIES, kind) ? { file: `u-${kind}`, lines: REPLIES[kind as keyof typeof REPLIES]! } : null; };
+/** Which recordings a soldier answers with. Those without a voice of their own share three: s1 and s2 are men and s3 is a woman, so it has to fit the body on the field. Each man keeps the same one of the two. */
+export function voiceOf(id: string, body?: Pick<BodyMeta, 'type' | 'nameId'>) {
+  const own = dwarf(id) ?? replies(id); if (own) return own.file;
+  if (woman({ id, type: body?.type ?? id.replace(/-\d+$/, '') as BodyMeta['type'], nameId: body?.nameId })) return 's3';
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0; return `s${(Math.abs(h) % 2) + 1}`;
+}
+/** A soldier answers. Being sent somewhere cuts in over being picked. */
 export function answer(a: Reply, id: string | null) {
   const v = level(), t = now(), first = a === 'yes' || a === 'ready'; if (!v || (first && t < soldierBusy) || t < busy - 1) return; if (!first) hush?.();
-  let h = 0; for (const ch of id ?? '') h = (h * 31 + ch.charCodeAt(0)) | 0;
   const request = ++soldierRequest;
-  const own = dwarf(id), who = own?.file ?? `s${(Math.abs(h) % 3) + 1}`, cue = a === 'keg' && !own?.lines.keg ? 'go' : a, [i, k] = next(own ? `${who}-${cue}` : cue, (own?.lines[cue] ?? SOLDIER[cue as keyof typeof SOLDIER]).length); soldierBusy = t + 1.5;
-  void speak(`${who}-${cue}-${i + 1}-${k + 1}`, v * 0.8).then(p => {
+  const mine = replies(id), own: { lines: Partial<Record<string, readonly string[]>> } | null = mine ?? dwarf(id), who = voiceOf(id ?? '', useGame.getState().rec?.bodies.find(b => b?.id === id)), cue = a === 'keg' && !own?.lines.keg ? 'go' : a, [i, k] = next(own ? `${who}-${cue}` : cue, (own?.lines[cue] ?? SOLDIER[cue as keyof typeof SOLDIER]).length); soldierBusy = t + 1.5;
+  void speak(`${who}-${cue}-${i + 1}${mine ? '' : `-${k + 1}`}`, v * 0.8).then(p => {
     if (!p) return;
     if (request !== soldierRequest) return p.stop();
     hush = p.stop; soldierBusy = now() + p.secs + 0.6;
@@ -259,5 +263,56 @@ export function shout(cue: Shout, id: string, near: number, pan: number, line?: 
 export function heard(e: SimEvent, b: Parameters<typeof cueOf>[1]) {
   const g = useGame.getState(); if (g.phase !== 'run') return;
   if (e.type === 'noway') return answer('no', g.sel);
-  const c = cueOf(e, b, modeOf(g.sid) === 'long'); if (c) call(c, e.crossing);
+  const long = modeOf(g.sid) === 'long', c = cueOf(e, b, long), live = g.phase === 'run'; // nobody boasts again in a replay
+  if (long && live && e.type === 'wave' && g.ledger) { const L = g.ledger, n = leader(L)?.n; taunt(onTheRoad(L, L.wave, led !== undefined && led !== n ? led : undefined)); led = n; }
+  if (long && live && e.type === 'lose' && g.ledger) closing(() => { const L = useGame.getState().ledger; return L && after(L, { wave: L.wave, held: false }); });
+  if (c) call(c, e.crossing);
+  if (modeOf(g.sid) === 'survival' && (e.type === 'win' || e.type === 'lose')) survived();
 }
+
+// ---- the enemy commander ----
+let chiefBusy = 0, chiefRequest = 0, chiefStop: (() => void) | null = null, chiefTimer: ReturnType<typeof setTimeout> | undefined, waiting: 'wave' | 'big' | null = null;
+/** Who led the raid that is under way, and how many waves were behind it. */
+let led: number | undefined, fought = 0;
+export function hushChief() {
+  chiefRequest++; clearTimeout(chiefTimer); chiefStop?.(); chiefStop = null; chiefBusy = 0; waiting = null;
+  if (useGame.getState().taunt) useGame.setState({ taunt: null });
+}
+/** Their portrait and words come up, and they are heard if voices are on. */
+export function taunt(t: Taunt | null) {
+  hushChief(); if (!t) return;
+  const request = chiefRequest, v = level(), read = 1.6 + t.text.length * .055;
+  const done = (secs: number) => { chiefTimer = setTimeout(() => { const c = waiting; hushChief(); if (c && useGame.getState().phase === 'run') call(c); }, secs * 1000); };
+  useGame.setState({ taunt: t }); chiefBusy = now() + read; done(read); if (!v) return;
+  void speak(t.file, v).then(p => {
+    if (!p) return; if (request !== chiefRequest) return p.stop();
+    clearTimeout(chiefTimer); chiefStop = p.stop; chiefBusy = now() + p.secs + .3; done(p.secs + .8);
+  });
+}
+/** The last word, once the captain is done and it is known what there is to say. */
+function closing(what: () => Taunt | null | undefined, tries = 150) {
+  hushChief(); const request = chiefRequest;
+  const look = (left: number) => { chiefTimer = setTimeout(() => {
+    if (request !== chiefRequest || !left) return;
+    const t = now() < busy ? undefined : what(); if (t === undefined) look(left - 1); else taunt(t);
+  }, 400); };
+  look(tries);
+}
+function survived() {
+  if (fought === Infinity) return; // said already: this is a replay
+  closing(() => {
+    const { sv, rec } = useGame.getState(); if (!sv) return null;
+    if (sv.history.length <= fought) return undefined; // the dust has not settled yet
+    const trolls = rec?.events.filter(e => e.type === 'down' && /^(troll|infernalGolem|pitLord)-/.test(e.id)).length, t = afterWave(sv, { trolls, led }), wave = sv.history.at(-1)!.wave;
+    fought = Infinity;
+    if (t) useGame.setState({ remark: { wave, seed: sv.seed, taunt: t } });
+    return t;
+  });
+}
+useGame.subscribe((g, p) => {
+  if (g.screen !== p.screen && g.screen !== 'play') { hushChief(); led = undefined; return; }
+  if (g.phase !== 'run' || p.phase === 'run' || !g.rec) return;
+  led = undefined; hushChief();
+  if (modeOf(g.sid) !== 'survival' || !g.sv) return;
+  led = leader(g.sv)?.n; fought = g.sv.history.length; taunt(beforeWave(g.sv));
+});

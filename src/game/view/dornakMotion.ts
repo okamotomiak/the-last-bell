@@ -1,6 +1,8 @@
 // The Dornak as it is drawn: a slow four-beat walk under a great weight, the ram, the kneeling and the fall, and the deck its riders
 // stand on. The shape is on the same skeleton as the dog and the bear, and the paws are planted by the same footfalls.
 // Everything comes from the recording and the tick, so any moment can be drawn from cold.
+import { ablaze } from './ablaze.ts';
+import { frets, panics } from './beastFire.ts';
 import * as T from 'three';
 import { hash } from '../../sim/math.ts';
 import { BEHIND, BUCKLES, descent, DECK, DEED, DORNAK_POSE, DOWN, FALLS, KNEELS, LANDS, type Deed } from '../../sim/dornak.ts';
@@ -155,6 +157,8 @@ const WALLS = [[0, 2, RAIL[0], RAIL[2], RAIL[3]], [0, 2, -RAIL[0], RAIL[2], RAIL
 /** The platform of one Dornak in this picture: how it lies, and how far down the rules have put it. */
 interface Board extends Under { at: T.Matrix4; x: number; z: number; floor: number; yaw: number; sunk: number }
 type Item = { mesh: AnimalModel; stamp: T.Vector4 };
+/** Where it burns: shoulders, haunches, neck, rump, flanks, head and tail, each from a little outside it. */
+const BURNS_AT = [[1.5, 1.9, .6], [-1.5, 1.9, .6], [0, 2.9, 1.9], [1.5, 1.8, -1.1], [-1.5, 1.8, -1.1], [0, 3, -1.9], [1.5, 1.1, -.5], [-1.5, 1.1, -.5], [0, 2.8, 2.6], [0, 2.4, -2.7]] as const;
 export class Dornaks {
   private group: T.Group; private base?: Body; private asked = false; private retry = new Retry(); private pool: Item[] = []; private used = 0;
   private rig?: BeastRig; private tracks = new Map<number, PawTrack>(); private told?: Recording;
@@ -233,6 +237,7 @@ export class Dornaks {
     if (kind) act(rig, kind, u, 1, side);
     { const w = kind === 'kneel' ? s(u, .75, 1) : kind === 'rise' ? 1 - s(u, 0, .25) : cut === 'kneel' ? cutW * s(cutAt, .75, 1) : 0; if (w) rest(w, time + seed * 40); }
     if (dead) fall(rig, age, u > .5 ? 1 : -1, seed);
+    if (live && !dead && r!.wounds?.length) { const o = panics(ablaze(idx.wounds.get(b.id), tick), 'dornak', Math.floor(a[8] + 1e-3), tick / HZ, seed, .4); if (o) frets(p, o, rig.hip, .6, true); }
     rig.solve(p); jam(rig); wreck(rig, dead ? age : 0, u > .5 ? 1 : -1, seed, 0);
     // The snout also turns from side to side, which no jaw does.
     const feel = (1 - busy) * (.3 * Math.sin(time * .83 + seed * 31) + .2 * down * Math.sin(time * 5)); if (feel) rig.turn[rig.id.jaw].multiply(turnQ.setFromEuler(euler.set(0, feel, 0)));
@@ -244,8 +249,8 @@ export class Dornaks {
     return { rig, x, z, yaw, breath: p.breath, sunk: dead ? .9 * s(tick - onset, 0, BUCKLES) : KNEELS * bent(told), dead: dead ? age : -1, yaw0, deed: kind, u, phase: steps.phase, going: on };
   }
 
-  draw(b: BodyMeta, a: Float32Array, floor: number, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], blood: BloodHistory, gore: boolean) {
-    this.request(); if (!this.base) return false;
+  draw(b: BodyMeta, a: Float32Array, floor: number, tick: number, seed: number, ghost: number, heat: number, selected: boolean, r: Recording | null | undefined, idx: Index | null, ws: readonly Wound[], blood: BloodHistory, gore: boolean, /** how black the fire has left it, 0 to 1 */ char = 0) {
+    this.request(); this.last = undefined; if (!this.base) return false;
     let item = this.pool[this.used++];
     if (!item) {
       const mesh = animalModel(this.base); mesh.castShadow = mesh.receiveShadow = true; item = { mesh, stamp: new T.Vector4() };
@@ -265,9 +270,20 @@ export class Dornaks {
     }
     mesh.updateMatrix(); this.board(b, a, floor, o, mesh.matrix);
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
-    const mat = mesh.material; mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost;
+    this.last = mesh; const mat = mesh.material; mat.color.copy(mat.userData.clean ??= mat.color.clone()).multiplyScalar(1 - .8 * char); mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost;
     if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost;
     this.kin?.fit(mesh, selected); return true;
+  }
+  private last?: AnimalModel; private skin?: { of: unknown; at: number[] };
+  /** Calls back with places on the hide of the one drawn last, in the yard, where flames stand: they move with it, and go down with it. The first ones matter most. */
+  flames(few: number, each: (at: T.Vector3, n: number) => void) {
+    const mesh = this.last; if (!mesh) return; const pos = mesh.geometry.attributes.position;
+    if (this.skin?.of !== mesh.geometry) { // the hide nearest to each place, never the platform
+      const near = BURNS_AT.map(() => Infinity), at = BURNS_AT.map(() => 0), { skinIndex: si, skinWeight: sw } = mesh.geometry.attributes, wood = mesh.skeleton.bones.map(b => /deck|board/.test(b.name));
+      for (let i = 0; i < pos.count; i++) { if ([0, 1, 2, 3].some(k => sw.getComponent(i, k) > .1 && wood[si.getComponent(i, k)])) continue; const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); BURNS_AT.forEach((p, n) => { const d = (x - p[0]) ** 2 + (y - p[1]) ** 2 + (z - p[2]) ** 2; if (d < near[n]) { near[n] = d; at[n] = i; } }); }
+      this.skin = { of: mesh.geometry, at };
+    }
+    this.skin.at.slice(0, few).forEach((i, n) => each(mesh.getVertexPosition(i, point).applyMatrix4(mesh.matrix), n));
   }
   private board(b: BodyMeta, a: Float32Array, floor: number, o: ReturnType<Dornaks['pose']>, model: T.Matrix4) {
     const B = this.boards[this.n++] ??= { id: '', u: 0, dead: -1, phase: 0, going: 0, at: new T.Matrix4(), x: 0, z: 0, floor: 0, yaw: 0, sunk: 0 }, i = o.rig.id.spine2, q = o.rig.rest[i];

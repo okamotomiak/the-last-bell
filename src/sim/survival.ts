@@ -1,21 +1,23 @@
+import { canEquip, equipment } from './equipment.ts';
 import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
 import { bitOf } from './wreckage.ts';
 import { spikeCost } from './spikes.ts';
 import { assessTraps,captureTraps,freezeIssue,readBills,resetTotal,resetPieces,type ResetBill } from './trapRestoration.ts';
 import { towerBuild, isTower, storeysFor, tallFor } from './belfry.ts';
-import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
+import { bodyCost, ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
-import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
-  habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
+import { INFERNAL, FOLK, isInfernalKind, type InfernalKind } from './roster.ts';
+import { DORNAK_RIDERS, INFERNAL_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, pieceLabel, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+  backOf, habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
 import { blame, readIntel, learn, type Intel } from './scouting.ts';
 import { chief, committed, counter, decoys, FEINT, feints, isRig, muster, readCastle, scout, shunned, styleOf, type Asset, type Castle, type Orders } from './commander.ts';
 import { mechanismLock, survivalOnlyUnits, waveLock } from './unlocks.ts';
 import { groundOf, readMap, type SurvivalMap } from './survivalMaps.ts';
-import { fresh, readCareer, readHeld } from './veterans.ts';
+import { DRILLS, fresh, readCareer, readHeld } from './veterans.ts';
 import type { Survey } from './sim.ts';
 import type { Call } from './saddle.ts';
 import { timeOf, type SimEvent } from './tune.ts';
@@ -33,7 +35,7 @@ export interface SurvivalState {
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   /** achievements of this siege, each with the wave that earned it */ feats?: Feats;
-  history: { wave: number; won: boolean; reason: string; t: number; earned: number; lost: number; down: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number }[];
+  history: { wave: number; won: boolean; reason: string; t: number; earned: number; /** what the ground added. Kept with the wave, so that its amount can change */ ground?: number; lost: number; down: number; killCost?: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number; /** kinds of those who reached a new level, one for each. Only where there were any */ rose?: string[] }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   pending?:ResetBill[];
@@ -57,16 +59,43 @@ function studied(was: Rival | undefined, events: SimEvent[], tick: number, rigs:
   const most = (Object.keys(by) as (keyof typeof by)[]).reduce((a, b) => by[b] > by[a] ? b : a);
   return { n, ...(Math.max(left, right) >= 3 && Math.max(left, right) > 1.4 * Math.min(left, right) && { side: left > right ? 'left' as const : 'right' as const }), ...(downs.length && { by: most }) };
 }
-const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|blackKnight|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-/;
+const RAIDER = new RegExp(`^(${INFERNAL.join('|')}|torch|dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|blackKnight|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-`);
 
+// Only IDs accepted by the raider/horde event filters reach this point.
+function defeatedCost(id: string) {
+  const stem = id.slice(0, id.indexOf('-'));
+  return bodyCost(stem === 'ladderman' ? 'ladder' : stem as RaiderType);
+}
+const maxBodyCost = Math.max(...(Object.keys(TROOP_COST) as RaiderType[]).map(bodyCost));
+
+const PAY_SCALE = { easy: 1.45, normal: 1, hard: 0.72 };
+/** What a hard ground adds for every wave held, in the same share of Normal as the rest of the pay. */
+export const groundWage = (d: Difficulty, map?: SurvivalMap) => Math.round((groundOf(map).wage ?? 0) * PAY_SCALE[d]);
+/** More than any ground adds, for reading saves. */
+const WAGE_LIMIT = 150;
 /** Wave 1 starts at 1×. Only the holding reward compounds, through wave 20. */
-function pay(d: Difficulty, wave: number, down: number, wrecked: number, legacyRate?: 1 | 1.4) {
-  const scale = { easy: 1.45, normal: 1, hard: 0.72 }[d];
-  const base = 58 + 5 * wave, bounty = down * 2 + wrecked * 10;
+function pay(d: Difficulty, wave: number, killCost: number, wrecked: number, legacyRate?: 1 | 1.4) {
+  const scale = PAY_SCALE[d];
+  const base = 58 + 5 * wave, bounty = killCost / 2 + wrecked * 10;
   // Old saves rounded the combined reward once, at either historical rate.
   if (legacyRate !== undefined) return Math.round(legacyRate * (base + bounty) * scale);
   const growth = 1.03 ** (Math.min(wave, 20) - 1);
   return Math.round(Math.round(1.4 * base * scale) * growth) + Math.round(1.4 * bounty * scale);
+}
+/** Read the same payout rules as save validation, including historical rounding.
+ * Bounties round together, so allocate the remainder to the engine line. */
+export function waveEarnings(s: Pick<SurvivalState, 'difficulty' | 'army'>, h: SurvivalState['history'][number]) {
+  if (!h.won) return undefined;
+  const points = h.killCost ?? (s.army === 'zombies' ? 0 : h.down * 4);
+  const rates = h.killCost === undefined ? [undefined, 1.4, 1] as const : [undefined] as const;
+  for (const rate of rates) {
+    const total = pay(s.difficulty, h.wave, points, h.wrecked, rate);
+    const ground = h.ground ?? 0, frame = h.earned - total - ground;
+    if (frame !== 0 && frame !== 20) continue;
+    const held = pay(s.difficulty, h.wave, 0, 0, rate);
+    const withKills = pay(s.difficulty, h.wave, points, 0, rate);
+    return { held, raiders: withKills - held, engines: total - withKills, ...(ground && { ground }), frame };
+  }
 }
 const purse = { easy: 360, normal: 280, hard: 210 };
 /** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
@@ -166,9 +195,10 @@ function endless(seed: number, wave: number): Wave {
 const buildFront = 17;
 const camp = raiderCamp(buildFront, 11);
 export function survivalField(ground: ReturnType<typeof groundOf>) {
+  const yard = { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 };
   return {
     terrain: ground.terrain(), ...(ground.id !== 'yard' && { ground: ground.id }), ...(ground.moats && { moats: ground.moats() }),
-    yard: { x0: -14, x1: 14, z0: -11, z1: camp.entry.z1 }, build: { ...ground.build, z0: -6, z1: buildFront },
+    yard, build: { ...ground.build, z0: backOf(yard), z1: buildFront },
     entry: { ...camp.entry }, bell: [0, 0, -7] as V3, ring: 1.7, markY: 1.1,
   };
 }
@@ -210,15 +240,44 @@ function groupsFor(people: RaidBudget['people']): Group[] {
     .map(([type, count], i) => ({ type, t: i, count }));
 }
 
-/** Defenders the yard can feed on the first day. Room for one more every second wave. A save from before the limit keeps everyone it has. */
-const CREW = { easy: 12, normal: 8, hard: 8 };
+// Extra slots cost 24, 26, 28, ... in standing structures.
+// The sum for n slots is n * (n + 23). Invert it to count paid slots.
+const FIRST_SLOT = 24;
+const halfOffset = (FIRST_SLOT - 1) / 2;
+const shelterWorth = (n: number) => n * (n + FIRST_SLOT - 1);
+const extraSlots = (worth: number) => Math.floor(Math.sqrt(worth + halfOffset ** 2) - halfOffset);
 const pieceValue = (p: Piece) => p.cut || p.kind === 'roof' ? pieceCost(p) : SPEC[p.kind].cost * (p.postHeight ? riseShare(p) : 1);
-/** How many the walls give shelter to: a few sleep by the bell, the rest need a castle around them. `more` is what the next place costs in castle, or null when the yard feeds no more. */
-export function lodging(s: SurvivalState): { room: number; more: number | null } {
-  const most = CREW[s.difficulty] + Math.ceil(Math.min(s.wave, 16) / 2), worth = s.blueprint.pieces.reduce((n, p) => n + (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat) ? 0 : pieceValue(p)), 0), room = { easy: 6, normal: 5, hard: 5 }[s.difficulty] + Math.floor(worth / 24);
-  return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
+/** Standing structures provide shelter. Survivors keep their places after a breach. */
+export function lodging(s: SurvivalState): { room: number; more: number } {
+  const base = s.difficulty === 'easy' ? 6 : 5;
+  const worth = s.blueprint.pieces.reduce((sum, p) => {
+    if (p.inactive || p.gear || ['trap', 'engine'].includes(SPEC[p.kind].mat)) return sum;
+    return sum + pieceValue(p);
+  }, 0);
+  const room = base + extraSlots(worth);
+  const next = Math.max(room, s.blueprint.units.length) + 1;
+  return { room, more: Math.ceil(shelterWorth(next - base) - worth) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
+const HOST_WARNING: Record<InfernalKind, string> = {
+  imp: 'Imps can chop through posts. Guard the path to the bell.',
+  hellhound: 'Hellhounds sit for a heartbeat before they pounce.',
+  cinderborn: 'Shoot the Cinderborn before its fuse burns down beside your wall.',
+  chainFiend: 'A Chain Fiend can pull a guard out of line. Keep a second rank ready.',
+  gargoyle: 'Gargoyles fly over walls to dive at archers.',
+  succubus: 'A Succubus can interrupt a fighter’s attacks. Keep someone close.',
+  hellsmith: 'Hellsmiths break walls with their hammers. Catch them in traps.',
+  infernalGolem: 'A Golem throws three Imps at your platforms. Break the belfry or build a roof.',
+  soulReaper: 'The Soul Reaper heals as fighters fall nearby. Shoot it first.',
+  pitLord: 'The Pit Lord inspires his allies. Aim your siege engines at him.',
+};
+function hostWarning(wave: number, ranks: Partial<Record<RaiderType, number>>) {
+  if (wave === LAST_WAVE) return 'The whole Infernal Host marches with the Pit Lord. Hold this wave to win the siege.';
+  const fresh = newcomers('infernal', wave, false)[0];
+  if (isInfernalKind(fresh)) return HOST_WARNING[fresh];
+  const threat = INFERNAL.findLast(k => ranks[k]);
+  return HOST_WARNING[threat ?? 'imp'];
+}
 export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & { groups: Group[] } {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
@@ -227,8 +286,9 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const horde = beasts?.people, engines = deployment((raid ?? beasts!).engines, s, w.weather?.rain);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
+  const lead = (type: string) => type === 'golem' || type === 'infernalGolem' ? 2 : type === 'troll' || type === 'pitLord' ? 1 : 0;
   const groups: Group[] = horde ? Object.entries(horde)
-    .sort(([a], [b]) => (Number(b === 'troll') + 2 * Number(b === 'golem')) - (Number(a === 'troll') + 2 * Number(a === 'golem')))
+    .sort(([a], [b]) => lead(b) - lead(a))
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
     : groupsFor(raid!.people);
   // Fast ones and the answer to the last raid go round the side that held worse, or that has less on it.
@@ -236,7 +296,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   if (army !== 'zombies') for (const g of groups) {
     if (g.type === 'captain' && s.rival) g.nameId = 'captain-' + s.rival.n;
     if (s.rival?.by === 'traps' && g.type !== 'footman' && g.type !== 'dornak') g.t += 5;
-    if (side && (s.rival?.by && g.type === counter(s.rival.by, army) || (g.type === 'warg' || g.type === 'mountedArcher' || g.type === 'stealthGrappler') && styleOf(s.seed, chief(army, s.intel, s.rival)) === 'rider')) g.from = side;
+    if (side && (s.rival?.by && g.type === counter(s.rival.by, army) || (g.type === 'hellhound' || g.type === 'warg' || g.type === 'mountedArcher' || g.type === 'stealthGrappler') && styleOf(s.seed, chief(army, s.intel, s.rival)) === 'rider')) g.from = side;
   }
   if (s.intel && army === 'zombies') {
     // Split only the walking dead. A flanking order never converts a bear.
@@ -254,7 +314,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     groups.unshift(...loud.map(([type, count], i): Group => ({ type, count, t: i, from: show })), ...groups.splice(0).filter(g => g.count > 0));
   }
   const refused = shunned({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
-  return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: s.wave === LAST_WAVE && army !== 'zombies' ? army === 'classic' ? w.warning : 'A golem, a siege giant and a wyvern come at once, with everyone you have met before them. Hold this one and the siege is won.' : raid?.people.dornak
+  return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'infernal' ? hostWarning(s.wave, horde!) : s.wave === LAST_WAVE && army !== 'zombies' ? army === 'classic' ? w.warning : 'A golem, a siege giant and a wyvern come at once, with everyone you have met before them. Hold this one and the siege is won.' : raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
@@ -274,12 +334,26 @@ export function preview(s: SurvivalState) {
     const hands = e.type === 'bastion' ? 'siegeGiant' : 'crew member'; counts.set(hands, (counts.get(hands) ?? 0) + e.crew!);
     if (e.type === 'bastion') counts.set('orc archer', (counts.get('orc archer') ?? 0) + GARRISON);
   }
+  if (counts.has('infernalGolem')) counts.set('Imp rider', INFERNAL_RIDERS * counts.get('infernalGolem')!);
   if (counts.has('dornak')) counts.set('rider', DORNAK_RIDERS * counts.get('dornak')!);
   const list = Array.from(counts, ([type, n]) => {
+    if (isInfernalKind(type)) {
+      const name = FOLK[type].name;
+      return n + ' ' + (n === 1 || type === 'cinderborn' ? name : type === 'succubus' ? 'Succubi' : name + 's');
+    }
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
   });
   return { list, warning: brief, joining: joining(s.army ?? 'classic', s.wave, false) };
+}
+
+export function outfit(s: SurvivalState, id: string): SurvivalState {
+  const u = s.blueprint.units.find(x => x.id === id);
+  if (s.over || !u || u.equipment || !canEquip(u.kind)) return s;
+  const equipmentKind = u.kind, cost = equipment[equipmentKind].cost;
+  if (s.credits < cost) return s;
+  const units = s.blueprint.units.map(x => x === u ? {...x, equipment:equipmentKind} : x);
+  return balance({...s, blueprint:{...s.blueprint, units}}, s.credits - cost);
 }
 
 function balance(s: SurvivalState, credits: number): SurvivalState {
@@ -308,8 +382,11 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     if (e.type === 'wrecked' && !home.has(e.id)) wrecked.add(e.id);
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
-  // Count the horde in the battle record without introducing a new bounty.
-  const earned = won ? pay(s.difficulty, s.wave, s.army === 'zombies' ? 0 : down.size, wrecked.size) + (intact ? 20 : 0) : 0;
+  const raised = new Set(events.findLast(e => e.raised && e.tick <= tick)?.raised), rose = survey.units.filter(u => raised.has(u.id)).map(u => u.kind);
+  // Price each defeated body once, just like XP. Four points retain the old footman payout.
+  const killCost = [...down].reduce((sum, id) => sum + defeatedCost(id), 0);
+  const ground = won ? groundWage(s.difficulty, s.map) : 0;
+  const earned = won ? pay(s.difficulty, s.wave, killCost, wrecked.size) + ground + (intact ? 20 : 0) : 0;
   const ammoSpent=result.survey.supply?.spent ?? 0;
   let credits=s.credits-ammoSpent+earned;
   let pending=s.pending, lastReset:SurvivalState['lastReset'];
@@ -343,7 +420,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   if (won) blueprint.units = blueprint.units.map(u => ({ ...u, career:u.career ?? fresh(), held: (u.held ?? 0) + 1 }));
   const bearsDown = s.army === 'zombies' ? [...down].filter(id => id.startsWith('zombear-')).length : undefined;
-  const entry = { wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, lost, down: down.size, wrecked: wrecked.size, fell: bp.units.length - survey.units.length };
+  const entry = { wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, ...(ground && { ground }), lost, down: down.size, killCost, wrecked: wrecked.size, fell: bp.units.length - survey.units.length, ...(won && rose.length && { rose }) };
   // Preserve the pre-workshop save shape when there is no invoice.
   const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
@@ -397,10 +474,20 @@ export function rebuildBatches(broken: Piece[]): Piece[][] {
     .map(p => p.sling?.deadfall ? [p, ...ordered.filter(q => q.cargo === p.id)] : [p]);
 }
 
-/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow. */
-export function rebuild(s: SurvivalState): SurvivalState {
+/** One thing the rebuild paid for. What it earned is below 0. */
+export interface RebuildLine { what: 'piece' | 'ties' | 'repair' | 'rubble'; name?: string; n: number; credits: number }
+/** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow.
+ * note hears of every amount as it is spent, and together they are the whole price. */
+export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): SurvivalState {
   if (s.over) return s;
-  let cur = repair(salvage(s));
+  const cleared = salvage(s);
+  let cur = repair(cleared);
+  if (note) {
+    if (s.blueprint.rubble.length) note({ what: 'rubble', n: s.blueprint.rubble.length, credits: s.credits - cleared.credits });
+    const worn = new Set(cleared.blueprint.pieces.filter(p => p.wear).map(p => p.id));
+    const mended = cur.blueprint.pieces.filter(p => worn.has(p.id) && !p.wear).length + cur.blueprint.fastenings.length - cleared.blueprint.fastenings.length;
+    if (mended) note({ what: 'repair', n: mended, credits: cleared.credits - cur.credits });
+  }
   const sc = survivalScenario(s), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
   for (const batch of rebuildBatches(s.broken?.pieces ?? [])) {
     const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)), pieces = [...bp.pieces];
@@ -417,10 +504,30 @@ export function rebuild(s: SurvivalState): SurvivalState {
       return members.every(id => have.has(id)) && batch.some(p => members.includes(p.id)) && !tied.has(fasteningKey(f));
     });
     const r = buy(cur, { ...bp, pieces, fastenings: [...bp.fastenings, ...add] });
-    if (typeof r === 'string') left.push(...batch); else cur = r;
+    if (typeof r === 'string') { left.push(...batch); continue; }
+    if (note) {
+      for (const p of batch) note({ what: 'piece', name: pieceLabel(p.id, p).replace(/ \d+$/, ''), n: 1, credits: p.fixed ? 0 : pieceCost(p) });
+      const ties = cur.credits - r.credits - batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0);
+      if (add.length) note({ what: 'ties', n: add.length, credits: ties });
+    }
+    cur = r;
   }
   const gone = new Set(left.map(p => p.id));
   return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
+}
+/** What the rebuild button would cost and what makes that up, in whole credits that add up to the price. */
+export function rebuildBill(s: SurvivalState) {
+  const lines: RebuildLine[] = [], after = rebuild(s, line => {
+    const same = lines.find(l => l.what === line.what && l.name === line.name);
+    if (same) { same.n += line.n; same.credits += line.credits; } else lines.push({ ...line });
+  });
+  const total = Math.round(s.credits - after.credits), exact = lines.map(l => l.credits);
+  for (const l of lines) l.credits = Math.floor(l.credits + 1e-6);
+  const byRest = lines.map((_, i) => i).sort((a, b) => exact[b] - lines[b].credits - (exact[a] - lines[a].credits));
+  for (let i = 0, rest = total - lines.reduce((n, l) => n + l.credits, 0); rest > 0 && i < byRest.length; i++, rest--) lines[byRest[i]].credits++;
+  const order = ['piece', 'ties', 'repair', 'rubble'];
+  lines.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what) || b.credits - a.credits);
+  return { total, lines, left: brokenCount(after) };
 }
 export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
@@ -470,6 +577,11 @@ export const canAfford = (s: SurvivalState, after: Blueprint) => typeof spend(s,
 export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string {
   const credits = spend(s, after);
   if (typeof credits === 'string') return credits;
+  // Copies and imported formations cannot duplicate a paid item.
+  const issued = new Map(s.blueprint.units.map(u => [u.id,u.equipment]));
+  if (after.units.some(u => u.equipment !== issued.get(u.id))) {
+    after = {...after, units:after.units.map(u => ({...u,equipment:issued.get(u.id)}))};
+  }
   const ids = new Set(after.pieces.map(p => p.id));
   let broken = s.broken;
   // A player can take down an old support while a spent rack is still on
@@ -614,14 +726,14 @@ export function parseSurvival(raw: unknown): SurvivalState {
     // Older saves allowed 150 seconds. Later waves can now last longer than that.
     const maxTime = Math.max(150, waveDuration(i + 1));
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, SURVIVAL_WAVE_LIMIT, ENGINE_LIMIT) + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)))
+        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, maxDown * maxBodyCost, ENGINE_LIMIT) + WAGE_LIMIT + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)) || (h.ground !== undefined && (!h.won || !whole(h.ground, WAGE_LIMIT))))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
-    const paid = (rate?: 1 | 1.4) => {
-      const reward = pay(s.difficulty, h.wave, s.army === 'zombies' ? 0 : h.down, h.wrecked, rate);
-      return h.earned === reward || h.earned === reward + 20;
-    };
-    if (h.won ? !paid() && !paid(1.4) && !paid(1) : h.earned !== 0) throw new Error('Invalid wave earnings.');
-    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, lost: h.lost, down: h.down, ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }) };
+    // Records written before weighted bounties paid a flat rate, with no horde bounty.
+    if (h.killCost !== undefined && (!whole(h.killCost, h.down * maxBodyCost) || h.killCost < h.down ||
+        (s.army === 'zombies' && h.killCost !== (h.down - (h.bearsDown ?? 0)) * TROOP_COST.zombie + (h.bearsDown ?? 0) * TROOP_COST.zombear)))
+      throw new Error('Invalid defeated troop cost.');
+    if (h.won ? !waveEarnings(s, h) : h.earned !== 0) throw new Error('Invalid wave earnings.');
+    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, ...(h.ground && { ground: h.ground }), lost: h.lost, down: h.down, ...(h.killCost !== undefined && {killCost: h.killCost}), ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
   });
   const map = readMap(s.map), bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
@@ -644,6 +756,7 @@ export function parseSurvival(raw: unknown): SurvivalState {
   });
   blueprint.units.forEach((u, i) => {
     const { hp, wounds } = bp.units[i], held = readHeld(bp.units[i].held, s.wave - 1); if (held) u.held = held; u.career = readCareer(bp.units[i].career,held);
+    if (canEquip(u.kind) && bp.units[i].equipment === u.kind) u.equipment = u.kind;
     if (!finite(u.y, 8.01) || Math.abs(u.yaw) > 1e6 || (hp !== undefined && (!finite(hp, UNIT_SPEC[u.kind].hp) || !hp)))
       throw new Error('Invalid defender position or health.');
     const w = readScars(wounds); if (hp !== undefined && Math.ceil(hp) < UNIT_SPEC[u.kind].hp) { u.hp = Math.ceil(hp); if (w?.length) u.wounds = w; } // whole hits only, and nobody in full health is wounded

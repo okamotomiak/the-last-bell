@@ -6,7 +6,7 @@ import { plan, row } from '../src/sim/layout.ts';
 import { KINDS, UNIT_KINDS, boxObb, parseBlueprint, runError, unitError, type Blueprint, type Piece, type Scenario } from '../src/sim/model.ts';
 import { Nav } from '../src/sim/nav.ts';
 import { ENGINE, TUNE, tickOf, timeOf, type SimEvent } from '../src/sim/tune.ts';
-import { applyResult, buy, canAfford, rebuild, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
+import { waveEarnings, applyResult, buy, canAfford, rebuild, rebuildBill, newSurvival, parseSurvival, preview, repair, repairAll, repairCost, salvage, salvageAll,
   lodging, spend, survivalScenario, type SurvivalState } from '../src/sim/survival.ts';
 import { DIALS, PRESETS, compareRuns, dialsToOptions, summarizeEvents } from '../src/sim/simulator.ts';
 
@@ -92,7 +92,7 @@ test('the first fifteen waves introduce the promised threats, end in the finale,
   }
   const hard = survivalScenario({ ...start, difficulty: 'hard', wave: 2 });
   assert.equal(hard.engines![0].hp, wave(2).engines![0].hp!);
-  assert.equal(count(hard), 14); // 102 points, including the crewed catapult
+  assert.equal(count(hard), 15); // The catapult now costs 20 points before crew, leaving room for another footman.
   assert.equal(count(survivalScenario({ ...start, difficulty: 'easy' })), 8, '32 Easy opening points buy eight footmen');
   assert.notDeepEqual(wave(16).groups, survivalScenario({ ...newSurvival('normal', 2), wave: 16 }).groups);
   for (let n = 16; n < 200; n++) checkWave(wave(n));
@@ -211,6 +211,7 @@ test('only the holding reward compounds through wave 20, and old and new earning
     }
     s = clear(s);
   }
+  delete s.history[9].killCost;
   s.history[9].earned = Math.round(1.4 * (58 + 5 * 10)) + 20;
   assert.deepEqual(parseSurvival(JSON.stringify(s)).history, s.history);
   s.history[19].earned++;
@@ -224,7 +225,7 @@ test('earnings count raiders and enemy engines once, the finale allows endless p
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, 98 + 20); // wave 2 holding reward, two raiders and one enemy engine
+  assert.equal(s.history[1].earned, 98 + 18); // wave 2 holding reward, crew and footman and one enemy engine
   assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 15; n++) {
     assert.equal(s.won, false);
@@ -307,9 +308,38 @@ test('a crew gives up on a stone that will not move and goes for the timber', ()
   const r = run(plan(sc, [['block', 9.9, 5], ...row('post', 17, -6.2, 0.775, 0)]), sc), up = r.events.find(e => /gives up on Great stone/.test(e.observed));
   assert.ok(up && timeOf(up.tick) < 35, 'gives up after three shots'); assert.ok(r.events.some(e => e.tick > up.tick && e.type === 'release' && /Post/.test(e.observed)), 'and breaks something weaker');
 });
+test('each extra defender needs 2 more credits of structures than the last, regardless of wave', () => {
+  const stones: Piece[] = Array.from({ length: 80 }, (_, i) => ({
+    id: 'stone-' + (i + 1), kind: 'stone', x: i % 10 - 5, y: .25, z: Math.floor(i / 10), yaw: 0,
+  }));
+  for (const difficulty of ['easy', 'normal', 'hard'] as const) {
+    const start = newSurvival(difficulty, 1), base = difficulty === 'easy' ? 6 : 5;
+    for (const wave of [1, 6, 15, 60]) {
+      const state = (pieces: Piece[]) => ({ ...start, wave, blueprint: { ...start.blueprint, pieces, units: [] } });
+      assert.deepEqual(lodging(state([])), { room: base, more: 24 });
+      assert.deepEqual(lodging(state(stones.slice(0, 3))), { room: base, more: 6 });
+      // Total thresholds for the first four extra defenders are 24, 50, 78 and 108.
+      assert.deepEqual(lodging(state(stones.slice(0, 4))), { room: base + 1, more: 26 });
+      assert.deepEqual(lodging(state(stones.slice(0, 8))), { room: base + 1, more: 2 });
+      assert.deepEqual(lodging(state([...stones.slice(0, 7), post(1, 0), post(2, 1)])), { room: base + 2, more: 28 });
+      assert.deepEqual(lodging(state(stones.slice(0, 13))), { room: base + 3, more: 30 });
+      assert.deepEqual(lodging(state(stones.slice(0, 18))), { room: base + 4, more: 32 });
+      assert.deepEqual(lodging(state(stones)), { room: base + 13, more: 38 });
+      assert.equal(survivalScenario(state(stones)).crew, base + 13);
+    }
+  }
+});
+
+test('a breach keeps the defenders but new recruits need enough shelter for everyone', () => {
+  const s = newSurvival('normal', 1);
+  const units = Array.from({ length: 7 }, (_, i) => ({ id: 'guard-' + i, kind: 'guard' as const, x: i, y: 0, z: 0, yaw: 0 }));
+  const damaged = { ...s, blueprint: { ...s.blueprint, units, pieces: [] } };
+  assert.equal(survivalScenario(damaged).crew, 7);
+  assert.deepEqual(lodging(damaged), { room: 5, more: 78 });
+});
+
 test('walls decide how many defenders there is room for, so people alone cannot hold', () => {
-  const s = { ...newSurvival('normal', 1), wave: 6 }, post = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `post-${i + 1}`, kind: 'post' as const, x: -5 + i * 0.5, y: 1.5, z: 3, yaw: 0 })), of = (pieces: ReturnType<typeof post>) => lodging({ ...s, blueprint: { ...s.blueprint, pieces } });
-  const bare = of([]); assert.equal(bare.room, 5); assert.equal(bare.more, 24); let was = 5; for (let n = 1; n < 80; n++) { const { room, more } = of(post(n)); assert.ok(room >= was && (more === null || more > 0)); was = room; } assert.ok(was >= 10 && was <= 14); assert.equal(of(post(80)).more, null);
+  const s = { ...newSurvival('normal', 1), wave: 6 };
   assert.match(unitError({ id: 'archer-9', kind: 'archer', x: 0, y: 0, z: 2, yaw: 0 }, [], Array.from({ length: 5 }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: i, y: 0, z: -1, yaw: 0 })), survivalScenario(s))!, /walls shelter 5/);
   // five archers on the crag, the best place there is, do not get through the first engines
   let lost = 0; for (const wave of [4, 5, 6]) { const sc = survivalScenario({ ...s, wave }), units = Array.from({ length: 5 }, (_, i) => ({ id: `archer-${i + 1}`, kind: 'archer' as const, x: -6.2 + i * 0.75, y: 1.2, z: -3.2, yaw: 0 })); const r = run({ ...s.blueprint, units }, sc); lost += Number(!r.result!.won); r.sim.free(); } assert.equal(lost, 3);
@@ -348,7 +378,25 @@ test('rebuild puts back what a wave broke, with its ties, and pays for it', () =
   assert.equal(rebuild({ ...hit, credits: 0 }).broken?.pieces.length, 1, 'without credits it stays on the list');
 });
 
-test('Survival saves a whole horde of kills without changing wave pay or accepting extra kills', () => {
+test('the price of a rebuild is broken down into lines that add up to it', () => {
+  const pieces = [post(1, -0.775), post(2, 0), post(3, 0.775), post(4, 1.55)], fastenings = pieces.map((p, i) => ({ id: 'f-' + (i + 1), a: p.id, b: 'ground', kind: 'iron' as const }));
+  const s = parseSurvival(purchased(start, { ...start.blueprint, pieces, fastenings })), stands = new Set(['post-1', 'post-4']);
+  const rubble = [1, 2].map(i => ({ id: 'rubble-' + i, from: 'post' as const, kind: 'log' as const, dims: [.3, 1.1, .3] as [number, number, number], p: [4 + i, .2, 3] as [number, number, number], q: [0, 0, 0, 1] as [number, number, number, number], health: 1 }));
+  const hit = applyResult(s, { won: true, reason: 'The bell still stands', tick: tickOf(75), events: [], survey: { ...s.blueprint, rubble: rubble as never,
+    pieces: s.blueprint.pieces.filter(p => stands.has(p.id)).map(p => p.id === 'post-1' ? { ...p, wear: .5 } : p), fastenings: s.blueprint.fastenings.filter(f => stands.has(f.a)) } });
+  const bill = rebuildBill(hit);
+  assert.deepEqual(bill.lines.map(l => [l.what, l.name, l.n]), [['piece', 'Post', 2], ['ties', undefined, 2], ['repair', undefined, 1], ['rubble', undefined, 2]]);
+  assert.equal(bill.total, Math.round(hit.credits - rebuild(hit).credits));
+  for (const purse of [0, 7, 15.5, 40, hit.credits]) {
+    const poor = { ...hit, credits: purse }, b = rebuildBill(poor);
+    assert.equal(b.lines.reduce((n, l) => n + l.credits, 0), b.total, `with ${purse}`);
+    assert.equal(b.left, rebuild(poor).broken?.pieces.length ?? 0);
+    assert.ok(b.lines.every(l => Number.isInteger(l.credits) && (l.what === 'rubble' ? l.credits <= 0 : l.credits >= 0)));
+  }
+  assert.equal(bill.left, 0);
+});
+
+test('Survival saves a whole horde of kills with cost-based pay and still reads unpaid legacy hordes', () => {
   let s = newSurvival('hard',29,'zombies');
   while (s.wave < 40) s = clear(s);
   const sc = survivalScenario(s), total = count(sc);
@@ -358,11 +406,16 @@ test('Survival saves a whole horde of kills without changing wave pay or accepti
   const next = parseSurvival(clear(s,events));
   assert.equal(next.history[39].down,total);
   assert.equal(next.history[39].bearsDown,5);
+  const unpaid = clear(s);
+  assert.equal(next.credits - unpaid.credits, Math.round(.72 * 1.4 * ((total - 5) * 3 + 5 * 15) / 2));
   const older = structuredClone(next);
+  delete older.history[39].killCost;
+  older.history[39].earned = unpaid.history[39].earned;
   delete older.history[39].bearsDown;
   older.history[39].down = 427;
   assert.equal(parseSurvival(older).history[39].down,427);
-  assert.equal(next.credits,clear(s).credits);
+  delete next.history[39].killCost;
+  next.history[39].earned = unpaid.history[39].earned;
   // Saves from before fewer of the dead came may hold as many as the points once bought, and no more.
   next.history[39].down = most; parseSurvival(next);
   next.history[39].down = most + 1;
@@ -423,4 +476,50 @@ test('an old mangonel can be moved and saved but cannot be copied before wave ei
   const read=parseSurvival(JSON.stringify(s));
   assert.equal(spend(read,{...read.blueprint,pieces:[{...p,x:3}]}),read.credits);
   assert.match(String(spend(read,{...read.blueprint,pieces:[p,{...p,id:'mangonel-2',x:3}]})),/after wave 7/);
+});
+
+test('someone placed right under the bell steps aside and does not knock it down', () => {
+  const sc = { ...survivalScenario(start), groups: [], engines: [], impacts: [], duration: 2 }, [bx, , bz] = sc.bell;
+  for (const kind of ['guard', 'archer', 'knight'] as const) for (const [x, z] of [[0, 0], [.1, .1], [0, -.15], [.25, 0], [-.25, .05]]) {
+    const r = run({ ...start.blueprint, units: [{ id: kind + '-1', kind, x: bx + x, y: 0, z: bz + z, yaw: 0 }] }, sc);
+    assert.ok(r.result!.won, `${kind} at ${x}, ${z}: ${r.result!.reason}`); assert.ok(!r.events.some(e => e.type === 'bell-detached')); r.sim.free();
+  }
+});
+
+test('Survival pays XP body costs once per kill, rounding the combined wave bounty', () => {
+  const kills = ['golem-1','golem-1','ladderman-2','batSwarm-1','dornak-1','bowman-1','infernalGolem-1','imp-1','guard-1'];
+  for (const [difficulty, scale] of [['easy',1.45],['normal',1],['hard',.72]] as const) {
+    const s = newSurvival(difficulty, 17);
+    const next = clear(s, kills.map(id => event('down', id)));
+    const points = 40 + 6 + 1 + 32 + 6 + 24 + 4;
+    assert.equal(next.history[0].killCost, points);
+    assert.equal(next.credits - clear(s).credits, Math.round(points / 2 * 1.4 * scale));
+    assert.deepEqual(parseSurvival(next).history, next.history);
+    next.history[0].killCost = 400;
+    assert.throws(() => parseSurvival(next), /Invalid defeated troop cost/);
+  }
+});
+
+test('flat-rate kill records still load alongside new cost-based records', () => {
+  const old = clear(start, [event('down','footman-1')]);
+  delete old.history[0].killCost;
+  const mixed = clear(old, [event('down','golem-1')]);
+  assert.equal(mixed.credits - clear(old).credits, 28);
+  assert.deepEqual(parseSurvival(mixed).history, mixed.history);
+});
+
+test('wave recap explains the full credit gain, with historical and combined rounding', () => {
+  const h = clear(start, Array.from({length: 10}, (_, i) => event('down', 'footman-' + i))).history[0];
+  assert.equal(h.earned, 136);
+  assert.deepEqual(waveEarnings(start, h), { held: 88, raiders: 28, engines: 0, frame: 20 });
+  assert.equal(waveEarnings(start, {...h, won: false, earned: 0}), undefined);
+  assert.deepEqual(waveEarnings(start, {...h, killCost: undefined, earned: 83}), { held: 63, raiders: 20, engines: 0, frame: 0 });
+  for (const d of ['easy','normal','hard'] as const) {
+    const s = newSurvival(d, 17);
+    const entry = clear(s, [event('down','golem-1'), event('wrecked','ram-1'), event('release','frame-beam-1')]).history[0];
+    const lines = waveEarnings(s, entry)!;
+    assert.equal(lines.frame, 0);
+    assert.ok(lines.engines > 0 && lines.raiders > 0);
+    assert.equal(lines.held + lines.raiders + lines.engines, entry.earned);
+  }
 });

@@ -1,13 +1,13 @@
 // Pikemen. A pike reaches farther than anything else in a fist, but it points one way, takes time to swing round and is no use
 // to its owner once somebody is past the point. In ranks the points of the second stand between the shoulders of the first,
 // and what runs onto two or more of them stops there. See "Pikemen" in DESIGN.md.
-import { guardApproach, called, post } from './duty.ts';
+import { guardApproach, called, post, walk } from './duty.ts';
 import { strike } from './melee.ts';
 import { ANIM } from './tune.ts';
 import { jar, spent } from './wind.ts';
 import { clamp, wrap } from './math.ts';
 import { flinch } from './dornak.ts';
-import { chased, wayTo } from './chase.ts';
+import { ahead, keepUp, chased, wayTo } from './chase.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** Length of the pike, how far the point is ahead of the man who holds it, and how near a foe has to be to have passed it. */
@@ -50,9 +50,10 @@ export function points(us: Units) {
     const say = held ? 'Ran onto a wall of pikes' : 'Ran onto a pike', dir: [number, number, number] = [Math.sin(u.yaw), 0, Math.cos(u.yaw)];
     S.exchange({ tick: t, from: u.b.slot, to: o.b.slot, bash: false, result: 'hit', pos: [(u.x + nose.x) / 2, o.y + .1, (u.z + nose.z) / 2] });
     u.mem.jolt = t; for (const k of on.slice(0, 2)) jar(us, k);
-    if (heavy) { us.hurt(o, held ? 4 : 1.5, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) { us.root(o, 45); flinch(us, o, 'Stopped by a wall of pikes'); } continue; }
+    const wings = quick && u.equipment === 'pikeman' ? 2 : 0;
+    if (heavy) { us.hurt(o, (held ? 4 : 1.5) + wings, u.id, say, 'cut', 'body', dir); if (held && o.hp > 0) { us.root(o, 45); flinch(us, o, 'Stopped by a wall of pikes'); } continue; }
     if (held) { const v = o.b.rb.linvel(); o.b.rb.setLinvel({ x: v.x * .1 + dir[0] * .8, y: Math.min(v.y, 0), z: v.z * .1 + dir[2] * .8 }, true); o.leap = undefined; }
-    us.hurt(o, held && quick ? 3 : 1, u.id, say, 'cut', 'body', dir); if (held && quick && o.hp > 0) us.topple(o, say, u.id);
+    us.hurt(o, (held && quick ? 3 : 1) + wings, u.id, say, 'cut', 'body', dir); if (held && quick && o.hp > 0) us.topple(o, say, u.id);
   }
 }
 
@@ -64,6 +65,10 @@ export function pikeBrain(us: Units, u: Person) {
   const still = Math.hypot(u.vx, u.vz) < .35, firm = u.mem.firm === 1 && !called(us, u);
   // in a wall of pikes everyone keeps to the front: one who turned aside would open it
   const own = home ? chased(us, u)?.person : undefined, on = own && wayTo(us, u, { id: own.id, x: own.x, y: us.feet(own), z: own.z, person: own }) ? own : undefined;
+  if (on?.state === 'retreat') { // no time to set the pike for somebody who runs: up to him and stab
+    u.mem.set = undefined; if (Math.hypot(on.x - u.x, on.z - u.z) < 1.35 && Math.abs(on.y - u.y) < 1.6) { u.mem.aim = Math.atan2(on.x - u.x, on.z - u.z); us.note(u, 'fight', `Running down ${us.name(on)}`); strike(us, u, on); } else { u.face = null; u.mem.aim = u.yaw; }
+    if (due) { const [x, z] = ahead(us, u, on); walk(us, u, x, z, .3, 'Running them down', .3); keepUp(us, u); } return;
+  }
   const mark = on ? Math.hypot(on.x - u.x, on.z - u.z) < POINT ? on : null : us.foe(u, 7, o => { if (o.state === 'retreat') return false; const to = Math.atan2(o.x - u.x, o.z - u.z); return firm ? Math.abs(wrap(to - Number(u.mem.form))) < 1 : Math.abs(wrap(to - u.yaw)) < 1.9; });
   if (home && !mark) { if (due) { if (on || S.orders.sally && !u.mem.held && !called(us, u)) guardApproach(us, u, POINT - .4); else if (post(us, u, 'Holding the lane')) u.mem.set = undefined; } }
   else if (home && u.goal && (!u.mem.march || u.mem.fight) && !called(us, u)) us.go(u, null);

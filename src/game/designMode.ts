@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Blueprint } from '../sim/model.ts';
 import type { Opponent } from './designerTest.ts';
 import type { Viewpoint } from './ui/designerSpace.ts';
+import type { TestRun } from './testRuns.ts';
 import type { TrapPlan } from './trapPlans.ts';
 import { useGame } from './store.ts';
 
@@ -14,6 +15,7 @@ export interface SetAside {
   redo: { bp: Blueprint }[];
   mechanisms: boolean;
   view: Viewpoint;
+  runs?: TestRun[];
 }
 /** An example from the field guide: open it whole, or start empty and put it together one part at a time. */
 export type ExampleRequest = { plan: TrapPlan; opponent: Opponent; build?: boolean };

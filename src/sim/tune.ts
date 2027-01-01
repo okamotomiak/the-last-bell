@@ -22,7 +22,7 @@ export const TUNE = {
 export type Tune = typeof TUNE;
 
 /** Unit poses, sent as `aux = code + progress`. Unit aux is stored at half scale so codes up to 20 fit. */
-export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17, pull: 18, /** walking with the shield raised at a shooter */ wall: 19, /** walking with the shield held flat overhead */ roof: 20, vault: 21, crawl: 22, bandage: 23, patient: 24, escort: 25 } as const;
+export const ANIM = { move: 0, strike: 1, shoot: 2, climb: 3, push: 4, capture: 5, carry: 6, repair: 7, shield: 8, down: 9, throw: 10, crank: 11, cower: 12, /** inside a house, not drawn */ hide: 13, /** swinging an axe at a log, cutting stone, hoeing: work that is not a fight */ work: 14, water: 15, leap: 16, sweep: 17, pull: 18, /** walking with the shield raised at a shooter */ wall: 19, /** walking with the shield held flat overhead */ roof: 20, vault: 21, crawl: 22, bandage: 23, patient: 24, escort: 25, haul: 26 } as const;
 
 /** Collision box per engine, base on the ground. Local +z is the way it faces. Arms and ramps reach outside the box. */
 export const ENGINE: Record<EngineType, { dims: V3; mass: number; name: string }> = {
@@ -71,6 +71,7 @@ export interface BodyMeta {
   side?: Side; ring?: true; cord?: number; size?: number; mass?: number;
 }
 export type EvType =
+  | 'infernal'
   | 'steam' | 'trip'
   | /** a mage breaks a rock out of the ground, stops the stone `other` in the air, turns it aside or lets it down, and what strength he has left */ 'heave' | 'halt' | 'swerve' | 'settle' | 'might'
   | 'rank' | 'strain' | 'ruin' | 'front' | 'jam' | 'delivered' | 'looted' | 'recovered' | 'lost' | 'scar' | /** a stone lost a corner and holds */ 'chip' | 'smoulder' | 'impact' | 'shatter' | 'split' | 'fracture' | 'release' | 'shift' | 'bell-detached' | 'bell-fell'
@@ -80,6 +81,11 @@ export type EvType =
 /** A winch holding a specific part, or the moving end of a trip line. */
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
+  /** Hands reach for this timber during the pull, keyed to the chop target. */
+  haul?: true;
+  /** Host replay cues. Throw position is the landing mark, power the occupied seats left or souls collected. */
+  infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'cut' | 'call' | 'stamp';
+  equipped?: UnitKind;
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */
   breakaway?: import('./breakaway.ts').Breakaway;
@@ -104,6 +110,8 @@ export interface SimEvent {
   /** What a block of locked shields does. other is the most wanted person sheltered in it, if any. */
   testudo?: 'forms' | 'marches' | 'breaks';
   promotion?: { xp: number; title?: string };
+  /** Everybody who reached a new level in the wave that has just been held. */
+  raised?: string[];
   /** A sapper's hole: where its mouth is, which foot of a wall it goes to, and what has just become of it. */
   hole?: { id: string; step: 'dig' | 'stroke' | 'fill' | 'under' | 'lit' | 'fall' | 'filled' | 'crushed' | 'left' | /** one of yours went down after them, a blow fell there, they dig on, and the last of them is dead */ 'enter' | 'clash' | 'resume' | 'cleared' | /** there already when this recording began */ 'kept'; at: V3; to: V3; /** how much of it there is after this stroke or spadeful, 0 to 1 */ dug?: number; was?: { from: number; open: number; lit: number; holds?: [number, number][]; end?: number; how?: string; over?: V3; since?: number } };
   /** What a stone looks like without the corner it just lost. */
@@ -144,7 +152,7 @@ export interface Exchange {
 // Optional channels keep old recordings readable. Spikes are new maxima
 // between sampled frames, in triples of tick, body slot and fraction.
 export type LineGauge = [id:string, current:number, peak:number, peakTick:number, fatigue:number];
-export interface Frame { bends?:Record<number,import('./timber.ts').Bow>; spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
+export interface Frame { traverse?: Record<number, number>; bends?:Record<number,import('./timber.ts').Bow>; spikes?:number[]; gauges?:LineGauge[]; tick: number; n: number; xf: Int16Array | Int32Array | Float64Array; exchanges?: Exchange[] }
 export interface Result { won: boolean; reason: string; tick: number; frameIntact: boolean; stars: number }
 /** script replays recorded orders at their exact ticks. */
 export interface SimOptions { tune?: Partial<Tune>; script?: { tick: number; cmd: Command }[] }
@@ -160,7 +168,8 @@ export function ropeKey(f?: Fastening | null) {
 }
 export type Command =
   | { type: 'summon'; who: 'horn' | 'eagle' }
-  | {type:'promote'; id:string; path:number; at:number}
+  | {type:'equip'; id:string}
+  | {type:'promote'; id:string; /** which of the two specialties */ path:number}
   | {type:'lever'; id:string; cancel?:boolean}
   | RopeEdit
   | { type:'road'; action:RoadOrder }
@@ -170,10 +179,11 @@ export type Command =
   | { type: 'target'; id: string | null } | { type: 'stance'; stance: 'hold' | 'back' } | { type: 'sally'; on: boolean }
   | /** own soldiers to a new post, in the Long Siege, Survival and the Sandbox. Griffin knights anywhere */ { type: 'move'; ids: string[]; x: number; y: number; z: number; then?: true; /** in this formation, with the middle of its front there */ form?: import('./formations.ts').Form; /** and they fight whoever they meet on the way */ fight?: true; /** running, until they are there or out of breath */ run?: true }
   | /** own soldiers go for one raider or engine, wherever soldiers can be sent */ { type: 'attack'; ids: string[]; id: string; /** once they have done what they are at, see line.ts */ then?: true; run?: true }
+  | /** those on the way somewhere or after somebody run from now on, or walk again when all of them run already */ { type: 'run'; ids: string[] }
   | /** own soldiers stop where they are. With `hold` they never leave the spot, whoever comes near */ { type: 'stay'; ids: string[]; hold?: true }
   | /** dwarven demolitionists blow somebody or an engine up, or keep the barrel */ { type: 'blast'; ids: string[]; id: string | null; /** instead of `id`: on this spot, whoever is there or not */ at?: import('./model.ts').V3; then?: true }
   | { type: 'fire'; on: boolean } | { type: 'holdFire'; on: boolean } | { type: 'gate'; id: string | null; open: boolean }
   // the Long Siege
   | import('./villagers.ts').VillageOrder
   | { type: 'build'; pieces: Piece[]; fastenings: Fastening[]; units: Unit[] } | { type: 'sell'; id: string } | { type: 'clear'; id: string } | { type: 'mend'; id: string | null } | { type: 'rebuild' } | {type:'fundTrap'; id:string}
-  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };
+  | { type: 'tie'; a: string; b: string; kind: FastenKind | null } | { type: 'study'; id: string | null } | { type: 'expand'; id: string } | /** other stairs in the place of these ones */ { type: 'restep'; id: string; piece: Piece } | { type: 'hands'; id: string; want: number } | /** soldiers ordered at a barracks, called off again, and where they gather */ { type: 'train'; id: string; kind: UnitKind } | { type: 'untrain'; id: string; at: number } | { type: 'flag'; id: string; x: number; y: number; z: number } | { type: 'call' };

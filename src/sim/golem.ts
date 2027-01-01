@@ -158,7 +158,7 @@ export function flank(u: Person): V3 {
   return rot(yawQ(u.yaw), [l.endsWith('R') ? -x : x, y - u.hh - u.r, z]);
 }
 /** Where to aim at someone: the middle of what there is to hit. */
-export const heart = (u: Person) => u.type === 'dornak' ? u.y + .45 : lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
+export const heart = (u: Person) => u.type === 'infernalGolem' && u.mem.riders ? u.y + .95 : u.type === 'dornak' ? u.y + .45 : lies(u) ? u.y - u.hh - u.r + LYING / 2 : u.y;
 
 export function begin(us: Units, u: Person, kind: Act, yaw = u.yaw, to = u) {
   u.act = { kind, start: us.sim.tick, yaw, hit: false }; u.mem.job = kind; u.mem.jam = 0;

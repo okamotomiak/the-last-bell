@@ -45,13 +45,14 @@ function Films({ collapse }: { collapse: boolean }) {
 
 /** What to change, where it went wrong, and how much was left. The children are what only some kinds of siege have. */
 export function NextTime({ r, children }: { r: Recording; children?: ReactNode }) {
-  const { sid, sv, log } = usePick('sid', 'sv', 'log'), m = modeOf(sid), won = !!r.result?.won, d = debrief(r), t = d.totals, wave = m === 'survival' ? log.find(x => x.n === r.n)?.wave : undefined, h = wave ? sv?.history[wave - 1] : undefined, taker = takerOf(r);
+  const { sid, sv, log } = usePick('sid', 'sv', 'log'), m = modeOf(sid), won = !!r.result?.won, d = debrief(r), t = d.totals, wave = m === 'survival' ? log.find(x => x.n === r.n)?.wave : undefined, h = wave ? sv?.history[wave - 1] : undefined, taker = takerOf(r), risen = won ? r.events.findLast(e => e.raised)?.observed : undefined;
   const stars = m === 'challenge' && !r.scenario.convoy ? <ul className="wants">{starsOf(r).map((x, i) => <li key={i} data-got={x.got}><Star on={x.got} size={18} /> {x.text}</li>)}</ul> : null, broke = useMemo(() => !!firsts(r).broke, [r]);
   const road = r.scenario.convoy && r.result ? <p className={won ? 'good' : 'dim'}>{carts(r.scenario, timeOf(r.result.tick)).cleared} of {r.scenario.convoy} carts made it through. {won ? (sid === ABBEY ? 'The monks have joined you.' : chapter(sid) === 4 ? 'The Thornwild lies ahead.' : 'The next stretch of road is open.') : 'Rebuild to try this crossing again.'}</p> : null;
   return <>
     {won && stars}
     {won && road}
     {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits earned</p>}
+    {risen && <p className="earned"><Icon n="star" size={18} /> {risen}</p>}
     {d.lessons.length > 0 ? <ol className="lessons">{d.lessons.map((l, i) => <Advice key={l.key} l={l} no={i + 1} />)}</ol> : r.result && <p>{won ? 'Nothing to change. The castle did its work.' : 'Nothing stands out. Look at the battle to see how it went.'}</p>}
     {!won && road}
     <dl className="stats"><Stat name="Raiders stopped" n={t.raid.down + t.raid.fled} of={t.raid.all} />{t.home.all > 0 && <Stat name="People lost" n={t.home.down} of={t.home.all} />}{t.castle.all > 0 && <Stat name="Pieces down" n={t.castle.gone} of={t.castle.all} />}</dl>

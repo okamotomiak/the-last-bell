@@ -1,7 +1,7 @@
 import { plan, type PutUnit, type Put } from '../src/sim/layout.ts';
 import { tickOf, type Command } from '../src/sim/tune.ts';
 import type { Simulation } from '../src/sim/sim.ts';
-import { timber } from '../src/sim/fortifications.ts';
+import { timber } from './old-timber.ts';
 import { surfaceAt, unitError, type Blueprint, type Scenario, type Unit } from '../src/sim/model.ts';
 
 /** Defenders need posts: a braced timber wall with a deck walk across every open stretch of the field at depth z, the ends closed with posts. Archers and two guards stand along the decks. */
@@ -108,7 +108,8 @@ export function defense(s: Scenario) {
         units.push(['guard', side * 4.4, -1.9], ['archer', side * 3.7, 1.5], ['archer', side * 4.7, 1.5], ['archer', side * 5.7, 1.5]);
       }
       pieces.push(['gate', 0, -4.2]);
-      units.push(['knight', 0, -2.2], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]);
+      // crews turn before they wind, so fewer bolts fly and more of the big ones reach the gate: two more knights meet them there
+      units.push(['knight', 0, -2.2], ['knight', -1, -2.6], ['knight', 1, -2.6], ['guard', -1.6, -4.2], ['guard', 1.6, -4.2]);
       break;
     case 'Stair Village':
       // a post wall across the gap with a gate, everyone else on the terraces behind timber shields

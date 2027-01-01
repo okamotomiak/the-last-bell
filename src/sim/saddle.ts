@@ -189,8 +189,9 @@ export const SLAM: Blow = { r: 2.8, under: 1.1, harm: 2, stun: 3 * HZ, rest: 10 
 /** Their spear is as long as a pike: how far from the saddle it reaches, how far round it can be pointed, ticks from one thrust to the next at somebody standing
  *  and at somebody on the ground, and what each does. Nobody who lies there can ward it off. */
 export const SPEAR = { reach: 3, round: 2, every: 60, low: 66, harm: 1, sure: .95, finish: 3 } as const;
-/** How far from their post they hunt: on their own, and around a place they were sent to. How far off somebody on the ground is still worth riding to. */
-const HUNT = { free: 26, sent: 14, called: 6, ride: 8 } as const;
+/** How far from their post they go for raiders: unasked, which is a little further than a soldier on foot, on the order to sally, and at the bell once told to fall back.
+ *  How far off somebody on the ground is still worth riding to. */
+export const HUNT = { post: 8, sally: 40, called: 6, ride: 8 } as const;
 /** It comes down among them with its whole weight. */
 function slam(us: Units, u: Person, g: Person, at: V3) {
   const hit = flatten(us, u, g, at, SLAM, `Crushed under ${us.name(u)}'s griffin`, `Knocked flat when ${us.name(u)} landed`); if (!hit.length) return;
@@ -198,7 +199,7 @@ function slam(us: Units, u: Person, g: Person, at: V3) {
 }
 const floored = (o: Person) => o.state === 'fallen' || o.state === 'recovering';
 /** Everyone the spear is meant for, on their feet or not. */
-const marks = (us: Units, u: Person, near: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && o.hp > 0 && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && !o.mem.hidden && !o.mem.caught && !o.b.animal && !isMount(o.type) && near(o));
+const marks = (us: Units, u: Person, near: (o: Person) => boolean) => us.list.filter(o => o.side !== u.side && o.hp > 0 && !o.b.gone && o.state !== 'down' && (o.state !== 'retreat' || u.mem.attack === o.id) && !o.mem.hidden && !o.mem.caught && !o.b.animal && !isMount(o.type) && near(o));
 /** On the ground the griffin stands on. Whoever lies there has their middle at their feet. */
 const level = (us: Units, g: Person, o: Person) => floored(o) ? Math.abs(o.y - .3 - us.feet(g)) < .9 : Math.abs(us.feet((o.mem.ride && us.find(o.mem.ride as string)) || o) - us.feet(g)) < 1.1;
 /** One thrust after another at whoever is in reach, first of all at those who are down. */
@@ -266,8 +267,8 @@ function griffin(us: Units, u: Person, g: Person) {
   if (!back && t >= Number(w.retry ?? 0) && (d > 7 || Math.abs(hy - us.feet(g)) > 1)) { w.retry = t + 60; if (footing(us, g, hx, hz, hy + 1) !== null) { [w.fx, w.fy, w.fz] = u.home; w.back = 2; return; } }
   if (high) { halt(us, g); us.note(u, 'guard', 'Holding the tower'); } else if (d > .8) { send(us, g, hx, hz, .5, 'Back to the post'); us.note(u, 'return', 'Going back to their post'); } else { halt(us, g); us.note(u, 'guard', 'Looking for raiders'); }
 }
-/** Whom a castle's griffin goes for: anybody near its post, and only those at the bell once told to fall back. A raider's goes for everyone. */
-function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; if (u.mem.attack) return (o: Person) => o.id === u.mem.attack; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : u.mem.held ? SPEAR.reach : us.sim.orders.sally ? 40 : u.mem.ordered ? HUNT.sent : HUNT.free; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
+/** Whom a castle's griffin goes for: anybody who comes near its post, whoever it is shown, nearly anybody on the order to sally, and only those at the bell once told to fall back. A raider's goes for everyone. */
+function reaches(us: Units, u: Person) { if (u.side === 'raid') return () => true; if (u.mem.attack) return (o: Person) => o.id === u.mem.attack; const back = called(us, u), [x, , z] = back ? us.objective(u) : u.home, r = back ? HUNT.called : u.mem.held ? SPEAR.reach : us.sim.orders.sally ? HUNT.sally : HUNT.post; return (o: Person) => Math.hypot(o.x - x, o.z - z) < r; }
 
 /** True for a mount, and for anyone in a saddle. */
 export function mounted(us: Units, u: Person): boolean {

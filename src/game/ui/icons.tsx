@@ -1,4 +1,5 @@
-import { buildPicture, subjectPicture } from '../portraits.ts';
+import { isInfernalKind } from '../../sim/roster.ts';
+import { buildPicture, categoryPicture, subjectPicture } from '../portraits.ts';
 import type { CSSProperties } from 'react';
 
 // Rows in the shared woodcut sheet. Percentage offsets measure the distance
@@ -36,6 +37,7 @@ export type IconName = string;
 /** Newer things, drawn here until the woodcut sheet has them. */
 const DRAWN: Record<string, string> = {
   fit: 'M2 2h8v3H5v5H2zm12 0h8v8h-3V5h-5zM2 14h3v5h5v3H2zm17 0h3v8h-8v-3h5zM9 9h6v6H9z',
+  run: 'M2 4h4l7 8-7 8H2l7-8zM11 4h4l7 8-7 8h-4l7-8z',
   drafts: 'M2 5h3v14h12v3H2zM7 2h10l5 5v10H7zm9 2v5h5zM10 9h4V7h-4zm0 5h9v-2h-9z',
   book: 'M1 4Q6 2 11 5v16Q6 18 1 20zm22 0q-5-2-10 1v16q5-3 10-1z',
   keys: 'M1 4h22v16H1zm3 3v2h2V7zm5 0v2h2V7zm5 0v2h2V7zm4 0v2h2V7zM4 11v2h2v-2zm5 0v2h2v-2zm5 0v2h2v-2zm4 0v2h2v-2zM6 15v2h12v-2z',
@@ -64,7 +66,8 @@ const DRAWN: Record<string, string> = {
   barracks: 'M2 22V6h3v3h3V6h3v3h2V6h3v3h3V6h3v16h-7v-6h-6v6zM11 5V1h6l-2 1.5L17 4h-5v1z',
 };
 DRAWN.griffinKnight = DRAWN.harpy = DRAWN.giantEagle; DRAWN.wyvern = DRAWN.batSwarm;
-export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor" fillRule={n === 'keys' || n === 'drafts' ? 'evenodd' : undefined}><path d={DRAWN[n]} /></svg> : (
+export const Icon = ({ n, size = 24, className }: { n: IconName; size?: number; className?: string }) => isInfernalKind(n) ?
+  <img className={`unit-icon ${className ?? ''}`} src={subjectPicture(n)!} alt="" width={size} height={size} draggable={false} /> : DRAWN[n] ? <svg className={`drawn ${className ?? ''}`} aria-hidden viewBox="0 0 24 24" width={size} height={size} fill="currentColor" fillRule={n === 'keys' || n === 'drafts' ? 'evenodd' : undefined}><path d={DRAWN[n]} /></svg> : (
   <span className={`icon ${className ?? ''}`} aria-hidden style={cut(n, size)} />
 );
 // Mixed toolbars keep the usual glyphs for actions and use woodcuts for troops.
@@ -75,7 +78,7 @@ export function UnitIcon({ n, size }: { n: string; size: number }) {
 export const BuildIcon = ({ n, size = 48 }: { n: string; size?: number }) =>
   <img className="build-icon" src={buildPicture(n)} alt="" width={size} height={size} draggable={false} />;
 export const CategorySymbol = ({ name }: { name: string }) =>
-  <img className="category-symbol" src={`/ui/categories/${name}.webp`} alt="" width={36} height={36} draggable={false} />;
+  <img className="category-symbol" src={categoryPicture(name)} alt="" width={36} height={36} draggable={false} />;
 export function DifficultyIcon({ level }: { level: 'easy' | 'normal' | 'hard' }) {
   return <Icon n={{ easy: 'post', normal: 'hold', hard: 'tower' }[level]} size={34} />;
 }

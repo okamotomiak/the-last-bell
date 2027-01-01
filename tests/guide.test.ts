@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
+import { ARMIES } from '../src/sim/armies.ts';
+import { INFERNAL } from '../src/sim/roster.ts';
 import { first, run } from './lab.ts';
 import { EXAMPLES } from '../src/game/mechanismPlans.ts';
 import { stories, storyCue } from '../src/game/guide/stories.ts';
@@ -22,7 +24,7 @@ const ids = new Set(ENTRIES.map(e => e.id)), demo = (id: string) => DEMOS[id];
 const far = (sim: ReturnType<typeof run>['sim'], id: string) => { const b = sim.body(id); return b && !b.gone ? Math.hypot(...sim.pos(b).map((x, i) => x - b.home[i])) : Infinity; };
 
 test('every object in the game has a page', () => {
-  const need = [...Object.keys(SPEC), 'arch', ...Object.keys(UNIT_SPEC), ...Object.keys(FASTEN_COST), 'ladder',
+  const need = [...Object.keys(SPEC).filter(k => k !== 'steps') /* short stairs are only in older castles, and share the page of the stairs */, 'arch', ...Object.keys(UNIT_SPEC), ...Object.keys(FASTEN_COST), 'ladder',
     ...Object.keys(FOLK).map(k => (k === 'ladder' ? 'ladderman' : k)),
     ...Object.keys(ENGINE).map(k => (k === 'ballista' ? 'bolt' : k)), 'ballista'];
   assert.deepEqual(need.filter(k => !ids.has(k)), [], 'add an entry in src/game/guide/entries.ts and a demo in demos.ts');
@@ -53,10 +55,21 @@ test('every page has a picture, one place in the list and a raider has a set', (
   assert.notEqual(guidePicture('raidVolley'), guidePicture('volley'));
   assert.deepEqual(PAGES.map(e => e.id).sort(), [...ids].sort()); const raiders = ENTRIES.filter(e => e.group === 'raiders').map(e => e.id);
   assert.deepEqual(SETS.flatMap(x => x[1]).sort(), [...raiders].sort(), 'put the new raider in a set in find.ts');
-  for (const id of raiders) assert.ok((['classic', 'fantasy', 'zombies'] as const).some(t => tagged(id, t)), `${id} marches in no army`);
+  for (const id of raiders) assert.ok(ARMIES.some(t => tagged(id, t)), `${id} marches in no army`);
   for (const t of Object.values(TAGS)) for (const id of t.ids) assert.ok(raiders.includes(id), id);
   assert.equal(new Set(ENTRIES.map(e => e.name)).size, ENTRIES.length, 'two pages have the same name');
 });
+test('the Infernal Host has ten searchable woodcuts and two sides to every matchup', () => {
+  const found = new Set(search('infernal host').map(h => h.page.id)), cuts = new Set<string>();
+  assert.equal(INFERNAL.length, 10);
+  for (const k of INFERNAL) {
+    assert.ok(found.has(k) && tagged(k, 'infernal'), k);
+    cuts.add(readFileSync('public' + guidePicture(k)).toString('base64'));
+    assert.deepEqual(matchups(k).map(g => g.side).sort(), ['strong', 'weak'], k);
+  }
+  assert.equal(cuts.size, INFERNAL.length);
+});
+
 test('every illustrated entry shows its facts once, with cost, weight and health in order', () => {
   for (const image of Object.values(detailImages)) assert.ok(existsSync('public' + image), image);
   for (const entry of PAGES) {

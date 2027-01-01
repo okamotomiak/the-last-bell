@@ -2,7 +2,7 @@
 
 ## Where to play
 
-Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege open **Defenses** while paused. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
+Open **Trap designer** from the title screen for a clean bench or from a yard to return with the completed build. In The Long Siege pause and use its tile in the build bar. Use **Fasten → Draw ropes, pulleys and tripwires** for the separate in-yard rope tool.
 
 - Set a post's dimensions in **Materials**, place two posts, then click each end of a **Brace**. The quote includes the fastenings. Select several parts with Shift-click or **Select several**. **Mirror** keeps internal links together. Reconnect any highlighted external links.
 - **E** and **Z** raise or lower by 25 cm. Hold Shift for 5 cm. **R** turns, **G** toggles snapping and **F** focuses the selection. Right-drag in **Angle** to orbit, above or below the ground. **Under** goes straight below, so you can set spikes on the bottom of a part without raising or turning it. Middle-drag or use **Pan** to slide, and scroll to zoom. Use **Fit** to frame tall work.
@@ -27,6 +27,11 @@ The field guide has a **Trap designer** group with a page for each trigger, devi
 - `src/game/tackles.ts` holds the rigs. The drawing, the steps, the coach and the guide page **Block and tackle** all come from the same plan. To add a rig, add a line to `TACKLES`.
 - `purchaseOf` reads any rope the player draws and names it in the inspector. It counts the ropes that pull up on the load, and refuses ropes that pull sideways.
 - Success is measured from the recording. `tests/tackles.test.ts` checks that every rig really lifts at its stated ratio, and that the same stone fails on a single whip.
+
+**Lessons → Swivel traps** teaches three traps that only work with a swivel: a tipping tray, a flail and a sweeping arm. The timber stands ready. The player adds the swivels, the rope that holds the trap back and the trip line. The sweeping arm also needs its tilt locked.
+
+- `src/game/swivels.ts` holds the traps, with the same split as the pulley systems. Each one also sets the raider's start and path, because a raider left alone walks round the posts.
+- The coach accepts any trip line close enough to work. `tests/swivel-lessons.test.ts` builds each trap from its own steps and checks that it catches the raider, also 10 cm to either side.
 - Leave room between the counterweight and the load, or they jam. The counterweight must run from a wheel on the beam.
 
 ## What persists
@@ -61,3 +66,10 @@ npm run build
 ```
 
 Use a fresh browser profile for an end-to-end check. Run the swinging-log lesson. Save and rotate a custom build. Compare a raid and its replay with stress hidden, Live and Peak. Compare an open rail to an obstructed one. Play two Survival waves with a save and reload between them. Verify a Long Siege save while a trap is spent and another wave is queued. Compare time, budget, device state and the first event after resuming. Check both a desktop and a small landscape touch viewport.
+
+## Comparing test runs
+
+Every test with raiders is scored: how many were put out of the fight, hurt or knocked down, how many wounds there were, and when the first one was out. The test panel sets the running test beside the last one and the best one. **All runs** lists them with what changed in the build, and any earlier build can be put back on the bench. Undo reverses that.
+
+- `src/game/testRuns.ts` does the scoring from the recording. Only runs with the same enemy, start, path and wind are compared.
+- Runs last as long as the plan stays open. Opening another plan, or leaving the designer, clears them.

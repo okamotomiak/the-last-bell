@@ -21,7 +21,7 @@ import { able, type Person, type Units } from './units.ts';
 /** Who picks what the barrel is for: `player` waits for an order, `dwarf` goes for the best thing in reach by `WORTH`. */
 export const PICKS: 'player' | 'dwarf' = 'player';
 /** What he goes for first when he picks for himself, and how many raiders close together count as a target. */
-export const WORTH: Readonly<Record<string, number>> = { bastion: 90, tower: 80, ram: 70, trebuchet: 65, catapult: 60, mangonel: 55, volley: 50, ballista: 45, golem: 40, dornak: 40, siegeGiant: 35, troll: 30, crowd: 20 }, CROWD = 5;
+export const WORTH: Readonly<Record<string, number>> = { bastion: 90, tower: 80, ram: 70, trebuchet: 65, catapult: 60, mangonel: 55, volley: 50, ballista: 45, infernalGolem: 45, golem: 40, dornak: 40, pitLord: 38, siegeGiant: 35, troll: 30, crowd: 20 }, CROWD = 5;
 /** Whether fire sets off the barrel in his arms. Arrows and blows never do. */
 export const FIRE_LIGHTS = true;
 /** How often his hand axe hits, next to a guard's sword, and how much slower he goes with the barrel. */

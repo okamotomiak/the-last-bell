@@ -4,7 +4,7 @@ import { rot } from './math.ts';
 import { HZ } from './tune.ts';
 import { isWooden, type Body, type Simulation } from './sim.ts';
 import { chopTime, nearest, type War } from './raiders.ts';
-import { hulk } from './roster.ts';
+import { brawny } from './roster.ts';
 import { reach } from './clubs.ts';
 import { CELL, WAIT, type Crush } from './nav.ts';
 import { able, type Person, type Units } from './units.ts';
@@ -25,7 +25,7 @@ const LINGER = 6 * HZ;
 const AXES = 4, PAIR = 2;
 /** Seconds each person ahead takes to get through a crowded gap. */
 const SQUEEZE = 0.4;
-const BREAKERS = new Set(['axeman', 'orc', 'mason', 'troll', 'siegeGiant']);
+const BREAKERS = new Set(['axeman', 'orc', 'mason', 'troll', 'siegeGiant', 'imp', 'chainFiend', 'hellsmith', 'pitLord']);
 
 /** How far along the wall from the gap something stands, or Infinity when it is not part of that wall. */
 export function beside(g: Gap, p: V3, deep = DEEP) {
@@ -92,7 +92,7 @@ export class Widening {
 
   /** What still stands in that wall and can be cut down, with open ground behind it. A second gate comes before anything else. */
   private pieces(u: Person, g: Gap) {
-    const S = this.us.sim, n = S.nav, W = this.W, big = hulk(u.type), out: { b: Body; s: number }[] = [];
+    const S = this.us.sim, n = S.nav, W = this.W, big = brawny(u.type), out: { b: Body; s: number }[] = [];
     for (const b of S.engines.throwing.standing()) {
       if (b.shifted || b.fire > 0.3 || b.kind === 'bridge' || !(isWooden(b) || (big && b.kind === 'stone'))) continue;
       const p = S.pos(b), far = beside(g, p); if (far === Infinity || this.us.ladders.on(p) || foot(S, b) > n.height[Math.max(0, n.cell(p[0] - g.fx, p[2] - g.fz))] + 0.8) continue;

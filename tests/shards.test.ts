@@ -11,7 +11,7 @@ import { Simulation, type Body } from '../src/sim/sim.ts';
 import type { SimEvent } from '../src/sim/tune.ts';
 import { indexOf, newRecording } from '../src/game/recording.ts';
 import { groundUnder, scatter } from '../src/game/view/crumbs.ts';
-import { shardMesh } from '../src/game/view/shardArt.ts';
+import { brokenOff, shardMesh } from '../src/game/view/shardArt.ts';
 import { heft, sizeHeard, soundOf } from '../src/game/sound.ts';
 
 const yard = { ...SCENARIOS.sandbox, impacts: [], groups: [], allowed: KINDS };
@@ -73,4 +73,26 @@ test('small things break with a small high sound, great ones loud and low', () =
   const e = { type: 'fracture', tick: 1, id: 'stone-1', pos: [0, 0, 0], observed: '' } as SimEvent, [bit, plain, great] = [[.3, .25, .25], WHOLE, [1.4, .7, .7]].map(d => soundOf(e, 'stone', undefined, d)!);
   assert.ok(bit[1] < plain[1] && plain[1] < great[1]); assert.ok(bit[2]! > plain[2]! && plain[2]! > great[2]!);
   assert.ok(heft(sizeHeard({ kind: 'log', dims: [.05, 1, .05] })) < heft(sizeHeard({ kind: 'log', dims: [.2, 3, .2] })));
+});
+
+const GREAT: V3 = [3, 1.8, 2];
+test('the crack through a great stone is rough all over, not one fan of long thin splinters', () => {
+  for (const s of shatter({ of: GREAT, cuts: [] }, [.1, .9, 0], 6, 77)) {
+    const { pos, raw } = shardMesh(s); assert.ok(raw.length < 40000, `${raw.length} corners`);
+    for (let i = 0; i < raw.length; i += 3) if (raw[i]) for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) { const l = Math.hypot(...[0, 1, 2].map(c => pos[(i + a) * 3 + c] - pos[(i + b) * 3 + c])); assert.ok(l < .5, `${l} m`); }
+  }
+});
+test('a stone that broke straight across is drawn as large as it is, whichever end broke', () => {
+  for (const cut of [[true, false], [false, true], [true, true]] as [boolean, boolean][]) { const s = brokenOff(GREAT, cut), k = solid(s)!; k.dims.forEach((x, i) => assert.ok(Math.abs(x - GREAT[i]) < 1e-6)); assert.equal(k.sides.filter(f => f.crack >= 0).length, +cut[0] + +cut[1]); assert.equal(brokenOff(GREAT, cut), s); }
+});
+test('a great stone ground to bits leaves more bits, not boulders', () => {
+  const heap = (d: V3) => scatter({ type: 'fracture', tick: 1, id: 'block-1', pos: [0, d[1] / 2, 0], observed: '', crumbs: d } as SimEvent, 0, { x: 0, z: 0 }), most = (d: V3) => Math.max(...heap(d).flatMap(b => b.size));
+  assert.equal(heap([1.4, .7, .7]).length, 30); assert.ok(heap(GREAT).length > 60 && heap([3, 3, 3]).length <= 110); assert.ok(most([3, 3, 3]) < 1.3, `${most([3, 3, 3])}`);
+});
+test('a great stone that cracks in two lies there in two, and does not go on breaking under its own weight; dropped from a height it still bursts', () => {
+  for (const cut of [[3, 3, 3], [3, .5, 3], [1, 3, 1]] as V3[]) {
+    const sim = stage([{ ...stone('stone-1', 0, cut[1] / 2), cut }]), b = sim.body('stone-1')!; assert.deepEqual(b.dims, cut); sim.split(b, [0, cut[1], 0], 'boulder-1', 1.1 * (cut[1] > .6 ? 3200 : 1500), 'Hit'); const n = sim.bodies.filter(q => !q.gone && q.kind === 'stone').length;
+    for (let i = 0; i < 300; i++) sim.step(); assert.equal(sim.bodies.filter(q => !q.gone && q.kind === 'stone').length, n, cut.join());
+  }
+  const sim = stage([{ ...stone('stone-1', 0, 4.5), cut: [3, 3, 3] }]); for (let i = 0; i < 120; i++) sim.step(); assert.ok(sim.body('stone-1')?.gone ?? true, 'it falls three metres');
 });

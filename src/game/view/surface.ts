@@ -141,9 +141,11 @@ if (uIce < .5 && vS.z < .5) {
 if (uIce < .5 && uSort == 0 && vS.x < 2.5) {
 #endif
   // what a season outdoors does: earth splashed up from the ground, rain that has run down the sides, tops bleached and undersides damp
-  float side = abs(vLN.x) > abs(vLN.z) ? vLocal.z : vLocal.x, own = fract(vA.z * 31.7), up = vWN.y, wall = 1. - abs(up);
-  float blot = texture(uN, vLocal * .33 + vA.z).r, run = texture(uN, vec3(side * .62, vLocal.y * .035, vA.z)).r;
-  float splash = smoothstep(.05, -.12, vWY - .1 - .22 * own - .7 * (blot - .5)) * (.35 + .65 * wall), streak = smoothstep(.55, .78, run) * wall;
+  // rain runs along whichever way of the piece stands upright now, and leaves no mark on one that leans
+  vec3 ups = abs(vUp), along = ups.y >= max(ups.x, ups.z) ? vLocal : ups.x > ups.z ? vLocal.yxz : vLocal.xzy, faces = abs(ups.y >= max(ups.x, ups.z) ? vLN : ups.x > ups.z ? vLN.yxz : vLN.xzy);
+  float side = faces.x > faces.z ? along.z : along.x, own = fract(vA.z * 31.7), up = vWN.y, wall = 1. - abs(up);
+  float blot = texture(uN, vLocal * .33 + vA.z).r, run = texture(uN, vec3(side * .62, along.y * .035, vA.z)).r;
+  float splash = smoothstep(.05, -.12, vWY - .1 - .22 * own - .7 * (blot - .5)) * (.35 + .65 * wall), streak = smoothstep(.55, .78, run) * wall * smoothstep(.72, .92, max(ups.y, max(ups.x, ups.z)));
   diffuseColor.rgb *= 1. - .34 * streak - .16 * smoothstep(-.3, -.9, up);
   #ifdef LB_WOOD
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))) * vec3(1.2, 1.2, 1.16), smoothstep(.2, .8, up) * (.3 + .5 * own) * smoothstep(.3, .6, blot));

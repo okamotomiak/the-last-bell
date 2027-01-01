@@ -1,0 +1,6 @@
+.taunt { position: absolute; top: calc(86px + env(safe-area-inset-top)); left: 50%; translate: -50% 0; z-index: 29; display: flex; align-items: center; gap: 12px; width: max-content; max-width: min(92vw, 520px); margin: 0; padding: 8px 18px 8px 8px; border-radius: 8px; background: #f4e7c8; color: #2b2018; box-shadow: 0 0 0 1px #7c2f22, 0 8px 26px rgb(20 14 10 / .45); pointer-events: none; }
+.taunt img { flex: none; border-radius: 6px; } .taunt figcaption, .remark figcaption { font-size: .82rem; font-weight: 700; color: #8c2f20; } .taunt p { margin: 0; font-size: 1.12rem; line-height: 1.25; }
+.remark { display: flex; align-items: center; gap: 10px; margin: 10px 0; } .remark img { flex: none; border-radius: 5px; } .remark > div { flex: 1; min-width: 0; } .remark figcaption { color: inherit; opacity: .8; } .remark p { margin: 0; font-style: italic; line-height: 1.25; }
+@media (max-width: 700px), (max-height: 480px) { .taunt { gap: 9px; padding: 6px 12px 6px 6px; } .taunt img { width: 52px; height: 52px; } .taunt p { font-size: .98rem; } }
+/* An enemy's card waits until their commander has finished: it has the same place. */
+.shell:has(.taunt) .news.raid-card { display: none; }

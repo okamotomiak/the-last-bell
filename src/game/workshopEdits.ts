@@ -37,7 +37,7 @@ import { knots, lengthOf, tidyJoins, wireShift, type Knot } from './ropeEditor.t
 
 type Axis = 0 | 1 | 2;
 const axes = [0, 1, 2] as const;
-import { animal, vessel, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
+import { animal, vessel, liquid, triggers, movingGear, remapGear, cordId, cordIssue, type Fitting, type Gear, type Cord } from '../sim/fittings.ts';
 export type Measure = [label: string, axis: Axis, step: number];
 export function measures(p: Piece): Measure[] {
   if (p.kind === 'wedge' || p.tree || p.kind === 'gate' || p.kind === 'logroll' || p.kind === 'sand') return [];
@@ -290,7 +290,7 @@ function follow(bp: Blueprint, map: Map<string, Piece>, ties: Fastening[], movin
     }
 }
 
-function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false, swing = false): Change {
+function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: boolean, moving: Set<string>, refit = false, swing = false, autoDetach = false): Change {
   const old = new Map(bp.pieces.map((p) => [p.id, p]));
   const map = new Map(pieces.map((p) => [p.id, p]));
   const fit = (id: string, k: V3) => rescale(old.get(id)!, map.get(id)!, k);
@@ -402,11 +402,17 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
       if (issue) return problem(bp, issue, p.id);
     }
   const touching = new Set(contacts(pieces, []).map((s) => pairKey(s.a, s.b)));
+  const detached = new Set<string>();
   for (const f of ties)
     if (
       !f.cable &&
       (!touching.has(pairKey(f.a, f.b)) || (f.b === ground && Math.abs(map.get(f.a)!.y - half(map.get(f.a)!)[1]) > 0.00001))
-    )
+    ) {
+      // Only release joints across the selection boundary when contact is lost.
+      if (autoDetach && moving.has(f.a) !== moving.has(f.b)) {
+        detached.add(f.id);
+        continue;
+      }
       return problem(
         bp,
         f.b === ground
@@ -414,7 +420,8 @@ function constrain(bp: Blueprint, pieces: Piece[], ties: Fastening[], resize: bo
           : 'A joint is holding. Include the attached part or free the joint.',
         f.id,
       );
-  return { bp: { ...bp, pieces, fastenings } };
+    }
+  return { bp: { ...bp, pieces, fastenings: detached.size ? fastenings.filter(f => !detached.has(f.id)) : fastenings } };
 }
 
 /** Try the plain edit first. If something holds it back or a rope has to grow, take the attached parts along. */
@@ -449,11 +456,11 @@ function limited(bp: Blueprint, at: (t: number) => Change): Change {
   }
   return { ...stop, bp: low < 0.0001 ? bp : best };
 }
-export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
+export function shiftParts(bp: Blueprint, ids: string[], delta: V3, autoDetach = false): Change {
   if (!ids.length || len(delta) < 0.000001) return { bp };
   const moving = new Set(ids);
   // A hand never drags dead level. What is footed in the ground slides along it; only a straight lift is refused.
-  if ((delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
+  if (!autoDetach && (delta[0] || delta[2]) && bp.fastenings.some((f) => !f.cable && f.b === ground && moving.has(f.a))) delta = [delta[0], 0, delta[2]];
   return limited(bp, (t) =>
     constrain(
       bp,
@@ -461,6 +468,7 @@ export function shiftParts(bp: Blueprint, ids: string[], delta: V3): Change {
       bp.fastenings,
       false,
       moving,
+      false, false, autoDetach,
     ),
   );
 }
@@ -605,6 +613,13 @@ export function scaleParts(bp: Blueprint, ids: string[], along: V3[] | undefined
     result = { bp: next.bp, reason: next.reason ?? result.reason, limit: next.limit ?? result.limit };
   }
   return result;
+}
+export function orientCask(bp: Blueprint, p: Piece, sideways: boolean): Change {
+  if (!liquid(p.gear?.kind) || !canTilt(p)) return problem(bp, 'Select a movable cask.', p.id);
+  const next = { ...p, roll: sideways ? 90 : 0, pitch: 0 };
+  // Keep the bottom at the same height on a raised shelf as well as on the ground.
+  next.y = round(p.y - half(p)[1] + half(next)[1]);
+  return turnPart(bp, next);
 }
 function reseat(bp: Blueprint, p: Piece, next: Piece): Change {
   const axle = bp.fastenings.find(f => f.hinge && (f.a === p.id || f.b === p.id));
@@ -800,7 +815,7 @@ export function pasteParts(bp: Blueprint, clip: PartClipboard, side = false, yar
 }
 
 export function configureGear(bp: Blueprint, p: Piece, gear?: Gear): Blueprint | string {
-  if (gear && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
+  if (gear && !liquid(gear.kind) && tilted(p)) return 'Set Tilt and Lean to 0° before fitting a track.';
   const { spikes, ...bare } = p;
   const next: Piece = { ...bare, gear, ...(!gear && spikes && { spikes }) },
     pieces = bp.pieces.map((q) => (q.id === p.id ? next : q));

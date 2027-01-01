@@ -1,4 +1,5 @@
-import { attack, stay } from './chase.ts';
+import { bedScale, stoneImpact, wallStone } from './stoneBreach.ts';
+import { attack, hurry, stay } from './chase.ts';
 import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
 import { ruinMass, ruinOf } from './ruins.ts';
@@ -22,7 +23,7 @@ import { outcome } from './campaign.ts';
 // The physical world: bodies, joints, damage, gates, water, frames and the verdict.
 // People live in units.ts, siege engines in engines.ts, traps in traps.ts, flames in fire.ts. They all work through this class.
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
+import { ARCH, CALM, MOAT, dugOf, waterOf, SPEC, wheels, cableError, wireError, cleanRig, contacts, usesEdgeFoot, groundSeat, obb, aabbHalf, sizeOf, shapeOfPart, riseShare, ROOF, HIGHEST, gable, groundUnder, cost, rimBoxes, inRect, trapCapacity, isTrap, isWreck, label, pieceLabel, pieceQ, treads, type Blueprint, type Fastening, type FastenKind, type Kind, type Piece, type Q4, type Rect, type RigMotion, type Rubble, type Scenario, type Unit, type V3, type Weather } from './model.ts';
 import { ZUP, add, mul, arr, axisQ, ballistic, dist, dot, hash, qa, qinv, qmul, qo, rot, sub, v, len, yawQ } from './math.ts';
 import { Fortress } from './fortress.ts';
 import { permanent } from './masonry.ts';
@@ -88,7 +89,7 @@ interface Retainer {
   tension: number;
   supports: { body: Body; local: V3; pivot: V3 }[];
 }
-export interface Link { stops?: Fastening['stops']; bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
+export interface Link { /** Work done loosening a binding or a mortar footing without a face bond. */ pried?: number; stops?: Fastening['stops']; bond?: Bond; hinge?: true; pivot?: true; retainer?: Retainer; cable?: Cable; id: string; a: Body | null; b: Body; pa: V3; pb: V3; fa: Q4; fb: Q4; k: number; limit: number; joint?: Joint; over: number; kind: FastenKind | 'frame' | 'hook' }
 interface Mover { b: Body; kind: 'gate' | 'bridge'; open: number; want: number; p: V3; q: Q4; hinge: V3 }
 export interface MakeOptions {
   animal?: BodyMeta['animal'];
@@ -102,6 +103,10 @@ export interface Survey { supply?: Supply; study?: Observations; held?:string[];
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** A whole roof, not what is left of one. */
 export const isRoof = (b: Pick<Body, 'type' | 'parent'>) => b.type === 'roof' && !b.parent;
+/** A very heavy stone that comes down slower than this, in m/s, does not break by it: about a drop of five centimetres. */
+const EASY = 1;
+/** The stone a piece came from: its name without the letters its breaks added. */
+const kin = (id: string) => id.replace(/(\d)[a-z]+$/, '$1');
 /** The blow that breaks a roof, N s, under wet hides and under slate. */
 const ROOF_HOLDS = { hides: 400, slate: 800 };
 /** The pegs in the floor of a hoarding: N per m of slack, N per m/s, and the most they push with, N. */
@@ -134,7 +139,7 @@ export class Simulation {
   /** Standing orders, changed only through command(). */
   orders = { target: null as string | null, stance: 'hold' as 'hold' | 'back', sally: false, fire: false, holdFire: false };
   private script: { tick: number; cmd: Command }[]; private movers: Mover[] = [];
-  private eq: RAPIER.EventQueue; private ground: RB; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
+  private eq: RAPIER.EventQueue; private ground: RB; /** Building goes past the back of the yard, into the cliff. */ rear = false; private byCol = new Map<number, Body>(); private byId = new Map<string, Body>(); private hook!: Link | null;
   bellReachedAt = -1;
   private out = this.blank(); private breaks: (() => void)[] = []; private damaged = false; private telling: SimEvent[] = []; private forceFrame = false; private nImpact = 0; private clearSince = -1;
   navChangedAt = 0;
@@ -153,9 +158,9 @@ export class Simulation {
     const fixed = (c: V3, h: V3, body: RB) => this.w.createCollider(R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(fr), body);
     const y = s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, moats = s.moats ?? [];
     this.moats.ground(this.cut(moats));
-    // Where walls may run into the bank the rock starts behind them. units.ts keeps people inside the yard there.
-    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1);
-    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, y.z0 - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
+    // Where walls may run into the bank the rock starts behind them. At the back it only moves for a castle that goes that far, or a village that still may. units.ts keeps people inside the yard there.
+    const left = Math.min(y.x0, s.build.x0), right = Math.max(y.x1, s.build.x1), deep = this.rear = s.build.z0 < y.z0 && (!!s.village || [...bp.pieces.map(p => p.z - aabbHalf(obb(p))[2]), ...(bp.rubble ?? []).map(r => r.p[2] - Math.max(...r.dims) / 2)].some(z => z < y.z0)), back = deep ? s.build.z0 : y.z0;
+    for (const [c, h] of [[[left - 0.5, 3, cz], [0.5, 4, hz + 1]], [[right + 0.5, 3, cz], [0.5, 4, hz + 1]], [[cx, 3, back - 0.5], [Math.max(hx, right - cx, cx - left) + 1, 4, 0.5]]] as [V3, V3][]) fixed(c, h, rock);
     this.nav = new Nav(y, moats, MOAT.depth, s.terrain.filter(t => t.as === 'hill'));
     const I: [V3, V3, V3] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
     const crag = (c: V3, h: V3, as?: string) => ({ c, h, ax: I, id: 'rock', moving: false, fixed: true, step: as === 'step' });
@@ -316,6 +321,7 @@ export class Simulation {
     else if (cmd.type === 'blast' || cmd.type === 'attack' || cmd.type === 'move') {
       const { then, ...plain } = cmd.type === 'blast' ? cmd : { ...cmd, ids: this.takes(cmd.ids) }; if (!then || !this.lines.add(plain.ids, { ...plain, then } as Leg)) { this.lines.off(plain.ids, plain as Leg); this.send(plain as Leg); } this.forceFrame = true;
     }
+    else if (cmd.type === 'run') { const got = hurry(this.units, this.takes(cmd.ids)); if (typeof got === 'string') this.emit('noway', 'bell', got, at); else { this.lines.hurry(got.ids, got.run); say(got.said); } this.forceFrame = true; }
     else if (cmd.type === 'stay') { const ids = this.takes(cmd.ids), said = stay(this.units, ids, !!cmd.hold); this.lines.off(ids); if (said) say(said); this.forceFrame = true; }
     else if (cmd.type === 'stance') { this.lines.off(); o.stance = cmd.stance; for (const u of this.units.home) u.mem.sent = u.mem.run = 0, u.mem.attack = null; say(cmd.stance === 'back' ? 'Order: fall back to the bell' : 'Order: hold your posts'); }
     else if (cmd.type === 'sally') { o.sally = cmd.on; say(cmd.on ? 'Order: sally out' : 'Order: return from the sally'); }
@@ -770,7 +776,8 @@ export class Simulation {
     }
     // Bounded ball joints turn about the first part's local axes, even
     // when the whole plan has been rotated for placement in the yard.
-    if (stops && 'axes' in stops && !stops.free) frame = qB;
+    // A lying log is stored on its end, so its own axes are those before that turn.
+    if (stops && 'axes' in stops && !stops.free) frame = b.kind === 'log' && b.type !== 'post' ? qmul(qB, qinv(ZUP)) : qB;
     if (frame) {
       l.fa = qmul(l.fa, frame);
       l.fb = qmul(l.fb, frame);
@@ -869,7 +876,7 @@ export class Simulation {
     const j = this.w.createImpulseJoint(joint, l.a ? l.a.rb : this.ground, l.b.rb, true);
     // Rapier 0.21 hands ball joints back under the wrong wrapper class, so motors are set on the raw joint set.
     const raw = (j as unknown as { rawSet: RawJoints }).rawSet;
-    j.setLocalFrame1(v(l.pa), qo(l.fa)); j.setLocalFrame2(v(l.pb), qo(l.fb)); j.setContactsEnabled(!!l.pivot);
+    j.setLocalFrame1(v(l.pa), qo(l.fa)); j.setLocalFrame2(v(l.pb), qo(l.fb)); j.setContactsEnabled(!!l.pivot && !l.a); /* like a hinge, a swivel turns clear of the part that holds it: resting on it, an arm would pry itself off instead of swinging */
     axes?.forEach((angle, i) => {
       const limit = angle * Math.PI / 180;
       if (angle > 0 && angle < 180) raw.jointSetLimits(j.handle, 3 + i, -limit, limit);
@@ -1173,11 +1180,13 @@ export class Simulation {
       // a ball has no long side to snap across, so it holds by its whole section
       const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : this.stoneHolds(b) * (f?.by.startsWith('boulder') && shatters(this, b) ? SHOT : 1)) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       if (isRoof(b)) { this.batter(b, weak); continue; }
-      const J = f ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
+      // A very heavy stone may settle, by a few centimetres, on the ground or among the pieces it broke into, without going to bits under its own weight.
+      const gentle = b.kind === 'stone' ? b.rb.mass() * EASY : 0, settles = !!f && gentle > this.stoneHolds(b) && (f.by === 'ground' || !!b.parent && kin(f.by) === kin(b.id)) && f.J * f.perp < gentle;
+      const J = f && !settles ? f.J * f.perp : 0; b.load = Math.max(b.load, J / lim, b.crush / crushLim); b.sustain = b.crush > crushLim ? b.sustain + 1 : 0;
       if (this.tick < 20) continue;
-      if (!wood && f && f.J > T.mortarShock * T.fastenStrength) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
+      if (!wood && f && f.J > T.mortarShock * T.fastenStrength * bedScale(b)) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
-      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.min(0.9, b.wear + (J / lim) * 0.12); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
+      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.max(b.wear, Math.min(0.9, b.wear + (J / lim) * 0.12)); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (this.split(b, at, by, F, why)) return; if (b.parent) b.sustain = -3 * HZ; /* a piece too small to break holds on, and is asked again later, not every tick */ else this.crumble(b, why, by); }); }
     }
   }
@@ -1262,6 +1271,8 @@ export class Simulation {
   /** Adds wear from chopping, burning or blows. Breaks the body when nothing is left. Returns true when it broke. */
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
     if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount);
+    // Repeated fractional cuts can leave an exact final hit a few ulps short.
+    if ((b.kind === 'log' || wallStone(b)) && b.wear > 1 - 1e-12) b.wear = 1;
     if (this.study && b.wear > was && !this.result) {
       const attacker = this.units.find(by);
       if (attacker?.side === 'raid') credit(this.study,attacker.type as RaidKind,(b.wear-was)*6,attacker.x);
@@ -1370,7 +1381,11 @@ export class Simulation {
     return true;
   }
   /** The blow that breaks a stone, before it was worn. */
-  private stoneHolds(b: Body) { const T = this.T; return (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength; }
+  private stoneHolds(b: Body) {
+    const T = this.T;
+    if (wallStone(b) && !b.parent) return stoneImpact(b, T) * T.stoneStrength;
+    return (b.round && !b.parent ? T.splitBlock * (b.dims[0] / 0.6) ** 2 : b.dims[1] > 0.6 || b.kind === 'wedge' ? T.splitBlock : T.splitStone) * T.stoneStrength;
+  }
   name(b: Body) { return label(b.id); }
   /** Takes a stone out that is about to be replaced by its pieces, and returns the joints that go over to them. */
   takeApart(b: Body, mine: Link[], by: string, power: number): Link[] {
@@ -1559,8 +1574,8 @@ export class Simulation {
     }
     n.crowd.fill(0);
     for (const r of this.units.list) { if (r.b.gone || r.state === 'down') continue; const p = r.b.rb.translation(), c = n.cell(p.x, p.z); if (c < 0) continue; for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) { const m = c + dj * n.w + di; if (m >= 0 && m < n.n) n.crowd[m] += 0.35; } }
-    const first = !n.giants && this.units.list.some(u => hulk(u.type)); if (first) n.giants = true;
-    const vast = !n.colossi && this.units.list.some(colossal); if (vast) n.colossi = true;
+    const first = !n.giants && this.units.list.some(u => hulk(u.type) || u.type === 'pitLord'); if (first) n.giants = true;
+    const vast = !n.colossi && this.units.list.some(u => colossal(u) || u.type === 'infernalGolem'); if (vast) n.colossi = true;
     const claws = !n.tall && this.units.list.some(u => u.type === 'zombear'); if (claws) n.tall = true; // it hunts under decks and on them
     if (n.rebuild(solids, this.tick) || first || vast || claws) this.navChangedAt = this.tick;
   }
@@ -1572,7 +1587,7 @@ export class Simulation {
     const done = (won: boolean, reason: string, id = 'bell') => {
       if (won && s.must) { const m = this.met(s.must); if (!m.got) { won = false; reason = shortOf(s.must, m.now); } }
       const frameIntact = !this.damaged; this.result = { won, reason, tick: this.tick, frameIntact, stars: won && s.objective && !s.convoy ? 1 + (cost(this.bp) <= s.thrift ? 1 : 0) + (this.met(s.goal, frameIntact).got ? 1 : 0) : 0 };
-      this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); this.forceFrame = true;
+      this.emit(won ? 'win' : 'lose', id, reason, this.pos(this.bell)); if (won) this.units.honours(); this.forceFrame = true;
     };
     if (s.objective) {
       const cap = this.units.capturedBy(); if (cap) { this.emit('captured', cap.id, `${label(cap.id)} captured the bell`, this.pos(cap)); return done(false, `${label(cap.id)} captured the bell`, cap.id); }
@@ -1677,6 +1692,8 @@ export class Simulation {
       xf[o + 7] = c(Math.min(1, b.busy ?? b.load) * QS); xf[o + 8] = (b.kind === 'unit' ? Math.round : c)((own ? b.fire : b.fire > 0.02 && b.kind !== 'unit' ? b.aux + (b.kind === 'engine' ? 2 * Math.ceil(b.fire * 4) : 2) : b.aux) * QS * (b.kind === 'unit' ? 0.5 : 1)); xf[o + 9] = c((own || isRigid(b) || b.kind === 'building' ? 1 - b.wear : b.hp) * QS + (b.lost ?? 0) * LOST);
     }
     this.last = { tick: this.tick, n, xf };
+    for (const e of this.engines.list) if (e.traverse !== undefined && !e.b.gone)
+      (this.last.traverse ??= {})[e.b.slot] = e.traverse;
     for(const b of this.bodies)if(!b.gone&&b.timber) {
       const t=b.timber;
       (this.last.bends??={})[b.slot]=[...t.bend,t.crack];

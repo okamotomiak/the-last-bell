@@ -36,7 +36,7 @@ const CLEAR = 5.2, WAIT = 10, PASSES = 4.6;
 /** The last leap at it starts from no farther than this from where he strikes, and he may hit it this fast. Then the ticks he takes to get over an edge, how fast he goes round its body to the neck and up a wall, in metres a second, and what his legs give him as he kicks himself off. */
 const /** the highest breast wall along an edge that he climbs on to, and the ticks it takes him */ BREAST = 1.5, MOUNT = 34, BRINK = .55, LAST = 4.2, HITS = 13, OVER = 34, BOOTS = 14, ROUNDS = 3.2, UP = 3.6, KICK = { up: 2.3, out: 4.2 };
 
-const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern']);
+const HUGE: ReadonlySet<string> = new Set(['troll', 'siegeGiant', 'golem', 'dornak', 'zombear', 'wyvern', 'pitLord', 'infernalGolem']);
 export const isHuge = (o: { type?: string }) => !!o.type && HUGE.has(o.type);
 export const strikeDistance = (us: Units, u: Person, o: Person, from?: V3) =>
   Math.hypot(o.x - (from?.[0] ?? u.x), us.feet(o) + (o.hh + o.r) * 1.96 - (from?.[1] ?? u.y), o.z - (from?.[2] ?? u.z));
@@ -118,8 +118,9 @@ function smash(us: Units, u: Person, o: Person) {
   const S = us.sim, m = u.mem, at = weakness(us, o), dir: V3 = [at[0] - u.x, -.8, at[2] - u.z], how = `Smashed by ${label(u.id)}'s axes`;
   if (swatted(us, u, o)) return thrown(us, u, o, 'Swatted out of the air', 3.6);
   S.emit('slam', u.id, `${label(u.id)} smashed into ${us.name(o)}`, at, { power: .42, other: o.id }); m.struck = Number(m.struck ?? 0) + 1;
-  if (o.type === 'golem') us.batter(o, WRECK.harm, u.id, how, 'blow', at, dir, WRECK.force, `${u.id}/${m.struck}`);
-  else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, WRECK.harm, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
+  const edged = u.equipment === 'vanguard', damage = edged ? 4 : WRECK.harm;
+  if (o.type === 'golem') us.batter(o, damage, u.id, how, 'blow', at, dir, WRECK.force * (edged ? 1.35 : 1), `${u.id}/${m.struck}`);
+  else { const limb = S.rand(S.tick, u.i + 223); us.hurt(o, damage, u.id, how, 'blow', limb < WRECK.limb ? LIMBS[Math.floor(limb / WRECK.limb * 4)] : undefined, dir, false, WRECK.force); if (o.hp > 0) us.push(o, dir, 2.4, u.id); }
 }
 
 /** Clear of the edge he leaves with his heels as well, or he would come down on it again. */

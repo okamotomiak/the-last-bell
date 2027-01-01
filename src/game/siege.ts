@@ -12,7 +12,7 @@ import { MACHINE_COST } from '../sim/armies.ts';
 import { comingWith, handsOf, heightOf, isTower, LOWEST, towerBuild } from '../sim/belfry.ts';
 import { LOCATIONS, siteOf, type Location } from './sandboxMaps.ts';
 export { LOCATIONS, locationName, type Location } from './sandboxMaps.ts';
-import { FIGHTERS, sandboxPrice } from '../sim/roster.ts';
+import { FIGHTERS, INFERNAL, sandboxPrice } from '../sim/roster.ts';
 import { cost, habit, lockedCastle, UNIT_SPEC, raidBodies, GARRISON, type Fighter } from '../sim/model.ts';
 import { bellOn, readRocks } from './ground.ts';
 import { raiderCamp, shoulders } from '../sim/layout.ts';
@@ -85,7 +85,7 @@ function siegeField(large: boolean) {
   const front = large ? 7 : base.build.z1;
   const camp = raiderCamp(front, large ? 11 : base.entry.x1);
   const yard = { ...(large ? { x0: -14, x1: 14, z0: -11 } : base.yard), z1: camp.entry.z1 };
-  return { yard, build: large ? banked(yard, -6, front) : base.build, ...camp };
+  return { yard, build: large ? banked(yard, front) : base.build, ...camp };
 }
 const SMALL = siegeField(false), BIG = siegeField(true);
 /** The yard and entry strip rocks must fit in. */
@@ -178,6 +178,10 @@ export const bareSiege = (x: Siege): Siege => readSiege({ ...x, people: Object.f
 const skyOf = (at?: Location) => siteOf(at)?.weather ?? SIEGE0.weather;
 /** The same siege somewhere else. The light and rain change with the place, unless the player has set their own. The wind stays, because it moves arrows. */
 export function moveTo(x: Siege, location: Location): Siege {
+  if (location === 'infernal') return readSiege({
+    location, people: Object.fromEntries(INFERNAL.map(kind => [kind, 1])),
+    waves: 1, engines: [], bell: true, duration: 90, weather: SIEGE0.weather,
+  });
   const was = skyOf(x.location), now = skyOf(location), w = x.weather;
   return readSiege({ ...x, location, weather: w.sky === was.sky && w.rain === was.rain ? { ...w, sky: now.sky, rain: now.rain } : w });
 }
@@ -247,9 +251,9 @@ export function readDesign(raw: unknown, siege: Siege, journey?: Journey): Desig
   if (all && lost === all) throw new Error('Nothing in it fits this yard any more');
   return { sid: home, bp, siege: own, note: `${gone ? `${RETIRED[b.scenario]} is now part of The Last Bell, so this castle opened in the sandbox.` : 'This castle was made for an earlier version of the yard.'}${lost ? ` ${lost} ${lost === 1 ? 'piece' : 'pieces'} no longer fit and stayed behind.` : ''}` };
 }
-export const GROUPS: { name: 'Structure' | 'Bracing' | 'Access' | 'Defenses'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
-  { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'roof', 'watchtower'] },
-  { name: 'Bracing', icon: 'brace', kinds: ['brace'] },
-  { name: 'Access', icon: 'gate', kinds: ['plank', 'steps', 'stairs', 'gate', 'bridge'] },
-  { name: 'Defenses', icon: 'ballista', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'hoarding', 'ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'moat', 'snare', 'oil', 'logroll', 'sand'] },
+export const GROUPS: { name: 'Structure' | 'Access' | 'Defenses' | 'Engines & Traps'; icon: string; kinds: (Kind | Build | 'arch')[] }[] = [
+  { name: 'Structure', icon: 'stone', kinds: ['platform', 'post', 'beam', 'brace', 'timberWall', 'stone', 'block', 'arch', 'wedge', 'roof', 'watchtower'] },
+  { name: 'Access', icon: 'gate', kinds: ['plank', 'stairs', 'gate', 'bridge'] },
+  { name: 'Defenses', icon: 'merlon', kinds: ['merlon', 'woodCrenels', 'stoneCrenels', 'hoarding', 'moat'] },
+  { name: 'Engines & Traps', icon: 'ballista', kinds: ['ballista', 'mangonel', 'volley', 'rocks', 'caltrops', 'pit', 'snare', 'oil', 'logroll', 'sand'] },
 ];
