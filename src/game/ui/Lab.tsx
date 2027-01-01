@@ -2,7 +2,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { defenderCount, UNIT_SPEC, type Fighter } from '../../sim/model.ts';
 import { heightOf, isTower, LOWEST, TALLEST, towerBuild } from '../../sim/belfry.ts';
-import { COMPANIES } from '../../sim/roster.ts';
+import { COMPANIES, INFERNAL } from '../../sim/roster.ts';
 import { pickTool } from '../actions.ts';
 import { isUnitTool } from '../editing.ts';
 import { DIALS, PRESETS, compareRuns } from '../../sim/simulator.ts';
@@ -90,16 +90,20 @@ function LocationPicker({ current, choose }: { current: Location; choose: (id: L
     </div>}
   </div>;
 }
+const hostGroup = COMPANIES.findIndex(c => c.kinds === INFERNAL);
 export function SiegeEditor({ sky = true }: { sky?: boolean }) {
   const { siege: x, setSiege: put, editGround, setLocation, clearMap, set } = usePick('siege', 'setSiege', 'editGround', 'setLocation', 'clearMap', 'set'), n = headcount(x), room = LIMIT.people - n, w = x.weather, st = x.stones, stone = (p: Partial<NonNullable<Siege['stones']>>) => put({ stones: { ...st!, ...p } });
   const { bp, tool } = usePick('bp','tool');
-  const [team,setTeam] = useState(0), [groups,setGroups] = useState([1,0]);
+  const [team,setTeam] = useState(0), [groups,setGroups] = useState([x.location === 'infernal' ? hostGroup : 1, 0]);
   const castle = siteOf(x.location)?.field.fixed;
   const defending = team===1, company = groups[team];
   const count = (t:Fighter) => defending ? bp.units.filter(u=>u.kind===t).length : x.people[t];
   return (
     <>
-      <LocationPicker current={x.location ?? 'yard'} choose={setLocation} />
+      <LocationPicker current={x.location ?? 'yard'} choose={location => {
+        if (location === 'infernal') setGroups(prev => [hostGroup, prev[1]]);
+        void setLocation(location);
+      }} />
       <div className="map-tools"><button type="button" className="btn" onClick={() => set({ dialog: 'drafts' })} title="Save this map, or load one you saved">Save or load</button><button type="button" className="btn" onClick={clearMap} title={x.location ? 'Remove all defenses, soldiers and engines. Keep the terrain.' : 'Remove the castle, every soldier on both sides, the engines, rocks and moat'}>Clear map</button></div>
       <div className="sandbox-roster">
         <Seg label="Team" value={team} of={[[0,<><span className="team-diamond" aria-hidden="true"/> Attackers</>],[1,<><span className="team-circle" aria-hidden="true"/> Defenders</>]]} go={next => {
@@ -121,6 +125,11 @@ export function SiegeEditor({ sky = true }: { sky?: boolean }) {
             </button>;
           })}
         </div>
+        {!defending && company === hostGroup && x.location !== 'infernal' &&
+          <button type="button" className="btn wide" onClick={() => setLocation('infernal')}
+            title="Open the Infernal Host map with all ten attackers and a garrison. Undo returns to your yard.">
+            <UnitIcon n="pitLord" size={26}/>Load example battle
+          </button>}
         {COMPANIES[company].kinds.map(t=>{
           const a=RAIDERS[t], spec=UNIT_SPEC[t];
           const badge=<UnitIcon n={t} size={26} />;

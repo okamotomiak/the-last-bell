@@ -8,7 +8,8 @@ import { towerBuild, isTower, storeysFor, tallFor } from './belfry.ts';
 import { ENGINE_LIMIT, LAST_WAVE, SURVIVAL_WAVE_LIMIT, RaidBudget, crewFor, arrives, creatures, horde as fielded, guests, joining, newcomers, specialists, dornaksIn, TROOP_COST, waveBudget, readArmy, type Army } from './armies.ts';
 import { ALONE } from './dornak.ts';
 import { hash } from './math.ts';
-import { DORNAK_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, pieceLabel, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
+import { INFERNAL, FOLK, isInfernalKind, type InfernalKind } from './roster.ts';
+import { DORNAK_RIDERS, INFERNAL_RIDERS, cableError, fasteningKey, fasteningMembers, suspensionError, priceShare, riseShare, trapCapacity, fasteningCost, pieceCost, pieceLabel, POST_HEIGHTS, postShare, FASTEN_COST, KINDS, SPEC, UNIT_KINDS, UNIT_SPEC, cost, isStone, parseBlueprint, placementError, pruneFastenings,
   backOf, habit, type Blueprint, type EngineSpec, type Fastening, type Group, type Piece, type RaiderType, type Rubble, type Scenario, type Unit, type V3, type Weather, GARRISON, rolls } from './model.ts';
 import { readScars } from './wounds.ts';
 import { cleanRounds, type Quiver } from './ammunition.ts';
@@ -58,7 +59,7 @@ function studied(was: Rival | undefined, events: SimEvent[], tick: number, rigs:
   const most = (Object.keys(by) as (keyof typeof by)[]).reduce((a, b) => by[b] > by[a] ? b : a);
   return { n, ...(Math.max(left, right) >= 3 && Math.max(left, right) > 1.4 * Math.min(left, right) && { side: left > right ? 'left' as const : 'right' as const }), ...(downs.length && { by: most }) };
 }
-const RAIDER = /^(dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|blackKnight|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-/;
+const RAIDER = new RegExp(`^(${INFERNAL.join('|')}|dornak|footman|axeman|shield|ladder|ladderman|bowman|captain|blackKnight|crew|golem|troll|warg|orc|orcbow|sapper|stealthGrappler|mountedArcher|batSwarm|powderGoblin|siegeGiant|necromancer|harpy|wyvern)-`);
 
 /** Wave 1 starts at 1×. Only the holding reward compounds, through wave 20. */
 function pay(d: Difficulty, wave: number, down: number, wrecked: number, legacyRate?: 1 | 1.4) {
@@ -221,6 +222,25 @@ export function lodging(s: SurvivalState): { room: number; more: number | null }
   return room >= most ? { room: most, more: null } : { room, more: Math.ceil(24 - (worth % 24)) };
 }
 export const shelter = (s: SurvivalState) => lodging(s).room;
+const HOST_WARNING: Record<InfernalKind, string> = {
+  imp: 'Imps can chop through posts. Guard the path to the bell.',
+  hellhound: 'Hellhounds sit for a heartbeat before they pounce.',
+  cinderborn: 'Shoot the Cinderborn before its fuse burns down beside your wall.',
+  chainFiend: 'A Chain Fiend can pull a guard out of line. Keep a second rank ready.',
+  gargoyle: 'Gargoyles fly over walls to dive at archers.',
+  succubus: 'A Succubus can interrupt a fighter’s attacks. Keep someone close.',
+  hellsmith: 'Hellsmiths break walls with their hammers. Catch them in traps.',
+  infernalGolem: 'A Golem throws three Imps at your platforms. Break the belfry or build a roof.',
+  soulReaper: 'The Soul Reaper heals as fighters fall nearby. Shoot it first.',
+  pitLord: 'The Pit Lord inspires his allies. Aim your siege engines at him.',
+};
+function hostWarning(wave: number, ranks: Partial<Record<RaiderType, number>>) {
+  if (wave === LAST_WAVE) return 'The whole Infernal Host marches with the Pit Lord. Hold this wave to win the siege.';
+  const fresh = newcomers('infernal', wave, false)[0];
+  if (isInfernalKind(fresh)) return HOST_WARNING[fresh];
+  const threat = INFERNAL.findLast(k => ranks[k]);
+  return HOST_WARNING[threat ?? 'imp'];
+}
 export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & { groups: Group[] } {
   const w = waves[s.wave - 1] ?? endless(s.seed, s.wave);
   const army = s.army ?? 'classic';
@@ -229,8 +249,9 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   const horde = beasts?.people, engines = deployment((raid ?? beasts!).engines, s, w.weather?.rain);
   // Give the slower trolls a head start. Stagger the ranks so they
   // converge at the defence instead of arriving as separate waves.
+  const lead = (type: string) => type === 'golem' || type === 'infernalGolem' ? 2 : type === 'troll' || type === 'pitLord' ? 1 : 0;
   const groups: Group[] = horde ? Object.entries(horde)
-    .sort(([a], [b]) => (Number(b === 'troll') + 2 * Number(b === 'golem')) - (Number(a === 'troll') + 2 * Number(a === 'golem')))
+    .sort(([a], [b]) => lead(b) - lead(a))
     .map(([type, count], i) => ({ type: type as RaiderType, count, t: i * .65 }))
     : groupsFor(raid!.people);
   // Fast ones and the answer to the last raid go round the side that held worse, or that has less on it.
@@ -238,7 +259,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
   if (army !== 'zombies') for (const g of groups) {
     if (g.type === 'captain' && s.rival) g.nameId = 'captain-' + s.rival.n;
     if (s.rival?.by === 'traps' && g.type !== 'footman' && g.type !== 'dornak') g.t += 5;
-    if (side && (s.rival?.by && g.type === counter(s.rival.by, army) || (g.type === 'warg' || g.type === 'mountedArcher' || g.type === 'stealthGrappler') && styleOf(s.seed, chief(army, s.intel, s.rival)) === 'rider')) g.from = side;
+    if (side && (s.rival?.by && g.type === counter(s.rival.by, army) || (g.type === 'hellhound' || g.type === 'warg' || g.type === 'mountedArcher' || g.type === 'stealthGrappler') && styleOf(s.seed, chief(army, s.intel, s.rival)) === 'rider')) g.from = side;
   }
   if (s.intel && army === 'zombies') {
     // Split only the walking dead. A flanking order never converts a bear.
@@ -256,7 +277,7 @@ export function survivalScenario(s: SurvivalState): Omit<Scenario, 'groups'> & {
     groups.unshift(...loud.map(([type, count], i): Group => ({ type, count, t: i, from: show })), ...groups.splice(0).filter(g => g.count > 0));
   }
   const refused = shunned({ army, seed: s.seed, chief: chief(army, s.intel, s.rival), intel: s.intel });
-  return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: s.wave === LAST_WAVE && army !== 'zombies' ? army === 'classic' ? w.warning : 'A golem, a siege giant and a wyvern come at once, with everyone you have met before them. Hold this one and the siege is won.' : raid?.people.dornak
+  return { ...(show && { feint: { t: FEINT.wait, side: show } }), ...(refused.length && { refused: refused.map(({ x, z }) => ({ x, z })) }), ...(s.calls && { calls: { ...s.calls } }), supply:{credits:s.credits,rounds:cleanRounds(s.rounds),spent:0}, id: 'survival', version: 1, name: 'Survival', lesson: 'Wave ' + s.wave, brief: army === 'infernal' ? hostWarning(s.wave, horde!) : s.wave === LAST_WAVE && army !== 'zombies' ? army === 'classic' ? w.warning : 'A golem, a siege giant and a wyvern come at once, with everyone you have met before them. Hold this one and the siege is won.' : raid?.people.dornak
       ? (raid.people.dornak === 1 ? 'A Dornak carries three bowmen.' : 'Two Dornaks carry three bowmen each.') + ' Aim siege engines at the mount or bring down its riders to send it home.'
       : army === 'zombies' ? horde?.zombear ? 'Zombie bears climb walls, swim moats slowly and hunt the nearest person. Protect your archers.' : 'The dead heap up against your wall and climb over each other. Break the heap at its foot.' :
       army === 'fantasy' ? horde?.golem ? horde.golem > 1 ? `Forest golems and trolls are advancing. Save your heavy weapons for the giants.` : 'A forest golem is coming for the wall. Arrows glance off it. Aim every siege engine at it.' : horde?.troll ? 'Trolls sweep whole ranks aside. Spread out and watch for leaping wargs.' : horde?.warg ? 'Fast wargs can jump low walls. Keep a guard back for the orcs and footmen.' : horde?.orc ? 'Orcs take more blows than footmen. Meet them from behind a wall.' : w.warning : !s.scouted || lesson(s.wave) ? w.warning : 'The raiders choose their own order of battle now.', secret: true, seed: s.seed,
@@ -276,8 +297,13 @@ export function preview(s: SurvivalState) {
     const hands = e.type === 'bastion' ? 'siegeGiant' : 'crew member'; counts.set(hands, (counts.get(hands) ?? 0) + e.crew!);
     if (e.type === 'bastion') counts.set('orc archer', (counts.get('orc archer') ?? 0) + GARRISON);
   }
+  if (counts.has('infernalGolem')) counts.set('Imp rider', INFERNAL_RIDERS * counts.get('infernalGolem')!);
   if (counts.has('dornak')) counts.set('rider', DORNAK_RIDERS * counts.get('dornak')!);
   const list = Array.from(counts, ([type, n]) => {
+    if (isInfernalKind(type)) {
+      const name = FOLK[type].name;
+      return n + ' ' + (n === 1 || type === 'cinderborn' ? name : type === 'succubus' ? 'Succubi' : name + 's');
+    }
     const name = names[type] ?? type;
     return n + ' ' + (n === 1 ? name : name.endsWith('man') ? name.slice(0, -3) + 'men' : name + 's');
   });

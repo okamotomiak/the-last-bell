@@ -15,7 +15,7 @@ export const GRAB = 84, GRIPS = .42, SMASH = 104, POUND = 78;
 const SEES = 13, LONG = [1.3, 5], HEAVY = 480;
 export const armed = (u: Person) => u.type === 'siegeGiant' && !!u.mem.armed;
 /** How far his blows reach a wall: from how far off he stands to how high up, and where he likes to stand. Others get what suits an axe. */
-export const reach = (u: Person) => u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
+export const reach = (u: Person) => u.type === 'infernalGolem' || u.type === 'pitLord' || u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
 
 /** Fraction of the shaft behind his grip. The replay uses the same lever arm. */
 export const clubButt = (length: number) => clamp(1 - 2.2 / length, .15, .5);

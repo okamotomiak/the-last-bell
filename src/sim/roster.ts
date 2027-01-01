@@ -2,8 +2,23 @@
 // here lets the editor use the same health and prices without importing physics.
 import type { Fighter, RaiderType, FieldKind } from './model.ts';
 
+export const INFERNAL = ['imp', 'hellhound', 'cinderborn', 'chainFiend', 'gargoyle', 'succubus', 'hellsmith', 'infernalGolem', 'soulReaper', 'pitLord'] as const;
+export type InfernalKind = typeof INFERNAL[number];
+const infernalKinds = new Set<string>(INFERNAL);
+export const isInfernalKind = (type?: string): type is InfernalKind => !!type && infernalKinds.has(type);
+
 /** hp is how many arrows they can take. pace multiplies walking speed. */
 export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; name: string }> = {
+  imp: { hp: 2, pace: 1.25, big: 0, name: 'Imp' },
+  hellhound: { hp: 4, pace: 1.82, big: 0, name: 'Hellhound' },
+  cinderborn: { hp: 2, pace: 1.42, big: 0, name: 'Cinderborn' },
+  chainFiend: { hp: 8, pace: .89, big: 1, name: 'Chain Fiend' },
+  gargoyle: { hp: 5, pace: 1, big: 0, name: 'Gargoyle' },
+  succubus: { hp: 4, pace: .94, big: 0, name: 'Succubus' },
+  hellsmith: { hp: 7, pace: .88, big: 1, name: 'Hellsmith' },
+  infernalGolem: { hp: 24, pace: .51, big: 1, name: 'Infernal Golem' },
+  soulReaper: { hp: 7, pace: 1.06, big: 1, name: 'Soul Reaper' },
+  pitLord: { hp: 18, pace: .78, big: 1, name: 'Pit Lord' },
   warg: { hp: 4, pace: 1.88, big: 0, name: 'Warg' },
   zombie: { hp: 2, pace: 1.16, big: 0, name: 'Zombie' },
   zombear: { hp: 6, pace: 2.35, big: 1, name: 'Zombie bear' },
@@ -22,6 +37,8 @@ export const FOLK: Record<RaiderType, { hp: number; pace: number; big: number; n
 // One scale across both modes. A footman is the baseline. Price mobility,
 // formation support and breach potential as well as health and armour.
 export const TROOP_COST = {
+  imp: 4, hellhound: 6, cinderborn: 7, chainFiend: 18, gargoyle: 26,
+  succubus: 11, hellsmith: 8, infernalGolem: 36, soulReaper: 14, pitLord: 28,
   crew: 2, zombie: 3, footman: 4, torch: 5, warg: 5, ladder: 6, axeman: 6,
   orc: 6, bowman: 6, orcbow: 7, shield: 8, captain: 14, blackKnight: 20, troll: 20, golem: 40,
   zombear: 15, dornak: 50,
@@ -35,10 +52,12 @@ export const isMount = (type: string) => type === 'warhorse' || type === 'bayHor
 export const isRaiderKind = (type: string): type is RaiderType => Object.hasOwn(FOLK, type);
 
 /** Airspeed before a dive or turn, in metres per second. */
-export const FLIGHT_SPEED: Record<string, number> = { batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 };
+export const FLIGHT_SPEED: Record<string, number> = { gargoyle: 5.4, batSwarm: 6, harpy: 5.4, wyvern: 6, giantEagle: 8.5, griffin: 6 };
 
 /** Kilograms per body. Raiders with two possible builds get their roll at spawn. */
 const mass: Partial<Record<FieldKind, number>> = {
+  imp: 33, hellhound: 74, cinderborn: 52, chainFiend: 185, gargoyle: 168,
+  succubus: 73, hellsmith: 145, infernalGolem: 2450, soulReaper: 88, pitLord: 345,
   golem: 2400, siegeGiant: 520, wyvern: 420, griffin: 380, warhorse: 230, bayHorse: 200,
   powderGoblin: 45, batSwarm: 2, dornak: 4000, troll: 295, zombear: 235, warg: 65,
   vanguard: 125, demolitionist: 125, mountainMage: 120,
@@ -50,7 +69,11 @@ export const RADII = [0.25, 0.34, 0.34, 0.72]; // normal, heavy, troll, colossus
 export const baseSpeed = (speed: number, pace: number, size: number) => (size ? 0.88 : 1) * speed * pace;
 /** Keep the placement ghost, clearance check and live physics capsule in step. */
 /** Bodies that are not built like a person: size on the walk grid, radius, half height. */
-const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], vanguard: [1, .34, .34], demolitionist: [1, .34, .34], mountainMage: [1, .34, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
+const BUILT: Partial<Record<FieldKind, [number, number, number]>> = { 
+  imp: [0, .25, .3], hellhound: [0, .25, .32], cinderborn: [0, .25, .33], chainFiend: [1, .34, .96],
+  gargoyle: [0, .3, .5], succubus: [0, .25, .7], hellsmith: [1, .34, .73],
+  infernalGolem: [3, .72, 1.63], soulReaper: [1, .34, .76], pitLord: [2, .34, 1.41],
+  batSwarm: [0, .2, .06], harpy: [0, .3, .5], giantEagle: [0, .34, .22], wyvern: [2, .5, .42], griffin: [1, .5, .34], vanguard: [1, .34, .34], demolitionist: [1, .34, .34], mountainMage: [1, .34, .34], warhorse: [1, .42, .42], bayHorse: [1, .4, .36] };
 export function bodyShape(type:FieldKind, big = isRaiderKind(type) ? FOLK[type].big >= .5 : type==='guard'||type==='knight') {
   const own = BUILT[type]; if (own) return { size: own[0], r: own[1], hh: own[2] };
   const size = type === 'golem' || type === 'dornak' ? 3 : type === 'troll' || type === 'siegeGiant' ? 2 : big ? 1 : 0;
@@ -67,10 +90,21 @@ export const COMPANIES = [
   { name: 'Raiders', kinds: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'captain', 'blackKnight', 'torch', 'crew', 'dornak', 'sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm'] },
   { name: 'Fantasy', kinds: ['orc', 'orcbow', 'warg', 'troll', 'golem', 'powderGoblin', 'siegeGiant', 'necromancer', 'harpy', 'wyvern'] },
   { name: 'Undead', kinds: ['zombie', 'zombear'] },
+  { name: 'Infernal Host', kinds: INFERNAL },
 ] as const satisfies readonly { name: string; kinds: readonly Fighter[] }[];
 export const FIGHTERS: Fighter[] = COMPANIES.flatMap<Fighter>(c => c.kinds);
 
 const duties: Record<RaiderType, string> = {
+  imp: 'A nimble saboteur that takes a pick to weak posts.',
+  hellhound: 'Tracks enemies by scent, then springs on them.',
+  cinderborn: 'Rushes into walls and crowds, then explodes.',
+  chainFiend: 'Digs in its heels and reels in an enemy with a hooked chain.',
+  gargoyle: 'Flies over walls to hunt exposed defenders.',
+  succubus: 'Beckons an enemy and interrupts its attacks.',
+  hellsmith: 'Mends a Golem’s belfry and breaks walls with a heavy hammer.',
+  infernalGolem: 'Throws three Imps over walls at occupied platforms. Break the belfry to spill the riders.',
+  soulReaper: 'Heals by collecting the souls of fallen fighters nearby.',
+  pitLord: 'Inspires the Host and strikes hard with a great axe.',
   footman: 'Fights with a short sword and a small round shield.',
   axeman: 'Holds the line and chops at enemy siege engines.',
   shield: 'Raises a broad shield against incoming arrows. Place in front of archers.',

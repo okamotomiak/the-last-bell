@@ -6,7 +6,8 @@ import type { Blueprint } from '../../sim/model.ts';
 import type { Intel } from '../../sim/scouting.ts';
 import { newSurvival, survivalScenario, type SurvivalState } from '../../sim/survival.ts';
 import { commanderPortrait } from '../portraits.ts';
-import { commandSays } from '../story.ts';
+import { INFERNAL } from '../../sim/roster.ts';
+import { commandSays, infernalLeaders } from '../story.ts';
 
 export interface Topic { id: string; name: string; /** a picture under /ui */ face: string; /** one line, on the front page and for the search */ line: string }
 export const TOPICS: readonly Topic[] = [
@@ -23,6 +24,8 @@ export const topicOf = (id: string) => TOPICS.find(t => t.id === id) ?? null;
 
 /** One of them, and several. */
 export const NAMES: Partial<Record<Asset, readonly [string, string]>> = {
+  imp: ['Imp', 'Imps'], hellhound: ['Hellhound', 'Hellhounds'], cinderborn: ['Cinderborn', 'Cinderborn'], chainFiend: ['Chain Fiend', 'Chain Fiends'], gargoyle: ['Gargoyle', 'Gargoyles'],
+  succubus: ['Succubus', 'Succubi'], hellsmith: ['Hellsmith', 'Hellsmiths'], infernalGolem: ['Infernal Golem', 'Infernal Golems'], soulReaper: ['Soul Reaper', 'Soul Reapers'], pitLord: ['Pit Lord', 'Pit Lords'],
   footman: ['Footman', 'Footmen'], axeman: ['Axeman', 'Axemen'], shield: ['Shield bearer', 'Shield bearers'], ladder: ['Ladder carrier', 'Ladder carriers'], bowman: ['Bowman', 'Bowmen'], orcbow: ['Orc archer', 'Orc archers'], captain: ['Captain', 'Captains'], blackKnight: ['Black knight', 'Black knights'], torch: ['Torchbearer', 'Torchbearers'],
   sapper: ['Sapper', 'Sappers'], stealthGrappler: ['Grappler', 'Grapplers'], mountedArcher: ['Mounted archer', 'Mounted archers'], batSwarm: ['Bat swarm', 'Bat swarms'], dornak: ['Dornak', 'Dornaks'],
   orc: ['Orc', 'Orcs'], warg: ['Warg', 'Wargs'], troll: ['Troll', 'Trolls'], golem: ['Forest golem', 'Forest golems'], powderGoblin: ['Powder goblin', 'Powder goblins'], harpy: ['Harpy', 'Harpies'], necromancer: ['Necromancer', 'Necromancers'], siegeGiant: ['Siege giant', 'Siege giants'], wyvern: ['Wyvern', 'Wyverns'],
@@ -49,9 +52,9 @@ export function topicPortrait(topic: Topic, p: Plan) {
 export const START: Plan = { castle: CASTLES['High stone keep'], wave: 10, army: 'classic', style: 'engineer', merciless: false, deadly: true };
 /** The first and last wave the planner shows. Nobody has scouted before the first raid. */
 export const FROM = 2, TO = 30;
-/** These never lead first, and in Fantasy the second warlord comes with wave 6. */
+/** These never lead first, and outside Classic the second warlord comes with wave 6. */
 export const LATE: readonly Style[] = ['pair', 'wary', 'trickster'];
-export const earliest = (p: Pick<Plan, 'army' | 'style'>) => (p.army === 'fantasy' && LATE.includes(p.style) ? 6 : FROM);
+export const earliest = (p: Pick<Plan, 'army' | 'style'>) => (p.army !== 'classic' && LATE.includes(p.style) ? 6 : FROM);
 /** The castle as scouts would see it. */
 export const castleOf = (bp: Pick<Blueprint, 'pieces' | 'units'>): Castle | null => { const c = scout(bp.pieces, bp.units); return c.wood + c.stone + c.traps + c.bows + c.blades + c.engines + c.gates ? c : null; };
 
@@ -62,7 +65,7 @@ export interface Raid {
   scores: Score[]; /** the one who trusts two weighs pairs from wave 8 */ pairs?: { a: Asset; b: Asset; fit: number }[];
   flank: { k: Asset; side: string }[]; feint?: { side: string; men: { k: Asset; n: number }[] };
 }
-const RANKS: Asset[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orcbow', 'orc', 'warg', 'captain'];
+const RANKS: Asset[] = ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orcbow', 'orc', 'warg', 'captain', 'imp', 'hellhound', 'chainFiend', 'hellsmith'];
 const count = (s: SurvivalState) => { const sc = survivalScenario(s), n = new Map<Asset, number>(); for (const g of sc.groups) n.set(g.type!, (n.get(g.type!) ?? 0) + g.count); for (const e of sc.engines ?? []) n.set(e.type, (n.get(e.type) ?? 0) + 1); return { sc, n }; };
 
 /** Who comes, and why: a Survival wave on Normal, led by a commander of this kind. */
@@ -71,7 +74,7 @@ export function plan(p: Plan): Raid {
   const other = side && (side === 'left' ? 'right' : 'left'), base: SurvivalState = { ...newSurvival('normal', seed, army, merciless), wave }, s: SurvivalState = { ...base, scouted: p.castle };
   if (classic) s.rival = { n: leads, ...(by && { by }), ...(side && { side }) };
   const graves = style === 'wary' && p.deadly ? [{ x: -6, z: 0, times: 2, quiet: 0 }] : undefined;
-  if (graves || style === 'trickster' || (!classic && (by || wave > 5))) s.intel = { returns: {}, best: 'footman', threat: by ?? 'walls', side: other ?? 'left', waves: wave - 1, ...(!by && { fresh: true as const }), ...(graves && { graves }) };
+  if (graves || style === 'trickster' || (!classic && (by || wave > 5))) s.intel = { returns: {}, best: army === 'infernal' ? 'imp' : 'footman', threat: by ?? 'walls', side: other ?? 'left', waves: wave - 1, ...(!by && { fresh: true as const }), ...(graves && { graves }) };
   const { sc, n } = count(s), usual = count({ ...base, merciless: undefined }).n, met = (Object.entries(ARRIVES[army]) as [Asset, readonly [number, number]][]).filter(([k, w]) => w[0] <= wave && !['captain', 'golem', 'dornak'].includes(k)).map(x => x[0]);
   const orders: Orders = { n: wave, army, seed, chief: leads, castle: p.castle, intel: s.intel, threat: classic ? by : undefined, ranks: Object.fromEntries(met.map(k => [k, 1])), special: [] }, worth = values(orders), duo = duoOf(orders), t = traits(p.castle)!;
   const likes = duo ? { [duo.a]: 1.8, [duo.b]: 1.8 } as Partial<Record<Asset, number>> : STYLE[style].likes;
@@ -89,6 +92,7 @@ export function plan(p: Plan): Raid {
 export const fitOf = (c: Castle, k: Asset) => values({ n: 9, army: 'classic', seed: 1, chief: 1, castle: c, ranks: {}, special: [] })(k) / (STYLE[styleOf(1, 1)].likes[k] ?? 1) / 1.05;
 export const FITS: { name: string; of: Asset[] }[] = [
   { name: 'Foot soldiers', of: ['footman', 'axeman', 'shield', 'ladder', 'bowman', 'orcbow', 'orc', 'warg'] }, { name: 'Specialists and beasts', of: ['sapper', 'stealthGrappler', 'mountedArcher', 'batSwarm', 'troll', 'powderGoblin', 'harpy', 'necromancer', 'siegeGiant', 'wyvern'] }, { name: 'Engines', of: ['catapult', 'ballista', 'volley', 'ram', 'trebuchet', 'tower', 'bastion'] },
+  { name: 'Infernal Host', of: [...INFERNAL] },
 ];
 export interface Leader { style: Style; name: string; /** as the word from the road puts it */ heard: string; what: string; likes: Asset[]; answer: string }
 export const LEADERS: Leader[] = [
@@ -99,4 +103,14 @@ export const LEADERS: Leader[] = [
   { style: 'wary', name: 'The Wary One', heard: 'never forgets where their people died', what: 'After two raids that died in one place, nobody goes there again, even if it stands wide open. They make another way in.', likes: ['ladder', 'axeman', 'sapper', 'orc'], answer: 'Do not live off one trapped gap. Watch the walls beside it as well.' },
   { style: 'trickster', name: 'The Trickster', heard: 'likes you to look the wrong way', what: 'A loud attack comes first, where raids got furthest before. The real one comes 26 seconds later from the other side.', likes: ['ladder', 'axeman', 'mountedArcher', 'warg'], answer: 'Hold a few fighters back on the quiet side for the first 26 seconds.' },
 ];
-export const leaderOf = (s: Style) => LEADERS.find(l => l.style === s)!;
+const infernalAdvice: Partial<Record<Style, Pick<Leader, 'what' | 'answer'>>> = {
+  engineer: { what: 'Uses hammer blows and blasts to open a gap, then throws Imps over the rest.', answer: 'Cover archers with a roof. Shoot the Cinderborn before it reaches the wall.' },
+  rider: { what: 'Sends Hellhounds along the ground and Gargoyles over the walls.', answer: 'Put guards between the hounds and your archers. Roof the firing deck.' },
+  butcher: { what: 'Sends Imps in numbers and uses heavy fighters to keep the way open.', answer: 'Trap narrow gaps. Keep a ballista ready for the Pit Lord.' },
+};
+export function leaderOf(style: Style, army: Plan['army'] = 'classic'): Leader {
+  const base = LEADERS.find(l => l.style === style)!;
+  if (army !== 'infernal') return base;
+  const likes = style === 'pair' ? DUOS.infernal.flatMap(({ a, b }) => [a, b]) : INFERNAL.filter(k => (STYLE[style].likes[k] ?? 0) > 1);
+  return { ...base, ...infernalAdvice[style], name: infernalLeaders[style], likes, heard: style === 'pair' ? 'put all their faith in two kinds of fighter' : base.heard };
+}
