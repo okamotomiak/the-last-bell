@@ -1,8 +1,9 @@
 import { toldCrew } from './chase.ts';
+import { boltWear } from './timberBreach.ts';
 import { spendShot } from './ammunition.ts';
 // Engines that throw: choosing a target, ranging in, loosing, and what stones and bolts do on arrival.
 import { habit, inRect, isBow, label, type EngineType, type Q4, type V3 } from './model.ts';
-import { add, along, arr, clamp, dist, len, mul, qinv, qo, rot, sub, v, wrap } from './math.ts';
+import { add, along, arr, clamp, dist, len, mul, qinv, qmul, qo, rot, sub, v, wrap } from './math.ts';
 import { ANIM, HZ, SETTLE, tickOf } from './tune.ts';
 import { isPiece, isRigid, isWooden, type Body } from './sim.ts';
 import { able, type Person } from './units.ts';
@@ -24,7 +25,7 @@ interface Way { from: V3; vel: V3; T: number; load?: number }
 export interface Pick { who: string | null; to: V3; way: Way; marks?: V3[] }
 /** A trebuchet whose hook has been knocked off: the arm is on its way round, and nothing can call the stone back. */
 export interface Swinging { at: number; from: V3; vel: V3; mass: number; to: V3; T: number; who: string | null }
-interface Flying { b: Body; /** burning */ hot?: true; by: string; acc: V3; vel: V3; people: number; hit: number; through?: Set<string>; /** what the crew will see of it: how far it carried for how far it was meant to, and how far round it went */ saw?: { far: number; side: number } }
+interface Flying { b: Body; embedded?: { target: Body; local: V3; rotation: Q4 }; /** burning */ hot?: true; by: string; acc: V3; vel: V3; people: number; hit: number; through?: Set<string>; /** what the crew will see of it: how far it carried for how far it was meant to, and how far round it went */ saw?: { far: number; side: number } }
 interface Kit { cad: number; mass: number; /** degrees per second */ turn: number; /** the angle at which the arm meets its stop, or 0 for a flat shot */ pitch: number; /** a bolt's speed, or the most the ropes can give a stone */ speed: number; flat?: boolean; min: number; max: number; arc: number; /** how badly the crew judges a distance it has not tried */ eye: number; up: number; r: number }
 const rad = Math.PI / 180;
 /** An iron head bites into a golem, so all of its force goes into the crack. A round stone glances off. */
@@ -430,7 +431,18 @@ export class Throw {
   land() {
     const S = this.S, done = new Set<Flying>();
     for (const f of this.air) {
-      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) { if (S.tick - f.hit > 360) { done.add(f); if (b.kind === 'bolt' || this.rock(f)) S.later(() => S.remove(b)); } continue; }
+      const b = f.b; if (b.gone) { done.add(f); continue; } if (f.hit) {
+        const pin = f.embedded;
+        if (S.tick - f.hit > 360 || pin?.target.gone) {
+          done.add(f);
+          if (b.kind === 'bolt' || this.rock(f)) S.later(() => S.remove(b));
+        } else if (pin) {
+          const q = S.rotation(pin.target);
+          b.rb.setTranslation(v(add(S.pos(pin.target), rot(q, pin.local))), false);
+          b.rb.setRotation(qo(qmul(q, pin.rotation)), false);
+        }
+        continue;
+      }
       const y = b.rb.translation().y; if (y < -3 || (y < -0.4 && (S.s.moats ?? []).some(m => inRect(m, b.rb.translation().x, b.rb.translation().z)))) { f.hit = S.tick; continue; }
       const bolt = b.kind === 'bolt', from = bolt ? `a bolt from ${label(f.by)}` : this.mage(f) ? `a rock from ${label(f.by)}` : 'a rock from above';
       if (bolt && f.people) this.onward(f, from); // already through someone: on through whoever else stands in line
@@ -443,6 +455,24 @@ export class Throw {
       if (!bolt && !this.shatter(f)) continue; f.hit = S.tick; b.rb.setLinearDamping(0.02); if (!bolt || !o || o.kind === 'engine') continue;
       const d = mul(f.vel, 1 / (len(f.vel) || 1)), why = `Split by ${from}`;
       if (isRigid(o)) S.damage(o, 0.12 / S.T.woodStrength, f.by, 'Struck', c.at);
+      else if (o.kind === 'log' && !o.frame && !o.gone) {
+        const inv = qinv(S.rotation(o)), local = rot(inv, sub(c.at, S.pos(o))), dir = rot(inv, d);
+        const normal = Math.abs(local[1]) >= o.dims[1] / 2 - .02 ? Math.abs(dir[1])
+          : Math.abs(local[0] * dir[0] + local[2] * dir[2]) / (Math.hypot(local[0], local[2]) || 1);
+        const wear = boltWear(o, b.rb.mass(), len(f.vel), Math.min(1, normal), S.T.woodStrength);
+        if (!S.damage(o, wear, f.by, 'Pierced', c.at)) {
+          // Keep the shaft in the moving timber without a second collision
+          // or a joint which could hold the target up when it topples.
+          const depth = Math.min(.32, o.dims[0] * 1.5, .04 + .35 * wear);
+          const centre = add(c.at, mul(d, depth - b.dims[1] / 2));
+          f.embedded = { target: o, local: rot(inv, sub(centre, S.pos(o))), rotation: qmul(inv, along(d)) };
+          b.col.setCollisionGroups(0);
+          b.rb.setBodyType(S.R.RigidBodyType.KinematicPositionBased, true);
+          b.rb.setTranslation(v(centre), true);
+          b.rb.setRotation(qo(along(d)), true);
+          S.emit('chip', o.id, `A bolt lodged in ${label(o.id)}`, c.at, { other: f.by, power: c.J });
+        }
+      }
       else if (isPiece(o) && isWooden(o)) { if (o.frame || S.T.woodStrength > 1.6) S.damage(o, 0.3 / S.T.woodStrength, f.by, 'Struck', c.at); else if (!S.split(o, c.at, f.by, c.J, why)) S.damage(o, 0.6, f.by, 'Struck', c.at); }
       else if (isPiece(o)) o.rb.applyImpulseAtPoint(v(mul(d, 420)), v(c.at), true);
     }

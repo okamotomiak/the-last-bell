@@ -37,6 +37,16 @@ Finding people under a roof (the owner asked for this): a press goes to the pers
 Sand bed (`sand.ts`): lies under a hanging weight so that a stone lands whole and can be used again. The sand pushes back with the square of the speed plus the depth (granular drag), as an impulse before each step, so the stop is spread over the way the stone sinks. A stock stone is safe from about 6 m flat and 3 m tilted. Six landings, a very hard one counts twice, then the bed is thin until it is topped up. Nobody is hurt or slowed by it, and it hides nothing: raiders and their commanders take no notice. People are soft too: a stone that falls on somebody is not cracked by them (`FLESH` in sim.ts), only a golem is hard enough.
 Traps must be on open ground. Engines and rocks may sit on decks or stone.
 
+### Breaking through player-built walls
+
+**Timber.** A 40 cm round post takes six units of cutting work. Double the diameter and an axe has four times the wood to cut. The ram and powder keg also do less direct damage on thicker timber. A sapper can collapse the ground under an intact post, and a blast can tear a footing loose before the log splits. Braces and ties outside the pit still carry weight.
+
+**Pulling out a post.** Raiders compare the strikes left on the log with the pulls needed to free every lashing. They pull only when it saves work. A heavy log, extra ropes or an injured arm can change the choice. Iron, chains, hinges and pulley supports rule it out. The freed timber tips under its own physics and can still block the path. A siege giant can pick it up and use it as a club. An Infernal Golem ignites wood as it strikes.
+
+**Masonry.** The smallest cross-section governs how much stone must crack. Relative to a 50 × 50 cm bed, a stock great stone counts as 1.96 and an arch stone as 0.8 because it tapers. Cutting or turning a block uses its actual dimensions. Mortar lets a course share blows. A ram or a raider able to break stone will attack the joints when that frees the block in fewer hits. A freed block can still stand on its neighbours. The castle maps keep their own wall collapse rules.
+
+**Reading a test.** Count contacts up to the first split, release or fracture on the target. A clear route can take longer. Bending, rolling, impact angle and damage from falling pieces can change the count from a static estimate. The matched cases are in [[breaching.test.ts|the breach tests]].
+
 ## Defenders (`bp.units`, placed before the run, or ordered at a barracks in the Long Siege; they act alone until you send them somewhere)
 | Unit | Cost | Job |
 |---|---|---|
@@ -244,9 +254,9 @@ Scouts look at the castle when a raid ends; the commander scores everything they
 |---|---|---|
 | catapult | 90-190 kg stone, high arc | 8 s |
 | trebuchet | 260-420 kg stone, very high arc, long range | 16 s |
-| ballista | 18 kg bolt at 38 m/s, flat. Splits one log or knocks one block | 6 s |
+| ballista | 18 kg bolt at 38 m/s, flat. Can split thin timber or lodge in thick timber. Speed and angle matter | 6 s |
 | volley | Ten light bolts at people, flat, in 0.6 s. Knocks down and pins | 15 s |
-| ram | Pushed by 4 crew to a gate or wall, swings every 2 s, then widens the gap | |
+| ram | 4 crew. Prefers gates, then weaker wall sections. Swings every 2 s and widens the gap | |
 | tower | Siege tower of 2 to 4 storeys, 4, 6 or 8 crew, rolls to a wall, drops a ramp at the top. Walls of 2 to 7.5 m | |
 | bastion | Stone siege tower of the Fantasy army, 3 to 6 storeys, pushed by one siege giant or two, six orc archers inside, ramp for walls of 2 to 11 m | |
 Scripted shots (`engine.shots`) keep puzzle challenges repeatable. Without shots an engine aims for itself with `aim` (`habit` in `model.ts` when a mission sets none), seeded scatter that tightens as it ranges in, and wind correction. Engines stop when their crew is gone (nearby raiders may take over), when wrecked by impact, fire or a sally, or when their footing fails. A wrecked engine falls apart into logs.
@@ -266,7 +276,7 @@ Siege towers come in heights (`src/sim/belfry.ts`, `EngineSpec.storeys`; without
 One giant alone moves a tower for two at half the pace, and another may take the empty place. The Sandbox lets the player choose the height and shows the price. Taller ones get over what nothing else does, but the climb is long and those who come down inside arrive one at a time, so they do not win more often for the money.
 
 ## Fire and weather
-Burning wood gains wear (about 28 s from lit to failing), lights wood within 0.55 m, is put out by masons, rain and water. Rain: stone friction 0.8 → 0.5, fire spreads and lasts much less, bowstrings lose range. Wind: pushes arrows strongly, stones a little, and biases fire spread.
+A fresh 40 cm post lasts 26 seconds at full flame, about 28 seconds from ignition in dry weather. Full-flame time grows in proportion to diameter. Burning wood can ignite wood within 0.55 m. Masons, rain and water can put it out. Rain drops stone friction from 0.8 to 0.5, limits fire and shortens bow range. Wind pushes arrows strongly, moves stones a little and changes the direction of fire spread.
 
 ## Moat
 Terrain holes with water 0.35 m below ground. Logs float, stones sink. Ordinary troops drown. Siege giants, trolls and golems can stand on the bed. They turn back toward their last dry footing and look along that bank for space to climb out. They still need a crossing to get through. The castle's own people keep their feet on the bank wherever they are posted (`shy` in `sim/moat.ts`); raiders do so only at water the player dug. Closed bridge = raised.

@@ -505,7 +505,7 @@ export class Index {
       }
       if (e.type === 'scar') this.marks.push(e);
       if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
-      if (e.type === 'chop' && e.id.startsWith('siegeGiant')) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
+      if (e.type === 'chop' && (e.haul || e.id.startsWith('siegeGiant'))) { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.type === 'cable' && e.other) this.barbs.push(e);

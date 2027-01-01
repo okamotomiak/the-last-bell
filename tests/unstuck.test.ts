@@ -130,3 +130,20 @@ test('a siege giant gives up a stone he cannot get to', () => {
     until(s, () => u.mem.step !== 'fetch', 500);
   } finally { s.free(); }
 });
+
+test('danger from falling posts keeps the same inner and outer edges, including exact cell centres', () => {
+  const n = plan([]), expected = new Float32Array(n.n);
+  for (const [x, z, radius] of [[.125, -.125, 2.5], [4.75, -3.5, 1.7], [-5.2, 0, 2], [.125, .125, 0], [-.875, .375, 1.25]]) {
+    n.splash(n.danger, x, z, radius, 3);
+    for (let c = 0; c < n.n; c++) {
+      const d = Math.hypot(n.x(c) - x, n.z(c) - z);
+      if (d < radius) expected[c] += d < .7 * radius ? 3 : 1.5;
+    }
+    assert.deepEqual(n.danger, expected);
+  }
+});
+
+test('the distance estimate belongs to just one search, even if the next path crosses it', () => {
+  const n = plan([]), goal = (map: Nav, z: number) => map.path(-3, 0, 3, z, .2, 1, 37);
+  for (const z of [-2, 0, 2, 4, 0, -2]) assert.deepEqual(goal(n, z), goal(plan([]), z));
+});
