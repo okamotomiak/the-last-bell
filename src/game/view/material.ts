@@ -83,7 +83,11 @@ vec3 iSc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), le
   vec3 off = aOff;
 #endif
 transformed += off / iSc;
-vLocal = position * iSc + off;${RISE}${HEM}${BEND}
+vLocal = position * iSc + off;
+#ifdef LB_WOOD
+  if (aWood.x > 4.5) vLocal.x += (iB.z + 300.) * .1;
+#endif
+${RISE}${HEM}${BEND}
 ${WIND}
 vCol = aCol * mix(vec3(1.0), iCol, aS.z); vS = aS;
 if (aS.x == 19.) {
@@ -182,12 +186,14 @@ if (vBuild < 0.) discard;
     float g = texture(uN, vec3(Q.xy * 0.8, Q.z * 0.045) + seed).r, h = texture(uN, vec3(Q.xy * 0.3, Q.z * 0.03) + seed * 1.7).r;
     float end = smoothstep(0.75, 0.95, abs(N.z)), ring = 0.5 + 0.5 * sin(length(Q.xy + (h - 0.5) * 0.03) * 190.0);
     #ifdef LB_WOOD
-      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r;
+      // cracks run along the grain: across it these would be worms, and the picture of a sawn end has its own
+      float k = texture(uN, vec3(Q.xy * 0.62, Q.z * 0.035) + seed + 0.3).r + end + (vWood.x > 5.5 ? 1. : 0.);
     #else
       c = mix(c * (0.62 + 0.5 * g + 0.34 * h), c * (0.9 + 0.22 * ring), end);
       float k = texture(uN, vec3(Q.xy * 0.45, Q.z * 0.07) + seed + 0.3).r;
     #endif
-    c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, 0.02 + 0.06 * wear, abs(k - 0.5)));
+    // a crack thinner than a pixel grows fainter, where it would come apart into dots
+    float gape = 0.02 + 0.06 * wear, blur = min(.2, fwidth(k)); c *= 1.0 - 0.8 * smoothstep(0.1, 0.55, wear) * (1.0 - smoothstep(0.0, gape + blur, abs(k - 0.5))) * gape / (gape + blur);
     if (vB.z > -90.0) {
       float face = smoothstep(0.15, 0.6, vWN.z + (h - 0.5) * 0.3), w = (0.03 + 0.11 * wear) * face, deep = Q.z - vB.z + (g - 0.5) * 0.045, d = abs(deep);
       // hewn like a V: the lower side of the cut lies in the light and the upper one in the shade

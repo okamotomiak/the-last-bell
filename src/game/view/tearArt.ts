@@ -7,6 +7,8 @@ import type { BodyMeta } from '../../sim/tune.ts';
 import { Batch, pen } from './batch.ts';
 import { woodMaterial } from './material.ts';
 import { Kit, type Put } from './shapes.ts';
+import { placed } from './timberSkin.ts';
+import { reachOf, struck, tornBoard } from './tornBoard.ts';
 
 type Section = 'round' | 'flat';
 const PI2 = Math.PI * 2, clamp = (x: number) => Math.max(0, Math.min(1, x)), ease = (a: number, b: number, x: number) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
@@ -94,12 +96,11 @@ function dress(g: T.BufferGeometry, s: Section) {
   g.setAttribute('aWood', new T.BufferAttribute(what, 3)); g.setAttribute('uv', new T.BufferAttribute(new Float32Array(n * 2), 2)); return g;
 }
 const NEW = [2.35, 2.85, 4.3], S_WOOD = 1;
-/** How long each cap is: times the radius of a log, or the thickness of a board and a share of its width. */
+/** How long each cap is: times the radius of a log. For boards see reachOf(). */
 const REACH: Record<How, number> = { axe: 1.5, bend: 3.1, fire: 1.9, crush: 1.25 };
 /** Seconds in which a burnt end goes on glowing. */
 const EMBERS = 14;
 const ACROSS = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), Math.PI), TURN = new T.Quaternion(), Y = new T.Vector3(0, 1, 0), Q = new T.Quaternion(), P = new T.Vector3(), S = new T.Vector3(), M = new T.Matrix4();
-const ALONG = [new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI / 2), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), -Math.PI / 2)];
 
 export class TearArt {
   private caps = new Map<string, Batch>(); private group: T.Group; private skin?: T.MeshStandardMaterial;
@@ -110,26 +111,29 @@ export class TearArt {
   /** How much of end k its cap takes the place of. Nothing where the end is whole, undefined where nobody knows what broke it. */
   reach(b: BodyMeta, k: number): number | undefined {
     if (!b.cut[k]) return 0; const t = b.ends?.[k]; if (!t) return;
-    const log = b.kind === 'log', L = b.dims[log ? 1 : 0], r = log ? b.dims[0] : Math.min(b.dims[1] * 1.1, b.dims[2] * 0.5) + b.dims[2] * 0.07;
-    return Math.min(REACH[t.how] * r * (!log && t.how === 'axe' ? 0.6 : 1), L * (b.cut[0] && b.cut[1] ? 0.36 : 0.45));
+    const log = b.kind === 'log', L = b.dims[log ? 1 : 0];
+    return Math.min(log ? REACH[t.how] * b.dims[0] : reachOf(t.how, Math.min(b.dims[1], b.dims[2])), L * (b.cut[0] && b.cut[1] ? 0.36 : 0.45));
   }
   /** How dark the fire that ate through one of its ends has left the rest of a timber. */
   soot(b: BodyMeta) { return b.ends?.some((t, k) => t?.how === 'fire' && b.cut[k]) ? 0.82 : 0; }
+  /** One for each section, end and side: a battle breaks few sorts of timber, and each of them often. */
+  private board(b: BodyMeta, k: number, t: Tear) {
+    const [, thick, wide] = b.dims, from = struck(t.side, thick, wide), key = `${t.how} ${k} ${from} ${thick.toFixed(2)} ${wide.toFixed(2)}`; let batch = this.caps.get(key);
+    if (!batch) { this.caps.set(key, batch = new Batch(tornBoard({ how: t.how, high: !!k, thick, wide, boards: wide > .7 ? 4 : 1, from }), { cap: 4, mat: this.wood() })); batch.begin(); this.group.add(batch.mesh); }
+    return batch;
+  }
+  private wood() { if (!this.skin) { this.skin = woodMaterial('broken timber'); this.skin.flatShading = true; } return this.skin; }
   /** Puts the cap on end k, in the colour the pen has for the outside of the timber. `p` and `q` are where the whole body is. */
-  put(b: BodyMeta, k: number, t: Tear, p: T.Vector3, q: T.Quaternion, reach: number, seconds: number) {
-    const log = b.kind === 'log', ax = log ? 1 : 0, L = b.dims[ax], key = `${t.how}${log && !b.frame ? 'round' : 'flat'}${k ? 'a' : 'b'}`;
-    let batch = this.caps.get(key); if (!batch) {
-      const section = log && !b.frame ? 'round' : 'flat'; if (!this.skin) { this.skin = woodMaterial('broken timber'); this.skin.flatShading = true; }
-      this.caps.set(key, batch = new Batch(dress(SHAPE[t.how](section, !k), section), { cap: 16, mat: this.skin })); batch.begin(); this.group.add(batch.mesh);
-    }
-    // A board has only two broad sides it can have been struck from.
-    const side = log && !b.frame ? t.side : Math.cos(t.side) < 0 ? Math.PI : 0;
-    Q.copy(q); if (log) { if (!k) Q.multiply(ACROSS); Q.multiply(TURN.setFromAxisAngle(Y, k ? -side : side)); }
-    else { Q.multiply(ALONG[k]); /* +x of the cap is now the lower face at the high end and the upper one at the low end */ if ((side === 0) === !!k) Q.multiply(TURN.setFromAxisAngle(Y, Math.PI)); }
-    P.set(0, 0, 0).setComponent(ax, (k ? 1 : -1) * (L / 2 - reach)).applyQuaternion(q).add(p);
-    const w = b.frame ? b.dims[0] * 1.72 : b.dims[0]; if (log) S.set(w, reach, w); else S.set(b.dims[1], reach, b.dims[2]);
-    const { wear, scorch, fire, bite } = pen; pen.bite = -99; pen.wear = 0;
+  put(b: BodyMeta, k: number, t: Tear, p: T.Vector3, q: T.Quaternion, reach: number, seconds: number, /** what the cap on the other end takes */ rest = 0) {
+    const log = b.kind === 'log', ax = log ? 1 : 0, L = b.dims[ax], { wear, scorch, fire, bite } = pen;
     if (t.how === 'fire') { pen.scorch = Math.max(pen.scorch, 0.9); pen.fire = Math.max(fire, 0.11 * Math.max(0, 1 - seconds / EMBERS) ** 1.5); }
-    batch.put(M.compose(P, Q, S)); pen.wear = wear; pen.scorch = scorch; pen.fire = fire; pen.bite = bite;
+    P.set(0, 0, 0).setComponent(ax, (k ? 1 : -1) * (L / 2 - reach)).applyQuaternion(q).add(p);
+    if (!log) { pen.bite = placed((k ? 1 : -1) * (L - reach - rest) / 2); this.board(b, k, t).put(M.compose(P, q, S.set(reach, 1, 1))); }
+    else {
+      const section = b.frame ? 'flat' : 'round', key = `${t.how}${section}${k ? 'a' : 'b'}`, side = b.frame ? Math.cos(t.side) < 0 ? Math.PI : 0 : t.side, w = b.frame ? b.dims[0] * 1.72 : b.dims[0]; let batch = this.caps.get(key);
+      if (!batch) { this.caps.set(key, batch = new Batch(dress(SHAPE[t.how](section, !k), section), { cap: 16, mat: this.wood() })); batch.begin(); this.group.add(batch.mesh); }
+      Q.copy(q); if (!k) Q.multiply(ACROSS); Q.multiply(TURN.setFromAxisAngle(Y, k ? -side : side)); pen.bite = -99; pen.wear = 0; batch.put(M.compose(P, Q, S.set(w, reach, w)));
+    }
+    pen.wear = wear; pen.scorch = scorch; pen.fire = fire; pen.bite = bite;
   }
 }

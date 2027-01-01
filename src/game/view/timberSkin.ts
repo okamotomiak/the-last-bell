@@ -17,9 +17,11 @@ export const loadWood = () => sound.load().catch(error => console.warn('Using pl
 export const loadCharred = () => burnt.load().catch(error => console.warn('Burnt wood stays black', error));
 
 /** What a corner belongs to, in the first channel of aWood. The second is the place of its board across the grain, in the unit piece, the third tells the boards of a piece apart. */
-const KIND = { log: 0, board: 1, grey: 2, pole: 3, fitting: 4 } as const;
+export const KIND = { log: 0, board: 1, grey: 2, pole: 3, fitting: 4, /** the weathered face of a broken end, and what was inside until now: tornBoard.ts */ skin: 5, torn: 6 } as const;
+/** A broken end is told through the pen's bite how far from the middle of its timber it stands, so that the grain runs on from one to the other. */
+export const placed = (metres: number) => -300 + metres * 10;
 /** Boards that run along the longer side of whatever box they are stretched to have this much added to the third channel. */
-const FREE = 100;
+export const FREE = 100;
 /** And rails, which lie across the upright boards of a shield. */
 const RAIL = 50;
 const SURFACE = { wood: 1, iron: 3, rope: 6 };
@@ -119,13 +121,15 @@ vec3 woodSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz
 objectNormal *= woodSize;
 vAx = normalize(normalMatrix * instanceMatrix[0].xyz); vAy = normalize(normalMatrix * instanceMatrix[1].xyz);
 vWood = vec3(aWood.x, aS.y, aWood.z); vThick = woodSize.x; vRel = position * woodSize + aOff;
-if (aWood.x == 1. && abs(aWood.z - ${RAIL}.) < 1.) vRel.y -= aWood.y * woodSize.y;
+if (aWood.x > 4.5) { vRel.x += (iB.z + 300.) * .1; vRel.z -= aWood.y; }
+else if (aWood.x == 1. && abs(aWood.z - ${RAIL}.) < 1.) vRel.y -= aWood.y * woodSize.y;
 else if (aWood.x == 1.) {
   // along the longer side, where a board is put to some other use
   float turned = aWood.z >= ${FREE}. ? 1.2 : 2.5;
   if (aS.y == 0. && woodSize.z > turned * max(woodSize.x, woodSize.y)) vWood.y = 2.;
   else if (aS.y == 0. && woodSize.y > turned * max(woodSize.x, woodSize.z)) vWood.y = 1.;
   else vRel.z -= aWood.y * woodSize.z;
+  vThick = vWood.y == 0. ? woodSize.y : woodSize.x;
 } else if (aWood.x == 2.) vRel.x -= aWood.y * woodSize.x;
 else if (aWood.x == 3.) vRel = aOff + (aS.y == 1. ? vec3(0., position.y * woodSize.y, 0.) : vec3(position.x * woodSize.x, 0., 0.));
 `;
@@ -137,13 +141,17 @@ varying vec3 vAx, vAy, vRel, vWood; varying float vThick; vec3 woodLean, woodCoa
 export const WOOD_COLOR = /* glsl */ `
 woodLean = vec3(0.); woodRough = .9; woodCoal = vec3(-1.);
 if (vS.x > .5 && vS.x < 1.5) {
-  int grain = int(vWood.y + .5), kind = int(vWood.x + .5);
+  int grain = int(vWood.y + .5), kind = int(vWood.x + .5); bool torn = kind == 6; if (kind == 5) kind = 1;
   vec3 n = normalize(vLN), an = abs(n), color = vec3(.27, .17, .1);
   vec2 own = fract(vec2(vA.z * 57.19 + vWood.z * .377, vA.z * 83.71 + vWood.z * .619));
   vec3 dx = dFdx(vRel), dy = dFdy(vRel);
   bool end = an[grain] > .75;
   vec3 at = vec3(0.); vec2 gx = vec2(0.), gy = vec2(0.); vec3 across = vec3(0.), along = vec3(0.); along[grain] = 1.;
-  if (kind == 0 || kind == 3) {
+  if (torn) { // split along the grain: one clean strip of a board, and no weather on it yet
+    int u = an.y > an.z ? 2 : 1; end = false; vec2 per = vec2(.55, .5);
+    at = vec3(vec2(vRel[u], vRel.x) * per + vec2(vWood.z * .381, vWood.z * .617), 1.);
+    gx = vec2(dx[u], dx.x) * per; gy = vec2(dy[u], dy.x) * per; across[u] = 1.;
+  } else if (kind == 0 || kind == 3) {
     int u = (grain + 1) % 3, v = (grain + 2) % 3;
     vec2 q = vec2(vRel[u], vRel[v]), qx = vec2(dx[u], dx[v]), qy = vec2(dy[u], dy[v]);
     if (end) {
@@ -161,9 +169,11 @@ if (vS.x > .5 && vS.x < 1.5) {
     int face = an.x > an.y ? (an.x > an.z ? 0 : 2) : (an.y > an.z ? 1 : 2);
     if (face == grain) { // sawn off: some part of the rings of a much thicker log
       int u = (grain + 1) % 3, v = (grain + 2) % 3; end = true;
-      vec2 off = vec2(.5 + .16 * (own.x - .5), .22 + .1 * own.y);
-      at = vec3(off + vec2(vRel[u], vRel[v]) * 1.05, 3.);
-      gx = vec2(dx[u], dx[v]) * 1.05; gy = vec2(dy[u], dy[v]) * 1.05;
+      // a thick one takes in the heart, and never more than the one log it was sawn from
+      float big = smoothstep(.35, .8, vThick), per = mix(1.05, min(1.05, .84 / max(vThick, .1)), big);
+      vec2 off = vec2(.5 + .16 * (own.x - .5), mix(.22 + .1 * own.y, .5, big)); if (grain == 0) off = off.yx;
+      at = vec3(off + vec2(vRel[u], vRel[v]) * per, 3.);
+      gx = vec2(dx[u], dx[v]) * per; gy = vec2(dy[u], dy[v]) * per;
     } else {
       int u = 3 - face - grain; float side = own.y > .5 ? 1. : -1.;
       vec2 per = kind == 1 ? vec2(1. / (6. * .235), side * .5) : vec2(1.6, side * .5);
@@ -181,6 +191,12 @@ if (vS.x > .5 && vS.x < 1.5) {
       woodCoal = mix(k, vec3(v) * vec3(1.04, 1., .96), .65) * mix(.12, 1.15, smoothstep(.006, .05, v)) * mix(.35, 1., r.z);
       woodLean *= 1. + .7 * smoothstep(.3, .9, vA.y);
     }
+  }
+  if (torn) {
+    float v = woodReady ? dot(color, vec3(.3, .59, .11)) : .2;
+    // fibres, finer than the picture has them
+    float fine = texture(uN, vec3(vRel.yz * 5.5, vRel.x * .22) + vWood.z * .13).r, thread = texture(uN, vec3(vRel.yz * 16., vRel.x * .5) + vWood.z * .29).r;
+    color = mix(vec3(.33, .165, .06), vec3(.70, .44, .20), clamp(smoothstep(.05, .3, v) * .6 + (fine - .5) * .9 + .22, 0., 1.)) * (.8 + .4 * thread); woodRough = .95;
   }
   if (end && kind == 0) { float rim = length(vRel - along * vRel[grain]) / vThick; color *= 1.12 - .45 * smoothstep(.86, 1., rim); }
   if (end && kind == 2) color = mix(color, vec3(dot(color, vec3(.3, .59, .11))) * vec3(1.05, 1., .93), .75);
