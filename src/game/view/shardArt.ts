@@ -15,7 +15,7 @@ const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const plus = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const far = (a: V3, b: V3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 /** Smooth noise from -1 to 1. Both sides of a crack ask it about the same places, so they fit. */
-function wander(p: V3, scale: number) {
+export function wander(p: V3, scale: number) {
   const q = p.map(x => x * scale + 50), i = q.map(Math.floor), f = q.map((x, k) => { const u = x - i[k]; return u * u * (3 - 2 * u); }); let sum = 0;
   for (let c = 0; c < 8; c++) { const o = [c & 1, c >> 1 & 1, c >> 2]; sum += hash((i[0] + o[0]) * 157 + (i[1] + o[1]) * 31, i[2] + o[2]) * o.reduce((k, on, j) => k * (on ? f[j] : 1 - f[j]), 1); }
   return sum * 2 - 1;
@@ -40,11 +40,33 @@ export function shardMesh(s: Shard, fine = true): ShardMesh {
     });
     const mid = line.reduce((a, p) => plus(a, p, 1 / line.length), [0, 0, 0] as V3), m = line.length;
     if (f.crack < 0) { for (let i = 0; i < m; i++) tri(mid, line[i], line[(i + 1) % m], false, f.n); continue; }
-    const rings = fine ? Math.max(1, Math.min(4, Math.round(Math.max(...line.map(p => far(p, mid))) / (GRAIN * 1.2)))) : 1, up = facing(f.n);
-    const at = (i: number, r: number): V3 => { const p = plus(mid, plus(line[i % m], mid, -1), r / rings); return r === rings ? p : plus(p, f.n, up * (wander(p, 8) * RAGGED + wander(p, 21) * RAGGED * .45)); };
-    for (let i = 0; i < m; i++) for (let r = 0; r < rings; r++) { tri(at(i, r), at(i, r + 1), at(i + 1, r + 1), true); if (r) tri(at(i, r), at(i + 1, r + 1), at(i + 1, r), true); }
+    // rings closing in on the middle, each with as many corners as its length asks for: on a great stone one fan would be all long thin splinters
+    const R = Math.max(...line.map(p => far(p, mid))), rings = fine ? Math.max(1, Math.min(14, Math.round(R / (GRAIN * 1.2)))) : 1, up = facing(f.n), swell = Math.min(.05, Math.max(0, R - .45) * .06);
+    const round = Array.from({ length: m + 1 }, (_, i) => i).map(i => (i ? far(line[i % m], line[i - 1]) : 0)); for (let i = 1; i <= m; i++) round[i] += round[i - 1];
+    const ring = (r: number) => {
+      if (r === rings) return { at: round.map(x => x / round[m]), p: [...line, line[0]] };
+      const n = Math.max(5, Math.min(m, Math.round(m * r / rings))), at = Array.from({ length: n + 1 }, (_, j) => j / n); let i = 0;
+      const p = at.map((u, j) => { while (i < m - 1 && round[i + 1] < u * round[m]) i++; const q = j === n ? line[0] : plus(line[i], plus(line[i + 1 < m ? i + 1 : 0], line[i], -1), (u * round[m] - round[i]) / (round[i + 1] - round[i] || 1)), o = plus(mid, plus(q, mid, -1), r / rings); return raise(o, r); });
+      return { at, p };
+    };
+    const raise = (p: V3, r: number) => plus(p, f.n, up * (wander(p, 8) * RAGGED + wander(p, 21) * RAGGED * .45 + wander(p, 2.3) * swell * Math.min(1, (rings - r) / 3)));
+    let inner = ring(1); if (rings > 1) { const c = raise(mid, 0); for (let j = 1; j < inner.p.length; j++) tri(c, inner.p[j - 1], inner.p[j], true); } else for (let i = 0; i < m; i++) tri(raise(mid, 0), line[i], line[(i + 1) % m], true);
+    for (let r = 2; r <= rings; r++) {
+      const outer = ring(r), I = inner.p.length - 1, O = outer.p.length - 1;
+      for (let i = 0, o = 0; i < I || o < O;) if (i >= I || o < O && outer.at[o + 1] <= inner.at[i + 1]) { tri(inner.p[i], outer.p[o], outer.p[o + 1], true); o++; } else { tri(inner.p[i], outer.p[o], inner.p[i + 1], true); i++; }
+      inner = outer;
+    }
   }
   return out;
+}
+
+const ends = new Map<string, Shard>();
+/** Stones that break the plain way, straight across, are drawn as shards too: the same stone with a crack at each end that broke. */
+export function brokenOff(dims: V3, cut: readonly [boolean, boolean]): Shard {
+  const key = `${dims.map(x => x.toFixed(3))} ${cut}`; let s = ends.get(key); if (s) return s;
+  const more = .4, n = +cut[0] + +cut[1], of: V3 = [dims[0] + more * n, dims[1], dims[2]], cuts: number[] = [];
+  if (cut[0]) cuts.push(-1, 0, 0, of[0] / 2 - more); if (cut[1]) cuts.push(1, 0, 0, of[0] / 2 - more);
+  if (ends.size > 500) ends.clear(); ends.set(key, s = { of, cuts }); return s;
 }
 
 /** The row of a place that is empty: every corner of what stood there falls on one point, so nothing of it is drawn. */

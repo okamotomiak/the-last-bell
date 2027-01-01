@@ -37,8 +37,8 @@ import { ail, ailing } from './gait.ts';
 import { cues, walksAs } from './folkCues.ts';
 import { act as doing, forget } from './folkPoses.ts';
 import { actorName, seedOf, villagerSeed } from './cast.ts';
-import { castleColor, Crumbs, ROCK } from './crumbs.ts';
-import { ShardArt } from './shardArt.ts';
+import { ballModel, castleColor, Crumbs, GREAT_BALL, ROCK } from './crumbs.ts';
+import { brokenOff, ShardArt } from './shardArt.ts';
 import { outside, solid } from '../../sim/shards.ts';
 import { fitKit, loadGear, loadKit, loadLances, type Part } from './field-kit.ts';
 import { Retry } from './gltf.ts';
@@ -279,7 +279,7 @@ const CARRIERS = new Set(['sapper', 'stealthGrappler', 'necromancer']), OWN_GLOW
 /** Bundles drawn in a section that is filled up, in layers of five. */
 const HEAP = 25, TILT = new THREE.Euler();
 /** Up to so far above the ground the dead lie as they are thrown, and from there on as the battle has them. */ const LOW = .6, HIGH = 1.2, CRUMPLES = 14, LEANT = new THREE.Quaternion();
-const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), NEAR = new THREE.Vector3(), FACED = new THREE.Quaternion(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLIPY = new THREE.Quaternion(0, 1, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
+const M = new THREE.Matrix4(), M2 = new THREE.Matrix4(), M3 = new THREE.Matrix4(), P = new THREE.Vector3(), Q = new THREE.Quaternion(), S = new THREE.Vector3(), U = new THREE.Vector3(), V = new THREE.Vector3(), NEAR = new THREE.Vector3(), FACED = new THREE.Quaternion(), Z = new THREE.Vector3(), q2 = new THREE.Quaternion(), FLIPX = new THREE.Quaternion(1, 0, 0, 0), FLAT = new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), IDQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
 // A short impulse with a smaller rebound. Always evaluate from replay time.
 /** How high the foot end of somebody recorded is, `o` being where his height is kept. In the units of the recording. */
@@ -325,10 +325,10 @@ export class Painter {
     brace: new Batch(new THREE.BufferGeometry()), roller: new Batch(new THREE.BufferGeometry()),
     ashlar: new Batch(new THREE.BufferGeometry()), great: new Batch(new THREE.BufferGeometry()),
     west: new Batch(new THREE.BufferGeometry()), east: new Batch(new THREE.BufferGeometry()), lintel: new Batch(new THREE.BufferGeometry()),
-    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), broken: new Batch(G.brokenGeo(), { cap: 64, cast: false }), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
+    log: new Batch(G.logGeo(), { cap: 256 }), frame: new Batch(G.frameGeo(), { cap: 8 }), splinter: new Batch(G.splinterGeo(), { cap: 64, cast: false }), spike: new Batch(G.spikeGeo(), { cap: 64 }), stone: new Batch(G.stoneGeo(), { cap: 256 }), ringStone: new Batch(G.ringStoneGeo()), wedge: new Batch(G.wedgeGeo(), { cap: 32 }),
     ...roofSkins(),
     hides1: new Batch(G.roofGeo(1, false), { cap: 8 }), hides2: new Batch(G.roofGeo(2, false), { cap: 8 }), hides3: new Batch(G.roofGeo(3, false), { cap: 8 }), slates1: new Batch(G.roofGeo(1, true), { cap: 8 }), slates2: new Batch(G.roofGeo(2, true), { cap: 8 }), slates3: new Batch(G.roofGeo(3, true), { cap: 8 }),
-    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), rough0: new Batch(G.roughGeo(0), { cap: 8 }), rough1: new Batch(G.roughGeo(1), { cap: 8 }), rough2: new Batch(G.roughGeo(2), { cap: 8 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
+    slates: new Batch(G.slateFloorGeo(), { cap: 64 }), merlon: new Batch(G.merlonGeo(), { cap: 16 }), deck: new Batch(G.deckGeo(4), { cap: 64 }), slab: new Batch(G.deckGeo(1), { cap: 32 }), boulder: new Batch(G.boulderGeo(), { cap: 32 }), ball: new Batch(new THREE.BufferGeometry(), { cap: 4 }), lump: new Batch(G.boulderGeo(), { cap: 24 }), rough0: new Batch(G.roughGeo(0), { cap: 8 }), rough1: new Batch(G.roughGeo(1), { cap: 8 }), rough2: new Batch(G.roughGeo(2), { cap: 8 }), bell: new Batch(G.bellGeo(), { cap: 2, mat: fxSmooth }), clapper: new Batch(G.clapperGeo(), { cap: 2 }),
     strand: new Batch(G.strandGeo(), { cap: 256 }), scrap: new Batch(G.scrapGeo(), { cap: 64 }), bent: new Batch(G.scrapGeo('#3d3935'), { cap: 16 }), sliver: new Batch(G.sliverGeo(), { cap: 256 }),
     rope: new Batch(G.ropeGeo(), { cap: 256, cast: false }), strap: new Batch(G.strapGeo(), { cap: 128, cast: false }), footRope: new Batch(G.footRopeGeo(), { cap: 64, cast: false }), footIron: new Batch(G.footIronGeo(), { cap: 64, cast: false }), mound: new Batch(G.moundGeo(), { cap: 64, cast: false }), loopRope: new Batch(G.loopGeo(false), { cap: 64, cast: false }), hinge: new Batch(G.hingeGeo(), { cap: 64, cast: false }), hingeLeaf: new Batch(G.hingeLeafGeo(), { cap: 32, cast: false }), collar: new Batch(G.collarGeo(), { cap: 64, cast: false }), swivel: new Batch(G.swivelGeo(), { cap: 32, cast: false }), loopIron: new Batch(G.loopGeo(true), { cap: 64, cast: false }), mortar: new Batch(G.mortarGeo(), { cap: 128, cast: false }),
     winch: new Batch(G.winchGeo(), { cap: 8 }), gate: new Batch(G.gateGeo(), { cap: 8 }), gateFrame: new Batch(G.gateFrameGeo(), { cap: 8 }), bridge: new Batch(G.bridgeGeo(), { cap: 4 }), bridgeFrame: new Batch(G.bridgeFrameGeo(), { cap: 4 }), link: new Batch(G.linkGeo(), { cap: 256, cast: false }),
@@ -517,7 +517,7 @@ export class Painter {
     }
   }
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.b.ball.install(ballModel(), true); for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b); const block = kit.get('body_crenel'); if (block) this.b.stone.install(block);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -881,8 +881,8 @@ export class Painter {
       case 'stone': {
         // The balls use their own recorded rigid body, never a projectile's launch offset.
         if (b.round || piece?.cargo || b.cargo || (b.parent && this.map.get(root)?.cargo)) {
-          pen.tint(C.boulder, 0.9 + seed * 0.2);
-          B.boulder.put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
+          const great = Math.min(...d) >= GREAT_BALL; if (great) pen.tint(ROCK.ball); else pen.tint(C.boulder, 0.9 + seed * 0.2);
+          B[great ? 'ball' : 'boulder'].put(M.compose(P, Q, S.set(...d).multiplyScalar(.5)));
           break;
         }
         if (b.id.startsWith('roof-')) break; // drawn with the castle
@@ -898,21 +898,16 @@ export class Painter {
           for (let x = 0; x < nx; x++) for (let z = 0; z < nz; z++) B.slates.put(M.compose(V.set(((x + 0.5) / nx - 0.5) * d[0], 0, ((z + 0.5) / nz - 0.5) * d[2]).applyQuaternion(Q).add(P), Q, S.set(d[0] / nx, d[1], d[2] / nz)));
           break;
         }
-        const corner = this.idx && s.rec ? this.idx.chips.get(b.id)?.findLast(e => e.tick <= s.tick && e.tick >= b.born)?.shard : undefined, shard = corner ?? b.shard;
-        if (shard && !b.slate) { // what is left of a broken stone, or one that lost a corner
-          const { of } = shard, at = b.shard ? solid(b.shard)!.at : MIDDLE, fell = b.parent?.startsWith('masonry-');
+        const corner = this.idx && s.rec ? this.idx.chips.get(b.id)?.findLast(e => e.tick <= s.tick && e.tick >= b.born)?.shard : undefined, plain = !b.shard && (b.cut[0] || b.cut[1]) ? brokenOff(d, b.cut) : undefined, shard = plain ?? corner ?? b.shard;
+        if (shard && (plain || !b.slate)) { // what is left of a broken stone, or one that lost a corner
+          const { of } = shard, at = b.shard ?? plain ? solid((b.shard ?? plain)!)!.at : MIDDLE, fell = b.parent?.startsWith('masonry-');
           pen.tint(fell ? castleColor(s.rec?.scenario.land, +(/^\D+(\d+)/.exec(b.id)?.[1] ?? 0), 1) : b.type !== 'stone' && of[1] > .6 ? ROCK.great : ROCK.small);
           this.shards.put(shard, M.compose(P.sub(V.set(at[0], at[1], at[2]).applyQuaternion(Q)), Q, S.set(1, 1, 1))); break;
         }
         const great = b.type === 'stone' ? false : d[1] > .6; // a stone stood on end is still a stone
         pen.tint(great ? C.block : C.stone, j * (0.98 + 0.1 * hash(Math.floor(seed * 999), 3)));
         const fitted = great ? 'great' : 'ashlar';
-        const inset = cutInset(d[0], d[1], s.rec ? s.tick - b.born : Infinity);
-        const lo = b.cut[0] ? inset : 0, hi = b.cut[1] ? inset : 0;
-        if (lo !== hi) P.add(V.set((lo-hi)/2,0,0).applyQuaternion(Q));
-        const length = d[0] - lo - hi;
-        (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(length, d[1], d[2])));
-        for (let k = 0; k < 2; k++) if (b.cut[k]) { V.set((k ? 0.5 : -0.5) * length, 0, 0).applyQuaternion(Q).add(P); q2.copy(Q); if (!k) q2.multiply(FLIPY); B.broken.put(M2.compose(V, q2, S.set(1, d[1], d[2]))); } break;
+        (this.fitted.has(fitted) ? B[fitted] : B.stone).put(M.compose(P, Q, S.set(...d))); break;
       }
       case 'wedge': pen.tint(C.wedge, j); B.wedge.put(M.compose(P, Q, S.set(d[1] / ARCH.thick, d[1] / ARCH.thick, d[2] / SPEC.wedge.size[2]))); break;
       case 'boulder':
