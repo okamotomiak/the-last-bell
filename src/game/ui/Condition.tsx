@@ -115,6 +115,13 @@ export function MightGauge({ value = MIGHT.full }: { value?: number }) {
   </div>;
 }
 
+function RangeKey({ arc }: { arc: boolean }) {
+  return <div style={{ fontSize: '0.88em', margin: '0.35em 0', lineHeight: 1.3 }}>
+    <span style={{ display: 'inline-block', width: '1.2em', height: '.8em', marginRight: '.35em', border: '1px solid #59321d', background: 'repeating-linear-gradient(-45deg,#673121 0 3px,#ffae55 3px 5px)' }} />
+    Blocked sight{arc ? ' · High shots may clear cover' : ''}<br/>Beyond the line · Out of range
+  </div>;
+}
+
 export function PersonCondition({ hp, list, bow, out = false, describesLeg = false, id, type, animal }: { animal?: BodyMeta['animal']; describesLeg?: boolean; id: string; type: BodyMeta['type']; hp: number; list: readonly Injury[]; bow: boolean; out?: boolean }) {
   const kind = bodyKind(type);
   const { rows, blocked, penalties } = bodyChart(list, bow, kind);
@@ -122,6 +129,7 @@ export function PersonCondition({ hp, list, bow, out = false, describesLeg = fal
   const remaining = (describesLeg ? penalties.slice(1) : penalties).map(effect =>    (animal === 'bear' || type === 'zombear') && effect === 'slower to bite' ? 'slower to swipe' : effect);
   const status = kind === 'golem' ? (out ? 'Collapsed' : rows.some(r => r.detail === 'Broken off') ? 'Maimed' : hp <= .34 ? 'Core failing' : hp <= .67 ? 'Fractured' : hp < 1 ? 'Chipped' : 'Whole') : out ? 'Fallen' : hp <= .34 ? 'Critical' : rows.some(r => r.state === 'hurt') ? 'Wounded' : rows.length ? 'Bandaged' : hp < 1 ? 'Hurt' : 'Unhurt';
   return <>
+    {!out && (bow || type === 'mountainMage') && <RangeKey arc={type === 'longbow' || type === 'mountainMage'} />}
     <Diagram kind={kind} portrait={animal ?? portraitFor(type, id)} inactive={out} hp={out ? 0 : hp} rows={rows} status={status} warning={out || hp <= .34} />
     {blocked > 0 && <p className="dim">Shield caught {blocked === 1 ? 'one arrow' : `${blocked} arrows`}</p>}
     {!out && remaining.length > 0 && <p className="warm">{remaining.join(', ').replace(/^./, c => c.toUpperCase())}</p>}
@@ -134,6 +142,7 @@ export function EngineCondition({ type, hp, lost = 0, fire, wrecked }: {
   const { rows, penalty } = engineChart(type, lost);
   const status = wrecked ? 'Wrecked' : fire ? 'On fire' : penalty || (hp <= .34 ? 'Critical' : hp < 1 || lost ? 'Damaged' : 'Sound');
   return <>
+    {!wrecked && ['ballista','volley','catapult','mangonel','trebuchet'].includes(type) && <RangeKey arc={type !== 'volley' && type !== 'ballista'} />}
     <Diagram kind={type} fire={fire} hp={hp} rows={rows} inactive={wrecked} status={status} warning={fire || wrecked || !!penalty || hp <= .34} />
     {fire && !wrecked && penalty && <p className="bad">{penalty}</p>}
   </>;

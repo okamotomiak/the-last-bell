@@ -86,7 +86,7 @@ function move(rig: ClipRig, l: Look) {
   // what he struck last: a blow that killed goes on to its end, and at a wall he steps up again after it
   const was = !blow && !fallen && l.code === ANIM.move ? l.previous(60) : undefined, end = was?.code === ANIM.strike ? l.before(Math.floor(was.at) - 3) : undefined, last = end?.code === ANIM.strike ? swing(end) : undefined;
   const gone = steps(l), gaits = (l.state === 'retreat' ? RUNS : GAITS).map(g => ({ ...g, stride: l.walked / ((gone + (LEAD[g.clip] ?? 0)) || 1) || 1 }));
-  usual(rig, l, { gaits, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.strike]: last?.clip ?? 'Strike', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
+  usual(rig, l, { gaits, acts: blow ? { [ANIM.strike]: blow.clip } : { [ANIM.climb]: '', [ANIM.crawl]: '', [ANIM.capture]: '', [ANIM.carry]: 'Push', [ANIM.throw]: { clip: 'Push', by: 'time' }, [ANIM.strike]: last?.clip ?? 'Strike', [ANIM.cower]: l.state === 'retreat' ? 'Crouch' : { clip: 'Cover', by: 'time' } } });
 
   if (fallen || l.state === 'recovering') return;
   // He takes his stand so that the hammer ends at its mark. At a wall he steps back once and stays there from blow to blow.

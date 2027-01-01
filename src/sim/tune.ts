@@ -82,7 +82,7 @@ export type EvType =
 export type Snare = 'face' | 'armL' | 'armR' | 'legL' | 'legR' | 'loop';
 export interface SimEvent {
   /** Host replay cues. Throw position is the landing mark, power the occupied seats left or souls collected. */
-  infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'call' | 'stamp';
+  infernal?: 'seats' | 'windup' | 'throw' | 'spill' | 'soul' | 'hook' | 'cut' | 'call' | 'stamp';
   equipped?: UnitKind;
   snare?: Snare;
   /** An 'unhook' because the giant broke free: whether it threw the dwarf as well. */

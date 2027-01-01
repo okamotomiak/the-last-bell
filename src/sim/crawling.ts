@@ -10,7 +10,7 @@ import type { Person, Units } from './units.ts';
 export interface Passage { a: number; b: number }
 export interface Crawl { b: number; start: number; remaining: number; moved: number; rise?: number }
 export const KNEEL = Math.round(.48 * HZ);
-const infantry = new Set(['footman', 'crew', 'axeman', 'orc', 'captain', 'mason', 'guard', 'bowman', 'orcbow', 'archer', 'longbow', 'sapper', 'ladder']);
+const infantry = new Set(['footman', 'crew', 'axeman', 'orc', 'captain', 'mason', 'guard', 'bowman', 'orcbow', 'archer', 'longbow', 'sapper', 'ladder', 'imp', 'hellsmith']);
 
 export function findPassages(n: Nav, size: number, open: Uint8Array) {
   const gaps = n.gaps[size], paths: Passage[] = [];

@@ -101,6 +101,8 @@ function turn<T>(changes: boolean, disk: () => Promise<T>, browser: () => Promis
 }
 export const load = <T>(k: string, who = me) => turn(false, async () => { const r = await ask(at(who, k)); return r.status === 204 ? undefined : unpack(await r.arrayBuffer()) as T; }, () => tx<T>(who, 'readonly', (s) => s.get(k) as IDBRequest<T>));
 export const save = (k: string, v: unknown, who = me) => { const now = files ? pack(v) : null; return turn<IDBValidKey>(true, () => put(who, k, now!).then(() => k), () => tx(who, 'readwrite', (s) => s.put(v, k))); };
+/** What there is a save of, in order. */
+export const saved = async (who = me) => ((await turn(false, async () => (await (await ask(of(who))).json() as { keys: string[] }).keys, () => tx(who, 'readonly', s => s.getAllKeys()).then(k => k?.map(String)))) ?? []).sort();
 export const forget = (k: string) => turn<unknown>(true, () => ask(at(me, k), { method: 'DELETE' }), () => tx(me, 'readwrite', (s) => s.delete(k)));
 /** Everything one player has. The list of players stays. */
 export const forgetAll = async (who = me) => { const list = await players(), browser = () => tx(who, 'readwrite', (s) => s.clear()); await turn<unknown>(true, () => ask(of(who), { method: 'DELETE' }).then(browser), browser); if (!who) await save(LIST, list, ''); };

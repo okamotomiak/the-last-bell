@@ -649,11 +649,11 @@ export class Particles {
   fires(list: Flame[], n: number, time: number, wx: number, wz: number) {
     const few = n > 40 ? 0.6 : 1;
     for (let i = 0; i < n; i++) {
-      const f = list[i], k = Math.sqrt(f.k), N = this.reduced ? 1 : Math.ceil(3 * this.density * few); if (f.k < 0.15) continue;
+      const f = list[i], k = Math.sqrt(f.k), N = this.reduced ? 1 : Math.ceil(3 * this.density * few); if (f.k < 0.15 || f.licks) continue;
       for (let j = 0; j < N; j++) { const L = 2.6, c = time / L + j / N + f.seed, id = Math.floor(c), u = c - id, h = hash(id * 13 + j, Math.floor(f.seed * 9973)), y = u * 3.4; this.put(SMOKE, f.x + wx * u * u * 4 + (h - 0.5) * 0.5, f.y + .68 + y, f.z + wz * u * u * 4 + (hash(id, j + 7) - 0.5) * 0.5, (.28 + u * 1.08) * (.6 + k * .5), cSMOKE[j % 2], (this.reduced ? .28 : .74) * k * Math.min(1, u * 5) * (1 - u) ** 1.3, 0, (h - 0.5) * 2 + u * (h - 0.5), h + u * 0.7); }
     }
     for (let i = 0; i < n; i++) {
-      const f = list[i], k = Math.sqrt(f.k), N = this.reduced || this.density * few < .6 ? 1 : 2, sc = Math.max(.16, f.r) * .75 + .08;
+      const f = list[i], k = Math.sqrt(f.k), N = this.reduced || f.licks || this.density * few < .6 ? 1 : 2, sc = Math.max(.16, f.r) * .75 + .08;
       let stage = f.stage ?? 1;
       // Only shade pockets that already exist on two distinct burning pieces.
       // Near the older fire, the newly lit face catches first. Never add a source.
@@ -687,12 +687,12 @@ export class Particles {
         this.flame(f.x, f.y - 0.04, f.z, 0.13, 1, 2, time * 1.1 + f.seed * 7, wx * 0.3, wz * 0.3); this.flame(f.x, f.y - 0.04, f.z, 0.1, 0.8, 1, time * 0.9 + f.seed * 3, wx * 0.3, wz * 0.3);
         const c = time / 0.9 + f.seed * 5, id = Math.floor(c), u = c - id; if (hash(id, 9) < 0.6) this.put(SPARK, f.x + Math.sin(u * 8 + id) * 0.05 + wx * u * 0.4, f.y + 0.1 + u * 0.8, f.z + wz * u * 0.4, 0.016, cGLOW[id & 1], 1 - u, 1, 0, 0, wx, 2, wz, 0.02); continue;
       }
-      this.put(HALO, f.x, f.y + 0.35 * k, f.z, (.42 + sc * .8) * k * stage, cGLOW[1], (.095 + .022 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
+      if (!f.licks) this.put(HALO, f.x, f.y + 0.35 * k, f.z, (.42 + sc * .8) * k * stage, cGLOW[1], (.095 + .022 * Math.sin(time * 11 + f.seed * 50)) * k, 1);
       for (let j = 0; j < N; j++) {
         const h = hash(j, Math.floor(f.seed * 9973)), g = hash(j + 5, Math.floor(f.seed * 997)), w = (.145 + sc * .31) * (.48 + .58 * k) * (.23 + .77 * stage) * (1.15 - 0.3 * g);
-        this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.035 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, 0.95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
+        this.flame(f.x + (h - 0.5) * sc * 1.3, f.y - 0.035 - w * 0.15, f.z + (g - 0.5) * sc * 1.3, w, f.licks ? .5 : .95, (j + Math.floor(h * 2) * 2) % 4, time * (0.65 + 0.2 * h) + g * 5 + f.seed * 7, wx * 0.35, wz * 0.35);
       }
-      for (let j = 0; j < (this.reduced ? 0 : 2 * this.density); j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
+      for (let j = 0; j < (this.reduced || f.licks ? 0 : 2 * this.density); j++) { const L = 1.7, c = time / L + j * 0.5 + f.seed * 3, id = Math.floor(c), u = c - id, h = hash(id * 7 + j, Math.floor(f.seed * 997)); if (h > 0.2 + k * 0.6) continue; this.put(SPARK, f.x + Math.sin(u * 9 + h * 20) * 0.16 + wx * u * 2.4, f.y + 0.2 + u * 2.6, f.z + Math.cos(u * 7 + h * 30) * 0.16 + wz * u * 2.4, 0.026, cGLOW[j % 2], (1 - u) * 1, 1, 0, 0, wx * 2, 2, wz * 2, 0.02); }
     }
   }
   /** A pair of small spurts back along the lines. The hooks track their target until contact, the drops fall freely afterwards. */

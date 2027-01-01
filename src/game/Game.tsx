@@ -17,7 +17,7 @@ import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';
 import Scene from './Scene.tsx';
-import { camOf, coarse, modeOf, open4work, saveNow, useGame } from './store.ts';
+import { camOf, coarse, modeOf, open4work, saveNow, noteOpen, useGame } from './store.ts';
 import { Grips, Swing } from './ui/Touch.tsx';
 import { usePhone, B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
 import { Build, Dock, Purse, allowed } from './ui/Build.tsx';
@@ -126,7 +126,7 @@ const letGo = (e: MouseEvent) => { const el = document.activeElement; if (e.deta
 export default function Game() {
   const tight = usePhone();
   const { entering, phase, screen, rec, loaded, boot, calm, big, panel, sid, ground } = usePick('entering', 'phase', 'screen', 'rec', 'loaded', 'boot', 'calm', 'big', 'panel', 'sid', 'ground'), long = modeOf(sid) === 'long', cam = useCam(), filming = useGame(g => g.filming), scenario = useScenario(), play = screen === 'play';
-  useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) saveNow(); if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
+  useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) { saveNow(); noteOpen(); } if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
   const design=useDesign(g=>g.request);

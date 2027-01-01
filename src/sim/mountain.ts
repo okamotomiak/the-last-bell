@@ -208,7 +208,7 @@ function markOf(us: Units, id: string | null | undefined): Mark | null {
   if (!id) return null; const S = us.sim, o = us.find(id); if (o) return o.side === 'raid' && !o.b.gone && o.state !== 'down' && !o.mem.hidden ? { id, at: [o.x, lies(o) ? heart(o) : us.feet(o) + (vast(o) ? 1.5 : .95), o.z], w: [o.vx, 0, o.vz], person: o } : null;
   const e = S.engines.find(id); if (!e?.alive || e.side !== 'raid' || e.b.gone) return null; return { id, at: S.pos(e.b), w: arr(e.b.rb.linvel()), engine: e };
 }
-const threat: Readonly<Record<string, number>> = { shield: 5, captain: 6, blackKnight: 5, troll: 4, siegeGiant: 5, zombear: 6, golem: 4, orc: 3, ladder: 6, powderGoblin: 9, necromancer: 10, crew: 3 };
+const threat: Readonly<Record<string, number>> = { shield: 5, captain: 6, blackKnight: 5, troll: 4, siegeGiant: 5, zombear: 6, golem: 4, orc: 3, ladder: 6, powderGoblin: 9, necromancer: 10, crew: 3, pitLord: 7, infernalGolem: 7, cinderborn: 9, soulReaper: 8, succubus: 7, hellsmith: 4, chainFiend: 6 };
 /** The raider or engine best worth a rock from where he stands. `reach` and `speed` for a stone he throws back. */
 function choose(us: Units, u: Person, reach: number, speed: number, r: number, p: V3, own?: Body): Mark | null {
   const S = us.sim, want = told(us, u), list: (Mark & { s: number })[] = [], far = (q: V3) => Math.hypot(q[0] - u.x, q[2] - u.z);

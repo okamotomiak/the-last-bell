@@ -152,7 +152,7 @@ export function shaking(idx: Index, b: BodyMeta, tick: number): Shakes | undefin
 /** Where its neck is drawn and how its back is turned, by who it is. */
 export type Backs = Map<string, { neck: T.Vector3; turn: T.Quaternion }>;
 /** Where the neck of each is from his soles, as he hangs there: up and ahead of him. His axes go in at 1.06 and .6 (BITE in the clips), his boots stand against the hide at .3. */
-const HANGS: Record<string, readonly [number, number]> = { troll: [1.06, .93], siegeGiant: [1.06, .92], golem: [1.06, .60] };
+const HANGS: Record<string, readonly [number, number]> = { troll: [1.06, .93], siegeGiant: [1.06, .92], golem: [1.06, .60], pitLord: [1.06, .85] };
 /** With the shoulders pinned he can plant his boots higher on the
  * harness. Move the axe contact with him as the cables take the strain. */
 function footing(type: string, held?: Held) {

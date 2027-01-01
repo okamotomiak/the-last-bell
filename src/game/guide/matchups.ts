@@ -40,6 +40,8 @@ const pairs: Pair[] = [
   ['vanguard', 'golem', 'Repeated cuts to the same limb can tear it away.'],
   ['vanguard', 'troll', 'The cable puts the vanguard within reach of the troll’s neck.'],
   ['vanguard', 'dornak', 'The vanguard can swing up to attack a target too high for ordinary swords.'],
+  ['vanguard', 'pitLord', 'Two of them can hack at his neck in turn until he falls.'],
+  ['vanguard', 'chainFiend', 'He has an axe in each hand and can cut the chain that pulls him in.'],
   ['bowman', 'vanguard', 'A vanguard swinging above the wall has little cover from arrows.'],
   ['footman', 'vanguard', 'A crowd of small troops can surround the vanguard while the boiler refills.'],
   ['demolitionist', 'ram', 'A barrel beside the ram can wreck it before it reaches the gate.'],

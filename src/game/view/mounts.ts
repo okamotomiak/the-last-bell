@@ -28,6 +28,7 @@ import { REEL } from '../../sim/vanguard.ts';
 import { GriffinRig } from './griffinRig.ts';
 import { seedOf } from './cast.ts';
 import { sole } from './contact.ts';
+import { ablaze } from './ablaze.ts';
 import type { Noise } from './gait.ts';
 import { Hooves } from './hooves.ts';
 import { weightOver } from './crush.ts';
@@ -101,13 +102,13 @@ export class Mounts {
   private falls(rig: VanguardRig, r: Recording, b: BodyMeta, f: Fate, tick: number, s: State, seed: number, tall: number, mesh: AnimalModel) {
     let k = this.felled.get(f); if (!k) { const m = this.cold(r, b.slot, f.tick)!; this.felled.set(f, k = { at: m.position.clone(), yaw: rig.face }); }
     const to = f.at![3] + f.yaw, { top } = halves(to - k.yaw), on = (tick - f.tick) / 60, far = 1.05 * (1 - Math.exp(-3.4 * on)), x = k.at.x + Math.sin(to) * far, z = k.at.z + Math.cos(to) * far, floor = Math.max(-.6, floorUnder(r, tick, x, z, k.at.y + .3));
-    rig.sees(r, b.slot, tick); rig.tips = 0; rig.duel = undefined; rig.fights = 0; rig.fall = top; rig.caught = 1; const yaw = rig.face = k.yaw + top.turn * ease(on * 2.2); rig.pose({ ...s, dead: on, v: 0, climb: 0 }, ANIM.down, 0, tick / 60, seed, tall); rig.write(mesh.skeleton.bones);
+    rig.blaze = r?.wounds?.length ? ablaze(indexOf(r).wounds.get(b.id), tick) : undefined; rig.sees(r, b.slot, tick); rig.tips = 0; rig.duel = undefined; rig.fights = 0; rig.fall = top; rig.caught = 1; const yaw = rig.face = k.yaw + top.turn * ease(on * 2.2); rig.pose({ ...s, dead: on, v: 0, climb: 0 }, ANIM.down, 0, tick / 60, seed, tall); rig.write(mesh.skeleton.bones);
     mesh.position.set(x, Math.max(floor, k.at.y - 4.9 * on * on), z); mesh.quaternion.setFromAxisAngle(up, yaw); mesh.updateMatrix();
   }
   private felled = new WeakMap<Fate, { at: T.Vector3; yaw: number }>();
   /** Where a dwarf stands and which way he turns, with whom he fights, how high his blow cuts something off if it does, and how far he is over. */
   private stout(rig: VanguardRig, r: Recording | undefined, b: BodyMeta, a: Float32Array, tick: number, duel: Duel | undefined, gore: boolean, mesh: AnimalModel, yaw0: number, yaw: number) {
-    rig.sees(r, b.slot, tick); rig.tips = r ? tilt(a) : 0; const lain = Math.min(1, rig.tips * 5), foot = a[1] - b.dims[0] - b.dims[1], died = r && indexOf(r).down.get(b.id), gone = died !== undefined && died !== null && tick >= died, dead = gone ? (tick - died) / 60 : 0;
+    rig.blaze = r?.wounds?.length ? ablaze(indexOf(r).wounds.get(b.id), tick) : undefined; rig.sees(r, b.slot, tick); rig.tips = r ? tilt(a) : 0; const lain = Math.min(1, rig.tips * 5), foot = a[1] - b.dims[0] - b.dims[1], died = r && indexOf(r).down.get(b.id), gone = died !== undefined && died !== null && tick >= died, dead = gone ? (tick - died) / 60 : 0;
     if (r && (lain || gone)) { mesh.position.y = foot * (1 - lain) + sole(a, b.dims) * lain; const f = rig.fall = fallAt(r, b.slot, tick, tilt, goesOver, t => this.squares(r, b, t).drawn), was = f.yaw ?? faced(r, b.slot, tick, yaw0); rig.caught = caught(f, tick); const end = gore && gone ? fateAt(r, b.id, tick) : undefined; if (end?.half && end.at) rig.fall = halves(end.at[3] + end.yaw - was).legs; else if (end?.flat) /* it takes him down with it, and does not throw him */ rig.fall = { ...f, way: f.way === 'Down_Face_Hard' ? f.way : f.way.replace('_Hard', '') as typeof f.way, lasts: end.slow ? .4 : .27 }; yaw = yaw0 + wrap(was - yaw0) * (gone ? 1 : ease(rig.tips * 3)) + f.turn * ease(rig.sinks(dead) * 1.6); }
     rig.duel = duel; rig.fights = duel && r ? afoot(r, b.slot, tick) * (gone ? 1 : 1 - lain) : 0; Object.assign(rig.big, { by: 0, up: 0, opens: 0 }); if (!r) { rig.ends = undefined; return rig.face = yaw; }
     const ix = indexOf(r); const where = (foe: number | undefined, began: number, hands: string, which: number) => { const at = foe === undefined ? undefined : skin(new T.Vector3(), r, b.slot, foe, this.drawn, began, tick, which, hands === 'L' ? -1 : 1, hands === 'RL', mesh.position); return at?.sub(mesh.position).applyAxisAngle(up, -rig.face); };
@@ -159,8 +160,10 @@ export class Mounts {
     if (FIGHTS.has(k)) { const lost = live && gore && !ghost ? tornOff(r, b.id, tick) : []; this.ripped.wear(pack.base, it, b.id, lost, tick); if (lost.length) { const cold: Cold = (slot, t) => this.cold(r!, slot, t); for (const l of lost) if (!l.old) this.ripped.loose(r!, pack.base, b.slot, l, tick, cold); } }
     if (rig instanceof VanguardRig) { const f = live && gore && !ghost ? fateAt(r!, b.id, tick) : undefined, gone = f?.off && f.off !== 'body' && f.at && tick >= f.tick ? f as Gone : undefined; this.ripped.wear(pack.base, it, b.id, gone ? [gone] : [], tick); mesh.scale.setScalar(1); if (f?.flat && !gone) { const k = this.squashed(r!, b, f, tick); mesh.scale.set(1 + .4 * k, 1 - k, 1 + .4 * k); if (!f.slow && f.at) { /* the battle throws him clear, but he is under it */ mesh.position.x += f.at[0] - a[0]; mesh.position.z += f.at[2] - a[2]; mesh.position.y = f.at[1]; } mesh.updateMatrix(); } if (f?.half && f.at && tick >= f.tick) this.falls(rig, r!, b, f, tick, s, seed, tall, this.ripped.halved(pack.base, it)); if (gone) this.ripped.flies(r!, pack.base, b.slot, gone, tick, (slot, t) => this.cold(r!, slot, t)); }
     if (gore && !ghost) { blood.select(b.id, seed); stamp.copy(blood.stamp); } else stamp.setScalar(0);
-    const mat = mesh.material; if (k === 'giantEagle') mat.color.setHex(DARK.test(b.id) ? 0xb8aeb2 : 0xffffff); mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost; if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost; pack.kin?.fit(mesh, selected); return true;
+    const mat = mesh.material; if (k === 'giantEagle') mat.color.setHex(DARK.test(b.id) ? 0xb8aeb2 : 0xffffff); this.sooty(mat, k === 'giantEagle', (live && !ghost && r!.wounds?.length && ablaze(indexOf(r!).wounds.get(b.id), tick)?.char) || 0); mat.emissive.set(heat > 0 ? 0xa32210 : heat < 0 ? 0x16542a : selected ? 0x3a2208 : 0); mat.opacity = 1 - ghost; if (mat.transparent !== !!ghost) { mat.transparent = !!ghost; mat.needsUpdate = true; } mesh.castShadow = !ghost; pack.kin?.fit(mesh, selected); return true;
   }
+  /** Burnt black. The models are lent from one to the next, so the colour is put back as well. */
+  private sooty(mat: T.Material & { color: T.Color }, fresh: boolean, char: number) { const was: T.Color = fresh ? mat.color : mat.userData.clean ??= mat.color.clone(); mat.color.copy(was).multiplyScalar(1 - .85 * char); }
   /** One of those who fight in the air, or a dwarf, as it is drawn at another tick, on a model that is never shown. */
   private cold(r: Recording, slot: number, tick: number): AnimalModel | undefined {
     const b = r.bodies[slot], k = b.type as Creature, pack = this.packs.get(k), { rig, base } = pack ?? {}; if (!base || !rig || rig instanceof HorseRig || rig instanceof BatRig || !pose(r, slot, tick, frameAt(r, tick), was)) return;

@@ -9,6 +9,7 @@ import type { WorkPose } from './work.ts';
 import type { OverPose } from './overWall.ts';
 import { clips } from './stride-data.ts';
 import { hacking, hacks } from './sapperMoves.ts';
+import { burning, torn, writhes, type Blaze } from './ablaze.ts';
 import { cranks, ducks, PICK_HAFT, sit, special, type Astride } from './reinforcePoses.ts';
 import type { Beset } from './wings.ts';
 import { flung, lets, struckDown } from './unhorsed.ts';
@@ -1755,7 +1756,7 @@ export class PeopleArt {
   rehearsing = false; /** The logs that lie about. */ logs?: Trunks;
   group = new THREE.Group(); /** where the last torch drawn burns, if it was one */ torch: THREE.Vector3 | null = null; private tv = new THREE.Vector3(); /** and the one that lights a fuse with it */ brand: THREE.Vector3 | null = null; private bv = new THREE.Vector3(); /** blood and gore */ gore = false; /** fewer pieces */ reduced = false; private ws: readonly Wound[] = NONE; private tick = 0; private b = {} as Record<Shape, Batch>; private cord = new Batch(cordGeo(), { cap: 64, cast: false });
   /** Set by the painter for the one drawn next: how they ride, how many knives they have left, whether the keg has gone up. */
-  astride: Astride | undefined; /** how far each leg is out to its side */ private splay = 0; /** held by the shoulders */ aloft = false; /** bats in his face */ beset: Beset | undefined; knives = 3; keg = true; /** how big the flame at `torch` is */ glow = .14;
+  astride: Astride | undefined; /** how far each leg is out to its side */ private splay = 0; /** held by the shoulders */ aloft = false; /** bats in his face */ beset: Beset | undefined; /** on fire, see ablaze.ts */ blaze: Blaze | undefined; knives = 3; keg = true; /** how big the flame at `torch` is */ glow = .14;
   /** What only the reinforcements carry. A: the thing in the right hand. */
   private gear(type: string, code: number, prog: number, A: THREE.Matrix4, K: number, down: boolean, gait: number, amp: number, time: number, seed: number) {
     const held = (s: Shape, m: THREE.Matrix4) => this.put(s, m, null);
@@ -2344,6 +2345,7 @@ export class PeopleArt {
     if (this.slump) sprawl(this.slump, seed * 997);
     if (down && fate) reel(fate, tick, prog, seed, squash, !!skull && !fate.flung && !m || !!this.ridden || this.mauled !== undefined, root.elements[9] / scale, this.shot?.over);
     if (down && fate) fells(root.elements, fate, tick, this.over / scale, seed, this.lies, this.roof, scale, !!L.shield, this.shot?.over);
+    if (down && this.blaze && !fate?.flat && !fate?.half) writhes(this.blaze, type, tick ? tick / 60 : time, seed);
     if (down && this.low) this.low.apply(J);
     this.splay = down ? this.keg ? flung(fate?.flung || m || squash ? 0 : 1) : thrownDown(prog, seed) : this.astride ? .44 : legsOut(type, code, prog);
     if (down && m && !m.dog) bitten(root.elements, fate!, tick, seed);
@@ -2372,6 +2374,7 @@ export class PeopleArt {
     if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && !prone && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
     if (this.low?.late) this.low.apply(J, w.pose);
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);
+    if (this.blaze && !down && !job && !bar && !lift && flop < .1) burning(this.blaze, type, code, tick ? tick / 60 : time, seed, amp, !!ride);
     // A shield and a step that are no longer called for go back from where they are.
     if (!J[BO]) for (let i = BX; i < BO; i++) J[i] = w.pose[i];
     if (ws.length && flop < 0.3) ail(type, code, prog, ws, tick, w.d, amp);
@@ -2637,7 +2640,7 @@ export class PeopleArt {
     const able = (walks || code === ANIM.strike || code === ANIM.shield && type !== 'siegeGiant') && flop < .01 && !ride && !job && !lift && !crossing && !ascent && !rail && !fate;
     const show = able ? walks ? seg(speed, .12, .5) : seg(speed, .5, 1.1) : 0;
     // A blow, a braced shield and a shoulder to the ram keep the trunk and the arms. Only the legs walk.
-    const above = !able || !walks || code === ANIM.push || code === ANIM.escort || duel?.bite || this.lost ? 0 : duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls();
+    const above = !able || !walks || code === ANIM.push || code === ANIM.escort || duel?.bite || this.lost ? 0 : (duel ? 1 - Math.max(duel.ready, duel.weight) : bar ? mix(.6, 1, this.grasp?.shoulder ?? 0) : strolls()) * (1 - torn(this.blaze, type, code));
     if (jumped) { w.gait = show; w.high = above; }
     else { w.gait += clamp(show - w.gait, -secs / (prone ? .12 : code === ANIM.strike && type === 'guard' ? .2 : .4), secs / .4); w.high += clamp(above - w.high, -secs / .16, secs / .3); }
     if (!w.told) { ailing(ws, hurt, tick); tread(w, (jumped ? w.d : w.d - w.from) / w.short, speed, secs, type, raise || code, seed, K, jumped); }

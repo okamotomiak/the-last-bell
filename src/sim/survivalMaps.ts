@@ -3,7 +3,8 @@ import type { Box, Rect } from './model.ts';
 
 export type SurvivalMap = 'yard' | 'ford' | 'switchback' | 'split' | 'shelf' | 'lake' | 'ruins' | 'gorge' | 'orchard';
 export interface Ground { id: SurvivalMap; name: string; note: string; terrain: () => Box[]; moats?: () => Rect[]; build: { x0: number; x1: number };
-  /** Credits to start with on Normal, 280 when left out. Open ground costs more to close off, so it brings more. Set from tests/purse.lab.ts. */ purse?: number }
+  /** Credits to start with on Normal, 280 when left out. Open ground costs more to close off, so it brings more. Set from tests/purse.lab.ts. */ purse?: number;
+  /** Credits on top of the usual pay for every wave held, on Normal. For grounds that go on asking for more castle than the others. Set from tests/need.lab.ts. */ wage?: number }
 
 const box = (x0: number, x1: number, z0: number, z1: number, top: number): Box => ({ c: [(x0 + x1) / 2, top / 2, (z0 + z1) / 2], h: [(x1 - x0) / 2, top / 2, (z1 - z0) / 2] });
 const rock = (x0: number, x1: number, z0: number, z1: number) => box(x0, x1, z0, z1, 3.8);
@@ -31,7 +32,7 @@ export const GROUNDS: Ground[] = [
   { id: 'switchback', name: 'The Switchback', note: 'Two long rocks make raiders weave across your front, in view the whole way.', build: wide,
     terrain: () => [rock(-14, -2, 9.5, 12), rock(3, 14, 3, 5.5)] },
   { id: 'split', name: 'Split Rock', note: 'One big rock and two equal lanes. You cannot see both from one spot.', build: wide, terrain: () => [rock(-4, 4, 6, 11)] },
-  { id: 'shelf', name: 'The High Shelf', purse: 400, note: 'A wide low shelf in front of the bell. A strong base, but open on both flanks.', build: wide,
+  { id: 'shelf', name: 'The High Shelf', purse: 400, wage: 70, note: 'A wide low shelf in front of the bell. A strong base, but open on both flanks.', build: wide,
     terrain: () => [stone(-4.5, 4.5, -2.5, 0.5), rock(-14, -12, 3, 7), rock(12, 14, 3, 7)] },
   { id: 'lake', name: 'Lakeside', purse: 220, note: 'A lake covers your right, except for a thin path along the far shore.', build: wide,
     terrain: () => [rock(-14, -10, 2, 8)], moats: () => [water(5, 12, -2, 12)] },

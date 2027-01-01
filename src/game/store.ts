@@ -19,6 +19,7 @@ import { applyResult, award, bespeak, fundTrap, buy, newSurvival, parseSurvival,
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced, rewound, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
+import { playKey, playOf } from './playLog.ts';
 import { lineOf, type Line } from './attempts.ts';
 import { addBuilt, ammoSpentAt, better, newRecording, readable, rootId, tally, type Recording } from './recording.ts';
 import { LIMIT, RETIRED, SIEGE0, bareSiege, locationName, type Location, fit, readDesign, readSiege, shapeRocks, moveTo, siegeScenario, type Siege } from './siege.ts';
@@ -327,6 +328,20 @@ export const advance = (to: number) => {
     send({ t: 'advance', run: runId, to: t, from: player.cursor, pauseOnBell: useGame.getState().pauseOnBell });
   }
 };
+/** When the player came into the yard and when the battle began, by their own clock. Only the play log reads it. */
+const clock = { yard: Date.now(), battle: Date.now(), key: '' };
+const CLOSED = 'The game was closed';
+/** Keeps what there is to learn from a battle, see playLog.ts. Nothing may go wrong in the game because of it. It is written when the battle begins, and again over that, so that closing the game leaves something too. */
+function note(r: Recording, more: { after?: SurvivalState; left?: string; tally?: Line['tally'] }) {
+  if (has('bench')) return;
+  try {
+    const s = useGame.getState(), m = modeOf(s.sid), L = m === 'long' ? s.ledger : null, now = new Date();
+    keep(clock.key, playOf(r, { now, build: process.env.BELL_BUILD || 'unknown', mode: m, level: L?.level, army: L?.army, map: L?.map ?? (m === 'sandbox' || m === 'simulator' ? s.siege.location : undefined), merciless: L?.merciless, practice: L?.practice, wave: L?.wave, yard: (clock.battle - clock.yard) / 1000, battle: (now.getTime() - clock.battle) / 1000, before: m === 'survival' ? s.sv : null, ...more }));
+  } catch (e) { console.error('This battle is not in the play log', e); }
+  if (more.left !== CLOSED) clock.yard = Date.now();
+}
+/** The game goes out of sight, perhaps for good. */
+export const noteOpen = () => { const s = useGame.getState(); if (s.phase === 'run' && s.rec && !s.rec.ended) note(s.rec, { left: CLOSED }); };
 const keep = (k: string, v: unknown) => void save(k, v).then(() => { if (storage.usable !== useGame.getState().storageOk) useGame.setState({ storageOk: storage.usable }); });
 /** The same scenario object as last time unless something in it changed, so the yard is not rebuilt for nothing. */
 let memo: { key: string; sc: Scenario } | null = null;
@@ -442,7 +457,7 @@ export const useGame = create<State>((set, get) => {
     open: async (id, show = true) => {
       const n=chapter(id)
       if(n&&!reached(get().journey,n))return get().say('Finish the preceding mission first.')
-      const mine = ++opening, m = modeOf(id), home = m === 'simulator' ? 'sandbox' : id; send({ t: 'stop' }); runId++;
+      clock.yard = Date.now(); const mine = ++opening, m = modeOf(id), home = m === 'simulator' ? 'sandbox' : id; send({ t: 'stop' }); runId++;
       const [original, last, best, log, drafts, note, siege, box, dials] = await Promise.all([load<unknown>(m === 'survival' || m === 'long' ? id : `bp:${id}`), load<Recording>(`last:${id}`), load<Recording>(`best:${id}`), load<Line[]>(`log:${id}`), load<Draft[]>(`drafts:${id}`), load<string>(`note:${id}`), load<unknown>(`siege:${id}`), id === 'sandbox' ? load<unknown>('sandbox') : undefined, load<Record<string, number>>('dials')]);
       if (mine !== opening) return; const own = readSiege(siege ?? box);
       const castle = home === 'sandbox' && own.location;
@@ -473,11 +488,11 @@ export const useGame = create<State>((set, get) => {
         worker.onerror = () => { get().say('The siege stopped unexpectedly. Your castle is safe.'); broken(); worker?.terminate(); worker = null; };
       }
       const rec = newRecording(++runId, structuredClone(long?.blueprint ?? s.bp), sc), sim = modeOf(s.sid) === 'simulator'; if (sim) rec.rules = dialWords(s.dials); const other = s.lab[s.slot === 'a' ? 'b' : 'a'];
-      asked = told = 0; bellStop = null; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
+      clock.battle = Date.now(); clock.key = playKey(new Date()); asked = told = 0; bellStop = null; incoming = null; built = []; ropePending = false; player.cursor = 0; player.focus = null; player.jumped++; perf.simMs = perf.simTicks = perf.worst = 0;
       // the second run gets the orders of the first, so only the dials differ
       const options = sim ? { tune: dialsToOptions(s.dials).tune, script: other && other.rec.blueprint.pieces.length === s.bp.pieces.length ? other.rec.commands : undefined } : undefined;
       send({ t: 'start', run: runId, blueprint: rec.blueprint, scenario: sc, options, pauseOnBell: s.pauseOnBell }); if (modeOf(s.sid) === 'survival') keep('survival:run', s.sv!.wave);
-      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false });
+      row = ''; set({ phase: 'run', arrival:false, skipping: false, rush: null, patient: false, rec, playing: true, speed: 1, tool: 'select', sel: null, tag: null, orders: ORDERS0, aiming: false, charging: false, placing: false, hint: null, news: null, locked: false }); noteOpen();
     },
     /** Back to the yard, or all the way to the title. A survival wave is never left by a slip of the finger. */
     stay: () => { const s = get(); if (s.leaving) set({ leaving: null, playing: s.resume }); },
@@ -487,7 +502,7 @@ export const useGame = create<State>((set, get) => {
       if (modeOf(get().sid) === 'long') { // saved on the way out, and there is no yard to go back to
         if (get().phase === 'run' && !get().rec?.result) send({ t: 'save' }); send({ t: 'stop' }); runId++; incoming = null; const l = get().long; return set({ phase: 'build', screen: l ? 'title' : 'long', rec: null, ledger: null, ideas: false, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, sel: null, tool: 'select' });
       }
-      runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended;
+      runId++; send({ t: 'stop' }); const s = get(), id = s.sel ? rootId(s.sel) : null, live = modeOf(s.sid) === 'survival', left = live && s.phase === 'run' && !s.rec?.ended; if (s.phase === 'run' && s.rec && !s.rec.ended && s.rec.frames.length) note(s.rec, { left: 'The player left' }); else if (s.phase === 'review') clock.yard = Date.now();
       if (live && s.sv?.over) return set({ screen: 'survival', phase: 'build', rec: null, cinema: false, isolate: false, sel: null, ending: null });
       set({ phase: 'build', locked: left, leaving: null, rec: null, last: s.rec?.result ? s.rec : s.last, cinema: false, isolate: false, aiming: false, placing: false, hint: null, ending: null, playing: true, panel: !small() || live, sel: id && [...s.bp.pieces, ...(s.bp.units ?? [])].some(p => p.id === id) ? id : null });
     },
@@ -691,6 +706,7 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   if (m === 'survival' && res && r.scenario.supply) {
     line.ammoSpent = r.ammoSpent = survey?.supply?.spent ?? ammoSpentAt(r, res.tick);
   }
+  if (m !== 'survival') note(r, { tally: line.tally });
   if (m === 'long') { const v = s.ledger, old = v && s.longBests[scoreKey(v.level, v.army, v.merciless, v.map)]; if (v) { line.wave = v.wave; line.seconds = Math.round(v.time); if (!v.practice && (!old || v.time / 60 > old.minutes)) { p.longBests = { ...s.longBests, [scoreKey(v.level, v.army, v.merciless, v.map)]: { minutes: +(v.time / 60).toFixed(1), wave: v.wave } }; keep('longBests', p.longBests); } } p.long = null; p.ending = 'lost'; void forget('long'); r.n = line.n; p.log = [...s.log, line].slice(-30); keep('log:long', p.log); useGame.setState(p); return; }
   r.n = line.n; p.log = [...s.log, line].slice(-30); keep(`log:${s.sid}`, p.log); keep(`last:${s.sid}`, r);
   // ponytail: six recordings in memory, the summary lines go back further
@@ -702,7 +718,7 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
   if (m === 'simulator') p.lab = { ...s.lab, [s.slot]: { rec: r, dials: s.dials } };
   if (m === 'survival' && s.sv && res && survey) {
     const first = !s.sv.won, held = applyResult(s.sv, { ...res, events: r.events, survey }), sv = settle(award(held, earned(r, held.history).keys())), old = s.bests[scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)], done = sv.history.filter(h => h.won).length; Object.assign(p, { sv, bp: sv.blueprint, past: [], future: [], ending: sv.over ? 'lost' : sv.won && first ? 'won' : null });
-    if (!sv.practice && (!old || sv.best > old.score || done > old.wave)) { p.bests = { ...s.bests, [scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null);
+    if (!sv.practice && (!old || sv.best > old.score || done > old.wave)) { p.bests = { ...s.bests, [scoreKey(sv.difficulty, sv.army, sv.merciless, sv.map)]: { score: Math.round(Math.max(sv.best, old?.score ?? 0)), wave: Math.max(done, old?.wave ?? 0) } }; keep('bests', p.bests); } keep('survival', sv); keep('survival:run', null); note(r, { after: sv, tally: line.tally });
   }
   useGame.setState(p);
 }

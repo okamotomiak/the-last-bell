@@ -1,6 +1,6 @@
 // Blueprint data model and the geometry the editor, validator and simulation share.
 import { bodyShape, reserves, isInfernalKind, type InfernalKind } from './roster.ts';
-import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, looseGear, ring, type Gear, type GearState } from './fittings.ts';
+import { animal, buildKind, canLift, trestles, cordIssue, gearIssue, hardwareCost, fittings, liquid, looseGear, ring, type Gear, type GearState } from './fittings.ts';
 import type { Scar } from './wounds.ts';
 import type { Village } from './village.ts';
 import { add, dot, mul, pieceQ, rot, sub } from './math.ts';
@@ -840,7 +840,7 @@ export const fasteningKey = (f: Fastening) => f.cable ? 'cable:' + f.id : pairKe
 export const fasteningMembers = (f: Fastening) => Array.from(new Set([f.a, f.b, ...wheels(f.cable).map(w=>w.id)])).filter(id=>id!=='ground');
 export const cableHost = (p: Piece) => !animal(p.gear?.kind) && !p.fixed && !p.sling && !p.cargo &&
   ['post','beam','plank','brace','stone','block','merlon'].includes(p.kind);
-export const canTilt = (p: Piece) => cableHost(p) && !p.tree && !p.gear && !p.mounted;
+export const canTilt = (p: Piece) => cableHost(p) && !p.tree && (!p.gear || liquid(p.gear.kind)) && !p.mounted;
 // Stock wall braces have always used a centred ground joint. Moving it to
 // the tip changes the leverage and failure timing of existing fortifications.
 // The Designer records custom-cut braces with their actual dimensions.

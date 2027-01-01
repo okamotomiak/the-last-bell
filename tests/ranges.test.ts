@@ -37,3 +37,54 @@ test('only who is selected shows, and a crowd is thinned out but none is lost fa
   const f = bowFan('archer', false, [0, 0, 0], 0, 0)!, all: Fan[] = Array.from({ length: 90 }, (_, i) => ({ ...f, x: (i % 10) * 0.6, z: Math.floor(i / 10) * 0.6 })), lone = { ...f, x: 40 }, out = fewer([...all, lone]);
   assert.ok(out.length <= 32); assert.ok(out.includes(lone));
 });
+
+import { cover, paintSight, hitsBox, type Sight } from '../src/game/view/sight.ts';
+import { boxObb, obb, type Scenario } from '../src/sim/model.ts';
+
+const trunk = boxObb({ c:[4,1.6,0], h:[.25,1.6,.25] });
+function shaded(scene: Sight, eye=1.47) {
+  const mask = new Uint8Array(256*100);
+  paintSight(mask,0,256,100,{x:0,z:0,hi:20,eye},scene);
+  return (distance:number, bearing=0) => mask[Math.floor(distance*5)*256+bearing] > 0;
+}
+test('a trunk shadows targets behind it on both sides of the angle seam, leaving a lane beside it',()=>{
+  const shade = shaded({boxes:[trunk],clouds:[],tick:0});
+  assert.equal(shade(3),false);
+  assert.equal(shade(8),true);
+  assert.equal(shade(8,255),true);
+  assert.equal(shade(8,5),false);
+});
+test('a high archer can see beyond the blind strip behind a low wall',()=>{
+  const box = boxObb({ c:[4,1,0], h:[.2,1,2] });
+  const scene = {boxes:[box],clouds:[],tick:0};
+  assert.ok(shaded(scene)(14));
+  const high = shaded(scene,4);
+  assert.ok(high(4.5));
+  assert.ok(!high(14));
+});
+test('an oblique timber blocks shots through it but leaves the gap underneath open',()=>{
+  const board=obb({kind:'plank',x:4,y:2,z:0,yaw:45,cut:[4,.2,1]});
+  assert.ok(hitsBox([0,2,0],[9,2,0],board));
+  assert.ok(!hitsBox([0,1,0],[9,1,0],board));
+});
+test('build cover includes trees and posts, excluding invisible trip plates',()=>{
+  const scene=cover({terrain:[{c:trunk.c,h:trunk.h,as:'tree'}]} as Scenario,
+    {pieces:[{id:'post-1',kind:'post',x:1,y:1.2,z:2,yaw:0},{id:'plank-1',kind:'plank',gear:{kind:'plate'},x:1,y:0,z:0,yaw:0}]} as Blueprint,null,0);
+  assert.equal(scene.boxes.length,2);
+});
+
+import type { Recording } from '../src/game/recording.ts';
+import { QP, QQ } from '../src/sim/tune.ts';
+test('replay sight follows a raised gate, its destruction and rewind',()=>{
+  const frame = (tick:number, y:number) => ({tick,n:1,xf:new Int32Array([4*QP,y*QP,0,0,0,0,QQ,0,0,0])});
+  const r = {frames:[frame(0,1),frame(60,4),frame(90,1)],events:[],
+    bodies:[{kind:'gate',id:'gate-1',slot:0,born:0,died:100,dims:[.4,2,3]}]} as unknown as Recording;
+  const at = (tick:number) => shaded(cover({terrain:[]} as unknown as Scenario, {} as Blueprint,r,tick))(8);
+  assert.deepEqual([0,60,90,101,0].map(at), [true,false,true,false,true]);
+});
+test('smoke temporarily obscures an otherwise clear shot',()=>{
+  const cloud = {origin:[4,0,0] as [number,number,number],start:0,wind:[0,0],limits:Array(32).fill(6)};
+  const scene={boxes:[],clouds:[cloud],tick:90};
+  assert.ok(shaded(scene)(8));
+  assert.ok(!shaded({...scene,tick:600})(8));
+});

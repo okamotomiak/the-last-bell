@@ -179,7 +179,7 @@ function host(raid: RaidBudget, n: number, intel: Intel | undefined, seed: numbe
   const army = 'infernal', village = raid.village, finale = !village && n === LAST_WAVE;
   const ranks: Ranks = { imp: 9 };
   for (const [type, weight] of [['hellhound', 4], ['chainFiend', 2], ['hellsmith', 2]] as const) {
-    if (n >= arrives(army, type, village)) ranks[type] = weight;
+    if (n >= arrives(army, type, village)) ranks[type] = n === arrives(army, type, village) ? weight / 2 : weight; // the first time half as many of them, to get to know them
   }
   const { special } = specialists(army, n, village);
   const debut = newcomers(army, n, village);
