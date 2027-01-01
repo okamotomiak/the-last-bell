@@ -19,6 +19,8 @@ interface Hit { handle?: number; d: number; b: Body | null; name: string }
 /** How much of its width an engine needs firm ground under, where a moat was filled up. A ram gets over one section if it comes straight at it. */
 const TRACK = 0.72;
 export const MOVE = { ram: { hw: 1.35, hi: 2, gap: 0.35, speed: 0.8, push: 1.3 }, tower: { hw: 1.15, hi: 5, gap: 0.6, speed: 0.6, push: 1.1 }, /** as wide and as slow as stone makes it */ bastion: { hw: 1.65, hi: 5, gap: 0.6, speed: 0.45, push: 1.1 } };
+/** A tower is for walls. What people can walk past with no more than this many metres of going round is none. */
+const ROUND = 4;
 export const TURN = 0.35, SWING = 2, RAMP = 2.5, REACH = 1.1;
 const still = (): Course => ({ phase: 'idle', who: '', to: [0, 0, 0], yaw: 0, top: 0, land: null, since: 0, told: '', left: 0, lost: 0 });
 
@@ -125,6 +127,7 @@ export class Roll {
       // at a gap it goes for the far side of the next gate, so as to stand less in the way of those going in
       if (c.gap && t.b.kind === 'gate') { const g = c.gap, out = 0.6 * Math.sign((t.p[0] - g.x) * g.fz - (t.p[2] - g.z) * g.fx); t.p = [t.p[0] + g.fz * out, t.p[1], t.p[2] - g.fx * out]; }
       const back = c.gap && c.squared !== t.b.id && this.slip(e, c.gap, t.p); if (back === 'none') continue;
+      if (!ram && this.past(t.p, Math.atan2(t.p[0] - p[0], t.p[2] - p[2]))) continue;
       const yaw = Math.atan2(t.p[0] - p[0], t.p[2] - p[2]), n = this.nose(e, yaw), far = (t.p[0] - n[0]) * Math.sin(yaw) + (t.p[2] - n[2]) * Math.cos(yaw), h = this.look(e, yaw, far + 0.5); if (!h) continue;
       const short = !h.b || h.b.kind === 'trap' || h.b.side === 'raid' || (h.d < far - 1.1 && !(c.gap && h.b === t.b));
       // bits of the last one lie before the next: they are broken up first
@@ -160,6 +163,11 @@ export class Roll {
   private slip(e: Engine, g: Gap, to: V3): V3 | 'none' | null {
     const S = this.S, n = S.nav, p = S.pos(e.b), off = (to[0] - p[0]) * g.fz - (to[2] - p[2]) * g.fx, back = clamp(Math.abs(off) * 1.2, 1, 4); if (Math.abs(off) < 1.2) return null;
     const q: V3 = [p[0] + g.fz * off - g.fx * back, p[1], p[2] - g.fx * off - g.fz * back], c = n.cell(q[0] - g.fx * 1.5, q[2] - g.fz * 1.5); return c < 0 || n.blocked[1][c] || Math.abs(n.height[c] - (p[1] - e.b.dims[1] / 2)) > 0.3 ? (Math.abs(off) > 2.2 ? 'none' : null) : q;
+  }
+  /** Whether this only stands about, a brazier on its stand or a lone post, and the ground behind it is as good as reached already on foot. */
+  private past(to: V3, yaw: number): boolean {
+    const n = this.S.nav, fx = Math.sin(yaw), fz = Math.cos(yaw), g = rise(this.S.s, to[0], to[2]), free = (way: number): [number, number] | null => { for (let a = 0.4; a < 4.5; a += 0.2) { const x = to[0] + fx * a * way, z = to[2] + fz * a * way, c = n.cell(x, z); if (c < 0) return null; if (!n.blocked[1][c] && Math.abs(n.height[c] - g) < 0.7) return [x, z]; } return null; };
+    const a = free(-1), b = free(1); if (!a || !b) return false; const r = n.path(a[0], a[1], b[0], b[1], 0.4, 1, 7, { fear: 0, links: false }); return r.ok && r.cost * CELL < Math.hypot(b[0] - a[0], b[1] - a[1]) + ROUND;
   }
   private said(e: Engine, c: Course) { c.lost = 0; this.S.emit('reroute', e.id, `${label(e.id)} is making for ${label(c.who)}`, this.S.pos(e.b), { other: c.who }); }
   /** Height of the wall at a face, and the first place behind it where someone can come down. */
