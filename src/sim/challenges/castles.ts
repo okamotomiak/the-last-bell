@@ -48,7 +48,7 @@ export const CASTLES: Record<string, Scenario> = {
   lantern: {
     id: 'lantern', version: 1, name: 'Lantern Hill', lesson: 'Three streets, three stands', seed: 223,
     brief: 'A town on a rock in the sea, three streets high, with the bell under its spire. The gate, walls and even the abbey can fall under bombardment. What matters is how many of them are left at the top of the stairs.',
-    goal: { type: 'lost', n: 16 }, budget: 520, thrift: 369, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
+    goal: { type: 'lost', n: 16 }, budget: 544, thrift: 393, stoneSupply: Infinity, allowed: TRAPS, units: PEOPLE, crew: 40, fixed: true, land: 'sea',
     duration: 190, objective: true,
     terrain: [
       tower(-21.3, -1.2, 2.8, 6.4, SLATE), ...rampart(-18.4, -11.3, 0, 3.7), tower(-9.4, -0.8, 1.9, 5.6), ...rampart(-7.5, -5.9, 0, 3.7), tower(-4.2, 0.4, 1.7, 7.6, SLATE),

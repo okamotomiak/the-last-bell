@@ -243,7 +243,7 @@ export const SPEC: Record<Kind, Spec> = {
   volley: { size: [1.9, 1.3, 2.3], cost: 54, name: 'Volley cart', pitch: 2.4, mat: 'engine', shape: 'engine', blurb: 'Ten crossbows that go off together. A volley knocks people down and stops a charge. Very slow to wind again.' },
   rocks: { size: [0.8, 0.45, 0.8], cost: 14, name: 'Rock pile', pitch: 0.9, mat: 'engine', shape: 'engine', blurb: 'Eight rocks for a guard to tip over the edge.' },
   caltrops: { size: [1.6, 0.06, 1.2], cost: 10, name: 'Caltrops', pitch: 1.6, mat: 'trap', shape: 'trap', blurb: 'Iron spikes. They stop a footman in one step and slow the rest.' },
-  pit: { size: [1.2, 0.06, 1.2], cost: 16, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
+  pit: { size: [1.2, 0.06, 1.2], cost: 24, name: 'Covered pit', pitch: 1.25, mat: 'trap', shape: 'trap', blurb: 'Swallows the first two to step on it.' },
   snare: { size: [0.6, 0.06, 0.6], cost: 6, name: 'Snare', pitch: 0.7, mat: 'trap', shape: 'trap', blurb: 'Holds one raider fast for eight seconds.' },
   oil: { size: [1.8, 0.06, 1.8], cost: 14, name: 'Oil', pitch: 1.85, mat: 'trap', shape: 'trap', blurb: 'A fire arrow sets it alight. Until then one raider in three slips on it.' },
   logroll: { size: [2.4, 1.1, 1], cost: 36, name: 'Log roll', pitch: 2.45, mat: 'trap', shape: 'trap', blurb: 'Aim at a wall edge for a manual release by a guard or mason. On the ground, raiders trip the line.' },

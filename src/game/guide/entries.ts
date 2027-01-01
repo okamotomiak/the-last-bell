@@ -407,7 +407,7 @@ piece('traps', 'pit', [['Wound', 'Out of the fight']], {
   steps: [lay('Covered pit'), 'Use it where the way is narrow, between rocks or in front of a gap.', 'Set two in a row, one behind the other, to catch the ones who feel safe.'],
   good: ['The strongest raiders. Health does not matter', 'A narrow path', 'The first two through a broken gate'],
   bad: ['Open ground, where they walk round it', 'A crowd. Only two fit'],
-  uses: { label: `Holds ${trapCapacity('pit')} raiders`, note: 'In Survival, clearing the pit costs 4 credits per occupied space.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
+  uses: { label: `Holds ${trapCapacity('pit')} raiders`, note: 'In Survival, clearing the pit costs 6 credits per occupied space.', own: unlit, safe: true }, also: ['caltrops', 'snare', 'captain'],
   know: { text: 'Beside the Roman fort at Rough Castle in Scotland you can still see rows of pits dug as traps. Each hid a sharpened stake under brushwood. Soldiers called them lilies, for their shape.', source: 'Historic Environment Scotland', url: 'https://www.historicenvironment.scot/visit/all/antonine-wall-rough-castle/history-and-stories/' },
 });
 piece('traps', 'moat', [['Depth', m(MOAT.depth)]], {

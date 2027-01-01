@@ -29,7 +29,7 @@ test('Survival keeps remaining uses through a save, an unpaid wave and a second 
   const next = finish(s, first);
   assert.equal(repairCost(next, 'caltrops-1'), 1);
   assert.equal(repairCost(next, 'snare-1'), 1);
-  assert.equal(repairCost(next, 'pit-1'), 4);
+  assert.equal(repairCost(next, 'pit-1'), 6);
   assert.equal(repairCost(next, 'oil-1'), 0);
   const second = wave(t, next);
   assert.equal(second.body('caltrops-1')!.aux, 0.2);
@@ -41,7 +41,7 @@ test('Survival keeps remaining uses through a save, an unpaid wave and a second 
   assert.equal(trapped.state, 'down');
   assert.equal(second.body('caltrops-1')!.aux, 0.4);
   const later = finish(next, second);
-  assert.equal(repairCost(later, 'pit-1'), 8);
+  assert.equal(repairCost(later, 'pit-1'), 12);
   const third = wave(t, later);
   const across = third.units.recruit('footman', 3, 5);
   third.step();
