@@ -1,3 +1,4 @@
+import { pullPost } from '../hostStrain.ts';
 import * as T from 'three';
 import { ANIM, HZ } from '../../../sim/tune.ts';
 import { frameAt } from '../../recording.ts';
@@ -41,6 +42,7 @@ function carry(rig: ClipRig, l: Look) {
   rig.phase(blow(end), at, weight); follows(rig, end, at, weight); return true;
 }
 const unit: Unit = {
+  finish: pullPost,
   // Two steps of his are 2.3 m.
   gaits: [{ clip: 'Walk', stride: 2.275 }], blend: .2, follow: false,
   // his arms are brought to the brushwood in hostStrain.ts, and a stone on the ground is put aside with the axe

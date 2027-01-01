@@ -17,6 +17,8 @@ export interface Notch { at: number; side: number; over: number; deep: number; b
 export interface Timber { round: boolean; long: number; thick: number; wide: number; boards: number }
 /** How deep a cut can get before the rest parts. */
 const MOST = .92;
+const depthOf = (c: Notch, half: number) => c.deep * MOST * 2 * half;
+const heightOf = (c: Notch, depth: number) => Math.min(.05 + (c.blunt ? .8 : .5) * depth, .2 + .2 * depth);
 const clamp = (x: number, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x));
 
 /** The timber in its own frame, one by one by one like the models of timberSkin.ts, so that it is put where they would be and the picture on it stays as it was. */
@@ -27,8 +29,8 @@ export function notched(t: Timber, cuts: readonly Notch[]) {
   const ways = cuts.map(c => {
     let x = Math.cos(c.side), y = Math.sin(c.side), half = t.thick, across = t.thick;
     if (!t.round) { const s = struck(c.side, t.thick, t.wide); [x, y] = Math.abs(s) === 1 ? [s, 0] : [0, s / 2]; half = (Math.abs(s) === 1 ? t.thick : t.wide) / 2; across = (Math.abs(s) === 1 ? t.wide : t.thick) / 2; }
-    const over = clamp(c.over, -across, across), reach = across + Math.abs(over), deep = c.deep * MOST * 2 * half, slope = c.blunt ? .8 : .5;
-    return { c, x, y, half, over, deep, /* it spreads to the sides as it gets deeper, until it goes right across */ broad: .13 + reach * 1.3 * c.deep ** .6, tall: Math.min(.05 + slope * deep, .2 + .2 * deep), cell: clamp(half * .22, .035, .14) };
+    const over = clamp(c.over, -across, across), reach = across + Math.abs(over), deep = depthOf(c, half);
+    return { c, x, y, half, over, deep, /* it spreads to the sides as it gets deeper, until it goes right across */ broad: .13 + reach * 1.3 * c.deep ** .6, tall: heightOf(c, deep), cell: clamp(half * .22, .035, .14) };
   });
   /** How deep the wood is gone at a place on it. */
   const gone = (w: typeof ways[0], g: number, v: number) => {
@@ -95,15 +97,27 @@ function nails() {
 }
 
 /** The blows a timber has had, and how worn it was before the first. */
-interface Blow { tick: number; pos: V3; heavy: boolean }
+interface Blow { tick: number; pos: V3; heavy: boolean; from: number }
 const known = new WeakMap<Recording, { n: number; of: Map<number, Blow[]> }>(), START = new Float32Array(POSE);
 function blowsOn(r: Recording, idx: Index, slot: number) {
   const all = idx.exchanges; let k = known.get(r); if (!k || k.n > all.length) known.set(r, k = { n: 0, of: new Map() });
-  for (; k.n < all.length; k.n++) { const e = all[k.n]; if (e.result !== 'chop') continue; const by = r.bodies[e.from], l = k.of.get(e.to), b = { tick: e.tick, pos: e.pos, heavy: !!by && by.dims[0] > .4 }; if (l) l.push(b); else k.of.set(e.to, [b]); }
+  for (; k.n < all.length; k.n++) { const e = all[k.n]; if (e.result !== 'chop') continue; const by = r.bodies[e.from], l = k.of.get(e.to), b = { tick: e.tick, pos: e.pos, from: e.from, heavy: !!by && by.dims[0] > .4 }; if (l) l.push(b); else k.of.set(e.to, [b]); }
   return k.of.get(slot);
 }
 /** No more cuts than this in one timber. Whoever strikes elsewhere widens the nearest. */
 const CUTS = 4, V = new T.Vector3(), Q = new T.Quaternion(), P = new T.Vector3();
+const STRIKER = new Float32Array(POSE);
+/** A round post records a blow on the centre line. Recover the face from the
+ * attacker's approach at impact, in the timber's own frame so the cut can turn
+ * with it. A recorded surface hit already has a side. */
+function logFace(r: Recording, hit: Blow, inverse: T.Quaternion) {
+  if (!pose(r, hit.from, hit.tick, frameAt(r, hit.tick), STRIKER)) return;
+  V.fromArray(STRIKER).sub(P.fromArray(hit.pos));
+  const dy = V.y;
+  V.y = 0; V.applyQuaternion(inverse);
+  if (Math.hypot(V.x, V.z) < .1) V.add(P.set(0, dy, 0).applyQuaternion(inverse));
+  return sideOf(V.toArray(), 1);
+}
 /** The cuts in a timber at a tick. `worn`: 0 to 1 by now. */
 export function cutsIn(r: Recording, idx: Index, b: BodyMeta, tick: number, worn: number): Notch[] {
   const blows = blowsOn(r, idx, b.slot); if (!blows || blows[0].tick > tick) return [];
@@ -113,12 +127,27 @@ export function cutsIn(r: Recording, idx: Index, b: BodyMeta, tick: number, worn
   for (const hit of blows) {
     if (hit.tick > tick) break; const k = hit.heavy ? 4 : 1; sum += k;
     if (!pose(r, b.slot, hit.tick, frameAt(r, hit.tick), START)) continue;
-    V.fromArray(hit.pos).sub(P.set(START[0], START[1], START[2])).applyQuaternion(Q.set(START[3], START[4], START[5], START[6]).invert()); const spot = V.toArray() as V3, side = sideOf(spot, ax) ?? 0, at = cutAt(L, spot[ax], 'axe', .5) ?? clamp(spot[ax], -L * .3, L * .3);
+    V.fromArray(hit.pos).sub(P.set(START[0], START[1], START[2])).applyQuaternion(Q.set(START[3], START[4], START[5], START[6]).invert()); const spot = V.toArray() as V3, side = sideOf(spot, ax) ?? (log ? logFace(r, hit, Q) : undefined) ?? 0, at = cutAt(L, spot[ax], 'axe', .5) ?? clamp(spot[ax], -L * .3, L * .3);
     let over = 0; if (!log) { const s = struck(side, b.dims[1], b.dims[2]); over = Math.abs(s) === 1 ? spot[2] * s : -spot[1] * s / 2; }
     const gap = (n: Notch) => Math.abs(n.at - at) + Math.abs(n.over - over) * .6 + (1 - Math.cos(n.side - side)) * .5, near = list.reduce<(typeof list)[0] | null>((a, n) => (!a || gap(n) < gap(a) ? n : a), null);
     if (near && (gap(near) < .5 || list.length >= CUTS)) { near.blows += k; continue; } list.push({ at, side, over, deep: 0, blunt: hit.heavy, blows: k });
   }
   const faced = list.some(a => list.some(n => Math.cos(a.side - n.side) < .3)); return list.map(({ blows: n, ...c }) => ({ ...c, deep: by * (faced ? n / sum : Math.sqrt(n / sum)) }));
+}
+
+/** Space for an edge or knuckles inside a cut. The shoulder of a broad
+ * weapon meets the lips of the notch sooner than a narrow axe bit. */
+export function roomInCut(cuts: readonly Notch[], radius: number, along: number, side: number, halfTool: number) {
+  let room = 0;
+  for (const c of cuts) {
+    const face = Math.cos(c.side - side);
+    if (face <= 0) continue;
+    const depth = depthOf(c, radius);
+    const u = (Math.abs(along - c.at) + halfTool) / heightOf(c, depth);
+    if (u >= 1) continue;
+    room = Math.max(room, face * depth * (c.blunt ? Math.sqrt(1 - u * u) : 1 - u));
+  }
+  return room;
 }
 
 /** A cut is made anew when it got this much deeper, as a share of the whole. */
