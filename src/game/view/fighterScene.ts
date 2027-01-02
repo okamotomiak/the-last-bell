@@ -1,5 +1,5 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, fall (knocked over and up again; fall-face: on his face), crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. finish: one in plate thrown over by the other and killed on the ground, knight-finish-captain, and behind that alone for one who has no time to stay. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
+// what: stand, walk, run, fall (knocked over and up again; fall-face: on his face), crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. finish: one in plate thrown over by the other and killed on the ground, knight-finish-captain, and behind that alone for one who has no time to stay. swing, for a troll: its club through the air, once and then twice in a row. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
@@ -32,6 +32,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
   else if (what === 'bout') bout(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0);
+  else if (what === 'swing') swinger(put);
   else if (what === 'finish') finish(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0, two === 'alone');
   else if (what === 'work' || what === 'light' || what === 'rain') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'rain') g.notes.push({ id, tick: 0, state: 'shoot', reason: 'Rain of arrows' } as Show['notes'][number]); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
@@ -43,6 +44,10 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain|blackKnight/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** A troll that swings at nobody: once at 1 s, then it has time to bring the club back round, and from 5 s on twice in a row. As long as in the battle. */
+function swinger(put: (x: number, yaw: number, f?: Anim) => string) {
+  const LONG = BIG.troll[0]; put(0, 0, (t, a) => { const u = (t - (t < 5 ? 1 : 5)) * HZ / LONG; if (u > 0 && u < (t < 5 ? 1 : 2)) a[8] = ANIM.sweep + Math.min(.99, u % 1); });
 }
 /** On fire from 1 s. singe: burnt once. run: alight and running. die: it kills him at 3.4 s. Otherwise he stands in burning oil. */
 function burns(g: Show, put: (x: number, yaw: number, f?: Anim) => string, how: string | undefined, x0: number, z0: number) {

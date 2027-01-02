@@ -23,6 +23,7 @@ import { pryTimber } from './breachMotion.ts';
 import { strainsAt, wraps } from './uproot.ts';
 import { onTimber, timberGrip } from './timberGrip.ts';
 import { cinch, dressing } from './firstAid.ts';
+import { roundHouse } from './clubSweep.ts';
 import { braced, act, alike, burden, cheers, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
 import { ORCS, actorName, movesLike, outfits, villagerIndex } from './cast.ts';
 import { bell as knells, cane, leans } from './necromancer.ts';
@@ -2406,6 +2407,7 @@ export class PeopleArt {
     if (lift) heave(prog, lift, feet, K);
     else joint(R0, feet, 0, 0, 0, 0, 0, 0, K);
     if (duel) fight(type, code, prog, duel, K, seed, tick, amp, w.leads);
+    if (type === 'troll' && !this.lost && !down) roundHouse(code, prog, duel, K, amp, w.goal);
     if (!down && !ride && !ascent && !crossing && code !== ANIM.climb && !prone && code !== ANIM.vault) gives(root.elements, w, ticks, seed, type === 'shield', duel?.foe === 'golem' ? 0 : 1 - this.whirl[1]); // a golem does not knock him over, it has him in its hand
     if (this.low?.late) this.low.apply(J, w.pose);
     if (this.beset) ducks(this.beset, code, time, seed, !!this.astride);

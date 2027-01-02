@@ -250,6 +250,7 @@ test('behind a big shield it is the hips and not the wrist that carry a blow', (
 });
 
 test('a troll winds up far behind himself, and the club comes up slowly after the blow', () => {
+  // He winds up like a batter: the club stands up behind his shoulder, it does not lie out behind him. And it goes on up over his other shoulder with what it has left.
   const r = fight('knight', 'troll', 700), s = stage(r); let back = 9, rise = 0, last: number | undefined;
   for (let t = 92; t < 700; t++) {
     s.at(t); const troll = s.folk.get('troll'); if (troll?.code !== ANIM.sweep) { last = undefined; continue; }
@@ -257,8 +258,8 @@ test('a troll winds up far behind himself, and the club comes up slowly after th
     if (troll.t < .5) back = Math.min(back, top.z); else if (troll.t > .66 && last !== undefined) rise = Math.max(rise, top.y - last);
     last = top.y;
   }
-  assert.ok(back < -1.7, `the club went back to ${back}`);
-  assert.ok(rise < .045, `the club came up ${rise} m in a tick`);
+  assert.ok(back < -1.3, `the club went back to ${back}`);
+  assert.ok(rise < .11, `the club came up ${rise} m in a tick`);
   s.p.dispose();
 });
 
