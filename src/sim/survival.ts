@@ -50,6 +50,8 @@ export interface SurvivalState {
   rival?: Rival;
   /** what the last wave broke beyond repair, as it stood before, so it can be put back */
   broken?: { pieces: Piece[]; fastenings: Fastening[] };
+  /** masons who lived through the last wave. They rebuild for less: see helping */ menders?: number;
+  /** what they took off each piece that went back up, so that nobody sells it for more than it cost */ eased?: Record<string, number>;
 }
 
 /** `n` counts the captains so far. Without `side` and `by` they have learned nothing yet. */
@@ -440,9 +442,9 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const bearsDown = s.army === 'zombies' ? [...down].filter(id => id.startsWith('zombear-')).length : undefined;
   const entry = { payVersion: 2 as const, wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, ...(ground && { ground }), lost, down: down.size, killCost, wrecked: wrecked.size, fell: bp.units.length - survey.units.length, ...(won && rose.length && { rose }) };
   // Preserve the pre-workshop save shape when there is no invoice.
-  const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
+  const {pending: _previousBills, lastReset: _previousReset, menders: _before, eased: _eased, ...base} = s, menders = won ? survey.units.filter(u => u.kind === 'mason').length : 0;
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
-  const next = balance({ ...base, ...(calls && { calls }), blueprint, ammoSpent, rounds:cleanRounds(result.survey.supply?.rounds ?? s.rounds),
+  const next = balance({ ...base, ...(menders && { menders }), ...(calls && { calls }), blueprint, ammoSpent, rounds:cleanRounds(result.survey.supply?.rounds ?? s.rounds),
     intel:won && result.survey.study ? learn(s.intel,result.survey.study) : s.intel, ...(won && (s.army ?? 'classic') !== 'zombies' && { scouted: scout(survey.pieces, survey.units) }), history: [...s.history, entry], wave: s.wave + Number(won),
     over: !won, won: s.won || (won && s.wave === LAST_WAVE), ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
     carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey, s.broken), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? []), s.map) }, credits);
@@ -552,8 +554,12 @@ export function expandRebuild(ids: ReadonlySet<string>, needs: Map<string, Set<s
   return wanted;
 }
 
+/** What each mason who was there for the wave takes off the price of a piece that goes back up, and how many of them find something to do. */
+export const MASON_SHARE = .1, MASONS_HELP = 3;
+/** Those of them who are still here. One hired since has not seen how it stood. */
+export const helping = (s: SurvivalState) => Math.min(MASONS_HELP, s.menders ?? 0, s.blueprint.units.filter(u => u.kind === 'mason').length);
 /** One thing the rebuild paid for. What it earned is below 0. */
-export interface RebuildLine { what: 'piece' | 'ties' | 'repair' | 'rubble'; name?: string; n: number; credits: number }
+export interface RebuildLine { what: 'piece' | 'ties' | 'repair' | 'rubble' | 'masons'; name?: string; n: number; credits: number }
 /** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow.
  * note hears of every amount as it is spent, and together they are the whole price. */
 export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): SurvivalState {
@@ -574,6 +580,7 @@ function putBack(s: SurvivalState, note?: (line: RebuildLine) => void, filter?: 
   }
   const sc = survivalScenario(s), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
   const batches = rebuildBatches(s.broken?.pieces ?? []);
+  const masons = helping(s), eased: Record<string, number> = { ...s.eased }; let worth = 0, off = 0;
   const pending = new Map(batches.flatMap(batch => batch.map(p => [p.id, batch] as const)));
   function place(batch: Piece[]) {
     if (!pending.has(batch[0].id)) return;
@@ -604,18 +611,22 @@ function putBack(s: SurvivalState, note?: (line: RebuildLine) => void, filter?: 
     });
     const fastenings = [...bp.fastenings, ...add];
     if (batch.some(p => p.gear?.cords?.length) && cordIssue(pieces, [...fastenings, ...cur.loose ?? []])) return reject('Needs its trigger connection');
-    const r = buy(cur, { ...bp, pieces, fastenings });
-    if (typeof r === 'string') return reject(r);
+    // whole credits, counted over everything so far, so that small pieces are not left out
+    const less = batch.map(p => { worth += p.fixed ? 0 : pieceCost(p); const k = Math.floor(worth * masons * MASON_SHARE + 1e-9) - off; off += k; return k; }), saved = less.reduce((n, k) => n + k, 0);
+    const r = buy({ ...cur, credits: cur.credits + saved }, { ...bp, pieces, fastenings });
+    if (typeof r === 'string') { off -= saved; worth -= batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0); return reject(r); }
+    batch.forEach((p, i) => { if (less[i]) eased[p.id] = less[i]; });
     if (note) {
       for (const p of batch) note({ what: 'piece', name: pieceLabel(p.id, p).replace(/ \d+$/, ''), n: 1, credits: p.fixed ? 0 : pieceCost(p) });
-      const ties = cur.credits - r.credits - batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0);
+      if (saved) note({ what: 'masons', n: masons, credits: -saved });
+      const ties = cur.credits + saved - r.credits - batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0);
       if (add.length) note({ what: 'ties', n: add.length, credits: ties });
     }
     cur = r;
   }
   for (const batch of batches) place(batch);
   const gone = new Set(left.map(p => p.id));
-  return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
+  return { ...cur, ...(Object.keys(eased).length && { eased }), broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
 }
 /** What the rebuild button would cost and what makes that up, in whole credits that add up to the price. */
 export function rebuildBill(s: SurvivalState) {
@@ -635,14 +646,14 @@ function quote(s: SurvivalState, filter?: RebuildFilter) {
   if (filter && !filter.wanted.size) return { after: s, total: 0, lines: [], left: brokenCount(s) };
   const lines: RebuildLine[] = [], after = putBack(s, line => {
     const same = lines.find(l => l.what === line.what && l.name === line.name);
-    if (same) { same.n += line.n; same.credits += line.credits; } else lines.push({ ...line });
+    if (same) { if (line.what !== 'masons') same.n += line.n; same.credits += line.credits; } else lines.push({ ...line });
   }, filter);
   if (filter && filter.wanted.size === filter.rejected.size) return { after: s, total: 0, lines: [], left: brokenCount(s) };
   const total = Math.round(s.credits - after.credits), exact = lines.map(l => l.credits);
   for (const l of lines) l.credits = Math.floor(l.credits + 1e-6);
   const byRest = lines.map((_, i) => i).sort((a, b) => exact[b] - lines[b].credits - (exact[a] - lines[a].credits));
   for (let i = 0, rest = total - lines.reduce((n, l) => n + l.credits, 0); rest > 0 && i < byRest.length; i++, rest--) lines[byRest[i]].credits++;
-  const order = ['piece', 'ties', 'repair', 'rubble'];
+  const order = ['piece', 'ties', 'masons', 'repair', 'rubble'];
   lines.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what) || b.credits - a.credits);
   return { after, total, lines, left: brokenCount(after) };
 }
@@ -684,6 +695,8 @@ export function spend(s: SurvivalState, after: Blueprint): number | string {
     }
     credits -= p.cut || p.kind === 'roof' ? pieceCost(p) / 2 : SPEC[p.kind].cost * (p.tree || p.sling || p.postHeight ? riseShare(p) : 1) / 2 + spikeCost(p) / 2;
   }
+  // what the masons saved on a piece goes with it, or with the part of it that is sawn off
+  for (const p of s.blueprint.pieces) { const k = s.eased?.[p.id]; if (k && !old.has(p.id)) { const q = now.get(p.id); credits -= q ? k * Math.max(0, 1 - pieceCost(q) / pieceCost(p)) : k; } }
   // a hurt defender is worth what is left of them, so leaving and coming back fresh is not a free cure
   const here = new Set(after.units.map(u => u.id));
   for (const u of s.blueprint.units) if (u.hp !== undefined && !here.has(u.id)) credits -= UNIT_SPEC[u.kind].cost * (1 - u.hp / UNIT_SPEC[u.kind].hp);
@@ -720,7 +733,7 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
       broken = pieces.length ? { pieces: valid.slice(after.pieces.length), fastenings } : undefined;
     }
   }
-  return balance({ ...s, ...(s.broken && { broken }), blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
+  return balance({ ...s, ...(s.broken && { broken }), ...(s.eased && { eased: Object.fromEntries(Object.entries(s.eased).filter(([id]) => ids.has(id))) }), blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
     loose: missingTies(after, s.loose ?? [], s.map) }, credits);
 }
 
@@ -910,8 +923,10 @@ export function parseSurvival(raw: unknown): SurvivalState {
     lastReset.lines = lines.map(({ name, n, credits }) => ({ name, n, credits }));
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
+  const menders = whole(s.menders ?? 0, 1e3) ? s.menders : undefined, costs = new Map(blueprint.pieces.map(p => [p.id, pieceCost(p)]));
+  const eased = s.eased && typeof s.eased === 'object' ? Object.fromEntries(Object.entries(s.eased).filter(([id, k]) => costs.has(id) && whole(k, costs.get(id)!))) : undefined;
   const feats = readFeats(s.feats, history.length);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
-  return { ...(feats && { feats }), ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
+  return { ...(menders && { menders }), ...(eased && Object.keys(eased).length && { eased }), ...(feats && { feats }), ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
     best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, { ...blueprint, fastenings: [...blueprint.fastenings, ...missing] }, scenario) };
 }

@@ -24,6 +24,7 @@ const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one :
 /** A price as it changes the purse: what it costs is below 0. */
 export const signed = (cost: number) => cost >= 0 ? `−${cost}` : `+${-cost}`;
 export const billed = ({ what, name, n }: RebuildLine) => what === 'piece' ? n > 1 ? `${name} × ${n}` : name : what === 'ties' ? `${s1(n, 'joint or rope', 'joints and ropes')} on them`
+  : what === 'masons' ? `${n === 1 ? 'Your mason does' : `Your ${n} masons do`} part of the work`
   : what === 'repair' ? `${s1(n, 'repair')} to what still stands` : `${s1(n, 'broken part')} cleared away`;
 function Feats({ sv }: { sv: SurvivalState }) {
   const all = featsFor(sv.army), when = (id: string) => sv.feats?.[id as FeatId];

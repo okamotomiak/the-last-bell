@@ -21,7 +21,7 @@ export function join(s, kind, n, z = -3.4) {
 }
 /** What the masons did, out of the events of a battle. */
 export const jobs = events => { const mine = events.filter(e => /^mason-/.test(e.id) || /^mason-/.test(e.other ?? '')), n = re => mine.filter(e => re.test(e.observed)).length;
-  return { tied: n(/ tied /), shored: n(/shored up/), doused: mine.filter(e => e.type === 'doused').length, filled: n(/filled/i), died: mine.filter(e => e.type === 'down' && /^mason-/.test(e.id)).length }; };
+  return { tied: n(/ tied /), shored: n(/shored up/), doused: mine.filter(e => e.type === 'doused').length, filled: n(/filled.*hole/i), braced: n(/ braced /), plugged: n(/filled the gap/), died: mine.filter(e => e.type === 'down' && /^mason-/.test(e.id)).length }; };
 export function castle(map, army, wave, credits, seed, style = ['even', 'bows', 'blades'][seed % 3]) {
   const list = endlessPlan(map, style).filter(i => i[0] !== 'mason');
   return shop({ ...newSurvival('normal', seed * 101, army, false, map), wave, credits }, list, true);

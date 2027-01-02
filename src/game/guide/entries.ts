@@ -703,11 +703,11 @@ unit('guard', [], {
   know: { text: 'Real garrisons were small. Harlech Castle in Wales began with 36 people, ten of them crossbowmen. In 1294 and 1295 it still held out through a long siege.', source: 'World History Encyclopedia', url: 'https://www.worldhistory.org/Harlech_Castle/' },
 });
 unit('mason', [['Ties a joint in', sec(REPAIR / HZ)]], {
-  what: 'The one who mends. A mason ties broken joints, props up damaged wood and puts out fires.',
-  how: ['Masons look for work by themselves. They can only mend a piece that still stands where you built it. Once it has fallen, it is gone.', 'They are careful people. They leave when a raider comes near and return when it is quiet.'],
+  what: 'The one who keeps the wall up. A mason braces what is being hit, fills gaps with what has fallen, ties broken joints and puts out fires.',
+  how: ['Masons look for work by themselves. What is being hit gets a prop first, and then holds half again as much. Repairs come after that.', 'When a piece has fallen and raiders can come through, a mason drags timber or stone from nearby into the gap. Axes and many hands still get it out again.', 'In Survival, every mason who lived through the wave takes a tenth off the price of rebuilding what fell, up to three of them.', 'They are careful people. They leave when a raider comes near and return when it is quiet.'],
   steps: ['Pick Mason and place him behind the wall, near the part that will be hit.', 'Leave him a clear path along the back.', 'One mason can also work a ballista or a mangonel if no guard is free.'],
-  good: ['Long sieges', 'Wooden castles, where fire is coming', 'Walls that an engine keeps shaking loose'],
-  bad: ['Raiders inside the wall', 'Damage that comes all at once'], also: ['rope', 'post', 'catapult'],
+  good: ['Long sieges', 'Wooden castles, where fire is coming', 'Walls that an engine or an axe keeps working on'],
+  bad: ['Raiders inside the wall', 'A gap with a crowd already coming through it'], also: ['rope', 'post', 'catapult'],
   know: { text: 'Building a castle took an army. In 1296 the men in charge of Beaumaris in Wales wrote that they needed 400 masons, 200 quarrymen and 2,000 labourers to go on.', source: 'Castles of Wales, the letter of 1296', url: 'https://castlewales.com/beau3.html' },
 });
 

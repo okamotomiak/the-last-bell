@@ -69,7 +69,7 @@ export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
       const t = tick - from, site = note.site ? idx.liveSlot(note.site, tick) : undefined, x = site === undefined ? undefined : r.bodies[site];
       if (note.reason.startsWith('Digging')) return set('dig', t);
       // A stone goes in first, then he knocks it firm.
-      if (note.reason.startsWith('Shoring')) { const k = t % 660; if (k < 420) return set('stone', k, 420); act.since = Math.min(act.since, k - 420); }
+      if (/^(Shoring|Bracing|Filling the gap)/.test(note.reason)) { const k = t % 660; if (k < 420) return set('stone', k, 420); act.since = Math.min(act.since, k - 420); }
       if (x && pose(r, x.slot, tick, fi, other)) { const feet = at[1] - b.dims[0] - b.dims[1], half = Math.max(...x.dims) / 2, low = other[1] - half - feet, top = other[1] + half - feet; if (low > 1.05) set('high', t); else if (top > .9 && b.slot % 2) set('tap', t); }
     } else if (doing === ANIM.move) { const e = idx.loud.findLast(e => e.tick <= tick && e.type === 'repair' && e.id === b.id); if (e && tick - e.tick < 144) set('reset', tick - e.tick, 144); }
   } else if (doing === ANIM.carry) { if (note?.reason.startsWith('Picking up')) set('sack', tick - note.tick, SACK); }

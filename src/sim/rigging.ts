@@ -1,4 +1,5 @@
 // A catch releases one existing joint. Everything above it is left to the normal solver.
+import { held } from './bracing.ts';
 import { lockedCastle, wirePoints, wireError, controlAt, cleanRig, inRect, label, payoutError, type Rig, type V3 } from './model.ts';
 import { add, rot } from './math.ts';
 import { forget } from './defenders.ts';
@@ -14,6 +15,8 @@ export class Rigging {
   private catches = new Map<Link, Catch>();
   private work = new Map<Person, Work>();
   private reinforced = new Set<Link>();
+  /** Somebody has reinforced it already, or braced what it holds. */
+  strong(l: Link) { return this.reinforced.has(l) || held(l); }
   private falling = new Map<Body, { y: number; lift: string; lower?: true; until: number }>();
   constructor(s: Simulation) {
     this.S = s;
@@ -30,7 +33,7 @@ export class Rigging {
   }
   canEdit(id: string) {
     const spot = this.member(id);
-    return !!spot && !this.assigned(spot.l) && !this.reinforced.has(spot.l);
+    return !!spot && !this.assigned(spot.l) && !this.strong(spot.l);
   }
   install(id: string, rig?: Rig) {
     const spot = this.member(id);
@@ -96,7 +99,7 @@ export class Rigging {
       return;
     }
     const mason = action === 'reinforce';
-    if (action === 'cancel' || (mason && this.reinforced.has(l))) return;
+    if (action === 'cancel' || (mason && this.strong(l))) return;
     const catchment = this.catches.get(l),
       lever = !mason && catchment?.rig.mode === 'lever';
     const remote = catchment?.rig.mode === 'cord' || lever;

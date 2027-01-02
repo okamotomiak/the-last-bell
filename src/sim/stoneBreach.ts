@@ -34,8 +34,12 @@ export function stoneImpact(b: Body, T: Tune) {
   return T.splitStone + (T.splitBlock - T.splitStone) * (area - 1) / (GREAT - 1);
 }
 
+/** A mason's prop makes a piece that still stands half again as strong, and as long as it stands. */
+export const PROP = 1.5;
+export const firm = (b: Body) => b.braced === true && !b.shifted ? PROP : 1;
+
 /** A shock travels through the joints. A broad bed takes more to jar loose. */
-export const bedScale = (b: Body) => wallStone(b) ? Math.sqrt(stoneSection(b)) : 1;
+export const bedScale = (b: Body) => wallStone(b) ? Math.sqrt(stoneSection(b)) * firm(b) : 1;
 const lost = (l: Link) => l.bond?.damage ?? l.pried ?? 0;
 
 /** A lone joint can be cheaper to knock out than cutting through the stone.
@@ -44,7 +48,7 @@ const lost = (l: Link) => l.bond?.damage ?? l.pried ?? 0;
 export function resistance(S: Simulation, b: Body, hit: number) {
   const section = stoneSection(b), stone = section * S.T.stoneStrength;
   let count = 0, anchored = false, weakest: Link | undefined, work = 0, blows = 0;
-  const bed = .55 * Math.sqrt(section) * S.T.fastenStrength;
+  const bed = .55 * Math.sqrt(section) * S.T.fastenStrength * firm(b);
   for (const l of S.links) {
     if (l.a !== b && l.b !== b) continue;
     if (l.kind !== 'mortar') { anchored = true; continue; }
@@ -55,7 +59,7 @@ export function resistance(S: Simulation, b: Body, hit: number) {
     if (!weakest || lost(l) > lost(weakest)) weakest = l;
   }
   const solid = stone * (1 + .08 * Math.min(count, 4));
-  const left = solid * (1 - b.wear);
+  const left = solid * firm(b) * (1 - b.wear);
   if (weakest && !anchored && blows < Math.ceil(left / hit - 1e-12))
     return { work, solid, joint: weakest, bed };
   return { work: left, solid, joint: undefined, bed };

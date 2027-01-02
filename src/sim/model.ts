@@ -267,7 +267,7 @@ export const UNIT_SPEC: Record<FieldKind, { cost: number; name: string; hp: numb
   longbow: { cost: 8.5, name: 'Longbowman', hp: 2, blurb: 'Recruited in pairs. They volley over walls and shoot directly at close range.' },
   archer: { cost: 11, name: 'Archer', hp: 2, blurb: 'Shoots from a distance. Best on high ground.' },
   guard: { cost: 14, name: 'Guard', hp: 5, blurb: 'Holds a gap, pushes ladders away and tips rocks.' },
-  mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Repairs joints and puts out fires during the siege.' },
+  mason: { cost: 12, name: 'Mason', hp: 3, blurb: 'Braces what is under attack, fills gaps with what has fallen, repairs and puts out fires.' },
   crossbow: { cost: 18, name: 'Crossbow', hp: 3, blurb: 'Very slow to load, but well covered from the front by a standing shield. The bolt goes through shields and hits three times as hard as an arrow. Good against captains.' },
   knight: { cost: 30, name: 'Knight', hp: 9, blurb: 'Plate armour that turns arrows and knives, and a long sword. Holds a gap alone.' },
   pikeman: { cost: 16, name: 'Pikeman', hp: 4, blurb: 'Holds a straight lane with a long pike. Set two ranks: the second reaches over the first. Weak from the side.' },

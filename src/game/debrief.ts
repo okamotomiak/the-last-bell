@@ -192,7 +192,7 @@ function dry(r: Recording): Lesson | null {
 }
 function mend(r: Recording, t: Totals): Lesson | null {
   const can = r.scenario.units ?? ['archer', 'guard', 'mason']; if (t.castle.gone < 3 || !can.includes('mason') || r.blueprint.units.some(u => u.kind === 'mason')) return null;
-  return { key: 'mason', icon: 'mason', head: 'Bring a mason', text: `${t.castle.gone} pieces came down and nobody was there to shore them up.`, weight: 42 };
+  return { key: 'mason', icon: 'mason', head: 'Bring a mason', text: `${t.castle.gone} pieces came down and nobody was there to brace the wall or fill the gaps.`, weight: 42 };
 }
 /** What to change, the most telling first and never more than three. After a loss the first one always has a moment to look at. */
 export function lessons(r: Recording, t = totals(r), chain = whyFell(r)): Lesson[] {

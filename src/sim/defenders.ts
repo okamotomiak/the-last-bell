@@ -32,6 +32,7 @@ import { ROCKS } from './engines.ts';
 import { nearest } from './raiders.ts';
 import { behind, shelter, shows } from './cover.ts';
 import { mods, GAIN } from './veterans.ts';
+import { BRACE, bracingBefore, plug, plugging, prop, shaky, survey } from './bracing.ts';
 import { formation, plungingShot, VOLLEY_DISTANCE } from './longbow.ts';
 import { aimError, bowReach } from './ranges.ts';
 
@@ -45,8 +46,8 @@ export const forget = (S: Simulation, id: string) => { const t = ties.get(S); if
 const asTie = (S: Simulation, l: Link): Tie => ({ id: l.id, a: l.a?.id ?? null, b: l.b.id, p: add(S.pos(l.b), rot(S.rotation(l.b), l.pb)), kind: l.kind as FastenKind });
 export function defenderInit(us: Units, u: Person) { u.mem.job = ''; u.reason = 'On watch'; if (u.type === 'golem') awaken(us, u); }
 export function defendersBefore(us: Units) {
-  const S = us.sim; if (ties.has(S) || !us.home.some(u => u.type === 'mason')) return;
-  ties.set(S, S.links.filter(l => !l.retainer && l.kind !== 'hook' && l.kind !== 'frame').map(l => asTie(S, l)));
+  const S = us.sim; bracingBefore(us); if (ties.has(S) || !us.home.some(u => u.type === 'mason')) return;
+  survey(S); ties.set(S, S.links.filter(l => !l.retainer && l.kind !== 'hook' && l.kind !== 'frame').map(l => asTie(S, l)));
 }
 
 export function defenderBrain(us: Units, u: Person) {
@@ -295,7 +296,7 @@ function man(us: Units, u: Person): boolean {
 
 // ---- masons ----
 const WIPES = 90, RISES = 52;
-interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse'; tie?: Tie; s: number; c: number }
+interface Work { id: string; b: Body; p: V3; kind: 'tie' | 'mend' | 'douse' | 'brace'; tie?: Tie; s: number; c: number }
 function mason(us: Units, u: Person, due: boolean) {
   const S = us.sim, n = S.nav, t = S.tick, skill = mods('mason', u.career), foe = facing(us, u, 1.3, o => o.state !== 'retreat');
   if (foe) { job(us, u, 'fight', 'fight', `Fighting off ${us.name(foe)}`); u.mem.prog = 0; return strike(us, u, foe); }
@@ -306,16 +307,19 @@ function mason(us: Units, u: Person, due: boolean) {
     if (called(us, u) || u.mem.march) { u.mem.work = null; us.quit(u); if (post(us, u, 'On watch') || !u.mem.sent) return; }
     const hole = S.units.saps.live().length && !us.perched(u) ? S.units.saps.reach(u) : null; if (hole) { if (u.mem.fills !== hole.h.id) { u.mem.fills = hole.h.id; u.mem.work = null; us.quit(u); } u.mem.job = 'fill'; walk(us, u, n.x(hole.c), n.z(hole.c), .15, 'Going to fill in the hole', 1); if (Math.hypot(n.x(hole.c) - u.x, n.z(hole.c) - u.z) > .4) return us.note(u, 'repair', 'Going to fill in the hole'); }
     else { u.mem.fills = null; if (u.mem.job === 'fill') u.mem.job = ''; }
-    if (!hole && (u.mem.job !== 'mend' || (t + u.i) % 60 < 6)) { const w = us.perched(u) ? null : pick(us, u); if (w) { us.quit(u); if (u.mem.work !== w.id) { u.mem.work = w.id; u.mem.prog = 0; } works.set(u, w); u.mem.job = 'mend'; walk(us, u, S.nav.x(w.c), S.nav.z(w.c), 0.15, 'Going to work', 2); us.note(u, 'repair', `${w.kind === 'douse' ? 'Going to put out' : 'Going to repair'} ${label(w.b.id)}`); } else { u.mem.work = null; u.mem.job = u.mem.job === 'mend' ? '' : u.mem.job; if (!man(us, u)) post(us, u, 'Nothing to mend, keeping watch'); } }
+    if (!hole && plugging(us, u)) return;
+    if (!hole && (u.mem.job !== 'mend' || (t + u.i) % 60 < 6)) { const w = us.perched(u) ? null : pick(us, u); if (w) { us.quit(u); if (u.mem.work !== w.id || works.get(u)?.kind !== w.kind) { u.mem.work = w.id; u.mem.prog = 0; } works.set(u, w); u.mem.job = 'mend'; walk(us, u, S.nav.x(w.c), S.nav.z(w.c), 0.15, 'Going to work', 2); us.note(u, 'repair', `${w.kind === 'douse' ? 'Going to put out' : w.kind === 'brace' ? 'Going to brace' : 'Going to repair'} ${label(w.b.id)}`); } else { u.mem.work = null; u.mem.job = u.mem.job === 'mend' ? '' : u.mem.job; if (!man(us, u)) post(us, u, 'Nothing to mend, keeping watch'); } }
   }
   if (u.mem.job === 'fill') {
     const h = S.units.saps.live().find(k => k.id === u.mem.fills); if (!h) { u.mem.job = ''; u.mem.fills = null; us.go(u, null); return; } if (!u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > .4) return;
     us.root(u); u.face = Math.hypot(h.at[0] - u.x, h.at[2] - u.z) < 1.6 ? h.at : h.to; u.pose = ANIM.repair; u.poseT = (t % 60) / 60; us.note(u, 'repair', 'Filling in the hole'); if (S.units.saps.fill(h, u, (1 + GAIN.mend * skill.mend) * (u.equipment === 'mason' ? 1.35 : 1))) { us.service(u); u.mem.job = ''; u.mem.fills = null; } return;
   }
+  if (u.mem.job === 'plug') return plug(us, u);
   const w = u.mem.job === 'mend' ? works.get(u) : undefined; if (!w || w.b.gone || !u.goal || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.5) return;
   us.root(u); u.face = w.p; u.pose = ANIM.repair; u.mem.mends = w.b.id;
   if (w.kind === 'douse') { us.note(u, 'repair', `Putting out ${label(w.b.id)}`); u.poseT = (t % 50) / 50; if (t % 30 === 0) S.fire.douse(w.b, .25 * (1 + GAIN.water * skill.water), u.id); if (w.b.fire < 0.02) { us.service(u,true); u.mem.job = ''; } return; }
   const quick = (1 + GAIN.mend * skill.mend) * (u.equipment === 'mason' ? 1.35 : 1), p = (u.mem.prog = ((u.mem.prog as number) ?? 0) + quick); u.poseT = (p % 60) / 60;
+  if (w.kind === 'brace') { us.note(u, 'repair', `Bracing ${label(w.b.id)}`); if (p < BRACE) return; u.mem.job = ''; u.mem.prog = 0; if (w.b.braced || !sound(S, w.b)) return; us.service(u); prop(S, w.b); S.emit('repair', u.id, `${label(u.id)} braced ${label(w.b.id)}`, w.p, { other: w.b.id }); return; }
   if (w.kind === 'mend') { us.note(u, 'repair', `Shoring up ${label(w.b.id)}`); w.b.wear = Math.max(0, w.b.wear - 0.1 * quick / HZ); if (w.b.wear < 0.02) { us.service(u); if (skill.mends) mendAround(S, w.b); S.engines.mended(w.b); S.emit('repair', u.id, `${label(u.id)} shored up ${label(w.b.id)}`, w.p, { other: w.b.id }); u.mem.job = ''; u.mem.prog = 0; } return; }
   us.note(u, 'repair', w.tie!.a ? `Tying ${label(w.b.id)} back in place` : `Digging ${label(w.b.id)} back into the ground`); if (p < REPAIR) return; const k = w.tie!, a = k.a ? S.body(k.a) : null; u.mem.job = ''; u.mem.prog = 0; if (a === undefined || !sound(S, w.b) || (a && !sound(S, a))) return;
   us.service(u); if (skill.mends) mendAround(S, w.b); S.link(k.id, a, w.b, k.p, k.kind); S.emit('repair', u.id, `${label(u.id)} tied ${label(w.b.id)} back to ${a ? label(a.id) : 'the ground'}`, k.p, { other: w.b.id });
@@ -329,9 +333,17 @@ const works = new WeakMap<Person, Work>();
 const sound = (S: Simulation, b: Body) => { const up = rot(S.rotation(b), [0, 1, 0]), q = b.rb.linvel(); return !b.gone && dist(S.pos(b), b.home) < 0.16 && up[0] * b.up0[0] + up[1] * b.up0[1] + up[2] * b.up0[2] > 0.992 && Math.hypot(q.x, q.y, q.z) < 0.3; };
 /** The most useful job they can do without walking out in front of anyone. */
 function pick(us: Units, u: Person): Work | null {
-  const S = us.sim, n = S.nav, W = us.war, B = S.s.bell, mine = W.at(u), live = new Set(S.links.map(l => l.id)), out: Work[] = [], busy = new Set(us.list.filter(o => o !== u && o.mem.job === 'mend').map(o => o.mem.work));
+  const S = us.sim, live = new Set(S.links.map(l => l.id)), out: Work[] = [], busy = new Set(us.list.filter(o => o !== u && o.mem.job === 'mend').map(o => o.mem.work));
   for (const k of ties.get(S) ?? []) { if (live.has(k.id) || busy.has(k.id)) continue; const b = S.body(k.b), a = k.a ? S.body(k.a) : null; if (!b || a === undefined || !sound(S, b) || (a && !sound(S, a))) continue; out.push({ id: k.id, b, p: k.p, kind: 'tie', tie: k, s: 0, c: -1 }); }
   for (const b of S.bodies) { if (b.gone || b.frame || b.side === 'raid' || !(isPiece(b) || isWooden(b)) || b.kind === 'ladder' || busy.has(b.id) || (b.fire < 0.05 && (b.shifted || b.wear < (u.mem.work === b.id ? 0.02 : 0.15)))) continue; const p = S.pos(b); out.push({ id: b.id, b, p, kind: b.fire >= 0.05 ? 'douse' : 'mend', s: b.fire >= 0.05 ? -8 : 3 - b.wear * 3, c: -1 }); }
+  const w = handy(us, u, out); if (w?.kind === 'mend' && w.b.wear < .7 && !w.b.braced && sound(S, w.b) && shaky(us).includes(w.b)) w.kind = 'brace'; /* while it is still being hit a prop comes first */ if (w || u.engine) return w;
+  // with nothing to mend, what is being hit gets a prop. Nobody leaves an engine for that.
+  out.length = 0; for (const b of shaky(us)) if (!busy.has(b.id) && sound(S, b) && nearest(S, b, [S.pos(b)[0], -9, S.pos(b)[2]])[1] < 2.2) out.push({ id: b.id, b, p: S.pos(b), kind: 'brace', s: 0, c: -1 });
+  return handy(us, u, out);
+}
+/** The nearest of these that can be got at from a safe place. */
+function handy(us: Units, u: Person, out: Work[]): Work | null {
+  const S = us.sim, n = S.nav, W = us.war, B = S.s.bell, mine = W.at(u);
   for (const w of out) w.s += gap({ x: w.p[0], z: w.p[2] }, u) - (u.mem.work === w.id ? 2 : 0); out.sort((a, b) => a.s - b.s);
   for (const w of out.slice(0, 6)) {
     // a spot on the bell's side of it, in reach, with nobody hostile about

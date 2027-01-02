@@ -1,4 +1,5 @@
-import { bedScale, stoneImpact, wallStone } from './stoneBreach.ts';
+import { bedScale, firm, stoneImpact, wallStone } from './stoneBreach.ts';
+import { felt } from './bracing.ts';
 import { attack, hurry, stay } from './chase.ts';
 import { Lines, type Leg } from './line.ts';
 import { bitMiddle, bitOf, bitSize, bitsOf, UPRIGHT, type BitKind } from './wreckage.ts';
@@ -74,6 +75,7 @@ export interface Body extends BodyMeta {
   rest: Map<number, { F: number; t: number }>; fresh: Blow | null; sustain: number; gone: boolean;
   /** 0 sound, 1 about to fail. Chops, burns and knocks add up here. */
   wear: number;
+  /** A mason has propped it, or set it up in a hole. See bracing.ts. */ braced?: true | 'hole';
   /** 0 not burning, up to 1 fully alight. Owned by fire.ts. */
   fire: number;
   /** Frame channels `aux` and `hp`. Pieces fill these in automatically, modules set them for their own bodies. */
@@ -1178,7 +1180,7 @@ export class Simulation {
       const wood = b.kind === 'log' || b.kind === 'board', T = this.T, weak = 1 - 0.8 * b.wear;
       const section = b.timberSection ?? 1;
       // a ball has no long side to snap across, so it holds by its whole section
-      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : this.stoneHolds(b) * (f?.by.startsWith('boulder') && shatters(this, b) ? SHOT : 1)) * (b.frame ? 1.25 : 1) * weak, bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
+      const lim = (wood ? T.splitLog * T.woodStrength * section * (b.kind === 'board' ? 0.8 : 1) : this.stoneHolds(b) * (f?.by.startsWith('boulder') && shatters(this, b) ? SHOT : 1)) * (b.frame ? 1.25 : 1) * weak * firm(b), bed = b.kind === 'stone' ? (b.dims[0] * b.dims[2]) / 0.45 : 1, crushLim = (wood ? T.restLog * T.woodStrength * section : T.crushStone * T.stoneStrength * bed) * weak; // stone bears by its area, a plain one is 1
       if (isRoof(b)) { this.batter(b, weak); continue; }
       // A very heavy stone may settle, by a few centimetres, on the ground or among the pieces it broke into, without going to bits under its own weight.
       const gentle = b.kind === 'stone' ? b.rb.mass() * EASY : 0, settles = !!f && gentle > this.stoneHolds(b) && (f.by === 'ground' || !!b.parent && kin(f.by) === kin(b.id)) && f.J * f.perp < gentle;
@@ -1186,7 +1188,7 @@ export class Simulation {
       if (this.tick < 20) continue;
       if (!wood && f && f.J > T.mortarShock * T.fastenStrength * bedScale(b)) { const by = f.by, J = f.J; for (const l of this.links) if (l.kind === 'mortar' && (l.a === b || l.b === b)) this.breaks.push(() => this.release(l, by, J, by === 'ground' ? 'Jolted loose when it hit the ground' : `Jolted loose when ${label(by)} struck`)); }
       if (f && J > lim) this.breaks.push(() => this.split(b, f.at, f.by, f.J, f.by === 'ground' ? (sand.blow(b) ? 'Went right through the sand and broke on the ground' : 'Fell and broke on the ground') : sand.wear(f.by) !== undefined ? 'Fell too hard even for the sand' : `Struck by ${label(f.by)}`));
-      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { b.wear = Math.max(b.wear, Math.min(0.9, b.wear + (J / lim) * 0.12)); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
+      else if (f && J > lim * 0.45 && f.by !== 'ground' && sand.wear(f.by) === undefined) { felt(this, f.at); b.wear = Math.max(b.wear, Math.min(0.9, b.wear + (J / lim) * 0.12)); if (!wood) knock(this, b, f.at, f.by, J / lim); } // a hard knock that holds still leaves a mark
       else if (b.sustain > T.overloadTicks) { const at = this.pos(b), F = b.crush; this.breaks.push(() => { const by = this.touching(b)[0] ?? 'ground'; const why = hung ? 'Broke under the weight hanging from it' : `Crushed under sustained load (${label(by)} in contact)`; if (this.split(b, at, by, F, why)) return; if (b.parent) b.sustain = -3 * HZ; /* a piece too small to break holds on, and is asked again later, not every tick */ else this.crumble(b, why, by); }); }
     }
   }
@@ -1258,7 +1260,7 @@ export class Simulation {
         continue;
       }
       // a fastening stronger than the wood moves the failure into the wood
-      const M = q * l.limit, thin = (b: Body) => bend * (b.timberSection ?? 1) * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear);
+      const M = q * l.limit, thin = (b: Body) => bend * (b.timberSection ?? 1) * (b.dims[0] < 0.18 ? 0.8 : 1) * (1 - 0.8 * b.wear) * firm(b);
       if(!l.a && !l.pivot && M>20)footLoad(this,l.b,M);
       if (!l.pivot && this.tick > 20 && M > bend * 0.2 && l.kind !== 'mortar') { const w = [l.b, l.a].find(b => b && !b.frame && b.kind === 'log' && !b.gone && b.dims[1] > 1.9 && M > thin(b)); if (w) { const at = add(this.pos(l.b), rot(this.rotation(l.b), l.pb)), by = w.fresh?.by ?? 'bending'; this.breaks.push(() => this.split(w, at, by, M, 'Bent past its limit, the fastening held')); continue; } }
       l.over = q > T.sustained ? l.over + 1 : 0;
@@ -1270,7 +1272,7 @@ export class Simulation {
   }
   /** Adds wear from chopping, burning or blows. Breaks the body when nothing is left. Returns true when it broke. */
   damage(b: Body, amount: number, by: string, how: string, at?: V3): boolean {
-    if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount);
+    if (b.gone) return false; const was = b.wear; b.wear = Math.min(1, b.wear + amount / firm(b)); if (by !== 'fire') felt(this, at ?? this.pos(b));
     // Repeated fractional cuts can leave an exact final hit a few ulps short.
     if ((b.kind === 'log' || wallStone(b)) && b.wear > 1 - 1e-12) b.wear = 1;
     if (this.study && b.wear > was && !this.result) {
