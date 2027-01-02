@@ -21,8 +21,8 @@ const LESSON: Record<string, (ev: SimEvent[]) => boolean> = {
   },
 };
 
-/** Now and then a starter holds by luck: about one seed in six for the last bell. These are ordinary days. */
-const LUCKY: Record<string, number> = { last: 1 };
+/** Now and then a starter holds by luck: about one seed in six for the last bell. None needs another day at the moment: each is played as the player gets it. */
+const LUCKY: Record<string, number> = {};
 
 for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a second one, and the tempting ones fail`, () => {
   const a = LATE_ANSWERS[id], end = (bp: Blueprint, script?: typeof a.script) => {
