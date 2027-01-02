@@ -1,4 +1,5 @@
 'use client';
+import { PlanPreview } from './PlanPreview.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { cost } from '../../sim/model.ts';
 import { priceOf, priceText } from '../../sim/village.ts';
@@ -45,7 +46,7 @@ export function PlanShelf({ close }: { close: () => void }) {
     const issue = hint && sealed ? 'Opens after your first win here' : planIssue(plan, sc, supplies);
     return (
       <li key={plan.name}>
-        {icon && <BuildIcon n={icon} size={42} />}
+        {icon ? <BuildIcon n={icon} size={42} /> : <PlanPreview plan={plan} />}
         <div>
           <b>{plan.name}</b>
           {hint && <small className="dim">{hint}</small>}
