@@ -19,7 +19,7 @@ export function scoreKey(level: string, army: Army = 'classic', merciless = fals
 export const RAID_LIMIT = 150;
 export const ENGINE_LIMIT = 8;
 // The Long Siege keeps four ranks. Survival needs more reserves for its
-// growing fifth-wave bonuses (12,733 points at wave 100 on Hard).
+// growing fifth-wave bonuses (15,636 points at wave 100 on Hard).
 export const MIXED_WAVE_LIMIT = 4 * RAID_LIMIT;
 export const SURVIVAL_WAVE_LIMIT = 22 * RAID_LIMIT;
 
@@ -59,9 +59,9 @@ export function engineCost(type: Machine, village: boolean, storeys?: number) {
 const opening = [42, 80, 100, 150, 200, 220, 280, 300, 342, 378];
 function survivalBudget(n: number) {
   const base = opening[n - 1] ?? 378 + 13 * (n - 10);
-  // Each milestone permanently adds another 40, 80, 120, ... points.
+  // Each milestone permanently adds another 50.8, 101.6, 152.4, ... points. Round only after difficulty.
   const milestones = Math.floor(n / 5);
-  return base + 40 * milestones * (milestones + 1) / 2;
+  return base + 50.8 * milestones * (milestones + 1) / 2;
 }
 export function waveBudget(n: number, level: Level, village: boolean) {
   const scale = { easy: .75, normal: 1, hard: 1.28 }[level];
