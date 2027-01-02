@@ -347,6 +347,10 @@ export function readLong(raw: unknown): { village: Village; blueprint: Blueprint
       if(p.gear?.kind==='slide'&&num(before.motion?.at,0,p.gear.stop))p.motion={at:before.motion.at};
     }
     raidPattern={pieces:plan.pieces,fastenings:plan.fastenings};
+    if (Array.isArray(saved.releasedAlive)) {
+      const alive = new Set(saved.releasedAlive);
+      raidPattern.releasedAlive = plan.pieces.filter(p => animal(p.gear?.kind) && !seen.has(p.id) && alive.has(p.id)).map(p => p.id);
+    }
     if(Array.isArray(saved.released))raidPattern.released=saved.released.filter(k=>plan.fastenings.some(f=>f.id===k));
   }
   const spills: OilSpill[] = [];

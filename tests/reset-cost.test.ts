@@ -49,6 +49,10 @@ test('the lines add up to the bill, for parts, ropes, refills and cut cords alik
   assert.ok(all.every((l) => l.credits > 0 && !/\d/.test(l.name)), all.map((l) => l.name).join());
   const dog = pen.pieces.find((p) => p.gear?.kind === 'dog')!;
   assert.match(losses({ ...nothing, lost: [dog.id] }, pen)[0].name, /dog/i);
+  const [feed] = losses({ ...nothing, refill: [dog.id] }, pen);
+  assert.match(feed.name, /^Feed .*dog/i);
+  assert.equal(feed.credits, 3);
+  assert.deepEqual(feed.stock, { food: 3 });
   const sum = losses(fell.reset, boulders).reduce((n, l) => n + l.credits, 0);
   assert.equal(sum, fell.reset.credits);
 });

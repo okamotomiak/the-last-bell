@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { hardwareCost } from '../../sim/fittings.ts';
 import { cost } from '../../sim/model.ts';
 import { EXAMPLES } from '../mechanismPlans.ts';
 import { guidePicture } from '../portraits.ts';
@@ -66,7 +65,7 @@ const portraits: Record<string, string> = {
   'Pike wall ranks': 'pikeman', 'Your people': 'guard', 'Two bad legs': 'wounds', 'One bad leg': 'wounds',
   'Bad sword arm': 'wounds', 'First promotion': 'promotions', 'Highest level': 'promotions',
 };
-function FactRows({ facts, replacement }: { facts: Fact[]; replacement?: number }) {
+function FactRows({ facts }: { facts: Fact[] }) {
   if (!facts.length) return null;
   return <dl className="entry-facts">
     {facts.map(([label, value]) => {
@@ -74,7 +73,7 @@ function FactRows({ facts, replacement }: { facts: Fact[]; replacement?: number 
       const mode = label === 'In Survival' ? 'Survival' : label === 'In the Long Siege' ? 'The Long Siege' : null;
       return <div className="entry-row" key={label}>
         <dt>{picture && <img src={picture} alt="" width={34} height={34} />}<strong>{mode ?? label}</strong></dt>
-        <dd>{value}{mode && replacement && ' · ' + replacement + (mode === 'Survival' ? ' credits' : ' food')}</dd>
+        <dd>{value}</dd>
       </div>;
     })}
   </dl>;
@@ -85,7 +84,6 @@ export function EntryPage({ entry, go, spot, demo, watch }: Props) {
   const { id, name, group, uses } = entry;
   const [steps, good, bad] = GROUPS[group as Group].heads;
   const foe = group === 'raiders' || group === 'siege';
-  const animal = id === 'bear' || id === 'dog';
   const { top, stats, more, modes, power } = entryStats(entry);
   const touch = coarse(), own = useGame(g => g.own);
   const say = (t: string) => words(t, touch, own);
@@ -117,10 +115,10 @@ export function EntryPage({ entry, go, spot, demo, watch }: Props) {
     {stories[id] && <Example entry={entry} demo={demo} watch={watch} />}
     {uses && <div className="entry-row"><Icon n="turn" size={30} /><div>
       <strong>{uses.label === 'Once each raid' ? 'One use per raid' : uses.label}</strong>
-      <p>{animal ? 'Replace after release, even if it survives.' : say(uses.note)}</p>
+      <p>{say(uses.note)}</p>
     </div></div>}
     <FactRows facts={more} />
-    <FactRows facts={modes} replacement={animal ? hardwareCost({ kind: id }) : undefined} />
+    <FactRows facts={modes} />
     <details>
       <summary><Icon n={foe ? 'target' : 'hammer'} size={26} />
         {foe ? 'Tactics' : group === 'lead' || group === 'nerve' ? 'Practical advice' : 'Setup & tactics'}

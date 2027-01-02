@@ -99,7 +99,7 @@ export interface MakeOptions {
   shape?: RAPIER.ColliderDesc; mode?: 'dynamic' | 'kinematic'; wear?: number;
 }
 /** What is left standing when a run ends, ready for the next survival wave. */
-export interface Survey { supply?: Supply; study?: Observations; held?:string[]; rigMotion?: RigMotion; pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
+export interface Survey { releasedAlive?: string[]; supply?: Supply; study?: Observations; held?:string[]; rigMotion?: RigMotion; pieces: Piece[]; fastenings: Fastening[]; units: Unit[]; rubble: Rubble[] }
 export const isPiece = (b: Body) => b.kind === 'log' || b.kind === 'board' || b.kind === 'stone' || b.kind === 'wedge';
 /** A whole roof, not what is left of one. */
 export const isRoof = (b: Pick<Body, 'type' | 'parent'>) => b.type === 'roof' && !b.parent;
@@ -1628,7 +1628,7 @@ export class Simulation {
       const held = o?.cargo ? armed.has(o.cargo) && dist(p,b.home) < .4 : !o?.sling || armed.has(b.id);
       if (b.animal && o) {
         // Live animals keep fighting, but a loose one cannot be saved back
-        // into its pen. The reserved design bills its full replacement once.
+        // into its pen. Track survivors separately for the reset bill.
         if (mode === 'save' && this.units.of(b)?.mem.loosed) continue;
         if (b.hp > 0 || mode === 'pattern') {
           pieces.push(o); ok.add(b.id);
@@ -1661,7 +1661,8 @@ export class Simulation {
     const fastenings = mode === 'pattern' ? lines.map(f => this.unspent.get(f) ?? f) : lines;
     const rigMotion = resume && this.motion(spent,lines);
     const held=mode==='save'&&this.bp.pieces.some(p=>p.assembly)?[...alive,...this.openedCatches]:undefined;
-    return { ...(this.supply && { supply: structuredClone(this.supply), study: structuredClone(this.study) }),
+    const releasedAlive = mode === 'save' ? this.units.releasedAlive() : [];
+    return { ...(releasedAlive.length && { releasedAlive }), ...(this.supply && { supply: structuredClone(this.supply), study: structuredClone(this.study) }),
       pieces, rubble, units: this.units.survivors(), fastenings, ...(held&&{held}), ...(rigMotion && {rigMotion}) };
   }
 
