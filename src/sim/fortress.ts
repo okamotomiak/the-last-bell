@@ -230,7 +230,8 @@ export class Fortress {
 
   /** The wall or tower that stands on this spot, if any. */
   footing(x: number, z: number): string | undefined {
-    return this.sections.find((b) => b.stones && b.height > b.base && b.base < 1 && b.solids.some((s) => Math.abs(s.c[0] - x) < s.h[0] + 0.1 && Math.abs(s.c[2] - z) < s.h[2] + 0.1))?.id;
+    const n = this.S.nav, c = n.cell(x, z), ground = c < 0 ? 0 : Math.max(0, n.base[c]); // a castle on a hill stands on the hill
+    return this.sections.find((b) => b.stones && b.height > b.base && b.base < ground + 1 && b.solids.some((s) => Math.abs(s.c[0] - x) < s.h[0] + 0.1 && Math.abs(s.c[2] - z) < s.h[2] + 0.1))?.id;
   }
   kind(id: string) { return this.sections.find((b) => b.id === id)?.kind; }
   /** The ground gives way: the lowest stones over it come out, and what lay on them follows. */

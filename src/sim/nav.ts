@@ -287,14 +287,15 @@ export class Nav {
           if (k === 3 && (s.step || onStep) && s.hi <= h + 2 * STEP) continue;
           if (s.hi > h + (s.low && k < 2 && h <= this.base[c] + SCALE ? SCALE : STEP) || s.mv) {
             b = 1;
+            // on top of a gate the arch is too low, but it is the gate that stands in the way of a troll or a golem
+            const by = k > 1 && this.top[c] >= 0 && s.lo > Math.max(h + STEP, this.base[c] + room) ? this.top[c] : s.id;
             if (k === 3) {
-              // on top of a gate the arch is too low, but it is the gate that stands in a golem's way
-              const by = this.top[c] >= 0 && s.lo > Math.max(h + STEP, this.base[c] + room) ? this.top[c] : s.id, soft = +(this.stuff[by] === SOFT);
+              const soft = +(this.stuff[by] === SOFT);
               // stone before wood, and of either the lowest: a wall goes down at its foot, not at its battlements
               if (who < 0 || soft < was || (soft === was && s.lo < low)) { who = by; was = soft; low = s.lo; }
               continue;
             }
-            who = s.id;
+            who = by;
             if (this.stuff[who] !== SOFT) break; // where wood and stone overlap, the stone is what matters
           }
         }
