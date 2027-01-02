@@ -11,7 +11,7 @@ import { assessTraps, captureTraps, resetTotal } from '../src/sim/trapRestoratio
 import { type Fitting } from '../src/sim/fittings.ts';
 import { cost, pieceCost, fasteningCost, sizeOf, type Fastening, type Piece, type Blueprint } from '../src/sim/model.ts';
 import { IDEAS, newVillage, readLong, longScenario, materialPrice } from '../src/sim/village.ts';
-import { applyResult, buy, parseSurvival, newSurvival, fundTrap, rebuild, type SurvivalState } from '../src/sim/survival.ts';
+import { waveNet, applyResult, buy, parseSurvival, newSurvival, fundTrap, rebuild, type SurvivalState } from '../src/sim/survival.ts';
 await R.init();
 function part(bp: Blueprint, k: Exclude<Fitting, 'ring'>, x: number, z: number, key = 1) {
   const p = stock(bp, k);
@@ -316,6 +316,8 @@ test('Insufficient credit leaves a real choice, free reloads still happen and th
   const result = win(game, { pieces: [{ ...bow, motion: { used: true } }], fastenings: [], units: [], rubble: [] });
   assert.equal(result.pending?.length, 2, JSON.stringify(result.lastReset));
   assert.equal(result.lastReset!.count, 1);
+  assert.equal(result.lastReset!.credits, 0);
+  assert.equal(result.lastReset!.lines, undefined, 'pending work is not on the paid receipt');
   const copy = parseSurvival(JSON.stringify(result));
   assert.ok(!copy.blueprint.pieces.find((p) => p.id === bow.id)?.motion);
   assert.ok(!copy.broken?.pieces.length);
@@ -342,6 +344,35 @@ test('Insufficient credit leaves a real choice, free reloads still happen and th
     t.free();
   }
 });
+test('detonated powder barrels are itemized and deducted once, intact barrels cost nothing', () => {
+  const game = newSurvival('normal', 19), bp = game.blueprint;
+  const kegs = [-5, 0, 5].map((x, i) => part(bp, 'powderKeg', x, 3, i + 1));
+  const t = new DesignTest(R, bp), s = t.sim;
+  try {
+    for (const keg of kegs.slice(0, 2)) {
+      const body = s.body(keg.id)!;
+      s.fire.spark(s.pos(body), body, 'arrow');
+    }
+    next(s, 250);
+    assert.equal(s.drains().flatMap(d => d.events).filter(e => e.type === 'blast').length, 2);
+    const after = s.survey();
+    const result = win(game, after), earned = result.history.at(-1)!.earned;
+    assert.equal(result.credits, game.credits + earned - 30);
+    assert.deepEqual(result.lastReset?.lines, [{ name: 'Powder barrel', n: 2, credits: 30 }]);
+    assert.equal(result.blueprint.pieces.length, 3);
+    const loaded = parseSurvival(JSON.stringify(result));
+    assert.deepEqual(loaded.lastReset, result.lastReset);
+    assert.equal(loaded.credits, result.credits);
+    assert.equal(waveNet({ ...loaded, ammoSpent: 29 }, earned), earned - 59);
+    assert.equal(waveNet(loaded, 10), -20);
+    const old = parseSurvival(JSON.stringify({ ...result, lastReset: { count: 3, credits: 30 } }));
+    assert.equal(waveNet(old, earned), earned - 30);
+    const damaged = parseSurvival(JSON.stringify({ ...result, lastReset: { ...result.lastReset, credits: 16 } }));
+    assert.equal(damaged.lastReset?.lines, undefined);
+    assert.equal(damaged.credits, result.credits);
+  } finally { t.free(); }
+});
+
 test('Survival charges contents and a damaged cord but a bolt and intact trigger are free', () => {
   const game = newSurvival('easy', 18),
     bp = game.blueprint;
@@ -359,6 +390,7 @@ test('Survival charges contents and a damaged cord but a bolt and intact trigger
     next(s, 80);
     const result = win(game, s.survey());
     assert.equal(result.lastReset?.credits, 6);
+    assert.equal(result.lastReset.lines?.reduce((sum, l) => sum + l.credits, 0), 6);
     assert.equal('stones' in result, false);
     assert.equal(result.blueprint.pieces.length, 4);
     assert.equal(

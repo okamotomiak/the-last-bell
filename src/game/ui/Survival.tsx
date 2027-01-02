@@ -4,7 +4,8 @@ import { survivalUnlocks, unlockName } from '../../sim/unlocks.ts';
 import { LAST_WAVE, scoreKey } from '../../sim/armies.ts';
 import { featPoints, featsFor, type FeatId } from '../../sim/feats.ts';
 import type { Call } from '../../sim/saddle.ts';
-import { waveEarnings, CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
+import { WaveCredits, signedCredits } from './WaveCredits.tsx';
+import { waveNet, waveEarnings, CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS, weatherWords } from '../story.ts';
 import { useGame } from '../store.ts';
@@ -113,7 +114,7 @@ export function Between() {
       {calls.length > 0 && <div className="chores">{calls.map(k => { const had = !!sv.calls?.[k], { name, price } = CALLS[k];
         return <button type="button" key={k} className="btn" aria-pressed={had} disabled={!had && sv.credits < price} title={RAIDERS[k === 'horn' ? 'reliefCavalry' : 'giantEagle'].line} onClick={() => bespeak(k)}><UnitIcon n={k === 'horn' ? 'reliefCavalry' : 'giantEagle'} size={18} /><span>{had ? `${name} ready. Give it back` : `${name}, for one battle`}</span><b className="num">{had ? '+' : '−'}{price}</b></button>; })}</div>}
       {h && <details className="wave-recap">
-        <summary>Wave {h.wave} {h.won ? 'held' : 'lost'}<b><Icon n="coin" size={18}/>+{h.earned}</b></summary>
+        <summary>Wave {h.wave} {h.won ? 'held' : 'lost'}<b><Icon n="coin" size={18}/>{signedCredits(waveNet(sv, h.earned))} net</b></summary>
         {income && <ul className="rebuild-bill wave-income" aria-label="Credits earned">
           <li>Wave held<b className="num">+{income.held}</b></li>
           {!!income.ground && <li>Hard ground<b className="num">+{income.ground}</b></li>}
@@ -121,8 +122,8 @@ export function Between() {
           {income.engines > 0 && <li>Engines wrecked<b className="num">+{income.engines}</b></li>}
           {income.frame > 0 && <li>Bell frame intact<b className="num">+{income.frame}</b></li>}
         </ul>}
+        <WaveCredits sv={sv} earned={h.earned}/>
         <p>{s1(h.down, 'raider')} down{h.wrecked ? `, ${s1(h.wrecked, 'engine')} wrecked` : ''}{fell ? `, ${s1(fell, 'defender')} fell` : ''}{h.lost ? `, ${s1(h.lost, 'piece')} lost` : fell ? '' : ', nothing lost'}.</p>
-        {!!sv.lastReset?.count && <p>{s1(sv.lastReset.count,'trap')} reset · {sv.lastReset.credits ? s1(sv.lastReset.credits,'credit') : 'Free'}</p>}
         <p>Score {Math.round(sv.score)}{!sv.practice && best > 0 && ` · Best ${Math.max(best, Math.round(sv.score))}`}</p>
         <p className="dim">{sv.won ? 'Siege won' : sv.wave === LAST_WAVE ? 'Final wave' : `${LAST_WAVE - sv.wave + 1} waves to go`}</p>
       </details>}
