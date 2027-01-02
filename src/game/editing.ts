@@ -5,6 +5,7 @@ import {
   suspensionError, canRound, roundStone, type Fastening, ARCH, ARCH_SIZE, type ArchSize, RACK, RISE, boxObb, cost, ROOF, hooked, rackSupport, rampart, footing, HIGHEST, SPEC, UNIT_SPEC, aabbHalf, archPieces, autoFasten, contacts, fastenKinds, inRect, isStairs, stoneUnits, isStone, isTrap, nextId, nextSet, obb, overlaps, pairKey, placementError, pruneFastenings, sizeOf, restY, surfaceAt, touch, unitError,
   roofing, spanOf, type Blueprint, type Deadfall, type FastenKind, type Kind, type Piece, type Rect, type Scenario, type Unit, type FieldKind, type V3, acrossWater, waterOf } from '../sim/model.ts';
 
+import { PLATE_LOAD } from '../sim/fittings.ts';
 import type { BuildingSupplies } from '../sim/village.ts';
 import { footOf, previewTrap, YardCopy, type TrapPlan } from './trapPlans.ts';
 import { deadfallParts, deadfallTrigger } from '../sim/deadfall.ts';
@@ -564,6 +565,15 @@ export function arch(at: Spot, bp: Blueprint, sc: Scenario, lift: number, size =
 
 // ---- edits: each takes what changes and gives back a function for store.edit ----
 type Edit = (b: Blueprint) => Blueprint;
+
+/** Calibrate just the selected plate, even when its trap moves as a group. */
+export const setPlateLoad = (id: string, threshold: number): Edit => bp => {
+  const plate = bp.pieces.find(p => p.id === id);
+  if (!plate || plate.fixed || plate.inactive || plate.gear?.kind !== 'plate' || plate.gear.threshold === threshold ||
+      !Number.isFinite(threshold) || threshold < PLATE_LOAD.min || threshold > PLATE_LOAD.max) return bp;
+  const updated = { ...plate, gear: { ...plate.gear, threshold } };
+  return { ...bp, pieces: bp.pieces.map(p => p === plate ? updated : p) };
+};
 /** Puts defenders back on their feet after the ground under them changed. Anyone with nowhere to stand leaves. */
 export function seat(b: Blueprint, sc: Scenario): Blueprint {
   const units: Unit[] = []; let same = true;

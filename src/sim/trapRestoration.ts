@@ -5,7 +5,7 @@
 import { fasteningCost, fasteningMembers, pieceCost, pieceLabel, type Piece, type Fastening } from './model.ts';
 import { add, materialPrice, tiePrice, type Price } from './village.ts';
 import { railCost, railProfile } from './rail.ts';
-import { contents, liquid } from './fittings.ts';
+import { animal, contents, liquid } from './fittings.ts';
 import type { Survey } from './sim.ts';
 
 export type Pattern = { pieces: Piece[]; fastenings: Fastening[] };
@@ -24,6 +24,8 @@ export interface RaidPattern extends Pattern {
   // Across a mid-wave save, a released catch and a snapped line must
   // remain distinguishable even though neither is an active joint.
   released?: string[];
+  /** Loose survivors already absent from the saved Long Siege blueprint. */
+  releasedAlive?: string[];
 }
 export function captureTraps(bp: Pattern): RaidPattern {
   const pieces = bp.pieces.filter((p) => p.assembly && !p.inactive);
@@ -77,7 +79,7 @@ function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' 
       stock = add(stock, refill);
       const cost = (refill.wood ?? 0) + (refill.food ?? 0);
       credits += cost;
-      note?.(p.gear.kind === 'pitch' ? 'Oil refill' : 'Water refill', cost);
+      note?.(animal(p.gear.kind) ? (p.gear.kind === 'dog' ? 'Feed war dog' : 'Feed bear') : p.gear.kind === 'pitch' ? 'Oil refill' : 'Water refill', cost);
     }
   }
   for (const f of fastenings)
@@ -93,6 +95,7 @@ function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' 
 export function assessTraps(plan: RaidPattern, after: Survey, note?: Charge): ResetBill[] {
   if (!plan.pieces.length) return [];
   const survivors = new Map(after.pieces.map((p) => [p.id, p]));
+  const releasedAlive = new Set([...(plan.releasedAlive ?? []), ...(after.releasedAlive ?? [])]);
   const recovered = new Set(after.rubble.map((r) => r.recovered));
   const held = new Set([...after.fastenings.map((f) => f.id), ...(after.held ?? []), ...(plan.released ?? [])]);
   return groups(plan).map((rigs) => {
@@ -102,7 +105,10 @@ export function assessTraps(plan: RaidPattern, after: Survey, note?: Charge): Re
     let cuts = 0;
     for (const p of group.pieces) {
       const live = survivors.get(p.id);
-      if (!live && !recovered.has(p.id)) lost.push(p.id);
+      if (!live && !recovered.has(p.id)) {
+        if (animal(p.gear?.kind) && releasedAlive.has(p.id)) refill.push(p.id);
+        else lost.push(p.id);
+      }
       if (!live) continue;
       if (liquid(p.gear?.kind) && live.motion?.used) refill.push(p.id);
       cuts += live.motion?.cuts?.length ?? 0;
@@ -169,7 +175,7 @@ export function readBills(raw: ResetBill[] | undefined, bp: Pattern): ResetBill[
       !valid(b.ties, g.fastenings) ||
       !valid(
         b.refill,
-        g.pieces.filter((p) => liquid(p.gear?.kind)),
+        g.pieces.filter((p) => !b.lost.includes(p.id) && (liquid(p.gear?.kind) || animal(p.gear?.kind))),
       ) ||
       !Number.isSafeInteger(b.cuts) ||
       b.cuts < 0 ||

@@ -20,7 +20,7 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { STEP, type Shape } from '../../sim/formations.ts';
-import { fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
+import { FEED, fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { CHOICE, XP, grade } from '../../sim/veterans.ts';
 import { bodyShape } from '../../sim/roster.ts';
@@ -656,7 +656,7 @@ add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square 
 });
 function animalReset(kind: 'dog' | 'bear') {
   const cost = hardwareCost({ kind });
-  return `Replacing each released ${kind} costs ${cost} credits in Survival or ${cost} food in the Long Siege. You pay even if it survives.`;
+  return `Each released ${kind} costs ${FEED[kind]} to feed if it survives or runs off, or ${cost} to replace if it dies. Pay in credits in Survival and food in the Long Siege. Animals left in the pen cost nothing.`;
 }
 gear('bear', 'Bear', 'troll', [...Object.entries(combatStats('bear')), ['Works', 'Until it falls or runs off']], {
   what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',
@@ -1150,7 +1150,7 @@ siege('volley', 'raidVolley', [['Range', reach(RAID_VOLLEY)], ['Shoots every', s
 siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)}/s`], ['Swings every', sec(SWING)]], {
   what: 'A tree trunk with an iron head, slung under a roof on wheels.',
   how: ['It rolls up to a gate or a wall and beats on it. The roof keeps arrows off the people who push.', 'If the crew falls, a captain can call replacements from farther away. Crew, footmen, axemen, orcs and shield bearers each count as one. Under arrow fire, shield bearers keep covering the pushers unless the ram needs them to move.', 'Two hands get it rolling at half power. Four give it full speed and force. A troll counts as two. A siege giant sets down its log or stone and pushes alone at full power.', 'Raiders may leave thick timber or masonry to fetch the ram if that would open the way sooner.', 'A gate takes about seven hits. A stock post takes about three. A thick one can last as long as the gate. If the way is barred with stone, watch for cracks in the mortar.', 'Stones break what they hit. Its roof shelters the crew, so once that is off your archers can reach them. Without its beam it cannot batter at all.'],
-  steps: ['Four people push it toward your gate.', 'It stops at the barrier and starts to swing.', 'Everyone else waits close by for the door to break.', 'Once there is a way in, they back off and go on to the next gate or the wall beside it, for as long as others are still fighting.'],
+  steps: ['Four people push it toward your gate.', 'It stops at the barrier and starts to swing.', 'Everyone else waits close by for the door to break.', 'Once there is a way in, they back off and go on to the next gate or the wall beside it, for as long as others are still fighting.', 'If another wall still shuts off the bell, they make the hole wide enough for the ram, roll through and start on that one.'],
   good: ['A gate with a clear road in front', 'A wooden wall without braces'],
   bad: ['Thick stonework with strong mortar', 'A ballista or a mangonel while it rolls', 'A sally, or fire arrows', 'A moat', 'A demolitionist’s barrel against its side'], also: ['gate', 'brace', 'ballista'],
   know: { text: 'On an Assyrian carving of the siege of Lachish in 701 BC, defenders throw torches at a battering ram. One of the crew leans out with a long ladle and pours water on it to keep it from burning.', source: 'British Museum, the Lachish reliefs', url: 'https://www.britishmuseum.org/collection/object/W_1856-0909-14_1' },
@@ -1158,7 +1158,7 @@ siege('ram', 'ram', [['Speed', `${m(MOVE.ram.speed)}/s`], ['Swings every', sec(S
 siege('tower', 'tower', [['Speed', `${m(MOVE.tower.speed)}/s`], ['Storeys', each('tower', String)], ['Wall height', walls('tower')]], {
   what: 'A wooden tower on wheels, taller than your wall, with a ramp at the top.',
   how: ['It rolls up, drops the ramp on your wall, and raiders walk across as if on a street. A ladder can be pushed off. A tower cannot.', 'The first one has two storeys. Once their scouts have seen how high your wall is, they bring one that fits it, up to four storeys. A taller one costs them more and needs more people to push it: four, six or eight.', 'While it rolls, the raiders’ engines shoot at whoever stands where the ramp will come down. They stop when it arrives. That is the moment to send your guards there.', 'It is slow and heavy, and it is all wood. Still, only about one fire arrow in ten takes hold. The fire starts where it hit and spreads slowly, and the crew keep pushing while one of them beats it out.', 'Stones break what they hit. Knock the top off and the ramp goes with it, so it can no longer reach your wall. Hit it low and it loses two wheels and half its speed.'],
-  steps: ['Four to eight people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.'],
+  steps: ['Four to eight people push it toward a wall of the right height.', 'It stops close and lowers the ramp.', 'Raiders climb inside and come over the top one after another.', 'The tower stays where it is. If there is another wall behind, its crew climb over and go at that one with hammers. Timber soon gives way. Stone holds them for minutes.'],
   good: ['A long stone wall with nobody on it', 'A flat road right up to the wall'],
   bad: ['A moat, or a ditch of rubble', 'Archers at the ones who push, so nobody is left to beat out a fire', 'Fire arrows from many archers at once', 'Guards at the place where the ramp lands', 'A wall higher than it can reach', 'A demolitionist’s barrel at its foot'], also: ['ladder', 'guard', 'archer'],
   know: { text: 'Demetrius brought a siege tower more than 30 metres high against Rhodes in 305 BC, and failed. The people of Rhodes sold what he left behind and used the money for a giant statue, the Colossus.', source: 'National Geographic', url: 'https://www.nationalgeographic.com/history/history-magazine/article/colossus-of-rhodes-ancient-greece-statue' },

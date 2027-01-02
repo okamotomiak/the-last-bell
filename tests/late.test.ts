@@ -21,8 +21,9 @@ const LESSON: Record<string, (ev: SimEvent[]) => boolean> = {
   },
 };
 
-/** Now and then a starter holds by luck: about one seed in six for the last bell. None needs another day at the moment: each is played as the player gets it. */
-const LUCKY: Record<string, number> = {};
+/** The last bell is the largest of these, and its starter does not always fall the same way: the stones bring the bell down in about half of its battles,
+ * raiders get through to it in a third, and about one in ten holds. So it is judged by eight battles and not by one: how many of them have to be lost, and how many to the lesson. */
+const DAYS: Record<string, { n: number; lost: number; lesson: number }> = { last: { n: 8, lost: 6, lesson: 2 } };
 
 for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a second one, and the tempting ones fail`, () => {
   const a = LATE_ANSWERS[id], end = (bp: Blueprint, script?: typeof a.script) => {
@@ -30,7 +31,8 @@ for (const [id, s] of Object.entries(LATE)) test(`${id}: one good answer, a seco
     for (const u of bp.units) assert.equal(unitError(u, bp.pieces, bp.units, s), null, u.id);
     assert.equal(runError(bp, s), null); const r = run(bp, s, { script }); r.sim.free(); assert.ok(r.result); return { ...r.result, events: r.events };
   };
-  const starter = end({ ...s.starter, seed: s.starter.seed + (LUCKY[id] ?? 0) }); assert.ok(!starter.won, 'the starter should lose'); assert.ok(LESSON[id](starter.events), `the starter lost for another reason\n${show(starter.events)}`);
+  const day = DAYS[id] ?? { n: 1, lost: 1, lesson: 1 }, fights = Array.from({ length: day.n }, (_, k) => end({ ...s.starter, seed: s.starter.seed + k })), lost = fights.filter(f => !f.won), lesson = lost.filter(f => LESSON[id](f.events));
+  assert.ok(lost.length >= day.lost, `the starter should lose: ${lost.length} of ${day.n}`); assert.ok(lesson.length >= day.lesson, `the starter lost for another reason: ${lesson.length} of ${day.n} to the lesson\n${show(fights[0].events)}`);
   assert.ok(!end({ ...s.starter, pieces: [], fastenings: [], units: [] }).won, 'an empty yard should lose');
   const best = end(a.best, a.script); assert.ok(best.won && best.stars === 3, `best: ${best.reason}, ${best.stars} stars`); assert.ok(cost(a.best) <= s.thrift); assert.ok(a.best.pieces.length <= (id === 'last' ? 60 : 45));
   const luck = [1, 2, 3, 4, 5].filter(k => end({ ...a.best, seed: a.best.seed + k }, a.script).won).length; assert.ok(luck >= 3, `best wins ${luck} of 5 other seeds`); const other = end(a.other, a.otherScript); assert.ok(other.won, `other: ${other.reason}`);

@@ -2,7 +2,7 @@
 // The bill is the one a siege sends after a wave: lost parts, snapped ropes, emptied casks and cut lines.
 import { fasteningCost, pieceCost, pieceLabel, type Blueprint } from '../sim/model.ts';
 import { add, materialPrice, priceText, tiePrice, times, type Price } from '../sim/village.ts';
-import { contents } from '../sim/fittings.ts';
+import { animal, contents } from '../sim/fittings.ts';
 import type { ResetBill } from '../sim/trapRestoration.ts';
 import { changes, counts, finished, type TestRun } from './testRuns.ts';
 
@@ -16,7 +16,11 @@ export function losses(bill: ResetBill, bp: Blueprint): Loss[] {
     const name = f.cable ? (f.cable.material === 'chain' ? 'Chain' : 'Rope') : 'Joint';
     all.push({ key: id, name, credits: fasteningCost(f, bp.pieces), stock: tiePrice(f, bp.pieces) });
   }
-  for (const id of bill.refill) { const fill = contents(part(id)!.gear!.kind); all.push({ key: 'fill ' + id, name: 'Refill: ' + plain(id).toLowerCase(), credits: (fill.wood ?? 0) + (fill.food ?? 0), stock: fill }); }
+  for (const id of bill.refill) {
+    const kind = part(id)!.gear!.kind, fill = contents(kind);
+    const name = (animal(kind) ? 'Feed ' : 'Refill: ') + plain(id).toLowerCase();
+    all.push({ key: 'fill ' + id, name, credits: (fill.wood ?? 0) + (fill.food ?? 0), stock: fill });
+  }
   if (bill.cuts) all.push({ key: 'cuts', name: 'Cut cords and broken rails', credits: bill.cuts, stock: { wood: bill.cuts } });
   return all;
 }

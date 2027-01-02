@@ -61,6 +61,7 @@ export interface GearState {
   brokenRails?: number[];
 }
 export const boltAngle = (g: Gear) => (g.lowAim ? Math.PI / 18 : 0);
+export const PLATE_LOAD = { min: 1, max: 5000 } as const;
 export const triggers = (k?: Fitting) => k === 'plate' || k === 'lever' || k === 'trip' || k === 'contact';
 export const movingGear = (k?: Fitting) => k === 'slide' || k === 'cart';
 export const liquid = (k?: Fitting) => k === 'water' || k === 'pitch';
@@ -84,7 +85,8 @@ export function withGear(p: Piece, k: Fitting): Piece {
 }
 export const cordId = (c: Cord) => (c.line ? 'line:' : 'part:') + c.to;
 export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + railCost(g) + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
-export const contents = (k: Fitting) => (k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
+export const FEED = { dog: 3, bear: 8 } as const;
+export const contents = (k: Fitting) => (animal(k) ? { food: FEED[k] } : k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
 export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
     d = p.cut!;
@@ -173,7 +175,7 @@ export function gearIssue(p: Piece) {
     return 'Choose a valid height for the end of the track';
   if (g.drop !== undefined && (!flatbed(g) || !Number.isFinite(g.drop) || g.drop < 0 || grade(g) > .750001 || (!g.sections && g.drop > 0 && !g.endHeight && g.drop/Math.ceil(g.travel! / 3.5) < .049999)))
     return 'Allow 5 cm per support row and up to 0.75 m drop per metre of track';
-  if (g.kind === 'plate' && (!Number.isFinite(g.threshold) || g.threshold! < 1 || g.threshold! > 5000))
+  if (g.kind === 'plate' && (!Number.isFinite(g.threshold) || g.threshold! < PLATE_LOAD.min || g.threshold! > PLATE_LOAD.max))
     return 'Choose a plate load between 1 and 5000 kg';
   if (
     g.cords !== undefined &&
