@@ -336,9 +336,9 @@ function pick(us: Units, u: Person): Work | null {
   const S = us.sim, live = new Set(S.links.map(l => l.id)), out: Work[] = [], busy = new Set(us.list.filter(o => o !== u && o.mem.job === 'mend').map(o => o.mem.work));
   for (const k of ties.get(S) ?? []) { if (live.has(k.id) || busy.has(k.id)) continue; const b = S.body(k.b), a = k.a ? S.body(k.a) : null; if (!b || a === undefined || !sound(S, b) || (a && !sound(S, a))) continue; out.push({ id: k.id, b, p: k.p, kind: 'tie', tie: k, s: 0, c: -1 }); }
   for (const b of S.bodies) { if (b.gone || b.frame || b.side === 'raid' || !(isPiece(b) || isWooden(b)) || b.kind === 'ladder' || busy.has(b.id) || (b.fire < 0.05 && (b.shifted || b.wear < (u.mem.work === b.id ? 0.02 : 0.15)))) continue; const p = S.pos(b); out.push({ id: b.id, b, p, kind: b.fire >= 0.05 ? 'douse' : 'mend', s: b.fire >= 0.05 ? -8 : 3 - b.wear * 3, c: -1 }); }
-  const w = handy(us, u, out); if (w?.kind === 'mend' && w.b.wear < .7 && !w.b.braced && sound(S, w.b) && shaky(us).includes(w.b)) w.kind = 'brace'; /* while it is still being hit a prop comes first */ if (w || u.engine) return w;
+  const w = handy(us, u, out); if (w?.kind === 'mend' && w.b.wear < .7 && !w.b.braced && sound(S, w.b) && shaky(us).some(x => x.b === w.b)) w.kind = 'brace'; /* while it is still being hit a prop comes first */ if (w || u.engine) return w;
   // with nothing to mend, what is being hit gets a prop. Nobody leaves an engine for that.
-  out.length = 0; for (const b of shaky(us)) if (!busy.has(b.id) && sound(S, b) && nearest(S, b, [S.pos(b)[0], -9, S.pos(b)[2]])[1] < 2.2) out.push({ id: b.id, b, p: S.pos(b), kind: 'brace', s: 0, c: -1 });
+  out.length = 0; for (const { b, d } of shaky(us)) if (!busy.has(b.id) && sound(S, b) && nearest(S, b, [S.pos(b)[0], -9, S.pos(b)[2]])[1] < 2.2) out.push({ id: b.id, b, p: S.pos(b), kind: 'brace', /* the very one first, then its neighbours, but he finishes what he has begun */ s: u.mem.work === b.id ? -9 : 3 * d, c: -1 });
   return handy(us, u, out);
 }
 /** The nearest of these that can be got at from a safe place. */

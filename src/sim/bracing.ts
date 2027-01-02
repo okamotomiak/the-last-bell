@@ -51,14 +51,15 @@ export function felt(S: Simulation, p: V3) { const k = sites.get(S); if (!k) ret
 function ahead(us: Units, k: Site) {
   const S = us.sim, B = S.s.bell; if (S.tick - k.asked < 2 * HZ) return k.ahead; k.asked = S.tick; k.ahead = null;
   const first = us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && u.size < 2 && !isBow(u.type)).sort((a, b) => Math.hypot(a.x - B[0], a.z - B[2]) - Math.hypot(b.x - B[0], b.z - B[2]))[0]; if (!first) return null;
-  const r = S.nav.path(first.x, first.z, B[0], B[2], 1.05, 1, 7, { fear: 0, through: () => 6 }), b = r.ok && r.breach.length ? S.body(r.breach[0]) : undefined; if (b && !b.gone) k.ahead = S.pos(b); return k.ahead;
+  // they come from beyond the edge of the yard, so it is looked up from where they will step onto it
+  const Y = S.nav.yard, r = S.nav.path(clamp(first.x, Y.x0 + .6, Y.x1 - .6), clamp(first.z, Y.z0 + .6, Y.z1 - .6), B[0], B[2], 1.05, 1, 7, { fear: 0, through: () => 6 }), b = r.ok ? r.breach.map(id => S.body(id)).find(b => b && !b.gone && b.side !== 'raid' && (b.kind === 'gate' || isPiece(b))) /* not their own engine */ : undefined; if (b) k.ahead = S.pos(b); return k.ahead;
 }
-/** The pieces that are being hit, or that the raiders are about to go at, as far as a prop would help. */
-export function shaky(us: Units): Body[] {
+/** The pieces that are being hit, or that the raiders are about to go at, as far as a prop would help, and how far each is from there. */
+export function shaky(us: Units): { b: Body; d: number }[] {
   const S = us.sim, k = sites.get(S); if (!k) return []; k.hits = k.hits.filter(h => S.tick - h.at < FELT);
   const at = k.hits.map(h => h.p), plan = us.war.plan; if (plan.kind === 'chop' || plan.kind === 'engine') at.push([plan.x, 0, plan.z]); const next = ahead(us, k); if (!at.length && !next) return [];
-  const by = (b: Body, p: V3, r: number) => { const q = nearest(S, b, p); return Math.hypot(q[0] - p[0], q[2] - p[2]) < r; }, near = (b: Body) => at.some(p => by(b, p, NEAR)) || !!next && by(b, next, AHEAD);
-  return S.bodies.filter(b => !b.gone && !b.frame && !b.shifted && !b.braced && b.side !== 'raid' && b.fire < .05 && !b.fitting && (b.kind === 'gate' || isPiece(b)) && near(b));
+  const off = (b: Body, p: V3, r: number) => { const q = nearest(S, b, p), d = Math.hypot(q[0] - p[0], q[2] - p[2]); return d < r ? d : Infinity; }, d = (b: Body) => Math.min(next ? off(b, next, AHEAD) : Infinity, ...at.map(p => off(b, p, NEAR)));
+  return S.bodies.filter(b => !b.gone && !b.frame && !b.shifted && !b.braced && b.side !== 'raid' && b.fire < .05 && !b.fitting && (b.kind === 'gate' || isPiece(b))).map(b => ({ b, d: d(b) })).filter(x => x.d < Infinity);
 }
 /** Joints that are stronger for it, so that none counts twice. */
 const propped = new WeakSet<Link>(); export const held = (l: Link) => propped.has(l);
