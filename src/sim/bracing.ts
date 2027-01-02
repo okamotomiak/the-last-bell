@@ -6,6 +6,7 @@ import { ANIM, HZ } from './tune.ts';
 import { isPiece, type Body, type Link, type Simulation } from './sim.ts';
 import { PROP } from './stoneBreach.ts';
 import { nearest } from './raiders.ts';
+import { flyer } from './air.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** Ticks to prop one piece, and for how long a blow is remembered: what was hit will be hit again. */
@@ -47,10 +48,12 @@ export function survey(S: Simulation) {
 export function felt(S: Simulation, p: V3) { const k = sites.get(S); if (!k) return; const h = k.hits.find(h => Math.hypot(h.p[0] - p[0], h.p[2] - p[2]) < .5); if (h) h.at = S.tick; else k.hits.push({ p: [...p], at: S.tick }); }
 
 // ---- propping ----
-/** While they are still on the way: what stands in front of the first of them. */
+/** Who goes over a wall and leaves it whole. */
+const over = (u: Person) => flyer(u) || u.type === 'zombear' || u.type === 'stealthGrappler' || u.type === 'ladder';
+/** While they are still on the way: what stands in front of the first of them who would have to break it. */
 function ahead(us: Units, k: Site) {
   const S = us.sim, B = S.s.bell; if (S.tick - k.asked < 2 * HZ) return k.ahead; k.asked = S.tick; k.ahead = null;
-  const first = us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && u.size < 2 && !isBow(u.type)).sort((a, b) => Math.hypot(a.x - B[0], a.z - B[2]) - Math.hypot(b.x - B[0], b.z - B[2]))[0]; if (!first) return null;
+  const first = us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && u.size < 2 && !isBow(u.type) && !over(u)).sort((a, b) => Math.hypot(a.x - B[0], a.z - B[2]) - Math.hypot(b.x - B[0], b.z - B[2]))[0]; if (!first) return null;
   // they come from beyond the edge of the yard, so it is looked up from where they will step onto it
   const Y = S.nav.yard, r = S.nav.path(clamp(first.x, Y.x0 + .6, Y.x1 - .6), clamp(first.z, Y.z0 + .6, Y.z1 - .6), B[0], B[2], 1.05, 1, 7, { fear: 0, through: () => 6 }), b = r.ok ? r.breach.map(id => S.body(id)).find(b => b && !b.gone && b.side !== 'raid' && (b.kind === 'gate' || isPiece(b))) /* not their own engine */ : undefined; if (b) k.ahead = S.pos(b); return k.ahead;
 }

@@ -36,6 +36,9 @@ test('a prop counts once, and a blow takes a third less off what it holds', () =
 test('he props what they are heading for before the first of them is there', () => {
   const g = stage(row(), [['mason', 0, -3]], shut); try { const a = g.us.recruit('axeman', 0, 16); a.hp = a.maxHp = 60; assert.ok(g.step(1500, () => g.s.bodies.some(b => b.braced) || a.z < 2), g.told()); assert.ok(a.z > 3, `he was at ${a.z.toFixed(1)} already`); assert.ok(g.s.bodies.filter(b => b.braced).every(b => Math.abs(g.s.pos(b)[0]) < 3)); } finally { g.free(); }
 });
+test('he does not prop a wall against somebody who only climbs over it', () => {
+  for (const kind of ['zombear', 'ladder', 'harpy'] as const) { const g = stage(row(), [['mason', 0, -3]], shut); try { g.us.recruit(kind, 0, 16); g.step(420, () => { assert.ok(!/brac/i.test(g.us.home[0].reason), `${kind}: ${g.us.home[0].reason}`); return false; }); } finally { g.free(); } }
+});
 test('with nobody at the wall he props nothing', () => { const g = stage(row(), [['mason', 0, -3]], shut); try { g.step(900); assert.equal(g.said(/braced/), 0); assert.ok(g.s.bodies.every(b => !b.braced)); } finally { g.free(); } });
 for (const [what, kind, dims, each] of [['posts', 'log', TIMBER, 1], ['decking', 'board', DECK, 1], ['stone', 'stone', STONE, 2]] as const) test(`a mason closes a hole with fallen ${what}`, () => {
   const a = hole([], kind, dims, each); try { assert.ok(a.in(), 'there is no hole'); a.step(1200); assert.ok(a.in(), 'it closed by itself'); } finally { a.free(); }
