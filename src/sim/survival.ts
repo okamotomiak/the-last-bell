@@ -25,6 +25,7 @@ import { readEnds } from './tears.ts';
 import { featPoints, readFeats, type FeatId, type Feats } from './feats.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
+export interface ResetLine { name: string; n: number; credits: number }
 export interface SurvivalState {
   rounds?: Quiver; ammoSpent?: number; intel?: Intel;
   army?: Army;
@@ -39,7 +40,7 @@ export interface SurvivalState {
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   pending?:ResetBill[];
-  lastReset?:{count:number;credits:number};
+  lastReset?:{count:number;credits:number;lines?:ResetLine[]};
   loose?: Fastening[];
   /** help paid for and not sent for yet */
   calls?: Partial<Record<Call, 1>>;
@@ -99,6 +100,9 @@ export function waveEarnings(s: Pick<SurvivalState, 'difficulty' | 'army'>, h: S
     const withKills = pay(s.difficulty, h.wave, points, 0, rate);
     return { held, raiders: withKills - held, engines: total - withKills, ...(ground && { ground }), frame };
   }
+}
+export function waveNet(s: Pick<SurvivalState, 'ammoSpent' | 'lastReset'>, earned: number) {
+  return earned - (s.ammoSpent ?? 0) - (s.lastReset?.credits ?? 0);
 }
 const purse = { easy: 360, normal: 280, hard: 210 };
 /** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
@@ -396,7 +400,16 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const plan=won?captureTraps(bp):undefined;
   let lost=bp.pieces.length-survey.pieces.length;
   if(plan?.pieces.length){
-    const bills=assessTraps(plan,result.survey), total=resetTotal(bills);
+    // Keep a receipt before restoring the parts. Once restored, a replaced
+    // barrel looks just like one that survived. Pending repairs are unpaid.
+    const lines: ResetLine[] = [];
+    const bills = assessTraps(plan, result.survey, (name, credits) => {
+      if (!credits) return;
+      const line = lines.find(l => l.name === name);
+      if (line) { line.n++; line.credits += credits; }
+      else lines.push({ name, n: 1, credits });
+    });
+    const total = resetTotal(bills);
     const afford=credits>=total.credits;
     const paid=afford?bills:bills.filter(b=>!b.credits), waiting=afford?[]:bills.filter(b=>b.credits>0);
     pending=[...pending??[],...waiting];
@@ -418,7 +431,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     lost=bp.pieces.length-pieces.length+bills.reduce((n,b)=>n+b.lost.length,0);
     const debit=resetTotal(paid);
     credits-=debit.credits;
-    lastReset={count:paid.length,credits:debit.credits};
+    lastReset = { count: paid.length, credits: debit.credits, ...(afford && lines.length && { lines }) };
   }
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   if (won) blueprint.units = blueprint.units.map(u => ({ ...u, career:u.career ?? fresh(), held: (u.held ?? 0) + 1 }));
@@ -770,7 +783,14 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
   const pending=readBills(s.pending,blueprint),reset=s.lastReset;
-  const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)?{count:reset.count,credits:reset.credits}:undefined;
+  // Older saves only have the total. Never use receipt data to charge again.
+  const lastReset: SurvivalState['lastReset'] = reset && whole(reset.count,1200) && finite(reset.credits)
+    ? { count: reset.count, credits: reset.credits } : undefined;
+  const lines = reset?.lines;
+  if (lastReset && Array.isArray(lines) && lines.length <= 256 &&
+      lines.every(l => l && typeof l.name === 'string' && l.name.length <= 80 && whole(l.n) && l.n > 0 && finite(l.credits)) &&
+      lines.reduce((sum, l) => sum + l.credits, 0) === lastReset.credits)
+    lastReset.lines = lines.map(({ name, n, credits }) => ({ name, n, credits }));
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
   const feats = readFeats(s.feats, history.length);

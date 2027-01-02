@@ -1,5 +1,6 @@
 'use client';
 // The review, first the part that helps next time: a few things to change, the yard with the trouble marked on it, and the battle as a picture.
+import { WaveCredits } from './WaveCredits.tsx';
 import { useMemo, type ReactNode } from 'react';
 import { ABBEY, carts, chapter } from '../../sim/campaign.ts';
 import { fellShort } from '../../sim/goals.ts';
@@ -51,7 +52,9 @@ export function NextTime({ r, children }: { r: Recording; children?: ReactNode }
   return <>
     {won && stars}
     {won && road}
-    {h?.won && <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits earned</p>}
+    {h?.won && (sv && sv.history.at(-1) === h && (sv.lastReset?.count || sv.ammoSpent)
+      ? <WaveCredits sv={sv} earned={h.earned}/>
+      : <p className="earned"><Icon n="coin" size={18} /><b className="num">+{h.earned}</b> credits earned</p>)}
     {risen && <p className="earned"><Icon n="star" size={18} /> {risen}</p>}
     {d.lessons.length > 0 ? <ol className="lessons">{d.lessons.map((l, i) => <Advice key={l.key} l={l} no={i + 1} />)}</ol> : r.result && <p>{won ? 'Nothing to change. The castle did its work.' : 'Nothing stands out. Look at the battle to see how it went.'}</p>}
     {!won && road}

@@ -2,7 +2,7 @@
 // Never use the player's current library entry or a shared part name to
 // reconstitute a placed machine. In particular, an intact loose stone is
 // recoverable even when the normal wall survey puts it in the rubble pile.
-import { fasteningCost, fasteningMembers, pieceCost, type Piece, type Fastening } from './model.ts';
+import { fasteningCost, fasteningMembers, pieceCost, pieceLabel, type Piece, type Fastening } from './model.ts';
 import { add, materialPrice, tiePrice, type Price } from './village.ts';
 import { railCost, railProfile } from './rail.ts';
 import { contents, liquid } from './fittings.ts';
@@ -60,29 +60,37 @@ function groups(plan: Pattern) {
   return result;
 }
 
-function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' | 'cuts' | 'rigs'>): ResetBill {
+type Charge = (name: string, credits: number) => void;
+function price(group: Pattern, loss: Pick<ResetBill, 'lost' | 'ties' | 'refill' | 'cuts' | 'rigs'>, note?: Charge): ResetBill {
   const { pieces, fastenings } = group;
+  if (loss.cuts) note?.('Cord and rail repairs', loss.cuts);
   let credits = loss.cuts,
     stock: Price = loss.cuts ? { wood: loss.cuts } : {};
   for (const p of pieces) {
     if (loss.lost.includes(p.id)) {
-      credits += pieceCost(p);
+      const cost = pieceCost(p);
+      credits += cost;
+      note?.(pieceLabel(p.id, p).replace(/ \d+$/, ''), cost);
       stock = add(stock, materialPrice(p));
     } else if (p.gear && loss.refill.includes(p.id)) {
       const refill = contents(p.gear.kind);
       stock = add(stock, refill);
-      credits += (refill.wood ?? 0) + (refill.food ?? 0);
+      const cost = (refill.wood ?? 0) + (refill.food ?? 0);
+      credits += cost;
+      note?.(p.gear.kind === 'pitch' ? 'Oil refill' : 'Water refill', cost);
     }
   }
   for (const f of fastenings)
     if (loss.ties.includes(f.id)) {
-      credits += fasteningCost(f, pieces);
+      const cost = fasteningCost(f, pieces);
+      credits += cost;
+      note?.('Ropes and joints', cost);
       stock = add(stock, tiePrice(f, pieces));
     }
   const name = [...new Set(pieces.map((p) => p.designName || 'Trap'))].join(' + ');
   return { ...loss, id: loss.rigs[0], name, credits, stock };
 }
-export function assessTraps(plan: RaidPattern, after: Survey): ResetBill[] {
+export function assessTraps(plan: RaidPattern, after: Survey, note?: Charge): ResetBill[] {
   if (!plan.pieces.length) return [];
   const survivors = new Map(after.pieces.map((p) => [p.id, p]));
   const recovered = new Set(after.rubble.map((r) => r.recovered));
@@ -106,7 +114,7 @@ export function assessTraps(plan: RaidPattern, after: Survey): ResetBill[] {
       }
     }
     const ties = group.fastenings.filter((f) => !held.has(f.id)).map((f) => f.id);
-    return price(group, { rigs, lost, ties, refill, cuts });
+    return price(group, { rigs, lost, ties, refill, cuts }, note);
   });
 }
 export const resetTotal = (bills: ResetBill[]) =>
