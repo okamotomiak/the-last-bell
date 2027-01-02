@@ -1,4 +1,5 @@
 // The yard around the fight: light, sky, land, water, weather and scenery. Built once per challenge, animated by uniforms.
+import { turfOf, type Turf } from './heave.ts';
 import { graphics } from '../graphics.ts';
 import { forecast, SCAR_LIMIT } from '../../sim/village.ts';
 import type { SimEvent } from '../../sim/tune.ts';
@@ -236,6 +237,7 @@ export class World {
   private rise: (x: number, z: number) => number = () => 0;
   private fords: Rect[] = [];
   private bankParts: Batch[] = [];
+  /** For whatever heaves the ground up, see holes.ts. */ turf?: Turf;
   private bankSoil!: THREE.MeshStandardMaterial;
   private quality: WaterQuality;
   column?: Column;
@@ -501,10 +503,11 @@ export class World {
       bank.onBeforeCompile = fx.onBeforeCompile;
       bank.customProgramCacheKey = fx.customProgramCacheKey;
       bank.flatShading = false;
+      const heaved = turfOf(); this.turf = { mat: heaved, tone: l.look.tone, grows: l.look.reeds && !icy }; this.junk.push(heaved);
       this.shore.bind(soil); this.shore.bind(bank);
       this.junk.push(soil, bank, field.bind(soil), field.bind(bank), this.shore);
       pitted(soil); terrain.mesh.material = soil;
-      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) { turfed(soil, turf); turfed(bank, turf); } });
+      if (typeof Image !== 'undefined' && !s.snow) void turfMap().then((turf) => { if (turf) { turfed(soil, turf); turfed(bank, turf); turfed(heaved, turf); } });
       this.fixedWater = quays(s) ? [] : seen.moats ?? [];
       this.flood();
       if (this.shore.ford) add(Batch.still(fordStones(this.shore.field!, this.look, this.shore.ford), { mat: fxCloth, cast: high })); // digging moves none of them
