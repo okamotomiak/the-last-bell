@@ -121,7 +121,7 @@ export const EARLY: Record<string, Scenario> = {
     version: 1,
     name: 'High Ground',
     lesson: 'Shields in front, axes behind',
-    seed: 20,
+    seed: 22,
     brief: 'Their shields face forward and the axes come up behind them. Your archers are good shots, but there are only five of them, and they need something to shoot at.',
     budget: 175,
     thrift: 108,

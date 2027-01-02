@@ -4,6 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { readFileSync } from 'node:fs';
 import { Matrix4, Vector3 } from 'three';
 import { embody } from './warg.lab.ts';
+import { CLUB_HAFT } from '../src/game/view/folkPoses.ts';
 import { HAFT, PeopleArt, newWalk } from '../src/game/view/people.ts';
 import { ANIM } from '../src/sim/tune.ts';
 import { pen } from '../src/game/view/batch.ts';
@@ -157,8 +158,10 @@ test('textured hands follow the centre of the bow, stock and two-handed weapons 
           if (code === ANIM.move || i < 62) assert.ok(left.distanceTo(new Vector3(0, -.045, .25)) < .015, where);
           if (code === ANIM.move || (i > 26 && i < 62)) assert.ok(right.distanceTo(new Vector3(0, -.045, -.02)) < .015, where);
         } else if (item === 'axe' || item === 'club' || item === 'longsword') {
-          assert.ok(right.distanceTo(new Vector3(0, 0, item === 'longsword' ? 0 : HAFT[0])) < .012, where);
-          assert.ok(left.distanceTo(new Vector3(0, 0, item === 'longsword' ? -.14 : HAFT[1])) < .012, where);
+          const grip = item === 'club' ? CLUB_HAFT : HAFT; // he holds his as a batter does, out of his own recording
+          if (item === 'club' && i >= 10) assert.ok(grip[0] > grip[1] + .02, where);
+          assert.ok(right.distanceTo(new Vector3(0, 0, item === 'longsword' ? 0 : grip[0])) < .012, where);
+          assert.ok(left.distanceTo(new Vector3(0, 0, item === 'longsword' ? -.14 : grip[1])) < .012, where);
         } else if (item === 'mattock') {
           for (const hand of [left, right]) assert.ok(Math.hypot(hand.x, hand.y) < .02, where);
           const butt = new Vector3(0, 0, -.42).applyMatrix4(tool.invert()).applyMatrix4(bone(0).invert());

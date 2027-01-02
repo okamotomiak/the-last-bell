@@ -39,7 +39,7 @@ test('a siege giant pulls a rope-bound 60 cm post free, then uses that same whol
     assert.ok(pull && hauling);
     const release = events.find(e => e.type === 'release' && e.id === pull.other);
     assert.equal(release?.rupture?.material, 'rope');
-    assert.ok(events.some(e => e.tick > release!.tick && e.observed.includes('picked up') && e.other === pull.other));
+    assert.ok(events.some(e => e.tick >= release!.tick && e.uproots && e.club === 'takes' && e.observed.includes('out of the ground') && e.other === pull.other));
     assert.ok(!events.some(e => e.id === pull.other && e.type === 'split'));
   } finally { s.free(); }
 });

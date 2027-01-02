@@ -1,16 +1,17 @@
 // One kind of fighter by itself, for filming: ?gallery&scene=fighters&only=<kind>-<what>. Made up by hand, like the rest of the gallery.
-// what: stand, walk, run, fall (knocked over and up again; fall-face: on his face), crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. finish: one in plate thrown over by the other and killed on the ground, knight-finish-captain, and behind that alone for one who has no time to stay. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
+// what: stand, walk, run, fall (knocked over and up again; fall-face: on his face), crawl (under a beam that hangs as low as anybody can get under, down at 1 s and up again behind it), work (at a wall, or with a bow at a mark), light (the fire raider at what he sets alight), rain (longbowmen shooting high), duel (against a man with a shield), open (against one without), block or hit (struck at by somebody, and holding it off or not). Behind that the kind of the other one: vanguard-hit-orc, vanguard-open-troll, vanguard-hit-warg, and dog for a dog. finish: one in plate thrown over by the other and killed on the ground, knight-finish-captain, and behind that alone for one who has no time to stay. swing, for a troll: its club through the air, once and then twice in a row. And behind that two, for a second one beside the first, who only stands there: vanguard-open-orc-two.
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
+import { HEW } from '../../sim/clubs.ts';
 import { bodyShape } from '../../sim/roster.ts';
 import { tipped } from '../../sim/horde.ts';
 import { qo } from '../../sim/math.ts';
 import { zombieScene } from './zombieScene.ts';
 
-const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist', 'mountainMage']);
+const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'mason', 'pikeman', 'griffinKnight', 'villager', 'crossbow', 'vanguard', 'demolitionist', 'mountainMage']);
 /** How long one act lasts, in ticks. */
-const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165 };
+const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165, orcbow: 165 };
 
 /** Beasts and giants, as somebody to fight with: how long a blow of theirs lasts, in ticks, and how near they stand to whoever strikes them and to whoever they strike. */
 const BIG: Record<string, [number, number, number]> = { warg: [49, .95, .95], dog: [43, .95, .95], zombear: [62, 1.3, 1.4], troll: [103, 1.12, 1.6], siegeGiant: [92, 1.05, 1.5], golem: [92, 1.13, 1.6] };
@@ -23,15 +24,17 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
+  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'orcbow' || who === 'longbow';
   const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f, pet ? { animal: who } : {});
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
+  else if (what === 'hew') hewer(g, put, x0, z0);
   else if (what === 'burn') burns(g, put, other, x0, z0);
   else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
   else if (what === 'bout') bout(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0);
+  else if (what === 'swing') swinger(put);
   else if (what === 'finish') finish(g, type, (other ?? (side === 'home' ? 'blackKnight' : 'knight')) as RaiderType | UnitKind, side, x0, z0, two === 'alone');
   else if (what === 'work' || what === 'light' || what === 'rain') { const every = EVERY[who] ?? 54, id = put(0, 0, (t, a) => { const u = t * HZ / every; if (u > 0) a[8] = (bow ? ANIM.shoot : ANIM.strike) + Math.min(.999, u % 1); }); if (what === 'rain') g.notes.push({ id, tick: 0, state: 'shoot', reason: 'Rain of arrows' } as Show['notes'][number]); if (what === 'light') g.notes.push({ id, tick: 0, state: 'breach', reason: 'Setting fire to it' } as Show['notes'][number]); }
   else {
@@ -43,6 +46,18 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
     const still = g.make().bodies.length - g.extra.length, say = (t: number, result: Exchange['result']) => g.blows.push({ tick: tickOf(t), from: still + by + +taken, to: still + by + +!taken, bash: false, result, pos: [x0, 1.2, z0 + gap / 2] });
     for (let i = 0; i < blows; i++) { say(first + i * every / HZ, 'windup'); say(first + (i + .55) * every / HZ, what === 'open' || what === 'hit' ? 'hit' : (taken ? DWARF : /axeman|orc|captain|blackKnight/).test(taken ? who : foe) ? taken ? 'evade' : 'parry' : 'block'); }
   }
+}
+/** A troll that swings at nobody: once at 1 s, then it has time to bring the club back round, and from 5 s on twice in a row. As long as in the battle. */
+function swinger(put: (x: number, yaw: number, f?: Anim) => string) {
+  const LONG = BIG.troll[0]; put(0, 0, (t, a) => { const u = (t - (t < 5 ? 1 : 5)) * HZ / LONG; if (u > 0 && u < (t < 5 ? 1 : 2)) a[8] = ANIM.sweep + Math.min(.99, u % 1); });
+}
+/** At a post with an axe, four strokes: <kind>-hew. */
+function hewer(g: Show, put: (x: number, yaw: number, f?: Anim) => string, x0: number, z0: number) {
+  const first = 1, blows = 4, land = (i: number) => first + (i + .55) * HEW / HZ, at: [number, number, number] = [x0, .4, z0 + .9], by = g.extra.length;
+  const id = put(0, 0, (t, a) => { const u = (t - first) * HZ / HEW; if (u > 0 && u < blows) a[8] = ANIM.strike + Math.min(.998, u % 1); });
+  const post = g.body('log', 'post', 'home', [.2, 2.4, .2], [x0, 1.2, z0 + .9], 0, (t, a) => { let n = 0; while (n < blows && t >= land(n)) n++; a[9] = 1 - .2 * n; });
+  const still = g.make().bodies.length - g.extra.length; g.notes.push({ id, tick: 0, state: 'breach', reason: 'Chopping the post' } as Show['notes'][number]); g.at(land(0), 'chop', id, at, 0, post);
+  for (let i = 0; i < blows; i++) g.blows.push({ tick: tickOf(land(i)), from: still + by, to: still + by + 1, bash: false, result: 'chop', pos: at });
 }
 /** On fire from 1 s. singe: burnt once. run: alight and running. die: it kills him at 3.4 s. Otherwise he stands in burning oil. */
 function burns(g: Show, put: (x: number, yaw: number, f?: Anim) => string, how: string | undefined, x0: number, z0: number) {

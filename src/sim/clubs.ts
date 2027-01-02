@@ -11,9 +11,15 @@ import { able, type Person, type Units } from './units.ts';
 export const CLUBS = { grab: ANIM.crank, smash: ANIM.sweep, breach: ANIM.pull, sweep: ANIM.repair, pound: ANIM.leap, bears: .5 } as const;
 /** Ticks to pick one up, how much of that has gone when it leaves the ground, and ticks between blows with it and without. */
 export const GRAB = 84, GRIPS = .42, SMASH = 104, POUND = 78;
+/** Ticks for a pull that will tear a post out of the ground, and from when it comes until he has it on his shoulder. */
+export const HEAVES = 284, UPROOTS = 220;
 /** How far off he sees one, how long it must be and may be, in metres, and how heavy, in kg. */
 const SEES = 13, LONG = [1.3, 5], HEAVY = 480;
 export const armed = (u: Person) => u.type === 'siegeGiant' && !!u.mem.armed;
+/** One stroke of an axe at timber, in ticks: out of the cut, up over the head and down again. An axeman and an orc put three quick blows' worth into it. */
+export const HEW = 168;
+/** How high up a standing post it goes in. What is left of the post is still low enough to step over, see STEP in nav.ts. */
+export const CUT = .4;
 /** How far his blows reach a wall: from how far off he stands to how high up, and where he likes to stand. Others get what suits an axe. */
 export const reach = (u: Person) => u.type === 'infernalGolem' || u.type === 'pitLord' || u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
 
@@ -88,7 +94,12 @@ export function pole(us: Units, u: Person): { b: Body; d: number } | null {
 export function seek(us: Units, u: Person, b: Body) { u.mem.club = b.id; u.mem.step = 'pole'; u.mem.from = us.sim.tick; }
 /** Walks up to the one he has chosen and picks it up. True while that has him busy. */
 export function grabs(us: Units, u: Person): boolean {
-  const S = us.sim, t = S.tick, m = u.mem; if (m.step !== 'pole' && m.step !== 'grab') return false;
+  const S = us.sim, t = S.tick, m = u.mem;
+  if (m.step === 'uproot') {
+    const k = t - Number(m.from); if (!m.armed || k >= UPROOTS) { m.step = null; return false; }
+    m.job = 'own'; u.face = null; us.go(u, null); us.root(u); us.note(u, 'breach', `Tearing out ${label(m.club as string)}`); u.pose = ANIM.uproot; u.poseT = k / UPROOTS; return true;
+  }
+  if (m.step !== 'pole' && m.step !== 'grab') return false;
   const b = S.body(m.club as string), give = () => { m.club = m.step = null; m.scour = t + 60; u.seat = null; return false; }; if (m.step === 'grab' && t - Number(m.from) >= GRAB) { m.step = null; return false; } if (!b || (!m.armed && !lies(us, b)) || t - Number(m.from) > 900) return give();
   const p = S.pos(b), d = Math.hypot(p[0] - u.x, p[2] - u.z), a = Math.atan2(p[0] - u.x, p[2] - u.z), why = `Going for ${label(b.id)}`; m.job = 'own'; u.face = m.armed ? null : p;
   if (m.step === 'pole') {
@@ -98,13 +109,20 @@ export function grabs(us: Units, u: Person): boolean {
   const k = t - Number(m.from); us.root(u); us.note(u, 'breach', `Picking up ${label(b.id)}`); u.pose = CLUBS.grab; u.poseT = Math.min(.99, k / GRAB);
   if (!m.armed && k >= Math.round(GRAB * GRIPS)) take(us, u, b); return true;
 }
-function take(us: Units, u: Person, b: Body) {
+/** A standing post that he can keep in his hands once the last rope gives. */
+export function upright(us: Units, u: Person, b: Body) {
+  const S = us.sim; if (u.type !== 'siegeGiant' || u.mem.club || u.mem.stone || b.kind !== 'log' || b.gone || b.frame || b.held || us.war.clearing.has(b) || b.fire > .1 || b.dims[1] < LONG[0] || b.dims[1] > LONG[1] || b.rb.mass() > HEAVY || S.rigged(b)) return false;
+  const p = S.pos(b); return Math.abs(rot(S.rotation(b), [0, 1, 0])[1]) > .9 && Math.abs(p[1] - b.dims[1] / 2 - us.feet(u)) < .35;
+}
+/** It comes out of the ground, and he has it. */
+export function uproots(us: Units, u: Person, b: Body) { const m = u.mem; m.club = b.id; take(us, u, b, true); m.step = 'uproot'; m.from = us.sim.tick; m.job = 'own'; u.seat = null; }
+function take(us: Units, u: Person, b: Body, torn = false) {
   const m = u.mem; m.armed = us.sim.tick; m.groups = b.col.collisionGroups(); b.held = true; b.shifted = true; b.col.setCollisionGroups(0); b.rb.setGravityScale(0, true);
-  us.sim.emit('grab', u.id, `${label(u.id)} picked up ${label(b.id)} for a club`, us.sim.pos(b), { other: b.id, club: 'takes' });
+  us.sim.emit('grab', u.id, `${label(u.id)} ${torn ? `tore ${label(b.id)} out of the ground` : `picked up ${label(b.id)}`} for a club`, us.sim.pos(b), { other: b.id, club: 'takes', ...(torn && { uproots: true as const, power: b.dims[1], wide: b.dims[0] }) });
 }
 /** Lets go of it, wherever it is. Everything that disarms him ends here. */
 export function letGo(us: Units, u: Person) {
-  const m = u.mem, b = us.sim.body(m.club as string), had = m.armed; m.club = m.armed = null; if (m.step === 'pole' || m.step === 'grab') m.step = null; if (!had || !b || b.gone) return;
+  const m = u.mem, b = us.sim.body(m.club as string), had = m.armed; m.club = m.armed = null; if (m.step === 'pole' || m.step === 'grab' || m.step === 'uproot') m.step = null; if (!had || !b || b.gone) return;
   b.held = undefined; b.rb.setGravityScale(1, true); b.col.setCollisionGroups(Number(m.groups)); b.rb.setLinvel({ x: u.vx, y: -.5, z: u.vz }, true); b.rb.setAngvel({ x: 0, y: 0, z: 0 }, true);
   us.sim.emit('grab', u.id, `${label(u.id)} dropped ${label(b.id)}`, us.sim.pos(b), { other: b.id, club: 'drops' });
 }

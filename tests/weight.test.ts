@@ -6,7 +6,7 @@ import { indexOf, newRecording, type Recording } from '../src/game/recording.ts'
 import { ORCS, actorName } from '../src/game/view/cast.ts';
 import { Painter } from '../src/game/view/painter.ts';
 import { combat } from '../src/game/view/combat.ts';
-import { BX, GP, GW, GY, HW, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
+import { BX, GL, GP, GW, GY, HW, J, LH, LK, LX, OW, OZ, TP, TY } from '../src/game/view/people.ts';
 import { SCENARIOS } from '../src/sim/scenarios.ts';
 import { Simulation } from '../src/sim/sim.ts';
 import { ANIM, QP, QQ, QS, STRIDE } from '../src/sim/tune.ts';
@@ -322,12 +322,13 @@ test('struck by one man while another already winds up, he does not jump from on
   assert.ok(most < .13, `his hips jump ${most} m: ${where}`);
 });
 
-test('after the blow the free arm of a troll sinks back slowly instead of whipping round', async () => {
+test('after the blow a troll keeps both hands on the club, and an arm that leaves it does not whip round', async () => {
   const r = fight('guard', 'troll', 1.2), s = await stage(r), id = r.bodies.find(b => b.type === 'troll')!.id, slot = r.bodies.findIndex(b => b.id === id);
-  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!; let was: number | undefined, fast = 0;
-  for (let t = hit.tick - 30; t < hit.tick + 60; t++) { s.draw(t); const lx = s.of(id).pose[LX]; if (t > hit.tick + 16) fast = Math.max(fast, Math.abs(lx - was!)); was = lx; }
+  const hit = indexOf(r).exchanges.find(e => e.from === slot && e.result === 'hit')!; let was: number | undefined, fast = 0, held = 1;
+  // With the hand on the club the arm goes where the club does: its own pose counts only as far as it is free.
+  for (let t = hit.tick - 30; t < hit.tick + 60; t++) { s.draw(t); const { [LX]: lx, [GL]: on } = s.of(id).pose; if (t > hit.tick + 16) { fast = Math.max(fast, Math.abs(lx - was!) * (1 - on)); held = Math.min(held, on); } was = lx; }
   if (process.env.SHOW) console.log(fast);
-  assert.ok(fast < .08, `the arm swings by ${fast} in a tick`);
+  assert.ok(held > .85, `his left hand holds it only by ${held}`); assert.ok(fast < .02, `the arm swings by ${fast} in a tick`);
   s.p.dispose();
 });
 

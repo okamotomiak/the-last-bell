@@ -102,7 +102,7 @@ function heap() {
   for (let j = 0; j < N; j++) { const k = (j + 1) % N; tri.push(0, 1 + k, 1 + j); for (let i = 0; i < R.length - 2; i++) { const a = 1 + i * N; tri.push(a + j, a + k, a + N + j, a + k, a + N + k, a + N + j); } }
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(tri); g.computeVertexNormals(); return g;
 }
-const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color();
+const M = new T.Matrix4(), Q = new T.Quaternion(), E = new T.Euler(), P = new T.Vector3(), S = new T.Vector3(), C = new T.Color(), STILL = new T.Quaternion();
 /** Clods and stones in four shapes, the last two with fewer faces for small ones, crumbs, and heaps of loose earth. begin(), put what is there, end(). */
 export class Clods {
   group = new T.Group(); private kinds: { mesh: T.InstancedMesh; rock: T.InstancedBufferAttribute; n: number }[];
@@ -113,13 +113,13 @@ export class Clods {
     this.kinds[4].mesh.castShadow = false; // crumbs are too small for one to be seen
   }
   begin() { for (const k of this.kinds) k.n = 0; }
-  private add(kind: number, x: number, y: number, z: number, w: number, h: number, key: number, lean: number) {
+  private add(kind: number, x: number, y: number, z: number, w: number, h: number, key: number, lean: number, turn?: T.Quaternion) {
     const k = this.kinds[kind]; if (k.n >= k.rock.count || w < .008 || h < .006) return;
-    k.mesh.setMatrixAt(k.n, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(lean * (hash(key, 13) - .5), hash(key, 3) * 6.28, lean * (hash(key, 14) - .5))), S.set(w * (.85 + .4 * hash(key, 5)), h, w)));
+    k.mesh.setMatrixAt(k.n, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(lean * (hash(key, 13) - .5), hash(key, 3) * 6.28, lean * (hash(key, 14) - .5))).premultiply(turn ?? STILL), S.set(w * (.85 + .4 * hash(key, 5)), h, w)));
     k.mesh.setColorAt(k.n, C.setScalar(.8 + .4 * hash(key, 7))); k.rock.array[k.n++] = hash(key, 9);
   }
   /** One clod, w across to either side. It sinks in by a third. */
-  clod(x: number, y: number, z: number, w: number, key: number) { this.add(w < .045 ? 4 : (w < .09 ? 2 : 0) + Math.floor(hash(key, 11) * 2), x, y + w * .22, z, w, w * (.6 + .3 * hash(key, 8)), key, 1); }
+  clod(x: number, y: number, z: number, w: number, key: number, turn?: T.Quaternion) { this.add(w < .045 ? 4 : (w < .09 ? 2 : 0) + Math.floor(hash(key, 11) * 2), x, y + w * .22, z, w, w * (.6 + .3 * hash(key, 8)), key, 1, turn); }
   heap(x: number, y: number, z: number, w: number, h: number, key: number) { this.add(5, x, y, z, w, h, key, 0); }
   end() { for (const { mesh, rock, n } of this.kinds) { mesh.count = n; mesh.visible = n > 0; if (n && !asked) void loadEarth(); if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = rock.needsUpdate = true; } }
   dispose() { for (const { mesh } of this.kinds) { mesh.geometry.dispose(); (mesh.material as T.Material).dispose(); mesh.dispose(); } }

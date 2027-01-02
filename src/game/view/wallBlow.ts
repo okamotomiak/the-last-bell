@@ -1,22 +1,33 @@
 // Wall blows and duels have very different targets. In particular the yell
 // that announces a new post can be metres above the notch in that post.
 import * as THREE from 'three';
-import { CLUBS, POUND, SMASH } from '../../sim/clubs.ts';
+import { CLUBS, HEW, POUND, SMASH } from '../../sim/clubs.ts';
 import { clamp } from '../../sim/math.ts';
 import { ANIM, SAMPLE, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { cutsIn, roomInCut } from './notch.ts';
 import { plantFeet } from './breachMotion.ts';
+import { woodAxe, woodStance } from './woodcut.ts';
 import { legAt, mix, rowAt, seg, stand } from './footPoses.ts';
 import { GL, GR, GX, HP, HW, J, LE, LH, LK, LX, LZ, OX, PL, RE, RH, RK, RX, RZ, TP, TR, TY, WL, WR } from './people.ts';
 
 type Tool = 'fist' | 'log' | 'club' | 'axe';
 export const blow = {
-  tool: undefined as Tool | undefined, stone: false, alternate: false, height: 0, depth: 0, brace: 0, inset: 0,
+  tool: undefined as Tool | undefined, stone: false, /** an axe in timber, see woodcut.ts */ hews: false, alternate: false, height: 0, depth: 0, brace: 0, inset: 0,
   at: new THREE.Vector3(), back: new THREE.Vector3(), side: new THREE.Vector3(),
 };
 const worldUp = new THREE.Vector3(0, 1, 0), center = new THREE.Vector3(), axis = new THREE.Vector3();
+/** What an axe fells besides posts. */
+const TIMBER = new Set(['board', 'gate', 'bridge', 'stairs']);
 const sample = new Float32Array(POSE), q = new THREE.Quaternion();
+
+/** How many ticks a swing lasts, as the recording has it: a wound or an older battle has another pace. */
+function paceOf(r: Recording, actor: BodyMeta, tick: number, p: number, code: number) {
+  for (const by of [-4 * SAMPLE, 4 * SAMPLE]) {
+    const t = tick + by; if (t < actor.born || t > r.frames[r.frames.length - 1].tick || !pose(r, actor.slot, t, frameAt(r, t), sample)) continue;
+    const u = sample[8] - code, gone = (u - p) * Math.sign(by); if (u >= 0 && u < 1 && gone > .01) return Math.abs(by) / gone;
+  }
+}
 
 /** Resolve the particular chop in this swing. Only a few adjacent samples
  * are needed. In live play the exchange can still be in the future, so aim
@@ -30,12 +41,15 @@ export function wallTarget(r: Recording, idx: Index, actor: BodyMeta, tick: numb
   const slot = idx.liveSlot(start.other, start.tick);
   if (slot === undefined) return;
   const target = r.bodies[slot];
-  if (target.kind !== 'log' && target.kind !== 'stone') return;
-  const period = giant ? tool === 'fist' ? POUND : SMASH : troll ? 92 : 54;
+  const wood = target.kind === 'log' || tool === 'axe' && TIMBER.has(target.kind);
+  if (!wood && target.kind !== 'stone') return;
+  const period = giant ? tool === 'fist' ? POUND : SMASH : troll ? 92 : paceOf(r, actor, tick, person[8] - code, code) ?? (tool === 'axe' && wood ? HEW : 54);
   const contact = tick + (.55 - (person[8] - code)) * period;
+  // The pace is read from a coarse recording, so a slow stroke can be some ticks out.
+  const loose = tool === 'axe' ? Math.max(4, period * .08) : 4;
   let position;
-  for (let i = frameAt(r, contact - 3); i < r.frames.length && r.frames[i].tick <= contact + 6; i++) {
-    const e = r.frames[i].exchanges?.find(x => x.from === actor.slot && x.to === slot && x.result === 'chop' && Math.abs(x.tick - contact) < 4);
+  for (let i = frameAt(r, contact - loose); i < r.frames.length && r.frames[i].tick <= contact + loose + 2; i++) {
+    const e = r.frames[i].exchanges?.find(x => x.from === actor.slot && x.to === slot && x.result === 'chop' && Math.abs(x.tick - contact) < loose);
     if (e) { position = e.pos; break; }
   }
   if (!position && (idx.note(actor.id, tick)?.state !== 'breach' || target.died <= tick)) return;
@@ -45,7 +59,7 @@ export function wallTarget(r: Recording, idx: Index, actor: BodyMeta, tick: numb
   if (!pose(r, slot, before, frameAt(r, before), sample)) return;
   const g = blow, foot = person[1] - actor.dims[0] - actor.dims[1];
   const scale = (actor.dims[0] + actor.dims[1]) / .87;
-  g.tool = tool; g.stone = target.kind === 'stone'; g.inset = 0;
+  g.tool = tool; g.stone = target.kind === 'stone'; g.inset = 0; g.hews = tool === 'axe' && !g.stone && period > 100;
   g.alternate = Math.round((contact - start.tick) / period - .55) % 2 === 1;
   center.fromArray(sample);
   g.at.fromArray(position ?? start.pos);
@@ -55,7 +69,7 @@ export function wallTarget(r: Recording, idx: Index, actor: BodyMeta, tick: numb
   }
   g.back.fromArray(person).sub(g.at); g.back.y = 0; g.back.normalize();
   g.brace = Math.max(0, center.y + target.dims[1] * .5 - g.at.y - .09);
-  if (!g.stone) {
+  if (target.kind === 'log') {
     // The exchange for a round member lies on its axis. Stop at the bark.
     axis.copy(worldUp).applyQuaternion(q.fromArray(sample, 3));
     g.brace = Math.max(0, center.y + Math.abs(axis.y) * target.dims[1] * .5 - g.at.y - .09);
@@ -116,7 +130,9 @@ function hammerFist(p: number) {
 function recoil(p: number) {
   return seg(p, .55, blow.stone ? .617 : .648) * (1 - seg(p, .655, .82));
 }
-export function wallStance(p: number) {
+/** root: where he stands, at his soles. */
+export function wallStance(p: number, root?: THREE.Matrix4) {
+  if (blow.hews && root) return woodStance(p, blow.at, root);
   if (blow.tool === 'fist') hammerFist(p);
   else {
     const weight = seg(p, .28, .54) * (1 - seg(p, .67, .88)), check = recoil(p);
@@ -165,6 +181,8 @@ export function atWall(out: THREE.Vector3, p: number, right: boolean) {
   out.y += .07 + check * (stone ? .45 : .23);
   return seg(p, .413, .55) * (1 - seg(p, .64, .79));
 }
+/** The axe of a woodcutter, led into the cut. */
+export function fellWith(shaft: THREE.Matrix4, square: THREE.Matrix4, p: number, k: number) { woodAxe(shaft, square, p, k, blow.at, blow.back, blow.inset); }
 const socket = new THREE.Vector3(), towards = new THREE.Vector3(), scale = new THREE.Vector3(), strike = new THREE.Vector3();
 const aim = new THREE.Quaternion(), midway = new THREE.Quaternion(), basis = new THREE.Matrix4(), zero = new THREE.Vector3();
 

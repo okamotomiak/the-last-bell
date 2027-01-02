@@ -16,11 +16,18 @@ const SACK = 66;
 /** How far back anything is looked for. */
 const BACK = 240;
 
+/** How long ago a troll's last swing was over. In the middle of the next one: how long it was over when that began. One that was broken off does not count. */
+function swung(r: Recording, b: BodyMeta, tick: number) {
+  const o = b.slot * STRIDE + 8, FAR = 120, got = (i: number) => r.frames[i].xf[o] * 2 / QS - ANIM.sweep, there = (i: number) => i >= 0 && r.frames[i].n > b.slot && r.frames[i].tick >= b.born, goes = (p: number) => p > -1e-3 && p < .9999;
+  if (b.slot < 0) return; let i = frameAt(r, tick); if (!there(i)) return; let from = tick;
+  for (let p = got(i); goes(p) && there(i - 1);) { const q = got(--i); if (!goes(q) || q > p) break; from = r.frames[i].tick; p = q; }
+  for (; there(i) && from - r.frames[i].tick < FAR; i--) { const p = got(i); if (goes(p)) { if (p > .8) act.swung = from - r.frames[i].tick; return; } }
+}
 /** Fills act for the next one drawn. */
 export function cues(r: Recording, idx: Index, b: BodyMeta, tick: number) {
   forget();
   if (b.side === 'home' && b.slot >= 0) { const u = cheering(r, b.id, b.slot, tick); if (u !== undefined && pose(r, b.slot, tick, frameAt(r, tick), at) && Math.floor(at[8] + 1e-3) === ANIM.move) { act.cue = 'cheer'; act.u = u; return; } }
-  const type = b.type ?? '', note = idx.note(b.id, tick);
+  const type = b.type ?? '', note = idx.note(b.id, tick); if (type === 'troll') swung(r, b, tick);
   const loots = b.side === 'raid' && !!note && /^(Grabbing what|Running off with)/.test(note.reason); if (!KINDS.has(type) && !loots) return;
   const fi = frameAt(r, tick), o = b.slot * STRIDE; if (b.slot < 0 || !pose(r, b.slot, tick, fi, at)) return;
   // since when they do this, and what they did before
