@@ -633,7 +633,7 @@ function chop(us: Units, W: War, u: Person): boolean {
   if (u.mem.job === 'stand' && t < (u.mem.retry as number)) { us.note(u, 'breach', 'Watching what falls'); return true; }
   if (t < ((u.mem.retry as number) ?? 0)) return u.mem.job === 'chop' && !!b; u.mem.retry = t + 45 + (u.seed % 20);
   // Match the clearance around the bell used by War.survey for colossi.
-  const r = n.path(u.x, u.z, B[0], B[2], u.size === 3 ? 1.6 : 1.05, u.size, u.seed, { through: W.toll(u) });
+  const r = n.path(u.x, u.z, B[0], B[2], u.size === 3 ? 1.6 : 1.05, u.size, u.seed, { through: W.toll(u) }); if (!r.ok || !r.breach.length) { u.mem.retry = t + 120; if (u.mem.job === 'chop' || u.mem.job === 'stand') u.mem.job = ''; return false; }
   b = S.body(r.breach[0]); if (!b) return false; const i = r.cells.findIndex(c => n.blocked[u.size][c] || n.height[c] > u.y), c = r.cells[Math.max(0, i - 1)], comp = W.at(u); if (W.laneAt(n.x(c), n.z(c))) return false;
   // Among posts or under a floor the walk map may not know the ground he stands on. Then he takes no place on top of a post, or on the platform it carries.
   const own = us.cell(u), sure = own >= 0 && !!W.comp[own] && n.height[own] < us.feet(u) + 0.6;
