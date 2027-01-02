@@ -80,6 +80,17 @@ export class Roll {
   private watch(e: Engine, c: Course) {
     const M = this.M(e), n = this.nose(e, c.yaw), left = (c.to[0] - n[0]) * Math.sin(c.yaw) + (c.to[2] - n[2]) * Math.cos(c.yaw), h = this.look(e, this.yaw(e), Math.max(1, left + 1)), short = !!h && h.d < left - 0.9; c.left = short ? h!.d - 0.3 : Math.min(left, h?.d ?? 99) - M.gap;
     if (!h) { if (++c.lost > 5) { this.go(e, c, 'idle'); c.lost = 0; } return; } c.lost = 0;
+    // The planner may have aimed at the centre of a deep timber or at a
+    // piece behind it. Try the actual near face before declaring a blockage.
+    if (short && isTower(e.type) && h.d <= M.gap + .03 && h.b && isPiece(h.b) && h.b.side !== 'raid') {
+      const yaw = this.yaw(e), nose = this.nose(e, yaw);
+      const to: V3 = [nose[0] + Math.sin(yaw) * h.d, nose[1], nose[2] + Math.cos(yaw) * h.d];
+      const over = this.over(e, to, yaw);
+      if (over) {
+        Object.assign(c, { who: h.b.id, to, yaw, top: over.top, land: over.land });
+        this.go(e, c, 'work'); e.work = 0; return;
+      }
+    }
     if (short) { if (h.d < 0.38 && !(h.b && !h.b.rb.isSleeping() && Math.hypot(...arr(h.b.rb.linvel())) > 0.5)) { this.go(e, c, 'stuck'); if (c.told !== h.name) { c.told = h.name; this.S.emit('blocked', e.id, `${label(e.id)} is stopped by ${h.name}`, this.S.pos(e.b), { other: h.b?.id, inferred: `It needs a clear, level path. ${h.name[0].toUpperCase() + h.name.slice(1)} lies in the way` }); } } return; }
     // broken wood under the wheels holds it a hand's breadth off the next piece: the log reaches that far
     const caught = !!c.gap && this.S.tick - c.since > 180 && Math.hypot(e.b.rb.linvel().x, e.b.rb.linvel().z) < 0.05 && h.d < REACH - 0.2;
