@@ -9,9 +9,9 @@ import { nearest } from './raiders.ts';
 import { able, type Person, type Units } from './units.ts';
 
 /** Ticks to prop one piece, and for how long a blow is remembered: what was hit will be hit again. */
-export const BRACE = 4 * HZ, FELT = 30 * HZ;
-/** How near to a blow it is worth propping, m. */
-const NEAR = 1.6;
+export const BRACE = 2.5 * HZ, FELT = 30 * HZ;
+/** How near to a blow it is worth propping, and how near to where they will come, m. */
+const NEAR = 1.6, AHEAD = 2.6;
 /** What one mason brings along, kg: in his arms, and at the most, with a rope round it. A great stone whole is over a tonne. */
 const HOLD = 60, DRAG = 260;
 /** How far he goes for something to fill a hole with, m. */
@@ -19,7 +19,7 @@ const FETCH = 7;
 /** Shorter than this nothing stands up by itself, and longer than this it does not go round a corner, m. */
 const TALL = .95, LONG = 3.4;
 /** Ticks to get hold of something, and to set it up. */
-const LIFT = 50, SET = 80;
+const LIFT = 30, SET = 45;
 /** One after another along a hole, near enough together that nobody gets through between them, m. */
 const APART = .7;
 /** People step over stones lower than this, so a second one goes on top. See SCALE in nav.ts. */
@@ -28,7 +28,7 @@ const SHUT = .8;
 /** A part of the wall that stood on the ground, where a hole would open without it. */
 interface Spot { of: Body; x: number; z: number; x0: number; z0: number; /** along the wall */ ax: [number, number]; not: number }
 interface Haul { b: Body; s: Spot; step: 'go' | 'lift' | 'bring' | 'set'; at: number; from: V3; q: [number, number, number, number]; groups: number; gravity: boolean; c: number }
-interface Site { spots: Spot[]; hauls: Map<Person, Haul>; way: number[][]; looked: number; /** when each piece was last hit, and where */ hits: { p: V3; at: number }[] }
+interface Site { spots: Spot[]; hauls: Map<Person, Haul>; way: number[][]; looked: number; /** when each piece was last hit, and where */ hits: { p: V3; at: number }[]; /** where they will come up against the wall */ ahead: V3 | null; asked: number }
 const sites = new WeakMap<Simulation, Site>();
 
 /** Notes what the wall is made of before anything has been broken. Only where there is a mason. */
@@ -41,17 +41,23 @@ export function survey(S: Simulation) {
     let k = -1; axes.forEach((a, i) => { if (Math.abs(a[1]) < .5 && (k < 0 || h[i] > h[k])) k = i; }); if (k < 0) continue; const a = axes[k], l = Math.hypot(a[0], a[2]), ax: [number, number] = [a[0] / l, a[2] / l], n = Math.max(1, Math.round(2 * h[k] / APART));
     for (let i = 0; i < n; i++) { const off = ((i + .5) / n - .5) * 2 * h[k], x = p[0] + ax[0] * off, z = p[2] + ax[1] * off; spots.push({ of: b, x, z, x0: x, z0: z, ax, not: 0 }); }
   }
-  sites.set(S, { spots, hauls: new Map(), way: [], looked: -999, hits: [] });
+  sites.set(S, { spots, hauls: new Map(), way: [], looked: -999, hits: [], ahead: null, asked: -999 });
 }
 /** Something struck the castle here. */
 export function felt(S: Simulation, p: V3) { const k = sites.get(S); if (!k) return; const h = k.hits.find(h => Math.hypot(h.p[0] - p[0], h.p[2] - p[2]) < .5); if (h) h.at = S.tick; else k.hits.push({ p: [...p], at: S.tick }); }
 
 // ---- propping ----
+/** While they are still on the way: what stands in front of the first of them. */
+function ahead(us: Units, k: Site) {
+  const S = us.sim, B = S.s.bell; if (S.tick - k.asked < 2 * HZ) return k.ahead; k.asked = S.tick; k.ahead = null;
+  const first = us.list.filter(u => u.side === 'raid' && able(u) && u.state !== 'retreat' && !u.mem.ride && u.size < 2 && !isBow(u.type)).sort((a, b) => Math.hypot(a.x - B[0], a.z - B[2]) - Math.hypot(b.x - B[0], b.z - B[2]))[0]; if (!first) return null;
+  const r = S.nav.path(first.x, first.z, B[0], B[2], 1.05, 1, 7, { fear: 0, through: () => 6 }), b = r.ok && r.breach.length ? S.body(r.breach[0]) : undefined; if (b && !b.gone) k.ahead = S.pos(b); return k.ahead;
+}
 /** The pieces that are being hit, or that the raiders are about to go at, as far as a prop would help. */
 export function shaky(us: Units): Body[] {
   const S = us.sim, k = sites.get(S); if (!k) return []; k.hits = k.hits.filter(h => S.tick - h.at < FELT);
-  const at = k.hits.map(h => h.p), plan = us.war.plan; if (plan.kind === 'chop' || plan.kind === 'engine') at.push([plan.x, 0, plan.z]); if (!at.length) return [];
-  const near = (b: Body) => at.some(p => { const q = nearest(S, b, p); return Math.hypot(q[0] - p[0], q[2] - p[2]) < NEAR; });
+  const at = k.hits.map(h => h.p), plan = us.war.plan; if (plan.kind === 'chop' || plan.kind === 'engine') at.push([plan.x, 0, plan.z]); const next = ahead(us, k); if (!at.length && !next) return [];
+  const by = (b: Body, p: V3, r: number) => { const q = nearest(S, b, p); return Math.hypot(q[0] - p[0], q[2] - p[2]) < r; }, near = (b: Body) => at.some(p => by(b, p, NEAR)) || !!next && by(b, next, AHEAD);
   return S.bodies.filter(b => !b.gone && !b.frame && !b.shifted && !b.braced && b.side !== 'raid' && b.fire < .05 && !b.fitting && (b.kind === 'gate' || isPiece(b)) && near(b));
 }
 /** Joints that are stronger for it, so that none counts twice. */
@@ -95,7 +101,7 @@ function choose(us: Units, u: Person, k: Site): Haul | null {
   return null;
 }
 /** Somebody hostile who could be at him in a moment. */
-const danger = (us: Units, u: Person, x: number, z: number) => us.list.some(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && Math.hypot(o.x - x, o.z - z) < (isBow(o.type) ? 3 : 4) && us.war.at(o) === us.war.at(u)) || us.sim.nav.homeDanger[Math.max(0, us.sim.nav.cell(x, z))] > 4;
+const danger = (us: Units, u: Person, x: number, z: number, /** with the piece in his hands he sees it through */ bold = false) => us.list.some(o => o.side === 'raid' && !o.b.gone && o.state !== 'down' && o.state !== 'retreat' && Math.hypot(o.x - x, o.z - z) < (bold ? 1.6 : isBow(o.type) ? 3 : 4) && us.war.at(o) === us.war.at(u)) || us.sim.nav.homeDanger[Math.max(0, us.sim.nav.cell(x, z))] > 4;
 /** On the bell's side of the hole, an arm's length off. */
 function stand(us: Units, u: Person, s: Spot) {
   const S = us.sim, n = S.nav, B = S.s.bell, m = n.cell(s.x, s.z), mine = us.war.at(u); let best = -1, bd = 1e9, side = [-s.ax[1], s.ax[0]]; if ((B[0] - s.x) * side[0] + (B[2] - s.z) * side[1] < 0) side = [-side[0], -side[1]];
@@ -105,7 +111,7 @@ function stand(us: Units, u: Person, s: Spot) {
 /** Goes on with a hole, or takes one up. True while there is something to do. */
 export function plugging(us: Units, u: Person): boolean {
   const S = us.sim, k = sites.get(S); if (!k) return false; const had = k.hauls.get(u);
-  if (had) { if (had.b.gone || !open(S, had.s) || danger(us, u, had.s.x, had.s.z) || S.tick - had.at > 20 * HZ) { drop(us, u); return false; } return true; }
+  if (had) { if (had.b.gone || !open(S, had.s) || danger(us, u, had.s.x, had.s.z, had.step === 'bring' || had.step === 'set') || S.tick - had.at > 20 * HZ) { drop(us, u); return false; } return true; }
   if (us.perched(u)) return false; const h = choose(us, u, k); if (!h) return false;
   us.quit(u); k.hauls.set(u, h); u.mem.job = 'plug'; u.mem.work = null; u.mem.prog = 0; us.go(u, { x: S.nav.x(h.c), z: S.nav.z(h.c), r: .2, why: 'Going to fill the gap' }, { map: S.nav.homeDanger, fear: 1 }); us.note(u, 'repair', `Going to fetch ${label(h.b.id)}`); return true;
 }
