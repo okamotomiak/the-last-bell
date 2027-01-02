@@ -645,7 +645,8 @@ export class Units {
     } else if (had) {
       const why = blockedBy ? `${label(blockedBy)} blocked the way, no other route` : 'No route to the bell'; this.note(u, 'wait', why, true);
       if (S.tick - u.lost > 300) { u.lost = S.tick; S.emit('blocked', u.id, `${label(u.id)} has no route`, arr(p), { other: blockedBy ?? undefined, inferred: why }); }
-    } else if (Math.abs(res.cost - oldCost) > 4) this.note(u, 'wait', u.reason, true);
+    } else if (!u.reason) this.note(u, 'wait', 'No way through yet, moving up to wait', true); // it closed again just as they set off
+    else if (Math.abs(res.cost - oldCost) > 4) this.note(u, 'wait', u.reason, true);
   }
 
   // ---- moving ----
