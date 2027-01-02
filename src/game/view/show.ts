@@ -29,7 +29,7 @@ export class Show {
     const bp: Blueprint = { version: 2, scenario: 'gallery', scenarioVersion: 1, seed: 1, pieces: this.pieces, fastenings: this.ties, units: [], rubble: [] } as Blueprint, r = newRecording(1, bp, this.s), all = [...stillThings(bp, { ...this.s, engines: undefined }).map(x => ({ b: x.meta, a: [...x.pose], f: this.anim.get(x.meta.id) })), ...this.extra];
     r.bodies = all.map((x, i) => ({ ...x.b, slot: i })); const w = new Array<number>(10);
     for (let k = 0; k <= (seconds * HZ) / SAMPLE; k++) { const tick = k * SAMPLE, t = (tick - 90) / HZ, xf = new Int32Array(all.length * STRIDE); all.forEach((x, i) => { for (let j = 0; j < 10; j++) w[j] = x.a[j]; x.f?.(t, w); for (let j = 0; j < 10; j++) xf[i * STRIDE + j] = Math.round(w[j] * (j < 3 ? QP : j < 7 ? QQ : j === 8 && x.b.kind === 'unit' ? QS / 2 : QS)); }); r.frames.push({ tick, n: all.length, xf }); }
-    for (const e of this.blows) (r.frames[Math.ceil(e.tick / SAMPLE)].exchanges ??= []).push(e);
+    for (const e of this.blows) { const f = r.frames[Math.ceil(e.tick / SAMPLE)]; if (f) (f.exchanges ??= []).push(e); } // none after the end
     r.events = this.events.sort((a, b) => a.tick - b.tick); r.shots = this.shots; r.wounds = this.wounds.sort((a, b) => a.tick - b.tick); r.aims = this.aims; r.notes = this.notes; r.ended = true; return r;
   }
 }

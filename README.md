@@ -55,6 +55,7 @@ npm test
 
 - `tests/early.test.ts` and `tests/late.test.ts` play every challenge: the starter must lose, the best answer must earn three stars, a second answer must also win, and the tempting wrong ones must fail.
 - `?bench` on the page runs the load test: 200 pieces, 20 raiders, 50 boulders.
+- `?animations` is the animation room: every unit and engine, move by move, as the game draws it, at any speed and frame by frame, real battles of one kind against another or against a wall, and notes that remember the moment they are about. On localhost the title has a button for it, elsewhere Shift+Alt+A opens it there. Moves are listed in `src/game/view/moves.ts`: a new unit or a new clip needs a line there, which `tests/animation-room.test.ts` checks for new fighters.
 - `?gallery` shows every piece, person and engine (`&scene=wounds&gore` for the wounds). `?debug` puts the game's state on `window.lb`.
 
 After changing strengths, prices or waves, see what a plain player makes of survival. It builds, repairs and never gives an order:

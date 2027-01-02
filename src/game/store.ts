@@ -635,7 +635,7 @@ export const useGame = create<State>((set, get) => {
 export const presetOf = (s: Pick<State, 'quality' | 'drop'>) => lower(s.quality, s.drop);
 graphics.use(presetOf(useGame.getState()));
 useGame.subscribe((s, was) => { if (s.quality !== was.quality || s.drop !== was.drop || s.fine !== was.fine) graphics.use(presetOf(s), s.fine); });
-const pick = (p: unknown) => {
+export const pick = (p: unknown) => {
   const x = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>, out: Partial<State> = {};
   for (const k of PREFS) {
     const v = x[k];
