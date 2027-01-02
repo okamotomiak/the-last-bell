@@ -20,7 +20,7 @@ import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { SIGHT, aimError } from './ranges.ts';
-import { armed, clubImpact, CLUBS, HEAVES, POUND, reach, SMASH, upright, uproots } from './clubs.ts';
+import { armed, clubImpact, CLUBS, CUT, HEAVES, HEW, POUND, reach, SMASH, upright, uproots } from './clubs.ts';
 import { brawny, hulk, isMount } from './roster.ts';
 import { airborne } from './air.ts';
 import { large } from './morale.ts';
@@ -91,6 +91,8 @@ export function breachForce(u: Person, b: Body) {
   return (u.type === 'siegeGiant' ? 6.6 : WRECK[u.type] ?? 3.8) * scale;
 }
 
+/** Whoever fells timber with an axe takes the long stroke of a woodcutter, and each blow goes as much deeper as it takes longer. */
+const fells = (u: Person, b: Body) => (u.type === 'axeman' || u.type === 'orc') && !fist(u) && isWooden(b);
 const chopTicks = (u: Person) => u.type === 'siegeGiant' ? armed(u) ? SMASH : POUND : cutsStone(u) ? 92 : 54;
 
 // Compare the quickest hand breach (including pulling lashings) to walking
@@ -826,12 +828,12 @@ function act(us: Units, W: War, u: Person) {
     });
   } else if (j === 'chop') {
     const b = S.body(u.mem.piece as string); if (!b || !u.goal) return; const q = nearest(S, b, [u.x, u.y, u.z]), d = Math.hypot(q[0] - u.x, q[2] - u.z); u.face = q; if (d > (reach(u)?.hits ?? 1.2) || Math.hypot(u.goal.x - u.x, u.goal.z - u.z) > 0.45) return;
-    const giant = u.type === 'siegeGiant', club = armed(u), big = cutsStone(u);
+    const giant = u.type === 'siegeGiant', club = armed(u), big = cutsStone(u), long = fells(u, b);
     /** Low on a standing post, high on a hanging one. */
-    const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : 0.3, u.z]); };
+    const spot = () => { const base = b.kind === 'log' ? nearest(S, b, [u.x, -9, u.z])[1] : 0; return nearest(S, b, [u.x, giant && !club && base < .2 ? .5 : big ? 1.15 : base > 0.2 ? 2.1 : long ? CUT : 0.3, u.z]); };
     us.root(u);
-    const every = chopTicks(u);
-    if (pry(us, u, b, q, every)) return;
+    if (pry(us, u, b, q, chopTicks(u))) return;
+    const every = long ? HEW : chopTicks(u);
     const action = giant ? club ? 'clubbing' : 'pounding on' : big ? 'smashing' : 'chopping';
     if (u.mem.on !== b.id || u.mem.prying) {
       u.mem.on = b.id; u.mem.prying = 0;
@@ -840,7 +842,7 @@ function act(us: Units, W: War, u: Person) {
     us.note(u, 'breach', `${action[0].toUpperCase() + action.slice(1)} ${label(b.id)}`);
     if (u.type === 'torch') { us.swing(u, 80, ANIM.strike, () => light(us, u, b)); return; }
     us.swing(u, every, giant ? club ? CLUBS.breach : CLUBS.pound : ANIM.strike, () => {
-      const pos = spot(), force = breachForce(u, b);
+      const pos = spot(), force = breachForce(u, b) * every / chopTicks(u);
       if (u.type === 'pitLord') S.emit('infernal', u.id, 'A royal seal scorched the earth', [pos[0], us.feet(u), pos[2]], { infernal: 'stamp' });
       S.exchange({ tick: t, from: u.b.slot, to: b.slot, result: 'chop', bash: false, pos });
       if (club) clubImpact(us, u, 'wall', b.rb.isFixed() ? Infinity : b.rb.mass(), pos, arr(b.rb.velocityAtPoint(v(pos))));

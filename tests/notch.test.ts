@@ -48,10 +48,10 @@ test('in a real fight the cut in a great block deepens blow by blow, on the side
     for (let i = 0; i < 95; i++) s.step(); for (const x of [-2.2, -1.1, 0, 1.1, 2.2]) s.units.recruit('orc', x, 4);
     const broken = () => bp.pieces.map(p => p.id).find(id => s.body(id)?.gone ?? true); let n = 0; while (!broken() && n++ < 1500) s.step(); const id = broken(); assert.ok(id, 'nobody got through'); for (let i = 0; i < 30; i++) s.step(); take();
     const b = r.bodies.find(b => b.id === id)!, idx = indexOf(r), deep: number[] = [], hit = idx.exchanges.filter(e => e.result === 'chop' && e.to === b.slot), P = new Float32Array(POSE);
-    assert.ok(hit.length > 12, `parted after ${hit.length} blows`);
+    assert.ok(hit.length > 4, `parted after ${hit.length} blows`);
     for (const e of hit.slice(0, -1)) { assert.ok(pose(r, b.slot, e.tick + 6, frameAt(r, e.tick + 6), P)); const cuts = cutsIn(r, idx, b, e.tick + 6, 1 - P[9]); deep.push(cuts.reduce((a, c) => a + c.deep, 0)); for (const c of cuts) assert.ok(Math.sin(c.side) > .7, `cut on another side: ${c.side}`); }
     for (const f of r.frames) for (const k of Object.values(f.bends ?? {})) assert.ok(Math.hypot(k[0], k[1], k[2]) < .05, `a block a metre thick bowed like a plank: ${k}`);
-    assert.ok(deep[0] > 0 && deep[0] < .3, `the first blow cut ${deep[0]}`); for (let i = 1; i < deep.length; i++) assert.ok(deep[i] >= deep[i - 1] - .02 && deep[i] - deep[i - 1] < .3, `${deep.map(x => x.toFixed(2))}`); assert.ok(deep.at(-1)! > .5, `parted at ${deep.at(-1)}`);
+    assert.ok(deep[0] > 0 && deep[0] < .3, `the first blow cut ${deep[0]}`); for (let i = 1; i < deep.length; i++) assert.ok(deep[i] >= deep[i - 1] - .02 && deep[i] - deep[i - 1] < .4, `${deep.map(x => x.toFixed(2))}`); assert.ok(deep.at(-1)! > .5, `parted at ${deep.at(-1)}`);
   } finally { s.free(); }
 });
 

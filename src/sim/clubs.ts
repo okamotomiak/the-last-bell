@@ -16,6 +16,10 @@ export const HEAVES = 284, UPROOTS = 220;
 /** How far off he sees one, how long it must be and may be, in metres, and how heavy, in kg. */
 const SEES = 13, LONG = [1.3, 5], HEAVY = 480;
 export const armed = (u: Person) => u.type === 'siegeGiant' && !!u.mem.armed;
+/** One stroke of an axe at timber, in ticks: out of the cut, up over the head and down again. An axeman and an orc put three quick blows' worth into it. */
+export const HEW = 168;
+/** How high up a standing post it goes in. What is left of the post is still low enough to step over, see STEP in nav.ts. */
+export const CUT = .4;
 /** How far his blows reach a wall: from how far off he stands to how high up, and where he likes to stand. Others get what suits an axe. */
 export const reach = (u: Person) => u.type === 'infernalGolem' || u.type === 'pitLord' || u.type === 'troll' || armed(u) ? { out: 2.15, up: 3.6, at: 2, hits: 2.38 } : u.type === 'siegeGiant' ? { out: 1.7, up: 3.2, at: 1.25, hits: 1.9 } : null;
 

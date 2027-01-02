@@ -322,12 +322,14 @@ const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Where the pose wants the boots of whoever is drawn next, seen from where his legs alone would put them, in metres of a person of ordinary size: how far to his left, how far ahead, and how much further
     round to the left it points. Three for the right one, then three for the other. Hips that turn over standing boots leave them behind like that. Used up by one drawing. */
 export const footholds: number[] = [];
+/** Or the very spot on the ground, for the ball of each boot, and which way it points: the right one and then the left. Used up by one drawing as well. */
+export const plants: { x: number; z: number; yaw: number }[] = [];
 /** A standing boot keeps its spot on the ground while the body turns or shifts above it, and is picked up and put down again once it is
     left too far behind. under: how far it is below the ground. down: how firmly it stands, and prop the other one. ticks: since the last picture. vx, vz: where the body is going, per tick. */
 export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, down: number, prop: number, striding: number, ticks: number, vx: number, vz: number, anew: boolean) {
   O2.set(0, TOE_Y - SHIN, TOE_Z).applyMatrix4(leg.heel);
   const wasX = f.x, wasZ = f.z;
-  const e = leg.heel.elements, told = footholds.length > 0, wide = k / (hypot2(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, round = footholds.shift() ?? 0, x = O2.x + left * e[0] - on * e[2], z = O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
+  const e = leg.heel.elements, told = footholds.length > 0 || plants.length > 0, wide = k / (hypot2(e[0], e[2]) || 1), left = (footholds.shift() ?? 0) * wide, on = (footholds.shift() ?? 0) * wide, spot = plants.shift(), round = spot ? wrap(spot.yaw - Math.atan2(e[8], e[10])) : footholds.shift() ?? 0, x = spot?.x ?? O2.x + left * e[0] - on * e[2], z = spot?.z ?? O2.z + left * e[2] + on * e[0], yaw = Math.atan2(e[8], e[10]) + round;
   if (anew || !(hypot2(f.x - x, f.z - z) < .8 * k)) { f.ox = f.oz = f.oyaw = f.step = 0; }
   else if (f.step) {
     f.step = Math.min(1, f.step + ticks / (15 - 6 * striding));
@@ -344,7 +346,7 @@ export function hold(leg: Leg, f: Foot, other: Foot, k: number, under: number, d
     // A boot at the end of its reach is picked up, not dragged along: a walk that breaks off into a fight leaves one far behind.
     const left = far > most || Math.abs(f.oyaw) > .7;
     f.oyaw = T.MathUtils.clamp(f.oyaw, -.9, .9);
-    // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance.
+    // Nobody stands crooked for long. Shifting back also brings every showing of the same moment to the same stance. But who has his feet set for work leaves them there.
     f.idle = striding < .01 && !told && (far > .025 * k || Math.abs(f.oyaw) > .1) ? f.idle + ticks : 0;
     // Whoever drags a leg cannot hop: the second boot scrapes along until the first is nearly down.
     if (!(own.quick && striding > .5) && (striding < .5 || prop > .5 || left) && (far > .13 * k || Math.abs(f.oyaw) > .4 || f.idle > 40) && (!other.step || far > most && (!own.drag || other.step > .7))) { f.step = 1e-3; f.idle = 0; f.fx = x + f.ox; f.fz = z + f.oz; f.fyaw = yaw + f.oyaw; }
