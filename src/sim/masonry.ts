@@ -9,7 +9,7 @@ export interface Bay {
   base: number; crown: number; supports: number[];
 }
 export interface MasonryState { index: number; height: number; wear: number; fallen?: Box; loose?: number[]; cracked?: [number, number][]; roofLost?: boolean }
-/** How high a gate arch is inside: a golem goes through upright, and so does a Dornak with bowmen on its back (COLOSSUS in nav.ts). */
+/** How high a gate arch is inside, from the ground it stands on: a golem goes through upright, and so does a Dornak with bowmen on its back (COLOSSUS in nav.ts). */
 const ARCH = 4.9;
 export const permanent = (b: Box) => !b.as || b.as === 'court' || b.as === 'tree' || b.as === 'hill';
 
@@ -32,7 +32,7 @@ export function bays(s: Scenario): Bay[] {
       const boxes = group.map((t): Box => {
         const [x, y, z] = t.c, [a, h, d] = t.h;
         // Leave clearance for the gate, the ram and the largest beasts under the arch.
-        if (kind === 'arch') return { ...t, c: [x, (ARCH + top(t)) / 2, z], h: [a, (top(t) - ARCH) / 2, d] };
+        if (kind === 'arch') { const under = bottom(t) + ARCH; return { ...t, c: [x, (under + top(t)) / 2, z], h: [a, (top(t) - under) / 2, d] }; }
         if (n > 1 && deep(b)) return { ...t, c: [x, y, z - d + (2 * j + 1) * d / n], h: [a, h, d / n] };
         return n === 1 ? t : { ...t, c: [x - a + (2 * j + 1) * a / n, y, z], h: [a / n, h, d] };
       });

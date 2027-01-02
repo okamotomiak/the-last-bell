@@ -494,7 +494,7 @@ test('Survival puts a broken smoke pot, brazier and powder barrel back between w
 });
 
 for (const name of ['War dog pen', 'War dog kennel', 'Bear pen']) {
-  test(`Survival charges full price per released animal in the ${name}, even while alive`, t => {
+  test(`Survival feeds live and escaped animals in the ${name}`, t => {
     const game = newSurvival('normal', 19);
     const bp = openDesign(starterPlans().find(p => p.plan.name === name)!.plan);
     if (typeof bp === 'string') assert.fail(bp);
@@ -507,7 +507,8 @@ for (const name of ['War dog pen', 'War dog kennel', 'Bear pen']) {
     d.advance(SETTLE + 120);
     assert.equal(win(game, d.sim.survey()).lastReset?.credits, 0);
     d.advance(200, { kind: 'open', id: bp.pieces[0].id });
-    const price = animals.reduce((sum, p) => sum + pieceCost(p), 0);
+    const price = name === 'Bear pen' ? 8 : 3 * animals.length;
+    assert.equal(pieceCost(animals[0]), name === 'Bear pen' ? 32 : 13);
     for (const p of animals) {
       assert.ok(d.sim.survey('live').pieces.some(o => o.id === p.id));
       assert.equal(d.sim.units.find(p.id)?.state, 'retreat');
@@ -527,7 +528,9 @@ test('Long Siege charges a chasing dog and bear once, even after a mid-raid save
   village.stock.food = 0;
   const dog = part(blueprint, 'dog', -4, 8);
   const bear = part(blueprint, 'bear', 4, 8);
-  const price = materialPrice(dog).food! + materialPrice(bear).food!;
+  assert.equal(materialPrice(dog).food, 13);
+  assert.equal(materialPrice(bear).food, 32);
+  const price = 3 + 8;
   let s = new Simulation(R, blueprint, longScenario(village));
   try {
     next(s, SETTLE);
@@ -558,7 +561,7 @@ test('Long Siege charges a chasing dog and bear once, even after a mid-raid save
   } finally { s.free(); }
 });
 
-test('Long Siege replaces a dog let out before the raid and leaves a sold bear alone', t => {
+test('Long Siege feeds a dog let out before the raid and leaves a sold bear alone', t => {
   const { village, blueprint } = newVillage('normal', 99);
   village.next = 999;
   const dog = part(blueprint, 'dog', -4, 8);
@@ -573,6 +576,60 @@ test('Long Siege replaces a dog let out before the raid and leaves a sold bear a
   s.realm!.s.next = .01;
   next(s);
   clear(s);
-  assert.deepEqual(s.realm!.s.pending?.[0].lost, [dog.id]);
-  assert.deepEqual(s.realm!.s.pending?.[0].stock, materialPrice(dog));
+  assert.deepEqual(s.realm!.s.pending?.[0].refill, [dog.id]);
+  assert.deepEqual(s.realm!.s.pending?.[0].stock, {food: 3});
+});
+
+test('a kennel with one dead dog and two survivors charges for each separately', t => {
+  const bp = openDesign(starterPlans().find(p => p.plan.name === 'War dog kennel')!.plan);
+  if (typeof bp === 'string') assert.fail(bp);
+  for (const p of bp.pieces) p.assembly = 'rig-1';
+  const dogs = bp.pieces.filter(p => p.gear?.kind === 'dog');
+  const d = new DesignTest(R, bp);
+  t.after(() => d.free());
+  d.advance(SETTLE + 120);
+  d.advance(200, { kind: 'open', id: bp.pieces[0].id });
+  d.sim.units.hurt(d.sim.units.find(dogs[0].id)!, 99, 'footman-1', 'Hit', 'cut');
+  d.advance(3);
+  const survey = d.sim.survey();
+  const [bill] = assessTraps(captureTraps(bp), survey);
+  assert.deepEqual(bill.lost, [dogs[0].id]);
+  assert.deepEqual(bill.refill, dogs.slice(1).map(p => p.id));
+  assert.equal(bill.credits, 19);
+  assert.deepEqual(bill.stock, { food: 19 });
+  const game = newSurvival('normal', 19);
+  Object.assign(game.blueprint, { pieces: bp.pieces, fastenings: bp.fastenings });
+  assert.equal(win(game, survey).lastReset?.credits, 19);
+});
+
+test('a dead bear still costs full price after saving mid-raid', t => {
+  const { village, blueprint } = newVillage('normal', 99);
+  village.next = .01;
+  village.stock.food = 0;
+  const bear = part(blueprint, 'bear', 4, 8);
+  const s = new Simulation(R, blueprint, longScenario(village));
+  t.after(() => s.free());
+  next(s, SETTLE + 20);
+  s.units.hurt(s.units.find(bear.id)!, 99, 'footman-1', 'Hit', 'cut');
+  next(s, 3);
+  const loaded = carry(s);
+  t.after(() => loaded.free());
+  clear(loaded);
+  assert.deepEqual(loaded.realm!.s.pending?.[0].stock, { food: 32 });
+});
+
+test('unpaid Survival feed and replacements are repriced from animal IDs on load', () => {
+  const s = newSurvival('normal', 19);
+  s.credits = 0;
+  const dog = part(s.blueprint, 'dog', 0, 1);
+  for (const x of [-6, -3, 3, 6]) part(s.blueprint, 'bear', x, 1);
+  const result = win(s, { pieces: [], fastenings: [], units: [], rubble: [], releasedAlive: [dog.id] });
+  const bill = result.pending![0];
+  assert.equal(bill.credits, 131);
+  bill.credits = 1;
+  const loaded = parseSurvival(JSON.stringify(result));
+  assert.equal(loaded.pending![0].credits, 131);
+  assert.equal(fundTrap({ ...loaded, credits: 131 }, dog.assembly!).credits, 0);
+  bill.lost.push(dog.id);
+  assert.throws(() => parseSurvival(JSON.stringify(result)), /Invalid trap restoration/);
 });

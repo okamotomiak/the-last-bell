@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setPlateLoad } from '../src/game/editing.ts';
 import { readSurvival } from '../src/game/store.ts';
 import { Simulation } from '../src/sim/sim.ts';
-import { applyResult, newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
+import { applyResult, buy, newSurvival, parseSurvival, survivalScenario } from '../src/sim/survival.ts';
 import { RAPIER } from './lab.ts';
 import { Rig } from './trial-machines.ts';
 
@@ -15,6 +16,39 @@ function yard() {
   save.blueprint.pieces.reverse(); // the plate is read before either target
   return { save, plate, line, alarm };
 }
+
+test('a yard trip-load edit changes one plate without paying again, altering its cords or breaking its group', () => {
+  const { save, plate, alarm } = yard();
+  const bp = save.blueprint;
+  plate.assembly = alarm.assembly = 'rig-1';
+  for (const load of [0, 5001, NaN, Infinity, 60]) assert.equal(setPlateLoad(plate.id, load)(bp), bp);
+  assert.equal(setPlateLoad(alarm.id, 80)(bp), bp);
+  const changed = buy(save, setPlateLoad(plate.id, 175)(bp));
+  if (typeof changed === 'string') assert.fail(changed);
+  assert.equal(changed.credits, save.credits);
+  assert.equal(plate.gear!.threshold, 60);
+  const expected = structuredClone(bp);
+  expected.pieces.find(p => p.id === plate.id)!.gear!.threshold = 175;
+  assert.deepEqual(changed.blueprint, expected);
+  const reloaded = parseSurvival(JSON.stringify(changed));
+  const saved = reloaded.blueprint.pieces.find(p => p.id === plate.id)!;
+  assert.equal(saved.assembly, plate.assembly);
+  assert.deepEqual(saved.gear, expected.pieces.find(p => p.id === plate.id)!.gear);
+});
+
+test('a lone footman trips a yard plate at 50 kg but not at 175 kg', () => {
+  const { save, plate, line } = yard();
+  for (const threshold of [175, 50]) {
+    const bp = setPlateLoad(plate.id, threshold)(save.blueprint);
+    const sim = new Simulation(RAPIER, bp, { ...survivalScenario(save), groups: [], engines: [], repel: false });
+    try {
+      for (let i = 0; i < 100; i++) sim.step();
+      sim.units.recruit('footman', plate.x, plate.z);
+      for (let i = 0; i < 30; i++) sim.step();
+      assert.equal(sim.drain().events.some(e => e.tie === line.id && e.type === 'release' && e.triggeredRelease), threshold === 50);
+    } finally { sim.free(); }
+  }
+});
 
 test('a Survival plate still releases its load and sounds the alarm after save recovery', t => {
   const { save, plate, line, alarm } = yard();

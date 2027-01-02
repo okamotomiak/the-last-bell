@@ -1,3 +1,5 @@
+import { cordIssue, pruneCords } from './fittings.ts';
+import { contacts, obb, aabbHalf, overlaps } from './model.ts';
 import { canEquip, equipment } from './equipment.ts';
 import { raiderCamp } from './layout.ts';
 import { fills, readShard } from './shards.ts';
@@ -443,7 +445,7 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
   const next = balance({ ...base, ...(calls && { calls }), blueprint, ammoSpent, rounds:cleanRounds(result.survey.supply?.rounds ?? s.rounds),
     intel:won && result.survey.study ? learn(s.intel,result.survey.study) : s.intel, ...(won && (s.army ?? 'classic') !== 'zombies' && { scouted: scout(survey.pieces, survey.units) }), history: [...s.history, entry], wave: s.wave + Number(won),
     over: !won, won: s.won || (won && s.wave === LAST_WAVE), ...(pending && {pending}), ...(lastReset && {lastReset}), ...(won && s.wave > 1 && (s.army ?? 'classic') === 'classic' && { rival: studied(s.rival, events, tick, new Set(bp.pieces.filter(isRig).map(p => p.id))) }),
-    carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? []), s.map) }, credits);
+    carried: survey.pieces.map(p => p.id), broken: brokenBy(bp, s.loose ?? [], survey, s.broken), loose: missingTies(blueprint, bp.fastenings.concat(s.loose ?? []), s.map) }, credits);
   return { ...next, best: Math.max(s.best, next.score) };
 }
 
@@ -477,9 +479,13 @@ function supportedLoads(survey: Survey): Survey {
   return { ...survey, pieces, fastenings: survey.fastenings.filter(f => fasteningMembers(f).every(id => keep.has(id))) };
 }
 
-function brokenBy(bp: Blueprint, loose: Fastening[], survey: Survey) {
-  const left = new Set(survey.pieces.map(p => p.id)), pieces = bp.pieces.filter(p => !left.has(p.id)).map(({ wear: _, ...p }) => p), gone = new Set(pieces.map(p => p.id));
-  return { pieces, fastenings: [...bp.fastenings, ...loose].filter(f => fasteningMembers(f).some(id => gone.has(id))) };
+function brokenBy(bp: Blueprint, loose: Fastening[], survey: Survey, pending: SurvivalState['broken']) {
+  const live = new Set(bp.pieces.map(p => p.id)), left = new Set(survey.pieces.map(p => p.id));
+  const pieces = bp.pieces.filter(p => !left.has(p.id)).map(({ wear: _, ...p }) => p);
+  for (const p of pending?.pieces ?? []) if (!live.has(p.id)) pieces.push(p);
+  const gone = new Set(pieces.map(p => p.id));
+  const ties = [...bp.fastenings, ...loose, ...pending?.fastenings ?? []];
+  return { pieces, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) };
 }
 /** Both economies rebuild footings first, then pay for a rack and its loose
  * stones together. A single lost stone can still go back on an intact deck. */
@@ -490,14 +496,76 @@ export function rebuildBatches(broken: Piece[]): Piece[][] {
     .map(p => p.sling?.deadfall ? [p, ...ordered.filter(q => q.cargo === p.id)] : [p]);
 }
 
+export interface BrushSelection { ids: ReadonlySet<string>; supports: boolean }
+interface RebuildFilter {
+  wanted: Set<string>;
+  needs: Map<string, Set<string>>;
+  rejected: Map<string, string>;
+}
+
+/** Only direct bearings count. A post touching its neighbour sideways must
+ * not select the rest of the palisade. A loaded rack is always one purchase. */
+export function rebuildNeeds(s: SurvivalState, supports: boolean) {
+  const pieces = s.broken?.pieces ?? [], byId = new Map(pieces.map(p => [p.id, p]));
+  const needs = new Map(pieces.map(p => [p.id, new Set<string>()]));
+  const link = (p: Piece, id?: string) => {
+    if (id && id !== p.id && byId.has(id)) needs.get(p.id)!.add(id);
+  };
+  for (const p of pieces) {
+    if (p.cargo && byId.has(p.cargo)) {
+      link(p, p.cargo);
+      link(byId.get(p.cargo)!, p.id);
+    }
+    if (!supports) continue;
+    if (p.sling) {
+      link(p, p.sling.left);
+      link(p, p.sling.right);
+      link(p, p.sling.rear);
+    }
+    for (const c of p.gear?.cords ?? []) {
+      if (!c.line) link(p, c.to);
+      else {
+        const cable = s.broken?.fastenings.find(f => f.id === c.to);
+        if (cable) for (const id of fasteningMembers(cable)) link(p, id);
+      }
+    }
+  }
+  if (supports) {
+    const half = new Map(pieces.map(p => [p.id, aabbHalf(obb(p))[1]]));
+    for (const c of contacts(pieces, [])) {
+      const a = byId.get(c.a), b = byId.get(c.b);
+      if (!a || !b) continue;
+      const [top, foot] = a.y > b.y ? [a, b] : [b, a];
+      if (Math.abs(top.y - half.get(top.id)! - foot.y - half.get(foot.id)!) >= .05) continue;
+      // A corner contact alone bears no load. Probe slightly into the lower course.
+      const probe = obb(top);
+      probe.c[1] -= .09;
+      if (overlaps(probe, obb(foot))) link(top, foot.id);
+    }
+  }
+  return needs;
+}
+
+export function expandRebuild(ids: ReadonlySet<string>, needs: Map<string, Set<string>>) {
+  const wanted = new Set(Array.from(ids).filter(id => needs.has(id)));
+  for (const id of wanted) for (const dep of needs.get(id)!) wanted.add(dep);
+  return wanted;
+}
+
 /** One thing the rebuild paid for. What it earned is below 0. */
 export interface RebuildLine { what: 'piece' | 'ties' | 'repair' | 'rubble'; name?: string; n: number; credits: number }
 /** Clears the rubble, mends what is worn and puts back what the last wave broke, lowest first, as far as credits allow.
  * note hears of every amount as it is spent, and together they are the whole price. */
 export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): SurvivalState {
+  return putBack(s, note);
+}
+
+function putBack(s: SurvivalState, note?: (line: RebuildLine) => void, filter?: RebuildFilter): SurvivalState {
   if (s.over) return s;
   const cleared = salvage(s);
-  let cur = repair(cleared);
+  // A brush stroke only buys the painted work. Keep the quick action's
+  // blanket repair separate, but both clear debris before placing pieces.
+  let cur = filter ? cleared : repair(cleared);
   if (note) {
     if (s.blueprint.rubble.length) note({ what: 'rubble', n: s.blueprint.rubble.length, credits: s.credits - cleared.credits });
     const worn = new Set(cleared.blueprint.pieces.filter(p => p.wear).map(p => p.id));
@@ -505,22 +573,39 @@ export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): S
     if (mended) note({ what: 'repair', n: mended, credits: cleared.credits - cur.credits });
   }
   const sc = survivalScenario(s), ties = s.broken?.fastenings ?? [], left: Piece[] = [];
-  for (const batch of rebuildBatches(s.broken?.pieces ?? [])) {
+  const batches = rebuildBatches(s.broken?.pieces ?? []);
+  const pending = new Map(batches.flatMap(batch => batch.map(p => [p.id, batch] as const)));
+  function place(batch: Piece[]) {
+    if (!pending.has(batch[0].id)) return;
+    for (const p of batch) pending.delete(p.id);
+    const reject = (reason?: string) => {
+      left.push(...batch);
+      if (reason && filter) for (const p of batch) filter.rejected.set(p.id, reason);
+    };
+    if (filter && !filter.wanted.has(batch[0].id)) return reject();
+    if (filter) for (const p of batch) for (const id of filter.needs.get(p.id)!) {
+      const dep = pending.get(id);
+      if (dep) place(dep);
+      if (filter.rejected.has(id)) return reject('Needs ' + pieceLabel(id));
+    }
     const bp = cur.blueprint, have = new Set(bp.pieces.map(q => q.id)), pieces = [...bp.pieces];
     for (const p of batch) {
-      if (have.has(p.id) || placementError(p, pieces, sc, bp.rubble)) break;
+      if (have.has(p.id)) return reject('Already in the yard');
+      const reason = placementError(p, pieces, sc, bp.rubble);
+      if (reason) return reject(reason);
       pieces.push(p);
       have.add(p.id);
     }
-    if (pieces.length !== bp.pieces.length + batch.length ||
-        (batch.some(p => p.sling || p.cargo) && suspensionError(pieces))) { left.push(...batch); continue; }
+    if (batch.some(p => p.sling || p.cargo) && suspensionError(pieces)) return reject('Missing suspension or support');
     const tied = new Set(bp.fastenings.map(fasteningKey));
     const add = ties.filter(f => {
       const members = fasteningMembers(f);
       return members.every(id => have.has(id)) && batch.some(p => members.includes(p.id)) && !tied.has(fasteningKey(f));
     });
-    const r = buy(cur, { ...bp, pieces, fastenings: [...bp.fastenings, ...add] });
-    if (typeof r === 'string') { left.push(...batch); continue; }
+    const fastenings = [...bp.fastenings, ...add];
+    if (batch.some(p => p.gear?.cords?.length) && cordIssue(pieces, [...fastenings, ...cur.loose ?? []])) return reject('Needs its trigger connection');
+    const r = buy(cur, { ...bp, pieces, fastenings });
+    if (typeof r === 'string') return reject(r);
     if (note) {
       for (const p of batch) note({ what: 'piece', name: pieceLabel(p.id, p).replace(/ \d+$/, ''), n: 1, credits: p.fixed ? 0 : pieceCost(p) });
       const ties = cur.credits - r.credits - batch.reduce((n, p) => n + (p.fixed ? 0 : pieceCost(p)), 0);
@@ -528,22 +613,38 @@ export function rebuild(s: SurvivalState, note?: (line: RebuildLine) => void): S
     }
     cur = r;
   }
+  for (const batch of batches) place(batch);
   const gone = new Set(left.map(p => p.id));
   return { ...cur, broken: left.length ? { pieces: left, fastenings: ties.filter(f => fasteningMembers(f).some(id => gone.has(id))) } : undefined };
 }
 /** What the rebuild button would cost and what makes that up, in whole credits that add up to the price. */
 export function rebuildBill(s: SurvivalState) {
-  const lines: RebuildLine[] = [], after = rebuild(s, line => {
+  const { total, lines, left } = quote(s);
+  return { total, lines, left };
+}
+
+/** Preview and confirmation both run the real placement and spending rules. */
+export function planRebuild(s: SurvivalState, choice: BrushSelection, needs = rebuildNeeds(s, choice.supports)) {
+  const wanted = s.over ? new Set<string>() : expandRebuild(choice.ids, needs), rejected = new Map<string, string>();
+  const bill = quote(s, { wanted, needs, rejected });
+  const ready = new Set([...wanted].filter(id => !rejected.has(id)));
+  return { ...bill, wanted, rejected, ready };
+}
+
+function quote(s: SurvivalState, filter?: RebuildFilter) {
+  if (filter && !filter.wanted.size) return { after: s, total: 0, lines: [], left: brokenCount(s) };
+  const lines: RebuildLine[] = [], after = putBack(s, line => {
     const same = lines.find(l => l.what === line.what && l.name === line.name);
     if (same) { same.n += line.n; same.credits += line.credits; } else lines.push({ ...line });
-  });
+  }, filter);
+  if (filter && filter.wanted.size === filter.rejected.size) return { after: s, total: 0, lines: [], left: brokenCount(s) };
   const total = Math.round(s.credits - after.credits), exact = lines.map(l => l.credits);
   for (const l of lines) l.credits = Math.floor(l.credits + 1e-6);
   const byRest = lines.map((_, i) => i).sort((a, b) => exact[b] - lines[b].credits - (exact[a] - lines[a].credits));
   for (let i = 0, rest = total - lines.reduce((n, l) => n + l.credits, 0); rest > 0 && i < byRest.length; i++, rest--) lines[byRest[i]].credits++;
   const order = ['piece', 'ties', 'repair', 'rubble'];
   lines.sort((a, b) => order.indexOf(a.what) - order.indexOf(b.what) || b.credits - a.credits);
-  return { total, lines, left: brokenCount(after) };
+  return { after, total, lines, left: brokenCount(after) };
 }
 export const brokenCount = (s: SurvivalState) => s.broken?.pieces.length ?? 0;
 
@@ -600,15 +701,23 @@ export function buy(s: SurvivalState, after: Blueprint): SurvivalState | string 
   }
   const ids = new Set(after.pieces.map(p => p.id));
   let broken = s.broken;
-  // A player can take down an old support while a spent rack is still on
-  // the rebuild list. Retire that job without losing other pending repairs.
-  if (broken && (broken.pieces.some(p => p.cargo || p.sling?.deadfall) || broken.fastenings.some(f => f.cable))) {
+  // A player can sell or move an anchor while its neighbours are still
+  // pending. A stale joint must not invalidate the whole list on reload.
+  if (broken?.pieces.length) {
     const sold = new Set(s.blueprint.pieces.filter(p => !ids.has(p.id)).map(p => p.id));
-    if (sold.size) {
-      for (const p of broken.pieces) if (p.sling?.deadfall &&
-        (sold.has(p.sling.left) || sold.has(p.sling.right))) sold.add(p.id);
+    const moved = s.blueprint.pieces.some((p, i) => {
+      const q = after.pieces[i];
+      return p !== q && (!q || p.id !== q.id || p.x !== q.x || p.y !== q.y || p.z !== q.z ||
+        p.yaw !== q.yaw || p.roll !== q.roll || p.pitch !== q.pitch || p.cut !== q.cut || p.postHeight !== q.postHeight);
+    });
+    if (sold.size || moved) {
+      for (const p of broken.pieces) if (p.sling &&
+        (sold.has(p.sling.left) || sold.has(p.sling.right) || (p.sling.rear && sold.has(p.sling.rear)))) sold.add(p.id);
       const pieces = broken.pieces.filter(p => !sold.has(p.id) && !(p.cargo && sold.has(p.cargo)));
-      broken = pieces.length ? { pieces, fastenings: broken.fastenings.filter(f => !fasteningMembers(f).some(id => sold.has(id))) } : undefined;
+      const all = [...after.pieces, ...pieces];
+      const fastenings = pruneFastenings(all, broken.fastenings, groundOf(s.map).terrain());
+      const valid = pruneCords(all, [...after.fastenings, ...s.loose ?? [], ...fastenings]);
+      broken = pieces.length ? { pieces: valid.slice(after.pieces.length), fastenings } : undefined;
     }
   }
   return balance({ ...s, ...(s.broken && { broken }), blueprint: after, carried: s.carried?.filter(id => ids.has(id)),
@@ -673,7 +782,15 @@ export function heal(s: SurvivalState, id?: string | null): SurvivalState {
 /** A convenience, not a record: a bad list is dropped rather than failing the save. */
 function readBroken(b: unknown, bp: Blueprint, scenario: Scenario): { broken?: SurvivalState['broken'] } {
   const x = b as SurvivalState['broken']; if (!x || !Array.isArray(x.pieces) || !Array.isArray(x.fastenings) || x.pieces.length > 1200) return {};
-  try { const all = parseBlueprint({ ...bp, pieces: [...bp.pieces, ...x.pieces], fastenings: x.fastenings, units: [], rubble: [] }, { survival: scenario }); return { broken: { pieces: all.pieces.slice(bp.pieces.length), fastenings: all.fastenings } }; } catch { return {}; }
+  try {
+    const ids = new Set(x.pieces.map(p => p.id));
+    if (!ids.size || bp.pieces.some(p => ids.has(p.id))) return {};
+    const all = parseBlueprint({ ...bp, pieces: [...bp.pieces, ...x.pieces],
+      fastenings: [...bp.fastenings, ...x.fastenings], units: [], rubble: [] }, { survival: scenario }, ids);
+    const fastenings = all.fastenings.slice(bp.fastenings.length);
+    if (fastenings.some(f => !fasteningMembers(f).some(id => ids.has(id)))) return {};
+    return { broken: { pieces: all.pieces.slice(bp.pieces.length), fastenings } };
+  } catch { return {}; }
 }
 export function salvageValue(r: Rubble) {
   if (r.custom) {
@@ -796,5 +913,5 @@ export function parseSurvival(raw: unknown): SurvivalState {
   const feats = readFeats(s.feats, history.length);
   const calls = s.calls && typeof s.calls === 'object' ? Object.fromEntries((Object.keys(CALLS) as Call[]).filter(k => s.calls![k] === 1).map(k => [k, 1])) as SurvivalState['calls'] : undefined;
   return { ...(feats && { feats }), ...(calls && Object.keys(calls).length && { calls }), rounds:cleanRounds(s.rounds), intel:readIntel(s.intel), ...(scouted && {scouted}), ...(s.merciless === true && {merciless:true as const}), ...(s.practice === true && {practice:true as const}), ammoSpent:whole(s.ammoSpent ?? 0,1e7)?s.ammoSpent:0, ...(rival && {rival}), ...(pending&&{pending}),...(lastReset&&{lastReset}),version: 1, army: readArmy(s.army), ...(map && {map}), difficulty: s.difficulty, seed: s.seed, wave: s.wave, credits: s.credits, score: s.score,
-    best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, bp, scenario) };
+    best: s.best, over: s.over, won: s.won, history, blueprint, carried: [...carried], loose: missing, ...readBroken(s.broken, { ...blueprint, fastenings: [...blueprint.fastenings, ...missing] }, scenario) };
 }

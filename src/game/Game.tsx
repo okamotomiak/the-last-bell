@@ -17,6 +17,8 @@ import { RopeWorkshop } from './ui/RopeWorkshop.tsx';
 import { RiggingView } from './view/Rigging.tsx';
 import { LoadKey } from './ui/Ropes.tsx';
 import Scene from './Scene.tsx';
+import { useBrush, closeBrush, undoStroke } from './rebuildBrush.ts';
+import { BrushPanel } from './ui/BrushPanel.tsx';
 import { camOf, coarse, modeOf, open4work, saveNow, noteOpen, useGame } from './store.ts';
 import { Grips, Swing } from './ui/Touch.tsx';
 import { usePhone, B, Check, Item, Menu, usePick, useScenario } from './ui/bits.tsx';
@@ -102,6 +104,11 @@ for (const t of ['select', 'post', 'beam', 'stone', 'fasten', 'erase', 'archer',
 /** Keys that go on while they are held down. Everything else happens once. */
 const HELD = new Set(['turn', 'raise', 'lower', 'tilt', 'frameback', 'framenext']);
 function keys(e: KeyboardEvent) {
+  if (useBrush.getState().brush) {
+    if (e.key === 'Escape') closeBrush();
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undoStroke(); }
+    return;
+  }
   if(useDesign.getState().request)return;
   const el = e.target as HTMLElement, g = useGame.getState(), alt = e.altKey && !e.getModifierState('AltGraph'), mod = (e.metaKey || e.ctrlKey) && !e.getModifierState('AltGraph'), k = e.key.toLowerCase();
   if (g.filming && k !== 'escape') return; // a film in the making is only ever called off
@@ -129,15 +136,16 @@ export default function Game() {
   useEffect(() => { void boot(); window.addEventListener('hashchange', () => linked() && location.reload()); window.addEventListener('keydown', keys); window.addEventListener('click', letGo, true); const hide = () => { const g = useGame.getState(); if (document.hidden) { saveNow(); noteOpen(); } if (document.hidden && g.phase === 'run' && g.playing && !new URLSearchParams(location.search).has('bench')) g.set({ playing: false }); }; document.addEventListener('visibilitychange', hide); return () => { window.removeEventListener('keydown', keys); window.removeEventListener('click', letGo, true); document.removeEventListener('visibilitychange', hide); }; }, [boot]);
   useEffect(() => { document.documentElement.dataset.calm = String(calm); document.documentElement.dataset.big = String(big); }, [calm, big]);
   useEffect(() => { if (loaded) return mountMusic(); }, [loaded]);
+  const brushing = useBrush(b => !!b.brush);
   const design=useDesign(g=>g.request);
   if(design)return <TrapDesigner request={design}/>;
   if (!loaded) return <div className="loading">Opening the yard</div>;
   return (
     <main className="shell" data-hosted={location.hostname.endsWith('.sites.unification.org')} data-screen={screen} data-phase={screen === 'guide' ? undefined : phase} data-panel={panel} data-cam={cam} data-filming={filming} data-mode={modeOf(sid)} data-phone={tight}>
-      {play && <Top />}
-      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{(play || screen === 'guide') && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Minimap /><Grips /></>}</div>}
+      {play && (brushing ? <BrushPanel /> : <Top />)}
+      {screen==='campaign'?<Campaign/>:<div className="stage"><Scene scenario={phase === 'build' || !rec ? scenario : rec.scenario}><Sway />{!brushing && (play || screen === 'guide') && <><RiggingView /><SuspensionView /></>}<Lookout /><GuideRig s={phase === 'build' || !rec ? scenario : rec.scenario} /></Scene>{play && !brushing && <><Coach /><News /><LoadKey />{phase === 'build' ? <Build /> : phase === 'run' ? <Run /> : null}{phase === 'run' && long ? <LongRun /> : phase !== 'build' && <Picked />}{long ? <LongEnding /> : <Ending />}<Leaving /><RopeWorkshop /><CameraBar /><Minimap /><Grips /></>}</div>}
       {play && phase === 'review' && <Review />}
-      {play && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
+      {play && !brushing && (phase === 'build' ? !long && (ground ? <GroundBar /> : <Dock />) : long && phase === 'run' ? <LongDock /> : rec && <footer className="dock play"><Transport frames={phase === 'review'} /><Timeline r={rec} scrub={phase === 'review'} /></footer>)}
       {play && <Turned />}{screen === 'guide' ? <Guide /> : !play && screen!=='campaign' && <Menus />}<Dialogs />{play && <Said />}{play && <Taunting />}{entering !== null && <div className="entering" role="status"><div className="vellum"><b>{entering}</b><span>Preparing the yard</span></div></div>}<Toast /><Bench />
     </main>
   );

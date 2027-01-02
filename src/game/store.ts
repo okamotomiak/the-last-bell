@@ -15,7 +15,7 @@ import type { Taunt } from './taunts.ts';
 import type { Call } from '../sim/saddle.ts';
 import type { SurvivalMap } from '../sim/survivalMaps.ts';
 import type { LongMap } from '../sim/longMaps.ts';
-import { applyResult, award, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
+import { applyResult, award, bespeak, fundTrap, buy, newSurvival, parseSurvival, heal, rebuild, planRebuild, type BrushSelection, repair, salvage, survivalScenario, type Difficulty, type SurvivalState } from '../sim/survival.ts';
 import { LONG, buildLock, longScenario, newVillage, priceOf, readLong, practiced, rewound, short, type Ledger, type Level, type Village } from '../sim/village.ts';
 import type { FromWorker, ToWorker } from '../sim/worker.ts';
 import { WALL, seat, type Tool, type Wall } from './editing.ts';
@@ -248,7 +248,7 @@ export interface State {
   heal: (id?: string) => void;
   clear: (id?: string) => void;
   /** clears the rubble, mends and puts back what the last wave broke */
-  restore: () => void;
+  restore: (choice?: BrushSelection) => void;
   resetTrap: (id:string)=>void;
   keepDraft: (i: number, name: string) => void;
   openDraft: (i: number) => void;
@@ -598,7 +598,18 @@ export const useGame = create<State>((set, get) => {
       const restored=fundTrap(s.sv,id);if(restored===s.sv)return s.say('Check your available credits');
       const sv=settle(restored);remember({sv,bp:sv.blueprint,sel:null});s.say('Trap restored');
     },
-    restore: () => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(rebuild(s.sv)); if (sv.blueprint === s.sv.blueprint) return s.say('Nothing left to rebuild that you can afford'); remember({ sv, bp: sv.blueprint }); if (sv.broken) s.say(`${sv.broken.pieces.length} could not go back. Check your credits and clear any obstructions`); },
+    restore: choice => {
+      const s = get();
+      if (!s.sv || s.phase !== 'build') return;
+      if (s.locked) return s.say(LOCKED);
+      if (choice) {
+        const { after, ready } = planRebuild(s.sv, choice);
+        if (!ready.size) return s.say('No selected pieces can go back yet');
+        const sv = settle(after);
+        remember({ sv, bp: sv.blueprint, sel: null });
+        return s.say('Rebuilt ' + ready.size + (ready.size === 1 ? ' piece' : ' pieces'));
+      }
+      const sv = settle(rebuild(s.sv)); if (sv.blueprint === s.sv.blueprint) return s.say('Nothing left to rebuild that you can afford'); remember({ sv, bp: sv.blueprint }); if (sv.broken) s.say(`${sv.broken.pieces.length} could not go back. Check your credits and clear any obstructions`); },
     clear: id => { const s = get(); if (!s.sv) return; if (s.locked) return s.say(LOCKED); const sv = settle(salvage(s.sv, id)); remember({ sv, bp: sv.blueprint }); if (id) set({ sel: null }); },
     setDrafts: drafts => { set({ drafts }); keep(`drafts:${get().sid}`, drafts); },
     keepDraft: (i, name) => { const s = get(), d = [...s.drafts]; d[i] = { name: name.trim().slice(0, 40) || `${modeOf(s.sid) === 'challenge' ? 'Draft' : 'Map'} ${i + 1}`, at: Date.now(), bp: s.bp, ...(modeOf(s.sid) === 'challenge' ? {} : { siege: s.siege }) }; s.setDrafts(d); s.say(`${d[i].name} is saved`); },
@@ -749,6 +760,10 @@ function finish(r: Recording, survey?: Parameters<typeof applyResult>[1]['survey
 // taps on a raider while an order is waiting for its target. Everything goes slowly until then
 let pace = 1;
 useGame.subscribe((s, p) => {
+  // Plans are still addressable by their original ids, including after a reload.
+  if (s.sv?.broken !== p.sv?.broken) for (const part of s.sv?.broken?.pieces ?? []) {
+    used[part.kind] = Math.max(used[part.kind] ?? 0, Number(part.id.split('-')[1]));
+  }
   const waits = s.aiming || s.placing; if (waits !== (p.aiming || p.placing)) { if (waits) { pace = s.speed; s.set({ speed: Math.min(0.25, pace) }); } else if (s.phase === 'run' && s.speed === 0.25) s.set({ speed: pace }); return; }
   if (s.aiming && s.sel !== p.sel && s.sel && s.rec) { if (isFoe(s.rec, s.sel)) order({ type: 'target', id: s.sel }); else s.say('Pick a raider or one of their engines'); }
 });

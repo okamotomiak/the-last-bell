@@ -1330,7 +1330,11 @@ export class Realm {
       ...(u.type === 'soulReaper' && { souls: Number(u.mem.souls ?? 0) }),
     }));
     if (this.queue.length) s.waiting = structuredClone(this.queue);
-    if (s.raidPattern) s.raidPattern.released = [...S.openedCatches];
+    if (s.raidPattern) {
+      s.raidPattern.released = [...S.openedCatches];
+      const alive = new Set([...(s.raidPattern.releasedAlive ?? []), ...S.units.releasedAlive()]);
+      s.raidPattern.releasedAlive = s.raidPattern.pieces.filter(p => animal(p.gear?.kind) && alive.has(p.id)).map(p => p.id);
+    }
     s.machines = S.engines.list.filter(e => e.side === 'raid' && e.alive).map(e => { const p = S.pos(e.b); return { type: e.type as 'ram', x: +p[0].toFixed(2), z: +p[2].toFixed(2), ...(e.haul !== undefined && { haul: e.haul }), hp: e.hp, lost: e.b.lost, ...(e.spec?.hot && { hot: true as const }), ...(e.b.storeys && { storeys: e.b.storeys }), ...(e.type === 'bastion' && { garrison: e.came ? aboard(S.units, e).length : GARRISON }), crew: e.came ? e.crew.length : e.need }; }); return s;
   }
 }

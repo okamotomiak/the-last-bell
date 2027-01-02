@@ -4,7 +4,7 @@ import { WALL, ghosts, place, removePiece } from '../src/game/editing.ts';
 import { cost, suspensionError, type Blueprint, type Deadfall, type Scenario } from '../src/sim/model.ts';
 import { Simulation, type Survey } from '../src/sim/sim.ts';
 import {
-  applyResult, buy, newSurvival, parseSurvival, rebuild, salvage, survivalScenario, type SurvivalState,
+  applyResult, buy, newSurvival, parseSurvival, planRebuild, rebuild, salvage, survivalScenario, type SurvivalState,
 } from '../src/sim/survival.ts';
 import { IDEAS, longScenario, newVillage, priceOf, readLong } from '../src/sim/village.ts';
 import { RAPIER } from './lab.ts';
@@ -88,7 +88,14 @@ for (const kind of ['grate', 'chute'] as const) {
     assert.equal(hit.history[0].lost, 4);
     assert.equal(hit.broken!.pieces.length, 4);
     const clear = salvage(hit);
-    const blocked = rebuild({ ...clear, credits: cost(hit.broken!) - 1 });
+    const oneStone = { ids: new Set([hit.broken!.pieces.find(p => p.cargo)!.id]), supports: true };
+    const brush = planRebuild(clear, oneStone);
+    assert.equal(brush.ready.size, 4);
+    assert.equal(brush.total, cost(hit.broken!));
+    assert.equal(parseSurvival(JSON.stringify(brush.after)).broken, undefined);
+    const poor = { ...clear, credits: cost(hit.broken!) - 1 };
+    assert.equal(planRebuild(poor, oneStone).after, poor);
+    const blocked = rebuild(poor);
     assert.equal(blocked.broken!.pieces.length, 4);
     assert.equal(blocked.credits, cost(hit.broken!) - 1);
     assert.ok(!blocked.blueprint.pieces.some(p => p.cargo || p.sling));

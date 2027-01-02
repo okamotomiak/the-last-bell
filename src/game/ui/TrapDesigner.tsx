@@ -1,4 +1,5 @@
 'use client';
+import { PlanPreview } from './PlanPreview.tsx';
 import { cuttingList } from '../assembly.ts';
 import { starterPlans } from '../starterPlans.ts';
 import { buildArea, clearStart, nearbyFit, outsideError, pathFits, testSite, workCentre, yardFit, type Centre } from '../designYard.ts';
@@ -1625,6 +1626,7 @@ export default function TrapDesigner({ request }: { request: DesignRequest }) {
               {personal && !plans.length && <p>Edit a starter or build from scratch. Save your design to keep a copy here.</p>}
               {personal && plans.map((p) => (
                 <div className="bench-file" key={p.name}>
+                  <PlanPreview plan={p} />
                   <div>
                     <b>{p.name}</b>
                     <small>

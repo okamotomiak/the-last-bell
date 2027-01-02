@@ -8,6 +8,7 @@ import { WaveCredits, signedCredits } from './WaveCredits.tsx';
 import { waveNet, waveEarnings, CALLS, brokenCount, heal as healed, healCost, rebuildBill, lodging, repair, repairCost, salvageValue, type RebuildLine, type SurvivalState } from '../../sim/survival.ts';
 import { Company, Scouts } from './Promotions.tsx';
 import { RAIDERS, weatherWords } from '../story.ts';
+import { openBrush } from '../rebuildBrush.ts';
 import { useGame } from '../store.ts';
 import { AgainButtons } from './Again.tsx';
 import { usePick, useScenario } from './bits.tsx';
@@ -21,8 +22,8 @@ import './survival.css';
 
 const s1 = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 /** A price as it changes the purse: what it costs is below 0. */
-const signed = (cost: number) => cost >= 0 ? `−${cost}` : `+${-cost}`;
-const billed = ({ what, name, n }: RebuildLine) => what === 'piece' ? n > 1 ? `${name} × ${n}` : name : what === 'ties' ? `${s1(n, 'joint or rope', 'joints and ropes')} on them`
+export const signed = (cost: number) => cost >= 0 ? `−${cost}` : `+${-cost}`;
+export const billed = ({ what, name, n }: RebuildLine) => what === 'piece' ? n > 1 ? `${name} × ${n}` : name : what === 'ties' ? `${s1(n, 'joint or rope', 'joints and ropes')} on them`
   : what === 'repair' ? `${s1(n, 'repair')} to what still stands` : `${s1(n, 'broken part')} cleared away`;
 function Feats({ sv }: { sv: SurvivalState }) {
   const all = featsFor(sv.army), when = (id: string) => sv.feats?.[id as FeatId];
@@ -102,7 +103,11 @@ export function Between() {
       <TrapResets survival={sv}/>
       {used.length > 0 && <p className="warning">{spent > 0 && `${s1(spent, 'spent trap')}. `}{used.length > spent && `${s1(used.length - spent, 'partly used trap')}. `}Repair to rearm.</p>}
       {(fix > 0 || care > 0 || rubble.length > 0 || lost > 0) && <div className="chores">
-        {redo && <><button type="button" className="go" aria-describedby="rebuild-bill" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {redo.left ? `${lost - redo.left} of ${s1(lost, 'piece')}` : s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{signed(redo.total)}</b></button>
+        {redo && <><button type="button" className="btn" aria-label="Choose pieces to rebuild" disabled={locked} onClick={() => {
+          useGame.setState({ tool: 'select', sel: null, squad: [], placing: false, aiming: false, up: null });
+          openBrush(sv);
+        }}><Icon n="repair" size={18} /><span>Choose pieces to rebuild</span><b className="num">{lost}</b></button>
+          <button type="button" className="go" aria-describedby="rebuild-bill" onClick={() => restore()}><Icon n="repair" size={18} /><span>Rebuild what broke: {redo.left ? `${lost - redo.left} of ${s1(lost, 'piece')}` : s1(lost, 'piece')}{rubble.length ? ', rubble cleared' : ''}</span><b className="num">{signed(redo.total)}</b></button>
           <ul id="rebuild-bill" className="rebuild-bill" aria-label="What makes up this price">
             {redo.lines.map(l => <li key={l.what + l.name}><span>{billed(l)}</span><b className="num">{signed(l.credits)}</b></li>)}
             {redo.left > 0 && <li className="warm">{s1(redo.left, 'piece')} can’t go back yet: too few credits, or something is in the way.</li>}

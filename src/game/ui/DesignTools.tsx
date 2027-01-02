@@ -35,6 +35,7 @@ import type { Film } from './DesignScene.tsx';
 
 import {
   fittings,
+  PLATE_LOAD,
   type Fitting,
   type Gear,
   fitGear,
@@ -166,6 +167,10 @@ export function NumberStep({
     </div>
   );
 }
+export function PlateLoad({ value, change }: { value: number; change: (kg: number) => void }) {
+  return <NumberStep label="Trip load" value={value} {...PLATE_LOAD} unit="kg" step={10} change={change} />;
+}
+
 function RotationStops({ tie, part, change }: {
   tie: Fastening;
   part: Piece;
@@ -561,15 +566,7 @@ function GearSettings({ p, update, braked, orient }: { orient: (sideways: boolea
       {g.kind === 'bow' && <>{check('fireBolt', 'Fire bolt')}{check('lowAim', 'Aim low')}</>}
       {g.kind === 'cart' && check('armor', 'Iron armor')}
       {g.kind === 'plate' && (
-        <NumberStep
-          label="Trip load"
-          value={g.threshold!}
-          min={1}
-          max={5000}
-          unit="kg"
-          step={10}
-          change={(threshold) => patch({ threshold })}
-        />
+        <PlateLoad value={g.threshold!} change={(threshold) => patch({ threshold })} />
       )}
       <small>{hint[g.kind]}</small>
     </>

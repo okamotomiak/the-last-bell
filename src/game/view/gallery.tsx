@@ -1,9 +1,10 @@
 'use client';
 // ?gallery shows every body and state from a made-up recording, without the simulator.
 // Options: row=0..10 (folk: one kind through one swing), scene=infernal (with only=<kind>&move=<what>, see infernalMove)|pieces|masonry|timber|breaks|engines|people|folk|fighters|beasts|gore|golem|dornak|zombear|torn|village|traps|earth|castle|load, only= (fighters: <kind>-stand|walk|run|work|light|duel|open; gore, golem: armshot|mangonel|trap|crawl|death, dornak: approach|attack|unloading|leaving|death, traps: fall, zombear: stand|walk|approach|attack|climb|hunt|death), land=ice (snow and ice), state=build|worn|many (village, n of them), sky, rain, wind, t (seconds, frozen), cam=x,y,z,tx,ty,tz, q=low, sel=id, isolate, cinema.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { live } from './live.ts';
 import { earthScene } from './earthScene.ts';
 import { bodyShape, isInfernalKind, type InfernalKind } from '../../sim/roster.ts';
 import { FAN } from '../../sim/volley.ts';
@@ -275,7 +276,7 @@ function infernal(o: Partial<Scenario>, only: string | null, move?: string | nul
   }
   return g;
 }
-function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); return <OrbitControls makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
+function Cam({ cam }: { cam: number[] }) { const { camera } = useThree(); useEffect(() => { camera.position.set(cam[0], cam[1], cam[2]); }, [camera, cam]); const mine = useRef<{ update(): void }>(null); useFrame(() => { if (live.orbit && live.orbit !== mine.current as unknown) live.orbit.enabled = false; mine.current?.update(); }, -1.5); /* the yard's own controls would turn the camera back just before it is worked out what is in the picture */ return <OrbitControls ref={mine as never} makeDefault target={[cam[3], cam[4], cam[5]]} maxPolarAngle={1.56} />; }
 /** Frame times over the last 240 frames, on window.lbFps. */
 function Meter() { const t = useMemo(() => new Float32Array(240), []), n = useMemo(() => ({ i: 0, last: 0 }), []); useFrame(({ gl }) => { const now = performance.now(); if (n.last) t[n.i++ % 240] = now - n.last; n.last = now; if (n.i > 240 && n.i % 60 === 0) { const s = [...t].sort((a, b) => a - b); Object.assign(window, { lbFps: { avg: 1000 / (s.reduce((a, b) => a + b, 0) / 240), p95: s[228], pieces: useGame.getState().bp.pieces.length, people: useGame.getState().rec?.bodies.filter(b => b.kind === 'unit').length, calls: gl.info.render.calls, tris: gl.info.render.triangles } }); } }); return null; }
 const VIEWS: Record<string, number[]> = { infernal: [0,4.1,14.6,0,2.49,0], earth: [0, 5, 13, 0, 0, 2.5], fighters: [3, 1.7, 3, 0, .95, 0], units: [5, 2.4, 4, 0, 1, .6], torn: [7, 2.6, 4, 0, 1, 2], zombear: [6.5, 2.6, 6, 0, 1.2, 0], golem: [0, 6, 19, 1, 1.8, 0], dornak: [1, 3, 12, 0, 1.4, 2], beasts: [.15, 1.92, 9.3, 0, 1.54, 2.56], wild: [0, 1.5, 7, 0, .5, 2], breaks: [0, 3, 8, 0, .8, 2.4], pieces: [0, 9, 17, 0, 0.5, 4.4], masonry: [0, 3.4, 12.5, 0, 0.9, 4], chops: [0, 4, 10, 0, .8, 0], stones: [0, 5, 9, 0, .8, -1], timber: [0, 3.4, 12.5, 0, 0.9, 4], engines: [0, 8, 17, 0, 1, 4], crew: [-4, 2.4, -3, 0, 1, 1.4], volleys: [-3.5, 4, 9, 0, 1, 2], people: [0, 8, 15.5, 0, 0.4, 5], traps: [0, 8, 14, 0, 0, 5], wounds: [0, 8, 15, 0, 0.4, 4.5], gore: [0, 7, 17, 0, 0.4, 3], village: [0, 9, 16, 0, 0.6, 3], folk: [0, 8, 15, 0, 0.4, 4.5] };
