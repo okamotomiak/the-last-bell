@@ -26,7 +26,7 @@ The powder goblin still moves on poses written by hand. The sapper has his own m
 - Siege giant: Carry_Logs, Rest_On_Post, Shoulder_Rope, Haul_Rope, Bow_Shot, Rise, Charge, Roar.
 - Giant eagle: BankTurn, Land, Perch, TakeOff.
 - Axeman: Axe_Counter, Advance, Retreat and the guards.
-- Troll: Heavy_Chop_Finish, Overhead_Swing, Reset, the guards and the clips he shares with the axeman. Against people he sweeps with Club_Sweep, which was made for that from the captured swing of a baseball batter and is packed by scripts/pack-troll-sweep.mjs. A troll that has lost a limb still fights with poses written by hand.
+- Troll: Heavy_Chop_Finish, Overhead_Swing, Reset, the guards and the clips he shares with the axeman. Against people he swings with Club_Sweep, a batter's swing read off a film of a troll doing it: the front foot up and the club back, through, over the other shoulder and round low back to the stance. scripts/pack-troll-sweep.mjs packs it, clubSweep.ts plays it, and ?gallery&scene=fighters&only=troll-swing shows it. A troll that has lost a limb still fights with poses written by hand.
 - Footman: every cut but the first, Thrust, Lunge, Parry, Passing_Step, Shield_Block, Advance, Retreat and the exchanges. His shield stays where the game holds it, and his walk and run are partly the general ones.
 - Village archer and raider bowman: all the shots, Reload, Nock, Ready, Walk_Nocked and Cover_Shot. The shot in the game is written by hand after them, since it has to follow the mark and the arrow.
 - Fire raider: Chase_Torch_High, Throw_Torch, Throw_Flask.
