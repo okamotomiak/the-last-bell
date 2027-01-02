@@ -132,7 +132,7 @@ import { burstBand, burstRope, crumble, facing, kick, thrown, type Seat } from '
 const CLEAR = 0.74;
 /** A body at rest: something in the blueprint, a ghost under the cursor, or a gallery exhibit. */
 export interface Thing { meta: BodyMeta & { cargo?: string; grate?: boolean }; pose: Float32Array; wear?: number; tone?: number }
-/** tone: 0 normal, 1 allowed, 2 not allowed */
+/** tone: 0 normal, 1 allowed, 2 not allowed, 3 missing, 4 selected, 5 blocked */
 export interface Flame { /** one more flame of a fire that has a glow, smoke and sparks already */ licks?: boolean; source?: string; stage?: number; x: number; y: number; z: number; k: number; r: number; seed: number }
 export interface PaintState {
   time: number; dt: number; tick: number; rec: Recording | null; still: Thing[]; ghosts: Thing[]; blueprint: Blueprint; ties: Tie[];
@@ -743,7 +743,7 @@ export class Painter {
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
-    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? atLens(a, b.dims, s.lens) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
+    pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone === 3 ? .56 : tone >= 4 ? .18 : tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? atLens(a, b.dims, s.lens) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone >= 3 ? -8 - tone : tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
     const ignition = lit && fires ? fires.findLast(f => f[0] <= s.tick && f[1] >= s.tick) : undefined;
     this.source = ignition ? root : undefined;
