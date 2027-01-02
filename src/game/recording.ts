@@ -390,6 +390,8 @@ export class Index {
   winds = new Map<string, Wind[]>();
   /** Every pole a giant took up or dropped, by giant and by log. */
   clubs = new Map<string, SimEvent[]>();
+  /** Posts that giants tore out of the ground. */
+  ripped: SimEvent[] = [];
   /** Every time a giant went for a demolitionist's barrel, by giant. */
   boots = new Map<string, SimEvent[]>();
   /** Every time a vanguard hooked on to a back, by him and by whose back it was. */
@@ -506,6 +508,7 @@ export class Index {
       if (e.type === 'scar') this.marks.push(e);
       if (e.type === 'chop' && r.bodies[this.slot.get(e.other ?? '') ?? -1]?.kind === 'log') { const l = this.hewn.get(e.id); if (l) l.push(e); else this.hewn.set(e.id, [e]); }
       if (e.type === 'chop') { const l = this.pounds.get(e.id); if (l) l.push(e); else this.pounds.set(e.id, [e]); }
+      if (e.uproots) { this.ripped.push(e); this.dirty(e.tick, [e.pos[0], Math.max(0, e.pos[1] - e.power! / 2), e.pos[2]], 'dent', e.wide! * 1.5); }
       if (e.club) for (const id of [e.id, e.other!]) { const l = this.clubs.get(id); if (l) l.push(e); else this.clubs.set(id, [e]); }
       if (e.steam) { const l = this.pulls.get(e.id); if (l) l.push(e); else this.pulls.set(e.id, [e]); }
       if (e.type === 'cable' && e.other) this.barbs.push(e);
@@ -641,6 +644,7 @@ export class Index {
         }
       }
       if (m.parent?.startsWith('siegeGiant') && b.tick < m.born + IN_FIST) continue; // swung about in his hand it hits nothing
+      if (m.kind === 'log' && this.clubs.size && (this.clubbed(m.id, c.tick)?.club === 'takes' || this.clubbed(m.id, a.tick)?.club === 'takes')) continue; // from the ground to his hands in no time, or carried about
       const jump = hypot3((c.xf[o] - b.xf[o]) / QP / d2 - vx, (c.xf[o + 1] - b.xf[o + 1]) / QP / d2 - vy, (c.xf[o + 2] - b.xf[o + 2]) / QP / d2 - vz),
         heavy = m.kind === 'boulder';
       // a crater where it comes down, and none where somebody sends it off or stops it in the air

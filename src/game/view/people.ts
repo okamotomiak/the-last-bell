@@ -20,6 +20,7 @@ import { shortens, stands as rests, swordOut, STUB, type Part } from './lance.ts
 import { blows as clubbing, clenched, club, liftTimber, onClub, reachForBell, ringStance, strikingLength, shoulders as shoulderClub } from './clubwork.ts';
 import { atWall, blow, strikeWith, wallStance } from './wallBlow.ts';
 import { pryTimber } from './breachMotion.ts';
+import { strainsAt, wraps } from './uproot.ts';
 import { onTimber, timberGrip } from './timberGrip.ts';
 import { cinch, dressing } from './firstAid.ts';
 import { braced, act, alike, burden, cheers, CLUB_HAFT, folk, HANDY, OWN_BLOWS, raising } from './folkPoses.ts';
@@ -680,7 +681,7 @@ function setPose(type: string, code: number, p: number, gait: number, stride: nu
   }
   if (type !== 'zombie') carry(type, code, seed, amp, gait, time);
   if (code === ANIM.haul) {
-    pryTimber(p, type === 'siegeGiant' && club.on);
+    if (timberGrip.radius && timberGrip.upright) strainsAt(p); else pryTimber(p, type === 'siegeGiant' && club.on);
     if (type === 'siegeGiant' && club.on) shoulderClub(0, 0, time, seg(p, .04, .32) * (1 - seg(p, .72, 1)));
   }
   if (code === ANIM.escort) {
@@ -2421,7 +2422,7 @@ export class PeopleArt {
     if (act.low && type !== 'sapper' && code === ANIM.strike && !down && !duel && flop < .1) stoops(prog, act.low);
     if (blow.tool && !down && !duel && flop < .1 && !this.maimed.length) wallStance(prog);
     else blow.tool = undefined;
-    if (blow.tool || code === ANIM.setDown || code === ANIM.setStone || code === ANIM.haul && timberGrip.radius) w.bracedUntil = tick + 22;
+    if (blow.tool || code === ANIM.setDown || code === ANIM.setStone || code === ANIM.uproot || code === ANIM.haul && timberGrip.radius) w.bracedUntil = tick + 22;
     else if (w.fresh || code !== ANIM.move || speed > .25 && tick + 8 > (w.bracedUntil ?? -1) || duel?.comes || down) w.bracedUntil = undefined;
     const recovering = code === ANIM.move && tick < (w.bracedUntil ?? -1);
     if (!recovering && !blow.tool) w.lodged = undefined;
@@ -2469,7 +2470,7 @@ export class PeopleArt {
     if (w.did !== code) { w.done = w.did; w.did = code; w.rests = w.fresh ? 99 : 0; } else w.rests += ticks;
     const quick = !(shooter && prog < .07) && (code === ANIM.sweep || code === ANIM.strike || code === ANIM.throw || code === ANIM.work || code === ANIM.shoot);
     // Getting up off the knees takes a moment, and from a crossbow half spanned the longer the deeper they are bent over it.
-    const follow = recovering ? 1 - Math.exp(-secs * 8) : w.fresh || (code === ANIM.haul || blow.tool) && prog > .12 || type === 'siegeGiant' && (club.fetching || code === ANIM.setDown || code === ANIM.setStone || code === ANIM.wall && prog > .1 || code === ANIM.work || code === ANIM.roof || code === ANIM.shield) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel && !(code === ANIM.move && (LASHES.has(type) || type === 'stealthGrappler')) ? keen(code, prog, duel) : stirs(type, code, prog, quick, w)));
+    const follow = recovering ? 1 - Math.exp(-secs * 8) : w.fresh || (code === ANIM.haul || blow.tool) && prog > .12 || type === 'siegeGiant' && (club.fetching || code === ANIM.uproot || code === ANIM.setDown || code === ANIM.setStone || code === ANIM.wall && prog > .1 || code === ANIM.work || code === ANIM.roof || code === ANIM.shield) ? 1 /* the stone does not wait for its hands */ : 1 - Math.exp(-dt * (duel && !(code === ANIM.move && (LASHES.has(type) || type === 'stealthGrappler')) ? keen(code, prog, duel) : stirs(type, code, prog, quick, w)));
     // Ease out of the approach on the bank. Beyond the first rung,
     // distance drives the pose directly so faster playback cannot slide a boot.
     if (type === 'stealthGrappler') unwind(P);
@@ -2629,7 +2630,7 @@ export class PeopleArt {
         const a = PV.elements, b = STOOD.elements, twist = Math.atan2(a[8], a[10]) - Math.atan2(b[8], b[10]);
         GM.premultiply(SWAY.copy(PV).multiply(M3.makeRotationFromEuler(EW.set(-.1 * swung, .12 * swung - .45 * Math.atan2(Math.sin(twist), Math.cos(twist)), 0))).multiply(STOOD.invert()));
       }
-      if (type === 'siegeGiant' && club.fetching) liftTimber(GM);
+      if (type === 'siegeGiant') liftTimber(GM);
       if (type === 'crossbow' && P[SZ] > .001) intoStirrup(P, solved, pelvis, K, code);
       INV.copy(PV).invert();
     }
@@ -2928,8 +2929,9 @@ export class PeopleArt {
           joint(M3, M2, 0, -FA, 0, clamp(pitch, -.55, .55));
           if (share) swing?.hang(M3, r ? 'haR' : 'haL', M2, r ? 'faR' : 'faL', share);
           joint(M3, M3, s * .029 * close, -.022 * close, 0, 0, 0, -s * mix(.17, 1.24, close));
+          const round = type === 'siegeGiant' ? wraps(M3, GM, r, close) : 0;
           actor.bone(r ? 10 : 11, M3);
-          joint(M3, M3, 0, -.045, 0, 0, 0, -s * mix(.18, 1.29, close));
+          joint(M3, M3, 0, -.045, 0, 0, 0, -s * mix(mix(.18, 1.29, close), .42, round));
           actor.bone(r ? 12 : 13, M3);
         }
       }
