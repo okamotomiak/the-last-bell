@@ -929,7 +929,7 @@ function hingeError(pieces: Piece[], f: Fastening, s: Scenario) {
 }
 export const lockedCastle = (s: Scenario) => !!s.fixed && s.id !== 'sandbox';
 
-export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>): Blueprint {
+export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>, pending?: ReadonlySet<string>): Blueprint {
   const fail = (m: string): never => { throw new Error(m); };
   const b = raw as Blueprint, num = (...n: unknown[]) => n.every(Number.isFinite);
   if (!b || typeof b !== 'object' || ![1, 2].includes(b.version as number)) fail('Not a Last Bell blueprint');
@@ -997,7 +997,9 @@ export function parseBlueprint(raw: unknown, scenarios: Record<string, Scenario>
       q.warp=[...p.warp];
     }
     if (p.wear) q.wear = Math.min(0.95, Math.max(0, p.wear));
-    const err = placementError(q, pieces, s, [], 'load');
+    // Rebuild plans can now be occupied. Validate their geometry here and
+    // check conflicts against the actual yard only when putting them back.
+    const err = placementError(q, pending?.has(q.id) && !q.mounted ? [] : pieces, s, [], 'load');
     if (err) fail(`${label(p.id)}: ${err}`);
     ids.set(p.id, p.kind);
     pieces.push(q);

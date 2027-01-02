@@ -71,3 +71,15 @@ test('it comes to the Fantasy army once everybody knows siege giants, and is pai
   }
   const s = survivalScenario({ ...newSurvival('normal', 3, 'fantasy'), wave: 13 }); assert.deepEqual(s.engines!.map(e => [e.type, e.crew]), [['bastion', 1]]);
 });
+
+test('a tower docks at the near end of a deep beam and opens a crossing', () => {
+  const sim = new Simulation(RAPIER, wall(6), { ...yard, engines: [it({ x: 0, z: 6 })] });
+  try {
+    // A projecting timber caps the wall. Its centre is well behind the first contact.
+    const beam = sim.make('beam-1', null, 'board', [1.6, .3, 2.5], [0, 3.2, -2.4], [0, 0, 0, 1], false, { mass: 75, type: 'beam' });
+    beam.rb.setBodyType(RAPIER.RigidBodyType.Fixed, true);
+    while (!sim.nav.links.length && sim.tick < 20 * HZ) sim.step();
+    assert.ok(sim.drain().events.some(e => e.type === 'docked' && e.other === beam.id));
+    assert.ok(sim.nav.links.some(l => l.id === 'bastion-1'));
+  } finally { sim.free(); }
+});

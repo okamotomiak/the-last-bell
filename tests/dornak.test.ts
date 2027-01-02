@@ -212,3 +212,11 @@ test('Survival pays for a Dornak whose riders are beaten, not for one that let t
   // and that is what the battle says
   for (const kill of [true, false]) { const { s, u, crew } = stage(D('timber', []), 0, 8); try { if (kill) for (const o of crew) s.units.hurt(o, 9, 'x', 'Hit'); until(s, () => u.state === 'retreat', 2400); assert.equal(s.drain().events.find(e => e.type === 'retreat' && e.id === u.id)!.inferred === ALONE, kill); } finally { s.free(); } }
 });
+
+test('a Dornak never climbs a ladder or a tower, though a man and a troll do', () => {
+  const g = new Simulation(RAPIER, D('timber', []) as Blueprint, yard([], { duration: 200 })); steps(g, 95); try {
+    const n = g.nav, from: [number, number] = [0, 8], to: [number, number] = [0, -8], a = n.cell(...from), b = n.cell(...to), climbs = (size: number) => { const c = n.path(...from, ...to, .5, size, 1).cells; return c.some((x, i) => x === a && c[i + 1] === b); };
+    n.links.push({ id: 'ladder-9', a, b, cost: .1, via: [], rate: 1 });
+    assert.deepEqual([0, 1, 2, 3].map(climbs), [true, true, true, false]);
+  } finally { g.free(); }
+});

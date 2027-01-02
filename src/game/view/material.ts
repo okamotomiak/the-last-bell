@@ -313,7 +313,13 @@ if (vBuild < 0.) discard;
   if (vB.y > 0.01) { float e = texture(uN, P * 0.3 + vec3(0.0, -uTime * 0.03, 0.0) + seed).r; fGlow += vec3(1.0, 0.2, 0.03) * vB.y * (0.16 + 3.2 * pow(max(0.0, e - 0.35) * 1.5, 3.0)) * (0.8 + 0.2 * sin(uTime * 9.0 + P.y * 4.0 + seed * 50.0)); }
   fLit += dot(fGlow, vec3(1.));
   float ht = vB.w < -5. ? 0. : abs(vB.w);
-  if (vB.w < -5.) {
+  if (vB.w < -10.) {
+    // Dithered yard models. Retain surface detail so courses of stone stay legible.
+    vec3 tint = vB.w < -12.5 ? vec3(1., .055, .025) : vB.w < -11.5 ? vec3(.005, .89, .32) : vec3(.86, .95, 1.);
+    float stripe = vB.w < -12.5 ? step(.65, fract((gl_FragCoord.x + gl_FragCoord.y) / 12.)) : 0.;
+    c = mix(c, tint, .8) * (1. - .7 * stripe);
+    fGlow += tint * (.53 - .4 * stripe);
+  } else if (vB.w < -5.) {
     #ifdef FLAT_SHADED
       vec3 rn = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
     #else
