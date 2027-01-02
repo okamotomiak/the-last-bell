@@ -63,7 +63,7 @@ export function pullPlan(S: Simulation, u: Person, b: Body, hits: number, hurt: 
 /** Rock it towards the attacker and off to one side. Apply the force
  * above the centre so an upright post tips rather than just skidding.
  * The freed log remains an ordinary obstacle, and can be picked up. */
-export function haul(S: Simulation, u: Person, b: Body, plan: Pull) {
+export function haul(S: Simulation, u: Person, b: Body, plan: Pull, /** he means to keep it in his hands */ keeps = false) {
   const { link, effort, remaining } = plan;
   if (remaining > effort) {
     link.pried = (link.pried ?? 0) + effort;
@@ -72,6 +72,7 @@ export function haul(S: Simulation, u: Person, b: Body, plan: Pull) {
   const why = label(u.id) + ' tore the rope loose';
   S.release(link, u.id, link.limit, why, false, { material: 'rope', ratio: 1 });
   if (S.links.some(l => l.a === b || l.b === b)) return false;
+  if (keeps) return true;
   const [x, y, z] = S.pos(b), dx = u.x - x, dz = u.z - z, d = Math.hypot(dx, dz) || 1;
   const sign = b.slot % 2 ? 1 : -1, up = Math.abs(rot(S.rotation(b), [0, 1, 0])[1]);
   const j = Math.min(b.rb.mass() * 2.4, 2100 * effort) / d;

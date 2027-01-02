@@ -1,16 +1,17 @@
 // The siege giant with a pole for a club, and his bare fists on a wall. The battle only says that he has it, see clubs.ts there: where it is in
 // his hands is worked out here, and the log is drawn there instead of where the battle has it.
 import * as THREE from 'three';
-import { clubButt, CLUBS, GRAB, GRIPS, LOWER, RELEASE, restClub } from '../../sim/clubs.ts';
+import { clubButt, CLUBS, GRAB, GRIPS, LOWER, RELEASE, restClub, UPROOTS } from '../../sim/clubs.ts';
 import { stoneAtBell } from '../../sim/irregulars.ts';
 import { ANIM, type BodyMeta, type SimEvent } from '../../sim/tune.ts';
 import { frameAt, pose, POSE, type Index, type Recording } from '../recording.ts';
 import { HIP, legAt, rowAt, SOLE, stance, stand } from './footPoses.ts';
 import { plantFeet } from './breachMotion.ts';
-import { gripAt, timberGrip } from './timberGrip.ts';
+import { gripAt, roomy, timberGrip } from './timberGrip.ts';
 import { blow, wallTarget } from './wallBlow.ts';
 import { POUND } from './giant-data.ts';
 import { giantAct } from './reinforcePoses.ts';
+import { below, comesOut, gives, LIFTED, onRipped, pace, rip, rises, strainsAt } from './uproot.ts';
 import { GL, GO, GP, GR, GW, GX, GY, GZ, HY, J, LH, LK, LX, LE, LZ, OX, OZ, PL, PR, HW, TY, RH, RK, TP, HP, RX, RE } from './people.ts';
 
 const K = 2.36, clamp = (x: number, a: number, b: number) => x < a ? a : x > b ? b : x, mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -24,13 +25,13 @@ export const clenched = (code: number, holds: number, right: boolean) => right &
 
 export function takesClub(r: Recording | null | undefined, idx: Index | null | undefined, b: BodyMeta, tick: number, code: number) {
   timberGrip.radius = club.slide = blow.inset = 0; blow.tool = undefined;
-  club.on = club.fetching = club.reversed = false; club.log = undefined;
+  rip.on = false; club.on = club.fetching = club.reversed = false; club.log = undefined;
   club.low = 0; club.off = 2; club.high = 1.15; club.rad = .085; club.len = 1; club.since = 999;
   if (!r || !idx || b.slot < 0) return;
   const giant = b.type === 'siegeGiant';
   if (!giant && code !== ANIM.haul && !(code === ANIM.strike && (b.type === 'troll' || b.type === 'axeman' || b.type === 'orc'))) return;
   if (giant) carriedClub(r, idx, b, tick, code);
-  if (code === ANIM.haul) { gripAt(r, idx, b, tick); return; }
+  if (code === ANIM.haul) { gripAt(r, idx, b, tick); rip.gap = timberGrip.gap; return; }
   if (giant && code !== CLUBS.breach && code !== CLUBS.pound) return;
   const hit = idx.pounds.get(b.id)?.findLast(k => k.tick <= tick);
   if (!hit || hit.haul || !pose(r, b.slot, tick, frameAt(r, tick), A)) return;
@@ -57,14 +58,17 @@ function carriedClub(r: Recording, idx: Index, b: BodyMeta, tick: number, code: 
     club.rad = log.dims[0] / K; club.len = log.dims[1] / K;
     if (dropping) return;
     club.on = tick >= e.tick; club.log = log; club.since = tick - e.tick;
-    if (pickUp(r, b, log, e)) club.fetching = code === CLUBS.grab && club.since < 34;
+    if (e.uproots) { if (code === ANIM.uproot && club.since < UPROOTS && pickUp(r, b, log, e)) ripsOut(r, b, log, e); }
+    else if (pickUp(r, b, log, e)) club.fetching = code === CLUBS.grab && club.since < 34;
   }
 }
+/** He is up with the post from the very tick it comes, which the recording of him shows a moment later. */
+export const ripping = (idx: Index | null | undefined, b: BodyMeta, tick: number, code: number) => { if (code !== ANIM.haul || b.type !== 'siegeGiant' || !idx?.ripped.length) return false; const e = idx.clubbed(b.id, tick); return !!e?.uproots && tick - e.tick < 6; };
 /** Whether a log is in somebody's hands. */
 export const inHands = (r: Recording, idx: Index, id: string, tick: number) => { const e = idx.clubs.size ? idx.clubbed(id, tick) : undefined; return e?.club === 'takes' && idx.liveSlot(e.id, tick) !== undefined; };
 
 /** How much of it is behind his right hand: he takes it by the middle and lets it slide until he has it by the end, or a long one by where he can still swing it. */
-const butt = () => clubButt(club.len * K), held = () => mix(.5, butt(), seg(club.since, 10, 36));
+const butt = () => rip.on ? below() : clubButt(club.len * K), held = () => rip.on ? below() : mix(.5, butt(), seg(club.since, 10, 36));
 export const strikingLength = () => (1 - held()) * club.len * K;
 const A = new Float32Array(POSE), B = new Float32Array(POSE), P = new THREE.Vector3(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), S = new THREE.Vector3(), ALONG = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const ground = new THREE.Vector3(), along = new THREE.Vector3(), across = new THREE.Vector3(), above = new THREE.Vector3();
@@ -83,9 +87,17 @@ function lastFree(r: Recording, slot: number, e: SimEvent, out: Float32Array) {
 export function beforePickup(r: Recording, idx: Index, b: BodyMeta, tick: number, out: Float32Array) {
   const list = idx.clubs.get(b.id);
   if (!list) return;
+  const torn = comesOut(idx, b.id, tick); if (torn) gives(out, torn, tick);
   const e = list.find(k => k.tick > tick);
   if (e?.club !== 'takes' || (r.frames[frameAt(r, tick) + 1]?.tick ?? tick) < e.tick) return;
-  if (lastFree(r, b.slot, e, B)) for (let i = 0; i < 7; i++) out[i] = B[i];
+  if (lastFree(r, b.slot, e, B)) { for (let i = 0; i < 7; i++) out[i] = B[i]; if (torn) out[1] += LIFTED; }
+}
+/** Straight up out of the ground, where it stood. */
+function ripsOut(r: Recording, b: BodyMeta, log: BodyMeta, e: SimEvent) {
+  rip.room = roomy(r, log.slot, B, A, e.tick - 1, .2);
+  const k = (b.dims[0] + b.dims[1]) / .87, c = P.fromArray(A).negate().add(ground).applyQuaternion(Q.fromArray(A, 3).invert());
+  rip.on = true; rip.p = pace(club.since / UPROOTS); rip.rad = club.rad; rip.len = club.len; rip.side = clamp(c.x / k, -.25, .25); rip.gap = Math.hypot(c.x, c.z) / k - club.rad;
+  ground.y += LIFTED; ground.addScaledVector(along, (below() - .5) * club.len * K);
 }
 function pickUp(r: Recording, b: BodyMeta, log: BodyMeta, e: SimEvent) {
   if (!lastFree(r, log.slot, e, B) || !pose(r, b.slot, e.tick, frameAt(r, e.tick), A)) return false;
@@ -93,10 +105,10 @@ function pickUp(r: Recording, b: BodyMeta, log: BodyMeta, e: SimEvent) {
   along.set(0, 1, 0).applyQuaternion(Q2.fromArray(B, 3));
   // Take the nearer end. Keep the palms at the sides of the shaft whatever
   // the old post's roll was. Transfer that roll to the grain of the wood.
-  if (along.dot(P.set(0, 0, 1).applyQuaternion(Q.fromArray(A, 3))) < 0) {
+  if (e.uproots ? along.y < 0 : along.dot(P.set(0, 0, 1).applyQuaternion(Q.fromArray(A, 3))) < 0) {
     along.negate(); Q2.multiply(FLIP); club.reversed = true;
   }
-  across.set(0, 1, 0).cross(along);
+  if (e.uproots) across.set(0, 0, 1).applyQuaternion(Q.fromArray(A, 3)).cross(along).negate(); else across.set(0, 1, 0).cross(along);
   if (across.lengthSq() < .001) return false;
   above.crossVectors(along, across.normalize());
   groundGrip.setFromRotationMatrix(basis.makeBasis(across, above, along));
@@ -106,8 +118,8 @@ function pickUp(r: Recording, b: BodyMeta, log: BodyMeta, e: SimEvent) {
 /** The wrists AND the log follow this same socket. From the ground up to
  * the knee he takes the shortest turn, then he slides to the end. */
 export function liftTimber(shaft: THREE.Matrix4) {
-  if (!club.fetching) return;
-  const into = seg(club.since, -20, -5) * (1 - seg(club.since, 1, 19));
+  if (!club.fetching && !rip.on) return;
+  const into = rip.on ? 1 - seg(club.since, 0, 9) : seg(club.since, -20, -5) * (1 - seg(club.since, 1, 19));
   if (!into) return;
   shaft.decompose(P, Q, S);
   shaft.compose(P.lerp(ground, into), Q.slerp(groundGrip, into), S);
@@ -117,13 +129,14 @@ export function clubPose(r: Recording, shaft: THREE.Matrix4, tick: number) {
   if (!club.on || !meta || !pose(r, meta.slot, tick, frameAt(r, tick), A)) return;
   shaft.decompose(P, Q, S); Q.multiply(ALONG);
   if (club.fetching) Q.multiply(Q2.copy(roll).slerp(identity, seg(club.since, 1, 34)));
+  if (rip.on) Q.multiply(Q2.copy(roll).slerp(identity, seg(rip.p, .6, .9)));
   P.addScaledVector(S.set(0, 1, 0).applyQuaternion(Q), (.5 - held()) * meta.dims[1] - club.slide);
   if (club.reversed) Q.multiply(FLIP);
   P.toArray(A); Q.toArray(A, 3);
   return { meta, pose: A };
 }
 /** Where a palm of his is on it: the right one on the outside, the left one on the other side and nearer the end. */
-export const onClub = (t: THREE.Vector3, right: boolean, pr: number, pl: number) => t.set((right ? -.8 : .8) * club.rad, 0, right ? pr : pl);
+export const onClub = (t: THREE.Vector3, right: boolean, pr: number, pl: number) => rip.on ? onRipped(t, right, pl) : t.set((right ? -.8 : .8) * club.rad, 0, right ? pr : pl);
 
 type Rows = readonly (readonly number[])[];
 const grip = (x: number, y: number, z: number, pitch: number, left: number, right = 1) => { J[GX] = x; J[GY] = y; J[GZ] = z; J[GP] = pitch; J[GW] = J[GO] = 0; J[GR] = right; J[GL] = left; J[PR] = 0; J[PL] = -.12; };
@@ -231,6 +244,7 @@ export function ringStance(pull: number) {
 export function clubs(code: number, p: number): boolean {
   if (code === ANIM.setStone) { lowerRock(p); return true; }
   if (code === ANIM.setDown) { lower(p); return true; }
+  if (code === ANIM.uproot) { if (rip.on) rises(rip.p); else shoulders(0, 0, 0); return true; }
   if (code === CLUBS.grab) { J.fill(0); stance(GRABS, p); plantFeet(); const g = rowAt(FETCH, p, G); grip(g[0], g[1], g[2], g[3], g[4], g[5]); return true; }
   if (code === CLUBS.smash) { J.fill(0); stance(SMASHES, p); const g = rowAt(SWING, p, G), far = clamp((2.35 - (1 - butt()) * club.len * K * .8) / K, .18, .42) - .4; /* a long one he keeps closer to him, so that its end is what lands */ grip(g[0], g[1], g[2] + far * seg(p, .42, .54) * (1 - seg(p, .74, .92)), g[3], g[4]); return true; }
   if (code === CLUBS.sweep) { J.fill(0); stance(SWEEPING, p); J[HW] = -.6 * J[TY]; const g = rowAt(LEVEL, p, G); grip(g[0], g[1], g[2], g[3], g[5]); J[GW] = g[4]; return true; }

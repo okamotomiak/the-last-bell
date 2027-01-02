@@ -7,12 +7,14 @@ import { UNITS } from '../src/game/view/infernal/units.ts';
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { D, RAPIER, Simulation, yard } from './people.lab.ts';
 import { ANIM, HZ } from '../src/sim/tune.ts';
-import { CLUBS, LOWER, RELEASE } from '../src/sim/clubs.ts';
+import { CLUBS, LOWER, RELEASE, UPROOTS } from '../src/sim/clubs.ts';
 import { frameAt, indexOf, newRecording, pose, POSE } from '../src/game/recording.ts';
-import { J, LA, LH, LK, OZ, RA, RH, RK, TP } from '../src/game/view/people.ts';
+import { GX, GY, GZ, J, LA, LH, LK, OZ, RA, RH, RK, TP } from '../src/game/view/people.ts';
 import { pryTimber } from '../src/game/view/breachMotion.ts';
 import { holdTimber, onTimber, timberGrip } from '../src/game/view/timberGrip.ts';
-import { beforePickup, club, clubPose, clubs, inHands, liftTimber, reachForBell, ringStance, takesClub } from '../src/game/view/clubwork.ts';
+import { rip, rises } from '../src/game/view/uproot.ts';
+import { TornEarth } from '../src/game/view/tornEarth.ts';
+import { beforePickup, club, clubPose, clubs, inHands, liftTimber, reachForBell, ringStance, ripping, takesClub } from '../src/game/view/clubwork.ts';
 import { cutsIn, roomInCut } from '../src/game/view/notch.ts';
 import { atWall, blow, strikeWith, wallStance } from '../src/game/view/wallBlow.ts';
 
@@ -81,25 +83,34 @@ function siege(kind: 'rope' | 'iron', type: Attacker = 'siegeGiant', limit = 112
   return { r, idx: indexOf(r), actor: r.bodies.find(b => b.type === type)! };
 }
 
-test('a picked-up post stays on the ground until the grip closes, including after a seek', () => {
+test('a post torn out of the ground goes on from where it stood, including after a seek', () => {
   const { r, idx, actor: giant } = siege('rope');
   const grab = r.events.find(e => e.club === 'takes' && e.id === giant.id)!;
   assert.ok(grab);
   const log = r.bodies[idx.slot.get(grab.other!)!], t = grab.tick;
-  const before = new Float32Array(POSE);
+  assert.ok(grab.uproots && idx.ripped.includes(grab));
+  const before = new Float32Array(POSE), stood = new Float32Array(POSE);
+  pose(r, log.slot, t - 120, frameAt(r, t - 120), stood);
   pose(r, log.slot, t - .1, frameAt(r, t - .1), before);
   beforePickup(r, idx, log, t - .1, before);
+  assert.ok(before[1] > stood[1] + .1, 'it has worked loose by then');
+  assert.ok(Math.hypot(before[0] - stood[0], before[2] - stood[2]) < .03, 'but it has not left its place');
   const check = () => {
-    takesClub(r, idx, giant, t - .1, CLUBS.grab);
-    assert.ok(!club.on && club.fetching);
-    takesClub(r, idx, giant, t, CLUBS.grab);
-    assert.ok(club.on && club.fetching);
+    takesClub(r, idx, giant, t - .1, ANIM.haul);
+    assert.ok(!club.on && !rip.on && timberGrip.upright);
+    assert.ok(!ripping(idx, giant, t - .1, ANIM.haul) && ripping(idx, giant, t, ANIM.haul), 'the recording of him still says he is pulling');
+    takesClub(r, idx, giant, t, ANIM.uproot);
+    assert.ok(club.on && rip.on && !club.fetching);
     const shaft = new Matrix4().makeScale(2.36, 2.36, 2.36);
     liftTimber(shaft);
     const held = clubPose(r, shaft, t)!;
     assert.equal(held.meta, log);
-    close(new Vector3().fromArray(held.pose).distanceTo(new Vector3().fromArray(before)), 0);
-    close(Math.abs(new Quaternion().fromArray(held.pose, 3).dot(new Quaternion().fromArray(before, 3))), 1);
+    assert.ok(new Vector3().fromArray(held.pose).distanceTo(new Vector3().fromArray(before)) < .01);
+    assert.ok(Math.abs(new Quaternion().fromArray(held.pose, 3).dot(new Quaternion().fromArray(before, 3))) > .9999);
+    // and all the way to his shoulder there is no jump in it
+    const was = new Vector3(); let most = 0;
+    for (let k = 0; k <= UPROOTS; k++) { takesClub(r, idx, giant, t + k, k < UPROOTS ? ANIM.uproot : ANIM.move); if (k < UPROOTS) rises(rip.p); if (k) most = Math.max(most, Math.hypot(J[GX] - was.x, J[GY] - was.y, J[GZ] - was.z)); was.set(J[GX], J[GY], J[GZ]); }
+    assert.ok(most < .08, `the grip moves ${most} in a tick`);
   };
   check();
   takesClub(r, idx, giant, t + 50, ANIM.move);
@@ -411,3 +422,18 @@ for (const kind of ['pitLord', 'hellsmith', 'chainFiend'] as const) {
     }
   });
 }
+
+test('the earth round a torn-out post is the same after a seek, and all of it lies still in the end', () => {
+  const { r, idx } = siege('rope'), e = idx.ripped[0], art = new TornEarth(), at = new Float32Array(POSE);
+  const shown = (tick: number) => {
+    art.begin(); pose(r, idx.slot.get(e.other!)!, tick, frameAt(r, tick), at); art.sees(e.other!, at);
+    let roots = 0; art.draw(r, idx, tick, false, (a, b) => { roots++; assert.ok(Number.isFinite(a.x + a.y + a.z + b.x + b.y + b.z)); });
+    const all: number[] = []; art.group.traverse(o => { const m = o as { count?: number; instanceMatrix?: { array: ArrayLike<number> } }; if (m.instanceMatrix) all.push(...Array.from(m.instanceMatrix.array).slice(0, m.count! * 16)); });
+    assert.ok(all.every(Number.isFinite)); return { all, roots };
+  };
+  const cracking = shown(e.tick - 30), burst = shown(e.tick + 12);
+  assert.equal(cracking.roots, 0); assert.ok(burst.roots > 50 && burst.all.length > cracking.all.length);
+  assert.deepEqual(shown(e.tick - 30).all, cracking.all); assert.deepEqual(shown(e.tick + 12).all, burst.all);
+  const low = shown(e.tick + 190).all; for (let i = 13; i < low.length; i += 16) assert.ok(low[i] > -.3 && low[i] < 4);
+  art.dispose();
+});

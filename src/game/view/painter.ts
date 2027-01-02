@@ -13,6 +13,7 @@ import { hung as dangling } from './wings.ts';
 import { leaves, pikeOf, takesPike } from './pikework.ts';
 import { makesRoom, standsBack, takesPost } from './sapwork.ts';
 import { HoleArt, standsIn } from './holes.ts';
+import { TornEarth } from './tornEarth.ts';
 import { hollows } from './pitfall.ts';
 import { lays } from './aslide.ts';
 import { drawnAt, fits, follows, laidAt, type Hands, takesWork, workOf } from './crewWork.ts';
@@ -94,7 +95,7 @@ import { LamePose } from './trollLame.ts';
 import { poised, takesKnife } from './knifework.ts';
 import { gripOf, hookOf, riseOf, ropeOver } from './rope.ts';
 import { threw } from './grapplePoses.ts';
-import { beforePickup, club, clubPose, inHands, takesClub } from './clubwork.ts';
+import { beforePickup, club, clubPose, inHands, ripping, takesClub } from './clubwork.ts';
 import { holdsAt } from './ropework.ts';
 import { StaffFall } from './staffFall.ts';
 import { PlateRise } from './plateRises.ts';
@@ -303,7 +304,7 @@ const LATELY = new Float32Array(POSE), HAND = new THREE.Vector3(), HOOK = new TH
 /** Roofs without their covering, and the coverings, empty until roofSkins.ts has the pictures. */
 const roofSkins = () => { const at = [1, 2, 3].flatMap(d => [...[false, true].map(slate => [`${slate ? 'slates' : 'hides'}Bare${d}`, G.roofGeo(d, slate, true)] as const), ...['hide', 'slate'].flatMap(k => ['a', 'b'].map(o => [`${k}${d}${o}`, new THREE.BufferGeometry()] as const))]); return Object.fromEntries([...at, ['rag', new THREE.BufferGeometry()] as const].map(([k, g]) => [k, new Batch(g, { cap: 8 })])) as Record<keyof Skins['skins'] | `${'hides' | 'slates'}Bare${1 | 2 | 3}` | 'rag', Batch>; };
 export class Painter {
-  group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
+  group = new THREE.Group(); engines = new EngineArt(); holes = new HoleArt(); uproots = new TornEarth(); people = new PeopleArt(); buildings = new BuildingArt(); flames: Flame[] = []; nFlames = 0; puffs: Flame[] = []; nPuffs = 0;
   private wildlife = new Wildlife(this.group); private wargs: WargDuels;
   private infernals = new InfernalHost(this.group);
   golems = new Golems(this.group);
@@ -522,7 +523,7 @@ export class Painter {
     }
   }
   private crossing = new TowerCrossing(); readonly overWall = new OverWall();
-  constructor() { this.b.ball.install(ballModel(), true); for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
+  constructor() { this.b.ball.install(ballModel(), true); for (const b of [...Object.values(this.b), ...this.bits.all]) b.bounded = true; this.wargs = new WargDuels(this.group, this.people.blood.stamp); this.engines.bolt = this.b.bolt; this.wildlife.motion.noises = this.mounts.noises = this.mounts.hooves.noises = this.dornaks.noises = this.people.noises; this.group.add(this.shards.mesh, this.crumbs.group, this.holes.group, this.uproots.group, ...[...Object.values(this.b), ...this.bits.all].map(b => b.mesh), this.engines.group, this.people.group, this.buildings.group); this.group.matrixAutoUpdate = false; }
   installKit(kit: import('./retinue.ts').Retinue) {
     fitKit(kit, 'body', this.b); const block = kit.get('body_crenel'); if (block) this.b.stone.install(block);
     this.fitted = new Set([...kit.keys()].filter(key => key.startsWith('body_')).map(key => key.slice(5)));
@@ -602,7 +603,7 @@ export class Painter {
       if (b?.fitting?.gear?.kind === 'cart' && b.fitting.gear.drop !== undefined && (alive(b,s.tick) || trackLeft(s.rec,b,s.tick)))
         this.cartTracks.push(trackFor(b.fitting,b.dims,indexOf(s.rec).mechanismAt(b,s.tick)?.mechanism?.brokenRails));
     }
-    this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
+    this.uproots.begin(); this.holes.draw(s.rec ?? null, s.tick); hollows.begin();
     this.unveil(s); this.s = s; this.over.clear(); this.facingCount = this.alight = this.nFlames = this.nPuffs = 0; for (const b of this.list) b.begin(); this.shards.fine = !this.reduced; this.shards.begin();
     if (s.blueprint !== this.mapOf) { this.mapOf = s.blueprint;
       this.equipped = new Set((s.blueprint.units ?? []).filter(u => u.equipment === u.kind).map(u => u.id));
@@ -680,7 +681,7 @@ export class Painter {
       for (const t of s.still) if (!s.hide?.has(t.meta.id)) this.body(t.meta, t.pose, 0, t.wear, 0);
       for (const t of s.ties) for (const p of t.parts) if (!s.hide?.has(p.host)) this.tie(p, null, 0);
     }
-    this.retainBrush();
+    pen.reset(); this.uproots.draw(r, this.idx, s.tick, this.reduced, this.stroke); this.retainBrush();
     if (s.flag) this.buildings.flag(s.flag);
     for (const t of s.ghosts) this.body(t.meta, t.pose, 0, t.wear, t.tone ?? 0);
     this.mounts.settle(s.rec, this.backs, (on, at, turn, w) => this.dornaks.bears(on, at, turn, w)); this.backs.clear();
@@ -742,6 +743,7 @@ export class Painter {
     if (!tone && this.s.eyes?.id === b.id && b.kind === 'unit' && !headed(b)) return; // their own body would fill the picture
     const piece = this.map.get(b.id);
     if (!tone && (piece?.tree || (piece?.sling && b.type === 'beam'))) return;
+    if (b.kind === 'log' && !tone && this.idx?.ripped.length && this.idx.ripped.some(e => e.other === b.id)) this.uproots.sees(b.id, a);
     const s = this.s, B = this.b, root = rootId(b.id), seed = seedOf(root), aux = a[8], lit = fireLevel(b.kind, aux);
     pen.reset(); pen.seed = seed; pen.wear = wear ?? (b.kind === 'unit' || b.kind === 'bell' ? 0 : 1 - a[9]); pen.fire = lit; pen.sel = s.sel && (s.sel === b.id || s.sel === root || s.picked?.has(b.id)) ? (b.kind === 'unit' ? 0.35 : 1) : 0; pen.ghost = tone === 3 ? .56 : tone >= 4 ? .18 : tone ? 0.3 : s.only && !s.only.has(root) ? 0.84 : s.lens && b.kind === 'unit' ? atLens(a, b.dims, s.lens) : 0; if (pen.ghost > 0.98) return; pen.ghost = Math.max(pen.ghost, this.fades); pen.heat = tone >= 3 ? -8 - tone : tone === 1 ? -0.75 : tone === 2 ? 0.75 : s.overlay && b.kind !== 'unit' && b.kind !== 'building' ? a[7] : 0;
     const fires = this.idx?.fires.get(root);
@@ -1459,7 +1461,7 @@ export class Painter {
     // A crew member can have a walking frame between decisions while still
     // assigned to push. Never replace a dodge, attack or fall.
     const pushing = recorded === ANIM.push || (recorded === ANIM.move && this.idx?.note(b.id, s.tick)?.state === 'push');
-    let code = pushing ? ANIM.push : recorded;
+    let code = pushing ? ANIM.push : ripping(this.idx, b, s.tick, recorded) ? ANIM.uproot : recorded;
     // From the moment a hand goes to a ladder until it is back they carry, and nobody carries one that is out of reach.
     const hold = b.slot >= 0 && s.rec && b.side !== 'home' && (code === ANIM.move || code === ANIM.carry || (code === ANIM.climb && !this.rails.holding(b.slot))) ? this.rails.hold(b.slot) : undefined;
     if (hold?.busy) code = ANIM.carry; else if (b.side !== 'home' && code === ANIM.carry && s.rec) code = ANIM.move;
@@ -1865,7 +1867,7 @@ export class Painter {
   at = new Map<string, Float32Array>();
   setStill(t: Thing[]) { this.at = new Map(t.map(x => [x.meta.id, x.pose])); }
   dispose() {
-    this.holes.dispose();
+    this.holes.dispose(); this.uproots.dispose();
     for (const mark of [this.b.allyMark,this.b.raidMark]) (mark.mesh.material as THREE.Material).dispose();
     this.wildlife.dispose(); this.wargs.dispose(); this.infernals.dispose(); this.golems.dispose(); this.dornaks.dispose(); this.mounts.dispose(); this.timber.dispose(); this.tears.dispose(); this.notches.dispose(); for (const b of this.list) b.dispose(); this.shards.dispose(); this.crumbs.dispose(); }
 }

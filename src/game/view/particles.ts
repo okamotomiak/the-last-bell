@@ -6,6 +6,7 @@ import { WICK } from './footPoses.ts';
 import { heels } from './pikework.ts';
 import { strikes } from './unhorsed.ts';
 import { clods } from './clods.ts';
+import { earthUp } from './uproot.ts';
 import { stirs as crumbles } from './holes.ts';
 import { SWIM } from '../../sim/zombear.ts';
 import { CHEST } from './dornakMotion.ts';
@@ -985,6 +986,11 @@ export class Particles {
     this.level = waterline(r.scenario);
     crumbles(r, tick, (p, s, k, what) => what === 'smoke' ? this.dust(p, s, k, 3, cSMOKE, .3, .42, .42, 1.5, 1.7) : this.dust(p, s, k, 2, cDUST, .32, .22, .4, .25, .8));
     if (!this.reduced) clods(r, tick, (p, s, k, by, vx, vz) => { this.chips(p, s, k, 20 * by, cEARTH, 2.1 * by, .032, vx, 1, vz); this.dust(p, s, k + 3, 7 * by, cDUST, .6, .55, .62 * by, .55, .9); });
+    earthUp(indexOf(r), tick, (what, p, s, k, wide) => {
+      if (what === 'crack') this.dust(p, s, k, this.reduced ? 2 : 5, cDUST, wide * 3.4, .3, .3, .2, .9);
+      else if (what === 'burst') { this.dust(p, s, k, this.reduced ? 6 : 20, cDUST, wide * 6, .6, .5, .8, 1.6); this.dust(p, s, k + 60, this.reduced ? 3 : 10, cEARTH, wide * 3, .4, .34, 1.1, 1); }
+      else if (!this.reduced && s >= 0) this.dust(p, s, k, 2, cDUST, wide, .24, .32, -.5, .9);
+    });
     this.tracks(r, tick); this.brakes(r, tick); this.paws(r, tick); heels(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 4 : 11, cDUST, .8, .34, .5, .35, .9); this.chips(p, s, k, this.reduced ? 1 : 6, cDUST, 1.6, .03); }); strikes(r, tick, (p, s, k) => { this.dust(p, s, k, this.reduced ? 5 : 18, cDUST, 1.2, .5, .55, .45, 1.2); this.chips(p, s, k, this.reduced ? 2 : 8, cEARTH, 1.6, .03); }); for (const b of r.bodies) if (b?.type === 'zombear') this.thumps(r, b, tick); else if (b?.type === 'stealthGrappler') this.alights(r, b, tick); else if (b?.type === 'vanguard' || b?.type === 'demolitionist') this.steams(r, b, tick); else if (b?.type === 'barrel') this.lit(b, r, tick); else if (b?.type === 'zombie') stirs(r, b, tick, (p, s, k, much) => { this.dust(p, s, k, this.reduced ? 3 : 8, cDUST, .45, .3 * much, .5, .3, 1); this.chips([p[0], p[1] + .04, p[2]], s, k, this.reduced ? 2 : 6, cCLOD, 1.4 * much, .032); }); else if (b?.type === 'siegeGiant') { this.sweeps(b, r, tick); this.topple(r, b, tick); }
     const ix = indexOf(r), P = this.arrows; let i = since(ix.thumps, tick - 150);
     for (; i < ix.thumps.length && ix.thumps[i].tick <= tick; i++) if (flops(r, ix.thumps[i])) this.rim(r, ix.thumps[i], tick); // before the stains of long ago, or there is nothing left to draw it with

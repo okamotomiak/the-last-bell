@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { clamp, wrap } from '../../sim/math.ts';
 import { joint } from './engines.ts';
 import { ANIM } from '../../sim/tune.ts';
+import { straddles } from './uproot.ts';
+import { timberGrip } from './timberGrip.ts';
 import { astride } from './necromancer.ts';
 import { GL, GO, GP, GR, GW, GX, GY, GZ, HP, HW, HY, J, LA, LE, LH, LK, LX, LY, LZ, OW, OX, OZ, RA, RE, RH, RK, RX, RY, RZ, TP, TR, TY, reach } from './people.ts';
 
@@ -147,4 +149,4 @@ export function heaves(gait: number, amp: number) {
 }
 
 /** How far each leg is out to its side while the giant has a stone over his head, and while the necromancer rings. */
-export const astraddle = (type: string, code: number, p: number) => type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? astride(p) : 0;
+export const astraddle = (type: string, code: number, p: number) => code === ANIM.uproot || code === ANIM.haul && timberGrip.radius && timberGrip.upright ? straddles(p, code === ANIM.uproot) : type === 'siegeGiant' && code === ANIM.roof ? .15 * seg(p, .05, .15) * (1 - seg(p, .88, 1)) : type === 'necromancer' && code === ANIM.wall ? astride(p) : 0;

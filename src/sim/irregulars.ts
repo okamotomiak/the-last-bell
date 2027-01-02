@@ -740,7 +740,7 @@ export function quarry(us: Units, u: Person): boolean {
     if (b && m.holds) { carry(us, u, b, 1, p); if (k >= Math.round(TAKES.hurl * HIT)) { const a = S.pos(b), to: V3 = [+m.tx!, +m.ty!, +m.tz!], d = Math.hypot(to[0] - a[0], to[2] - a[2]); m.sent = b.id; m.sentAt = t; unhand(us, u, ballistic(a, to, Math.max(.45, d / 12), S.T.gravity)); m.step = 'hurl'; S.emit('fired', u.id, `${label(u.id)} threw ${label(b.id)}`, a, { other: b.id }); } }
     if (k >= TAKES.hurl) { m.step = null; m.scour = t + 50; } return true;
   }
-  if (s === 'grab' && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1; if (u.mem.mows != null && u.mem.swung === t - 1 && armed(u)) return stamp(us, u);
+  if ((s === 'grab' || s === 'uproot') && grabs(us, u)) return true; const near = armed(u) ? 2.6 : 2.1; if (u.mem.mows != null && u.mem.swung === t - 1 && armed(u)) return stamp(us, u);
   if (u.side === 'raid' ? u.mem.job === 'fight' : us.foe(u, near, o => o.state !== 'retreat')) return stamp(us, u);
   if (us.foe(u, near - .1, o => o.state !== 'retreat' && !o.mem.ride)) return stamp(us, u);
   if (u.side === 'home' && !us.list.some(o => o.side === 'raid' && able(o) && far(o, u) < 26)) return false;

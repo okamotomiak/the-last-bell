@@ -20,7 +20,7 @@ import type { Engine, Lane } from './engines.ts';
 import { pounce, sweep } from './fantasy.ts';
 import { fist } from './limbs.ts';
 import { SIGHT, aimError } from './ranges.ts';
-import { armed, clubImpact, CLUBS, POUND, reach, SMASH } from './clubs.ts';
+import { armed, clubImpact, CLUBS, HEAVES, POUND, reach, SMASH, upright, uproots } from './clubs.ts';
 import { brawny, hulk, isMount } from './roster.ts';
 import { airborne } from './air.ts';
 import { large } from './morale.ts';
@@ -757,8 +757,10 @@ function pry(us: Units, u: Person, b: Body, at: V3, every: number) {
     S.emit('chop', u.id, `${label(u.id)} is pulling loose ${label(b.id)}`, at, { other: b.id, haul: true });
   }
   us.note(u, 'breach', `Pulling loose ${label(b.id)}`);
-  us.swing(u, every, ANIM.haul, () => {
-    if (haul(S, u, b, pull)) {
+  const keeps = upright(us, u, b) && !S.links.some(l => l !== pull.link && (l.a === b || l.b === b));
+  us.swing(u, keeps && pull.remaining <= pull.effort ? HEAVES : every, ANIM.haul, () => {
+    if (haul(S, u, b, pull, keeps)) {
+      if (keeps) { uproots(us, u, b); return; }
       u.mem.haulUntil = Number(u.mem.swing) + Number(u.mem.every);
       u.mem.retry = S.tick + 60; u.mem.job = 'stand';
     }
