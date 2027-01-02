@@ -71,6 +71,23 @@ function lumpMaterial(heap: boolean) {
   };
   return m;
 }
+/** The sides and the bottom of an open hole: the same soil as the heaps round it, darker the farther down. */
+export function hollowMaterial() {
+  const m = new T.MeshStandardMaterial({ roughness: 1, metalness: 0 }); m.customProgramCacheKey = () => 'earth-hollow';
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, earth); const v = 'varying vec3 hAt, hN; varying float hDown;\n';
+    s.vertexShader = v + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+vec3 hScale = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+hAt = (instanceMatrix * vec4(position, 1.)).xyz; hN = normal / hScale; hDown = max(0., -position.y) * hScale.y;`);
+    s.fragmentShader = v + s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 w = pow(abs(normalize(hN)), vec3(4.)); w /= w.x + w.y + w.z; vec3 q = hAt * .95; float chunky = smoothstep(.42, .62, texture(uN, hAt * .23).r);
+  vec3 c = mix(soilColor(q.xz, 0.), soilColor(q.xz * .8, 2.) * .62, chunky * .8) * w.y + mix(soilColor(q.zy, 0.), soilColor(q.zy, 2.) * .5, chunky) * w.x + mix(soilColor(q.xy, 0.), soilColor(q.xy, 2.) * .5, chunky) * w.z;
+  diffuseColor.rgb *= c * 1.7 * exp(-1.7 * hDown); // little of the sky is seen from down there
+}`);
+  };
+  return m;
+}
 /** A broken stone or clod about 1 in radius: a ball with flat pieces knocked off it. */
 function clod(seed: number, detail: number, cuts: number) {
   const g = new T.IcosahedronGeometry(1, detail), p = g.attributes.position as T.BufferAttribute, v = new T.Vector3(), n: T.Vector3[] = [], d: number[] = [];

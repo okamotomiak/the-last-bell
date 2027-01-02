@@ -25,6 +25,7 @@ import { readEnds } from './tears.ts';
 import { featPoints, readFeats, type FeatId, type Feats } from './feats.ts';
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
+export interface ResetLine { name: string; n: number; credits: number }
 export interface SurvivalState {
   rounds?: Quiver; ammoSpent?: number; intel?: Intel;
   army?: Army;
@@ -35,11 +36,11 @@ export interface SurvivalState {
   version: 1; difficulty: Difficulty; seed: number; wave: number; credits: number; blueprint: Blueprint;
   score: number; best: number; over: boolean; won: boolean;
   /** achievements of this siege, each with the wave that earned it */ feats?: Feats;
-  history: { wave: number; won: boolean; reason: string; t: number; earned: number; /** what the ground added. Kept with the wave, so that its amount can change */ ground?: number; lost: number; down: number; killCost?: number; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number; /** kinds of those who reached a new level, one for each. Only where there were any */ rose?: string[] }[];
+  history: { wave: number; won: boolean; reason: string; t: number; earned: number; /** what the ground added. Kept with the wave, so that its amount can change */ ground?: number; lost: number; down: number; killCost?: number; payVersion?: 2; bearsDown?: number; wrecked: number; /** defenders who fell. Older saves do not say */ fell?: number; /** kinds of those who reached a new level, one for each. Only where there were any */ rose?: string[] }[];
   // A survey alone cannot distinguish old pieces from purchases, or a broken tie from one never built.
   carried?: string[];
   pending?:ResetBill[];
-  lastReset?:{count:number;credits:number};
+  lastReset?:{count:number;credits:number;lines?:ResetLine[]};
   loose?: Fastening[];
   /** help paid for and not sent for yet */
   calls?: Partial<Record<Call, 1>>;
@@ -73,13 +74,15 @@ const PAY_SCALE = { easy: 1.45, normal: 1, hard: 0.72 };
 export const groundWage = (d: Difficulty, map?: SurvivalMap) => Math.round((groundOf(map).wage ?? 0) * PAY_SCALE[d]);
 /** More than any ground adds, for reading saves. */
 const WAGE_LIMIT = 150;
-/** Wave 1 starts at 1×. Only the holding reward compounds, through wave 20. */
-function pay(d: Difficulty, wave: number, killCost: number, wrecked: number, legacyRate?: 1 | 1.4) {
+const FRAME_BONUS = 10;
+/** Wave 1 starts at 1×. Only the holding reward compounds, through the finale.
+ * Unversioned records used a wave 20 cap or a single combined rounding. */
+function pay(d: Difficulty, wave: number, killCost: number, wrecked: number, rate: 'current' | 'previous' | 1 | 1.4 = 'current') {
   const scale = PAY_SCALE[d];
-  const base = 58 + 5 * wave, bounty = killCost / 2 + wrecked * 10;
-  // Old saves rounded the combined reward once, at either historical rate.
-  if (legacyRate !== undefined) return Math.round(legacyRate * (base + bounty) * scale);
-  const growth = 1.03 ** (Math.min(wave, 20) - 1);
+  const base = 58 + 5 * wave, kills = killCost / 2, engines = wrecked * 10;
+  if (typeof rate === 'number') return Math.round(rate * (base + kills + engines) * scale);
+  const bounty = rate === 'current' ? kills * .9 + engines * .95 : kills + engines;
+  const growth = 1.03 ** (Math.min(wave, rate === 'current' ? LAST_WAVE : 20) - 1);
   return Math.round(Math.round(1.4 * base * scale) * growth) + Math.round(1.4 * bounty * scale);
 }
 /** Read the same payout rules as save validation, including historical rounding.
@@ -87,15 +90,19 @@ function pay(d: Difficulty, wave: number, killCost: number, wrecked: number, leg
 export function waveEarnings(s: Pick<SurvivalState, 'difficulty' | 'army'>, h: SurvivalState['history'][number]) {
   if (!h.won) return undefined;
   const points = h.killCost ?? (s.army === 'zombies' ? 0 : h.down * 4);
-  const rates = h.killCost === undefined ? [undefined, 1.4, 1] as const : [undefined] as const;
+  const rates = h.payVersion === 2 ? ['current'] as const :
+    h.killCost === undefined ? ['previous', 1.4, 1] as const : ['previous'] as const;
   for (const rate of rates) {
     const total = pay(s.difficulty, h.wave, points, h.wrecked, rate);
     const ground = h.ground ?? 0, frame = h.earned - total - ground;
-    if (frame !== 0 && frame !== 20) continue;
+    if (frame !== 0 && frame !== (rate === 'current' ? FRAME_BONUS : 20)) continue;
     const held = pay(s.difficulty, h.wave, 0, 0, rate);
     const withKills = pay(s.difficulty, h.wave, points, 0, rate);
     return { held, raiders: withKills - held, engines: total - withKills, ...(ground && { ground }), frame };
   }
+}
+export function waveNet(s: Pick<SurvivalState, 'ammoSpent' | 'lastReset'>, earned: number) {
+  return earned - (s.ammoSpent ?? 0) - (s.lastReset?.credits ?? 0);
 }
 const purse = { easy: 360, normal: 280, hard: 210 };
 /** What a siege starts with. Easy and Hard keep their share of what the ground brings on Normal, but Hard has nothing to spare: with less, the first wave takes the bell. */
@@ -383,17 +390,26 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     if (e.id.startsWith('frame-') && ['split', 'release', 'burnt', 'fracture'].includes(e.type)) intact = false;
   }
   const raised = new Set(events.findLast(e => e.raised && e.tick <= tick)?.raised), rose = survey.units.filter(u => raised.has(u.id)).map(u => u.kind);
-  // Price each defeated body once, just like XP. Four points retain the old footman payout.
+  // Price each defeated body once, using the same point values as XP.
   const killCost = [...down].reduce((sum, id) => sum + defeatedCost(id), 0);
   const ground = won ? groundWage(s.difficulty, s.map) : 0;
-  const earned = won ? pay(s.difficulty, s.wave, killCost, wrecked.size) + ground + (intact ? 20 : 0) : 0;
+  const earned = won ? pay(s.difficulty, s.wave, killCost, wrecked.size) + ground + (intact ? FRAME_BONUS : 0) : 0;
   const ammoSpent=result.survey.supply?.spent ?? 0;
   let credits=s.credits-ammoSpent+earned;
   let pending=s.pending, lastReset:SurvivalState['lastReset'];
   const plan=won?captureTraps(bp):undefined;
   let lost=bp.pieces.length-survey.pieces.length;
   if(plan?.pieces.length){
-    const bills=assessTraps(plan,result.survey), total=resetTotal(bills);
+    // Keep a receipt before restoring the parts. Once restored, a replaced
+    // barrel looks just like one that survived. Pending repairs are unpaid.
+    const lines: ResetLine[] = [];
+    const bills = assessTraps(plan, result.survey, (name, credits) => {
+      if (!credits) return;
+      const line = lines.find(l => l.name === name);
+      if (line) { line.n++; line.credits += credits; }
+      else lines.push({ name, n: 1, credits });
+    });
+    const total = resetTotal(bills);
     const afford=credits>=total.credits;
     const paid=afford?bills:bills.filter(b=>!b.credits), waiting=afford?[]:bills.filter(b=>b.credits>0);
     pending=[...pending??[],...waiting];
@@ -415,12 +431,12 @@ export function applyResult(s: SurvivalState, result: WaveResult): SurvivalState
     lost=bp.pieces.length-pieces.length+bills.reduce((n,b)=>n+b.lost.length,0);
     const debit=resetTotal(paid);
     credits-=debit.credits;
-    lastReset={count:paid.length,credits:debit.credits};
+    lastReset = { count: paid.length, credits: debit.credits, ...(afford && lines.length && { lines }) };
   }
   const blueprint = { ...bp, pieces:survey.pieces,units:survey.units,fastenings:survey.fastenings,rubble:survey.rubble };
   if (won) blueprint.units = blueprint.units.map(u => ({ ...u, career:u.career ?? fresh(), held: (u.held ?? 0) + 1 }));
   const bearsDown = s.army === 'zombies' ? [...down].filter(id => id.startsWith('zombear-')).length : undefined;
-  const entry = { wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, ...(ground && { ground }), lost, down: down.size, killCost, wrecked: wrecked.size, fell: bp.units.length - survey.units.length, ...(won && rose.length && { rose }) };
+  const entry = { payVersion: 2 as const, wave: s.wave, won, reason, ...(bearsDown !== undefined && {bearsDown}), t: Math.max(0, timeOf(tick)), earned, ...(ground && { ground }), lost, down: down.size, killCost, wrecked: wrecked.size, fell: bp.units.length - survey.units.length, ...(won && rose.length && { rose }) };
   // Preserve the pre-workshop save shape when there is no invoice.
   const {pending: _previousBills, lastReset: _previousReset, ...base} = s;
   const calls = s.calls && Object.fromEntries(Object.entries(s.calls).filter(([who]) => !events.some(e => e.type === 'order' && e.other === who && e.tick <= tick)));
@@ -726,14 +742,15 @@ export function parseSurvival(raw: unknown): SurvivalState {
     // Older saves allowed 150 seconds. Later waves can now last longer than that.
     const maxTime = Math.max(150, waveDuration(i + 1));
     if (!h || h.wave !== i + 1 || h.won !== (h.wave < s.wave) || typeof h.reason !== 'string' || h.reason.length > 300 ||
-        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, maxDown * maxBodyCost, ENGINE_LIMIT) + WAGE_LIMIT + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)) || (h.ground !== undefined && (!h.won || !whole(h.ground, WAGE_LIMIT))))
+        !finite(h.t, maxTime) || !whole(h.earned, pay(s.difficulty, h.wave, maxDown * maxBodyCost, ENGINE_LIMIT, 'previous') + WAGE_LIMIT + 20) || !whole(h.lost, 1200) || !whole(h.down, maxDown) || !whole(h.wrecked, ENGINE_LIMIT) || (h.fell !== undefined && !whole(h.fell, 1200)) || (h.ground !== undefined && (!h.won || !whole(h.ground, WAGE_LIMIT))))
       throw new Error('Invalid result for wave ' + (i + 1) + '.');
+    if (h.payVersion !== undefined && (h.payVersion !== 2 || h.killCost === undefined)) throw new Error('Invalid wave pay version.');
     // Records written before weighted bounties paid a flat rate, with no horde bounty.
     if (h.killCost !== undefined && (!whole(h.killCost, h.down * maxBodyCost) || h.killCost < h.down ||
         (s.army === 'zombies' && h.killCost !== (h.down - (h.bearsDown ?? 0)) * TROOP_COST.zombie + (h.bearsDown ?? 0) * TROOP_COST.zombear)))
       throw new Error('Invalid defeated troop cost.');
     if (h.won ? !waveEarnings(s, h) : h.earned !== 0) throw new Error('Invalid wave earnings.');
-    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, ...(h.ground && { ground: h.ground }), lost: h.lost, down: h.down, ...(h.killCost !== undefined && {killCost: h.killCost}), ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
+    return { wave: h.wave, won: h.won, reason: h.reason, t: h.t, earned: h.earned, ...(h.ground && { ground: h.ground }), lost: h.lost, down: h.down, ...(h.payVersion !== undefined && {payVersion: h.payVersion}), ...(h.killCost !== undefined && {killCost: h.killCost}), ...(h.bearsDown !== undefined && {bearsDown:h.bearsDown}), wrecked: h.wrecked, ...(h.fell === undefined ? {} : { fell: h.fell }), ...(Array.isArray(h.rose) && { rose: h.rose.filter(k => typeof k === 'string' && Object.hasOwn(DRILLS, k)).slice(0, 1200) }) };
   });
   const map = readMap(s.map), bp = s.blueprint, loose = s.loose === undefined ? [] : s.loose;
   if (!bp || bp.version !== 2 || bp.seed !== s.seed || bp.scenario !== 'survival' || bp.scenarioVersion !== 1 ||
@@ -766,7 +783,14 @@ export function parseSurvival(raw: unknown): SurvivalState {
   if (!Array.isArray(carried) || carried.length > pieces.size || new Set(carried).size !== carried.length || carried.some(id => !pieces.has(id)))
     throw new Error('Invalid list of surviving pieces.');
   const pending=readBills(s.pending,blueprint),reset=s.lastReset;
-  const lastReset=reset&&whole(reset.count,1200)&&finite(reset.credits)?{count:reset.count,credits:reset.credits}:undefined;
+  // Older saves only have the total. Never use receipt data to charge again.
+  const lastReset: SurvivalState['lastReset'] = reset && whole(reset.count,1200) && finite(reset.credits)
+    ? { count: reset.count, credits: reset.credits } : undefined;
+  const lines = reset?.lines;
+  if (lastReset && Array.isArray(lines) && lines.length <= 256 &&
+      lines.every(l => l && typeof l.name === 'string' && l.name.length <= 80 && whole(l.n) && l.n > 0 && finite(l.credits)) &&
+      lines.reduce((sum, l) => sum + l.credits, 0) === lastReset.credits)
+    lastReset.lines = lines.map(({ name, n, credits }) => ({ name, n, credits }));
   const r = s.rival, rival: Rival | undefined = r && whole(r.n, 1e5) && r.n ? { n: r.n, ...((r.side === 'left' || r.side === 'right') && { side: r.side }), ...(typeof r.by === 'string' && /^(arrows|blades|traps|walls)$/.test(r.by) && { by: r.by }) } : undefined;
   const scouted = readCastle(s.scouted);
   const feats = readFeats(s.feats, history.length);

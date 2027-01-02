@@ -120,7 +120,7 @@ test('the first wave gets around a front wall until the player closes the side p
     r.sim.free();
     assert.equal(next.over, !closed);
     assert.equal(next.wave, closed ? 2 : 1);
-    assert.equal(next.credits, closed ? 190 + Math.round(1.4 * (58 + 5 + next.history[0].down * 2)) : 190);
+    assert.equal(next.credits, closed ? 170 + 88 + 10 + Math.round(1.4 * next.history[0].down * 2 * .9) : 190);
     assert.equal(next.history[0].won, closed);
   }
 });
@@ -189,9 +189,9 @@ test('a real survey carries wounds, wear and broken ties through saving, repairs
 const event = (type: SimEvent['type'], id: string, t = 1): SimEvent => ({ type, id, tick: tickOf(t), observed: '', pos: [0, 0, 0], contacts: [] });
 
 test('Survival keeps every fifth-wave increase and scales the total by difficulty', () => {
-  for (const [wave, budget] of [[4,150], [5,240], [6,260], [9,382], [10,498], [11,511],
-    [15,683], [19,735], [20,908], [21,921], [25,1173], [30,1478], [100,9948]]) {
-    assert.equal(waveBudget(wave, 'normal', false), budget);
+  for (const [wave, budget] of [[4,150], [5,250.8], [6,270.8], [9,392.8], [10,530.4], [11,543.4],
+    [15,747.8], [19,799.8], [20,1016], [21,1029], [25,1335], [30,1704.8], [100,12216]]) {
+    assert.equal(waveBudget(wave, 'normal', false), Math.round(budget));
     assert.equal(waveBudget(wave, 'easy', false), Math.round(budget * .75));
     assert.equal(waveBudget(wave, 'hard', false), Math.round(budget * 1.28));
   }
@@ -199,18 +199,22 @@ test('Survival keeps every fifth-wave increase and scales the total by difficult
   assert.equal(waveBudget(6, 'normal', true), 80);
 });
 
-test('only the holding reward compounds through wave 20, and old and new earnings can coexist', () => {
-  const bases = new Map([[1,88], [2,98], [5,131], [10,197], [15,281], [19,364], [20,388], [21,400], [30,510]]);
+test('only the holding reward compounds through wave 15, and old and new earnings can coexist', () => {
+  const bases = new Map([[1,88], [2,98], [5,131], [10,197], [15,281], [19,324], [20,334], [21,345], [30,440]]);
   const bonuses = [event('down','footman-1'), event('down','footman-2'), event('wrecked','catapult-1')];
   let s = start;
   for (let wave = 1; wave <= 30; wave++) {
     const base = bases.get(wave);
     if (base !== undefined) {
-      assert.equal(clear(s).history.at(-1)!.earned, base + 20);
-      if (wave >= 2) assert.equal(clear(s, bonuses).history.at(-1)!.earned, base + 20 + 20);
+      assert.equal(clear(s).history.at(-1)!.earned, base + 10);
+      if (wave >= 2) assert.equal(clear(s, bonuses).history.at(-1)!.earned, base + 10 + 18);
     }
     s = clear(s);
   }
+  delete s.history[19].payVersion;
+  s.history[19].earned = 408;
+  assert.deepEqual(waveEarnings(s, s.history[19]), {held:388, raiders:0, engines:0, frame:20});
+  delete s.history[9].payVersion;
   delete s.history[9].killCost;
   s.history[9].earned = Math.round(1.4 * (58 + 5 * 10)) + 20;
   assert.deepEqual(parseSurvival(JSON.stringify(s)).history, s.history);
@@ -218,14 +222,25 @@ test('only the holding reward compounds through wave 20, and old and new earning
   assert.throws(() => parseSurvival(s), /Invalid wave earnings/);
 });
 
+test('the Normal finale pays actual bounties and keeps the old recap for the same clear', () => {
+  const s = { ...start, wave: 15 };
+  const kills = Array.from({length: 148}, (_, i) => event('down', 'footman-' + i));
+  const wrecks = Array.from({length: 5}, (_, i) => event('wrecked', 'tower-' + i));
+  const h = clear(s, [...kills, ...wrecks]).history.at(-1)!;
+  assert.equal(h.earned, 730);
+  assert.deepEqual(waveEarnings(s, h), {held: 281, raiders: 373, engines: 66, frame: 10});
+  assert.deepEqual(waveEarnings(s, {...h, payVersion: undefined, earned: 785}),
+    {held: 281, raiders: 414, engines: 70, frame: 20});
+});
+
 test('earnings count raiders and enemy engines once, the finale allows endless play, and a loss ends it', () => {
   let s = clear(start);
-  assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 20);
+  assert.equal(s.credits, 280 + Math.round(1.4 * (58 + 5)) + 10);
   const built: SurvivalState = { ...s,blueprint:{ ...s.blueprint, pieces: [{ ...post(1, 0), kind: 'mangonel', id: 'mangonel-1', y: 0.45 }] } }; // existing engine from a pre-unlock save
   s = clear(built, [event('wrecked', 'mangonel-1'), event('wrecked', 'catapult-1'), event('down', 'guard-1'),
     event('down', 'crew-1'), event('down', 'footman-1'), event('down', 'footman-1'), event('down', 'footman-2', 76),
     event('release', 'frame-beam-1')]);
-  assert.equal(s.history[1].earned, 98 + 18); // wave 2 holding reward, crew and footman and one enemy engine
+  assert.equal(s.history[1].earned, 98 + 17); // wave 2 holding reward, crew and footman and one enemy engine
   assert.equal(s.score, 200 + 10 + 40);
   for (let n = 3; n <= 15; n++) {
     assert.equal(s.won, false);
@@ -407,15 +422,17 @@ test('Survival saves a whole horde of kills with cost-based pay and still reads 
   assert.equal(next.history[39].down,total);
   assert.equal(next.history[39].bearsDown,5);
   const unpaid = clear(s);
-  assert.equal(next.credits - unpaid.credits, Math.round(.72 * 1.4 * ((total - 5) * 3 + 5 * 15) / 2));
+  assert.equal(next.credits - unpaid.credits, Math.round(.72 * 1.4 * ((total - 5) * 3 + 5 * 15) * .9 / 2));
   const older = structuredClone(next);
+  delete older.history[39].payVersion;
   delete older.history[39].killCost;
-  older.history[39].earned = unpaid.history[39].earned;
+  older.history[39].earned = Math.round(Math.round(1.4 * 258 * .72) * 1.03 ** 19) + 20;
   delete older.history[39].bearsDown;
   older.history[39].down = 427;
   assert.equal(parseSurvival(older).history[39].down,427);
+  delete next.history[39].payVersion;
   delete next.history[39].killCost;
-  next.history[39].earned = unpaid.history[39].earned;
+  next.history[39].earned = Math.round(Math.round(1.4 * 258 * .72) * 1.03 ** 19) + 20;
   // Saves from before fewer of the dead came may hold as many as the points once bought, and no more.
   next.history[39].down = most; parseSurvival(next);
   next.history[39].down = most + 1;
@@ -493,7 +510,7 @@ test('Survival pays XP body costs once per kill, rounding the combined wave boun
     const next = clear(s, kills.map(id => event('down', id)));
     const points = 40 + 6 + 1 + 32 + 6 + 24 + 4;
     assert.equal(next.history[0].killCost, points);
-    assert.equal(next.credits - clear(s).credits, Math.round(points / 2 * 1.4 * scale));
+    assert.equal(next.credits - clear(s).credits, Math.round(points / 2 * .9 * 1.4 * scale));
     assert.deepEqual(parseSurvival(next).history, next.history);
     next.history[0].killCost = 400;
     assert.throws(() => parseSurvival(next), /Invalid defeated troop cost/);
@@ -502,18 +519,20 @@ test('Survival pays XP body costs once per kill, rounding the combined wave boun
 
 test('flat-rate kill records still load alongside new cost-based records', () => {
   const old = clear(start, [event('down','footman-1')]);
+  delete old.history[0].payVersion;
+  old.history[0].earned = 111;
   delete old.history[0].killCost;
   const mixed = clear(old, [event('down','golem-1')]);
-  assert.equal(mixed.credits - clear(old).credits, 28);
+  assert.equal(mixed.credits - clear(old).credits, 25);
   assert.deepEqual(parseSurvival(mixed).history, mixed.history);
 });
 
 test('wave recap explains the full credit gain, with historical and combined rounding', () => {
   const h = clear(start, Array.from({length: 10}, (_, i) => event('down', 'footman-' + i))).history[0];
-  assert.equal(h.earned, 136);
-  assert.deepEqual(waveEarnings(start, h), { held: 88, raiders: 28, engines: 0, frame: 20 });
+  assert.equal(h.earned, 123);
+  assert.deepEqual(waveEarnings(start, h), { held: 88, raiders: 25, engines: 0, frame: 10 });
   assert.equal(waveEarnings(start, {...h, won: false, earned: 0}), undefined);
-  assert.deepEqual(waveEarnings(start, {...h, killCost: undefined, earned: 83}), { held: 63, raiders: 20, engines: 0, frame: 0 });
+  assert.deepEqual(waveEarnings(start, {...h, payVersion: undefined, killCost: undefined, earned: 83}), { held: 63, raiders: 20, engines: 0, frame: 0 });
   for (const d of ['easy','normal','hard'] as const) {
     const s = newSurvival(d, 17);
     const entry = clear(s, [event('down','golem-1'), event('wrecked','ram-1'), event('release','frame-beam-1')]).history[0];

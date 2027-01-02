@@ -219,7 +219,7 @@ export class Simulation {
   }
   /** The ground, and holes in it where there is water. */
   private cut(moats: readonly Rect[]) {
-    const y = this.s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, slab = (c: V3, h: V3, wet = false) => this.earth(this.R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(this.grip(0.8)).setCollisionGroups(moats.length && !wet ? BANK : 0xffffffff));
+    const y = this.s.yard, cx = (y.x0 + y.x1) / 2, cz = (y.z0 + y.z1) / 2, hx = (y.x1 - y.x0) / 2, hz = (y.z1 - y.z0) / 2, slab = (c: V3, h: V3, wet = false) => this.earth(this.R.ColliderDesc.cuboid(...h).setTranslation(...c).setFriction(this.grip(0.8)).setCollisionGroups((moats.length && !wet ? BANK : 0xffffffff) - 0x4000 /* see UNDER in sapping.ts */));
     if (!moats.length) return [slab([cx, -0.5, cz + 10], [hx + 12, 0.5, hz + 22])];
     // cut the slab at every moat edge and leave out the cells inside one
     const out: RAPIER.Collider[] = [], lines = (a: number[]) => [...new Set(a)].sort((p, q) => p - q), xs = lines([y.x0 - 12, y.x1 + 12, ...moats.flatMap(m => [m.x0, m.x1])]), zs = lines([y.z0 - 12, y.z1 + 32, ...moats.flatMap(m => [m.z0, m.z1])]), dug = moats.some(m => 'id' in m);
