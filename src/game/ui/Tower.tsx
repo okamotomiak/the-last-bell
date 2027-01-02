@@ -22,6 +22,9 @@ import { MODE } from './Title.tsx';
 
 /** The room last gone into, so coming back starts at its window. */
 let from: Room | null = null;
+/** The animation room is a tool for whoever makes the game: its button shows on a copy that runs on their own machine, and elsewhere only the keys open it. */
+const OWN = typeof location !== 'undefined' && ['localhost', '127.0.0.1'].includes(location.hostname), animations = () => { location.search = '?animations'; };
+
 export function Tower() {
   const { sid, played, open, set, journey } = usePick('sid', 'played', 'open', 'set', 'journey'), wins = defenses(journey), all = story.length, mode = modeOf(sid);
   const canvas = useRef<HTMLCanvasElement>(null), view = useRef<TowerView | null>(null), signs = useRef(new Map<Room, HTMLButtonElement>()), [stands, setStands] = useState(false), [leaving, setLeaving] = useState(false), [note, setNote] = useState(''), dragged = useRef(false);
@@ -65,6 +68,7 @@ export function Tower() {
   };
   const up = (e: PointerEvent<HTMLElement>) => { toy()?.release(); e.currentTarget.dataset.hand = ''; };
   const step = (e: KeyboardEvent) => {
+    if (e.shiftKey && e.altKey && e.code === 'KeyA') return animations();
     if (e.key.toLowerCase() === 'b' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) return toy()?.ring();
     const way = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key], i = rooms.findIndex(([r]) => signs.current.get(r) === document.activeElement);
     if (way && i >= 0) { e.preventDefault(); signs.current.get(rooms[(i + way + rooms.length) % rooms.length][0])?.focus(); }
@@ -78,7 +82,7 @@ export function Tower() {
         {rooms.map(([r, name, text, go]) => <button type="button" key={r} className="sign" data-room={r} autoFocus={r === 'campaign'} ref={el => { if (el) signs.current.set(r, el); else signs.current.delete(r); }}
           onPointerEnter={() => view.current?.hover(r)} onPointerLeave={() => view.current?.hover(null)} onFocus={() => view.current?.hover(r)} onBlur={() => view.current?.hover(null)} onClick={() => enter(r, go)}><b>{name}</b><small>{text}</small></button>)}
       </nav>
-      <div className="tower-links"><B n="people" className="who" label={`Player: ${who}. Change player`} text={who || 'Player'} go={() => set({ dialog: 'players' })} /><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="book" label="Field guide" text="Field guide" go={() => openGuide()} /></div>
+      <div className="tower-links"><B n="people" className="who" label={`Player: ${who}. Change player`} text={who || 'Player'} go={() => set({ dialog: 'players' })} /><B n="gear" label="Settings" text="Settings" go={() => set({ dialog: 'settings' })} /><B n="scroll" label="How to play" text="How to play" go={() => set({ dialog: 'help' })} /><B n="book" label="Field guide" text="Field guide" go={() => openGuide()} />{OWN && <B n="eye" label="Animations: every unit, move by move" text="Animations" go={animations} />}</div>
     </div>
   );
 }
