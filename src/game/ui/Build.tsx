@@ -1,5 +1,6 @@
 'use client';
 import { YardCopy } from '../trapPlans.ts';
+import { PlateLoad } from './DesignTools.tsx';
 import { ArchControls } from './ArchControls.tsx';
 import { animal, weightOfGear, triggers, type Gear } from '../../sim/fittings.ts';
 import { dropTitle, dropHint } from '../deadfalls.ts';
@@ -24,7 +25,7 @@ import { LESSONS, lessonKey } from '../campaign/lessons.ts';
 import { chosen, grouped } from '../groups.ts';
 import { MANY } from '../squad.ts';
 import { handles } from '../triggers.ts';
-import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, removePiece, reroof, floorOf, spanFor, standing, stoneCrenels, type Tool } from '../editing.ts';
+import { attached, isPieceTool, isPlacing, isUnitTool, listPrice, movePiece, removePiece, reroof, setPlateLoad, floorOf, spanFor, standing, stoneCrenels, type Tool } from '../editing.ts';
 import { refit, restep } from '../stairs.ts';
 import { weight } from '../guide/entries.ts';
 import { FIGHTERS, isRaiderKind } from '../../sim/roster.ts';
@@ -294,6 +295,7 @@ function Crowd({ ids }: { ids: string[] }) {
 }
 export function Inspector() {
   const squad = useGame(g => g.squad), tuning = useTune(t => t.on);
+  const canEditLoad = useGame(g => g.phase === 'build' && !g.locked && g.sid !== 'long');
   const { sel, bp, sv, sid, edit, mend, heal, set, tool } = usePick('sel', 'bp', 'sv', 'sid', 'edit', 'mend', 'heal', 'set', 'tool'), s = useScenario(); if (!sel || tool !== 'select') return null;
   const p = bp.pieces.find(x => x.id === sel), u = bp.units.find(x => x.id === sel), r = bp.rubble.find(x => x.id === sel), live = modeOf(sid) === 'survival', kind = p?.kind ?? u?.kind; if (r) return <aside className="panel inspect vellum" aria-label="Selected"><header><Icon n="broken" /><b>Rubble</b><B n="close" label="Close" go={() => set({ sel: null })} /></header><p className="dim">What is left of a {SPEC[r.from].name.toLowerCase()}. It blocks building.</p>{live && <button type="button" className="btn" onClick={remove}>Clear for {salvageValue(r) < 1 ? "under 1" : Math.round(salvageValue(r))} credits</button>}</aside>;
   if (u && squad.length > 1 && squad.includes(u.id)) return <Crowd ids={chosen({ sel, squad, bp })} />;
@@ -316,10 +318,12 @@ export function Inspector() {
     <aside className="panel inspect vellum" aria-label="Selected">
       <header>{pic ? <img className="pic" src={pic} alt="" width={44} height={44} draggable={false} /> : <Icon n={kind} />}<b className={name ? 'folk-name' : undefined}>{name ? <>{name}<small>{label(sel)}</small></> : pieceLabel(sel,p)}</b>{!p?.fixed && <span className="num">{p ? pieceCost(p) : toolCost(kind)}</span>}<B n="close" label="Close" go={() => set({ sel: null })} /></header>
       {p?.designName && <small>{p.designName}{p.inactive ? ' · Awaiting restoration' : ''}</small>}
+      {canEditLoad && p && !p.fixed && !p.inactive && fitting?.kind === 'plate' &&
+        <PlateLoad key={p.id} value={fitting.threshold!} change={kg => edit(setPlateLoad(p.id, kg))} />}
       {p && !p.fixed && <Together all={all} />}
       {many && tools}
       <p className="dim">{fitting ? hardwareHint(fitting) : p?.kind === 'beam' && p.cut ? (p.sawn ? 'Rectangular beam. Rests on a flat face.' : 'Round log. Rolls on a slope.') : p?.round ? 'Dressed to a ball. Rolls on a slope, and mortar will not hold it.' : p?.tree ? linked ? 'Two ropes carry the load. Removing this tree also removes the load.' : 'A rooted anchor. Choose Fasten, then Draw ropes to tie a line or add a pulley.' : p?.cargo ? 'Loose boulder. Select the deck to adjust the release.' : p?.sling?.deadfall ? dropHint(p.sling.deadfall) : p?.sling ? 'The release frees the load to swing. Both supporting ropes stay attached.' : p?.mounted ? 'Wall rack. Select it in battle and choose Release. Leave a path to the cord behind the wall.' : p?.kind === 'post' ? sizeOf(p)[1] + ' m post. ' + a.line : a.line}</p>
-      {p && !p.tree && !isTrap(p.kind) && <p className="figures">Weight <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
+      {p && !p.tree && !isTrap(p.kind) && <p className="figures">{fitting?.kind === 'plate' ? 'Plate weight' : 'Weight'} <b>{Math.round(fitting ? weightOfGear(p) : p.cargo ? 4/3*Math.PI*.27**3*2100 : p.sling && p.kind==='beam' ? Math.PI*.31**2*3.2*600 : weight(p.kind)*riseShare(p))} kg</b></p>}
       {p?.cut && !fitting && <p className="figures">Size <b>{sizeOf(p).map(v => +v.toFixed(3)).join(' × ')} m</b></p>}
       {p?.kind === 'roof' && <p className="figures">Size <b>{spanOf(p).join(' × ')} m</b></p>}
       {p?.kind === 'stairs' && !p.cut && !p.fixed && <StairSize p={p} />}

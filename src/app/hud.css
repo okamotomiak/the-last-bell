@@ -50,6 +50,21 @@
 }
 /* The selected piece as a parchment card. */
 .inspect.vellum header .pic { width: 44px; height: 44px; object-fit: contain; flex: none; background: #cdbb95; border: 1px solid var(--brass); }
+.inspect .bench-nudge {
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center;
+  gap: 6px; padding-block: 6px; border-block: 1px solid #74481855;
+}
+.inspect .bench-nudge label { font-weight: 700; }
+.inspect .bench-nudge .btn { min-width: var(--tap); padding-inline: 4px; }
+.inspect .bench-nudge input {
+  width: 100%; min-width: 0; min-height: var(--tap); border-radius: 3px;
+  text-align: center; font-weight: 700; appearance: textfield;
+}
+.inspect .bench-nudge input::-webkit-inner-spin-button { appearance: none; }
+@media (max-width: 1100px), (max-height: 700px), (pointer: coarse) {
+  .inspect .bench-nudge { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .inspect .bench-nudge label { grid-column: 1 / -1; }
+}
 .inspect.vellum .figures { font-size: 0.9rem; color: var(--ink-soft); }
 .inspect.vellum .joints, .inspect.vellum .stands { color: var(--ink); }
 .panel.vellum header b, .panel.vellum header b small, .panel.vellum .pad > span, .panel.vellum .num { color: var(--ink); }
