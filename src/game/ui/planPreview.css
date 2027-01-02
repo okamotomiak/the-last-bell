@@ -1,0 +1,20 @@
+button.plan-preview {
+  flex: none;
+  width: clamp(78px, 16vw, 114px);
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #79532a;
+  border-radius: 6px;
+  background: radial-gradient(ellipse, #557074, #233439);
+  box-shadow: 0 1px 0 #fff3c6;
+  cursor: zoom-in;
+}
+.plan-preview canvas { display: block; width: 100%; height: auto; }
+.plan-preview:hover, .plan-preview:focus-visible { border-color: #cb7815; }
+.plan-shelf li:has(.plan-preview), .bench-file:has(.plan-preview) { flex-wrap: wrap; gap: 8px; }
+button.plan-preview[aria-expanded="true"] { width: 100%; cursor: zoom-out; }
+.plan-preview[aria-expanded="true"] canvas { max-width: 480px; margin: auto; }
+@media (max-width: 540px) {
+  .bench-file:has(.plan-preview) > div { flex-basis: calc(100% - 100px); }
+  .plan-shelf li:has(.plan-preview) > div { min-width: 84px; }
+}
