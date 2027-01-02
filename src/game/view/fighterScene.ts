@@ -8,9 +8,9 @@ import { tipped } from '../../sim/horde.ts';
 import { qo } from '../../sim/math.ts';
 import { zombieScene } from './zombieScene.ts';
 
-const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'crossbow', 'vanguard', 'demolitionist', 'mountainMage']);
+const HOME = new Set(['archer', 'longbow', 'knight', 'guard', 'mason', 'pikeman', 'griffinKnight', 'villager', 'crossbow', 'vanguard', 'demolitionist', 'mountainMage']);
 /** How long one act lasts, in ticks. */
-const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165 };
+const EVERY: Record<string, number> = { troll: 92, torch: 80, archer: 150, longbow: 190, bowman: 165, orcbow: 165 };
 
 /** Beasts and giants, as somebody to fight with: how long a blow of theirs lasts, in ticks, and how near they stand to whoever strikes them and to whoever they strike. */
 const BIG: Record<string, [number, number, number]> = { warg: [49, .95, .95], dog: [43, .95, .95], zombear: [62, 1.3, 1.4], troll: [103, 1.12, 1.6], siegeGiant: [92, 1.05, 1.5], golem: [92, 1.13, 1.6] };
@@ -23,7 +23,7 @@ export function fighterScene(g: Show, only: string) {
   only.split(',').forEach((one, n) => fighter(g, one, only.includes(',') ? (n % 3 - 1) * APART : 0, Math.floor(n / 3) * APART)); return g;
 }
 function fighter(g: Show, only: string, x0: number, z0: number) {
-  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'longbow';
+  const [who, what = 'stand', other, two] = only.split('-'), pet = who === 'dog' || who === 'bear', type = (pet ? 'warg' : who) as RaiderType | UnitKind, side = HOME.has(who) ? 'home' : 'raid', { r, hh } = pet ? who === 'dog' ? { r: .25, hh: .25 } : { r: .5, hh: .2 } : bodyShape(type), y = r + hh, bow = who === 'archer' || who === 'bowman' || who === 'orcbow' || who === 'longbow';
   const put = (x: number, yaw: number, f?: Anim) => g.body('unit', type, side, [r, hh, r], [x0 + x, y, z0], yaw, f, pet ? { animal: who } : {});
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
