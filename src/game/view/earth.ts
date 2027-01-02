@@ -44,7 +44,7 @@ vec3 eTilt = vec3(0.);
     c *= 1.75 * (.55 + .45 * smoothstep(.0, .35, eLow));
   #else
     // every face is flat, so it takes the picture from the side it looks to
-    vec3 q = eP * min(1.5, .055 / eSize) + eRock * 37.; vec2 uv = a.y > max(a.x, a.z) ? q.xz : a.x > a.z ? q.zy : q.xy;
+    vec3 q = eP * min(1.5, .1 / eSize) + eRock * 37.; vec2 uv = a.y > max(a.x, a.z) ? q.xz : a.x > a.z ? q.zy : q.xy;
     float rock = step(.35, fract(eRock * 7.13)); vec2 u;
     if (rock > .5) { c = mix(vec3(.21, .148, .096), soilColor(uv, 1.) * .8, .6); u = soilLean(soilRelief(uv, 1.)) * .3; }
     else { c = mix(vec3(.1, .066, .043), soilColor(uv * .8, 0.) * 2., .6); u = soilLean(soilRelief(uv * .8, 0.)) * .5; }
@@ -106,6 +106,63 @@ export class Clods {
   heap(x: number, y: number, z: number, w: number, h: number, key: number) { this.add(5, x, y, z, w, h, key, 0); }
   end() { for (const { mesh, rock, n } of this.kinds) { mesh.count = n; mesh.visible = n > 0; if (n && !asked) void loadEarth(); if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = rock.needsUpdate = true; } }
   dispose() { for (const { mesh } of this.kinds) { mesh.geometry.dispose(); (mesh.material as T.Material).dispose(); mesh.dispose(); } }
+}
+
+// ---- turf that tore, and the sides of a shaft ----
+/** The same under other names, for materials that bring soil and noise of their own (field.ts). */
+const DUG_HEAD = HEAD.replace('uniform highp sampler3D uN; ', '').replace(/\bsoil(Color|Relief|Lean)\b/g, 'dug$1');
+/** Teaches a material of the ground to show dug earth where aTorn says so: 0 is whole turf, 1 bare earth, 3 a gap one sees no bottom of. The line between them is ragged. */
+export function torn<M extends T.MeshStandardMaterial>(m: M) {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey(); m.customProgramCacheKey = () => key + '-torn';
+  m.onBeforeCompile = (s, gl) => {
+    before.call(m, s, gl); const { uN: _, ...mine } = earth; Object.assign(s.uniforms, mine);
+    s.vertexShader = 'attribute float aTorn; varying float eBare; varying vec3 eSpot;\n' + s.vertexShader.replace('#include <project_vertex>', 'eBare = aTorn; eSpot = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;\n#include <project_vertex>');
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `varying float eBare; varying vec3 eSpot; float eTorn = 0.;\n#define BARE_SOIL eTorn\n${DUG_HEAD}\nvoid main() {`).replace('#include <lights_physical_fragment>', /* glsl */ `
+    if (eBare > -.5) {
+      vec3 w = pow(abs(inverseTransformDirection(normal, viewMatrix)), vec3(6.)); w /= w.x + w.y + w.z; vec3 q = eSpot * .95;
+      float wide = texture(uN, eSpot * .31).r - .5, fine = texture(uN, eSpot * 1.3).r - .5, chunky = smoothstep(.45, .62, texture(uN, eSpot * .23 + .4).r);
+      vec3 relief = mix(dugRelief(q.xz, 0.), dugRelief(q.xz * .8, 2.), chunky); float open = eBare + 1.5 * wide + .5 * fine + .22 * (relief.b - .5);
+      eTorn = smoothstep(.40, .47, open);
+      // thin cracks run through the turf before it parts
+      float vein = abs(texture(uN, eSpot * .52 + .7).r - .5), crack = (1. - smoothstep(.004, .022, vein)) * smoothstep(.1, .3, open) * (1. - eTorn);
+      vec3 c = mix(dugColor(q.xz, 0.) * 1.5, dugColor(q.xz * .8, 2.) * .8, chunky * .8) * w.y + dugColor(q.zy, 0.) * 1.5 * w.x + dugColor(q.xy, 0.) * 1.5 * w.z;
+      c *= mix(.42, 1., smoothstep(.43, .66, open)) * mix(1., .12, smoothstep(1.9, 2.6, eBare)) * (1. - .28 * uWet); // in the shade of the torn edge
+      vec2 u = dugLean(relief) * w.y; vec3 rough = normalize(normal + (viewMatrix * vec4(u.x, 0., u.y, 0.)).xyz * 1.1);
+      if (earthSnow > .5) c = mix(c, vec3(.78, .85, .92), .8 * smoothstep(.62, .72, w.y * .6 + fine * .8));
+      diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * smoothstep(.25, .42, open) - .55 * crack), c, eTorn);
+      normal = normalize(mix(normal, rough, eTorn)); roughnessFactor = mix(roughnessFactor, mix(1., .62, uWet), eTorn);
+    }
+    #include <lights_physical_fragment>`);
+  };
+  return m;
+}
+/** A shaft 1 in radius and 1 deep, seen from inside, cut with a pick: no stretch of it is smooth. */
+function shaftGeo() {
+  const N = 30, L = [0, .03, .08, .16, .26, .38, .52, .68, .84, 1], pos: number[] = [], tri: number[] = [];
+  for (const [i, y] of L.entries()) for (let j = 0; j < N; j++) { const a = j / N * 2 * Math.PI; const bite = .09 * (hash(j % N + i * 40, 57) - .5) + .05 * Math.sin(a * 3 + i) ; const r = (i ? 1.1 - .2 * Math.min(1, y * 3) ** .6 - .06 * y : 1.17) + (i ? bite : 0); pos.push(Math.sin(a) * r, -y, Math.cos(a) * r); }
+  for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j < N; j++) { const k = (j + 1) % N, a = i * N + j, b = i * N + k, c = a + N, d = b + N; tri.push(a, b, c, b, d, c); }
+  const low = (L.length - 1) * N, mid = pos.length / 3; pos.push(0, -1, 0); for (let j = 0; j < N; j++) tri.push(mid, low + j, low + (j + 1) % N);
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(tri); g.computeVertexNormals(); return g;
+}
+/** The sides of open holes: dark topsoil under the turf, paler ground with stones in it below, and less and less light. */
+export function shafts(cap: number) {
+  const m = new T.MeshStandardMaterial({ roughness: 1, metalness: 0, side: T.DoubleSide }); m.customProgramCacheKey = () => 'earth-shaft';
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, earth); const v = 'varying vec3 eAt, eRound; varying float eDeep;\n';
+    s.vertexShader = v + s.vertexShader.replace('#include <project_vertex>', 'eRound = position; eAt = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz; eDeep = -position.y * length(instanceMatrix[1].xyz);\n#include <project_vertex>');
+    s.fragmentShader = v + s.fragmentShader.replace('#include <common>', '#include <common>\n' + HEAD).replace('#include <normal_fragment_maps>', /* glsl */ `
+    {
+      vec3 n = abs(inverseTransformDirection(normal, viewMatrix)), w = pow(n, vec3(4.)); w /= w.x + w.y + w.z; vec3 q = eAt * .95;
+      float wide = texture(uN, eAt * .27).r - .5, fine = texture(uN, eAt * 1.1).r - .5, below = smoothstep(.22, .36, eDeep + .5 * wide + .1 * fine);
+      vec3 top = soilColor(q.zy, 0.) * w.x + soilColor(q.xy, 0.) * w.z + soilColor(q.xz, 0.) * w.y, under = soilColor(q.zy * .9, 2.) * w.x + soilColor(q.xy * .9, 2.) * w.z + soilColor(q.xz * .9, 0.) * w.y;
+      vec3 a = mix(soilRelief(q.zy, 0.), soilRelief(q.zy * .9, 2.), below), b = mix(soilRelief(q.xy, 0.), soilRelief(q.xy * .9, 2.), below); vec2 l = soilLean(a) * w.x, k = soilLean(b) * w.z;
+      vec3 c = mix(top * 1.35, under * .85, below);
+      c = mix(vec3(.05, .042, .018), c, smoothstep(.02, .06, eDeep + .05 * fine)); // the mat of roots
+      c *= .1 + .9 * exp(-1.5 * max(0., eDeep - .05)); if (earthSnow > .5) c = mix(vec3(.7, .78, .86), c, smoothstep(.03, .09, eDeep + .08 * fine));
+      diffuseColor.rgb = c; normal = normalize(normal + (viewMatrix * vec4(k.x, l.y + k.y, l.x, 0.)).xyz * 1.1);
+    }`);
+  };
+  const mesh = new T.InstancedMesh(shaftGeo(), m, cap); mesh.onBeforeRender = () => { if (!asked) void loadEarth(); }; return mesh;
 }
 
 // ---- what lies in the ground ----
