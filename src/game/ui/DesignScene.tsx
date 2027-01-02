@@ -91,9 +91,10 @@ type Props = {
   moving?: boolean;
   heat?: StressMode;
   trial?: Stress;
+  snapshot?: HTMLCanvasElement;
 };
 
-function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario, site?: Site) {
+function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scenario, site?: Site, invalidate?: () => void) {
   const r = onLoan(new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'high-performance' }));
   r.setPixelRatio(background ? 1 : Math.min(devicePixelRatio, 1.6));
   r.toneMapping = T.ACESFilmicToneMapping;
@@ -150,7 +151,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   }
   let active = true,
     redraw = () => {};
-  painter.workshop(()=>active,()=>redraw());
+  painter.workshop(() => active, () => (invalidate ?? redraw)());
   const Y = new T.Vector3(0, 1, 0),
     delta = new T.Vector3(),
     mid = new T.Vector3(),
@@ -210,7 +211,7 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
   let width = 0,
     height = 0;
   return {
-    draw({ space, bp, ghosts = [], invalid, selected, film, routes, moving, heat, trial }: Props, ties: ReturnType<typeof makeTies>) {
+    draw({ space, bp, ghosts = [], invalid, selected, film, routes, moving, heat, trial, snapshot }: Props, ties: ReturnType<typeof makeTies>) {
       redraw = () => {
         const { camera, w, h } = space;
         if (width !== w || height !== h) {
@@ -285,6 +286,11 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
         twist.needsUpdate = true;
         if (cord.instanceColor) cord.instanceColor.needsUpdate = true;
         r.render(scene, camera);
+        if (snapshot) {
+          const ctx = snapshot.getContext('2d')!;
+          ctx.clearRect(0, 0, snapshot.width, snapshot.height);
+          ctx.drawImage(canvas, 0, 0, snapshot.width, snapshot.height);
+        }
       };
       redraw();
     },
@@ -306,6 +312,18 @@ function sceneFor(canvas: HTMLCanvasElement, capacity: number, background?: Scen
       cord.material.dispose();
       letGo(r);
     },
+  };
+}
+
+// A shelf shares one offscreen context. Copy the frame before WebGL clears it.
+export function planCamera(invalidate: () => void) {
+  const canvas = document.createElement('canvas');
+  const scene = sceneFor(canvas, 12288, undefined, undefined, invalidate);
+  return {
+    draw(target: HTMLCanvasElement, bp: Blueprint, space: Space, routes: Routes) {
+      scene.draw({ bp, space, routes, snapshot: target }, makeTies(bp, []));
+    },
+    dispose: scene.dispose,
   };
 }
 

@@ -211,7 +211,7 @@ export function drawingSpace(w: number, h: number, state: ViewState, top = 0) {
   return { w, h, scale, axis, camera, screen, world, hit, faceAt, facePlan, signalHit, grips, knot, outline };
 }
 export type Space = ReturnType<typeof drawingSpace>;
-export function fitView(state: ViewState, parts: Piece[], w: number, h: number): ViewState {
+export function fitView(state: ViewState, parts: Piece[], w: number, h: number, anchors: V3[] = []): ViewState {
   if (!parts.length) return viewpoint(state.view);
   const min = [Infinity, Infinity, Infinity],
     max = [-Infinity, -Infinity, -Infinity];
@@ -230,6 +230,10 @@ export function fitView(state: ViewState, parts: Piece[], w: number, h: number):
         max[i]=Math.max(max[i],end[i]+half(p)[i]);
       }
     }
+  }
+  for (const point of anchors) for (const i of [0, 1, 2]) {
+    min[i] = Math.min(min[i], point[i]);
+    max[i] = Math.max(max[i], point[i]);
   }
   min[1] = 0;
   const focus = min.map((n, i) => (n + max[i]) / 2) as V3;
