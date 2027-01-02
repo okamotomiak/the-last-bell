@@ -379,6 +379,13 @@ export class Units {
   }
 
   readonly escaped = new Set<string>();
+  releasedAlive() {
+    const alive = new Set(this.escaped);
+    for (const u of this.list) {
+      if (u.b.animal && u.mem.loosed && !u.b.gone && u.hp > 0 && u.state !== 'down') alive.add(u.id);
+    }
+    return [...alive];
+  }
   /** Loose trap animals leave by a walkable exit. Never treat the partial
    * path to the inside of a closed gate as a way out. */
   private escape(u: Person) {

@@ -20,7 +20,7 @@ import { chopTime } from '../../sim/raiders.ts';
 import type { Body } from '../../sim/sim.ts';
 import { ENGINE, HZ, LADDER, TUNE } from '../../sim/tune.ts';
 import { STEP, type Shape } from '../../sim/formations.ts';
-import { fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
+import { FEED, fitGear, fittings, hardwareCost, weightOfGear, withGear, type Fitting } from '../../sim/fittings.ts';
 import { lineRating } from '../../sim/cablePhysics.ts';
 import { CHOICE, XP, grade } from '../../sim/veterans.ts';
 import { bodyShape } from '../../sim/roster.ts';
@@ -656,7 +656,7 @@ add('mechanisms', 'spikes', 'Spikes', 'caltrops', [['Cost', '3 credits a square 
 });
 function animalReset(kind: 'dog' | 'bear') {
   const cost = hardwareCost({ kind });
-  return `Replacing each released ${kind} costs ${cost} credits in Survival or ${cost} food in the Long Siege. You pay even if it survives.`;
+  return `Each released ${kind} costs ${FEED[kind]} to feed if it survives or runs off, or ${cost} to replace if it dies. Pay in credits in Survival and food in the Long Siege. Animals left in the pen cost nothing.`;
 }
 gear('bear', 'Bear', 'troll', [...Object.entries(combatStats('bear')), ['Works', 'Until it falls or runs off']], {
   what: 'A brown bear in a pen. Slow, heavy and on nobody’s side.',

@@ -85,7 +85,8 @@ export function withGear(p: Piece, k: Fitting): Piece {
 }
 export const cordId = (c: Cord) => (c.line ? 'line:' : 'part:') + c.to;
 export const hardwareCost = (g?: Gear) => (g ? fittings[g.kind].extra + railCost(g) + (g.armor ? 5 : 0) + (g.cords?.length ?? 0) : 0);
-export const contents = (k: Fitting) => (k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
+export const FEED = { dog: 3, bear: 8 } as const;
+export const contents = (k: Fitting) => (animal(k) ? { food: FEED[k] } : k === 'pitch' ? { wood: 2, food: 2 } : k === 'water' ? { wood: 1 } : {});
 export const weightOfGear = (p: Piece) => {
   const g = p.gear!,
     d = p.cut!;
