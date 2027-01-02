@@ -3,6 +3,7 @@
 import type { Anim, Show } from './show.ts';
 import type { RaiderType, UnitKind } from '../../sim/model.ts';
 import { ANIM, HZ, tickOf, type Exchange } from '../../sim/tune.ts';
+import { HEW } from '../../sim/clubs.ts';
 import { bodyShape } from '../../sim/roster.ts';
 import { tipped } from '../../sim/horde.ts';
 import { qo } from '../../sim/math.ts';
@@ -28,6 +29,7 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
   if (who === 'zombie' && zombieScene(g, what)) return;
   if (what === 'stand') put(0, 0);
   else if (what === 'walk' || what === 'run') { const v = what === 'run' ? 2.6 : 1.15; put(-v * 3, 90, (t, a) => { a[0] += Math.max(0, t) * v; }); }
+  else if (what === 'hew') hewer(g, put, x0, z0);
   else if (what === 'burn') burns(g, put, other, x0, z0);
   else if (what === 'fall') faller(g, type, side, x0, z0, other === 'face');
   else if (what === 'crawl') crawler(g, type, side, x0, z0);
@@ -48,6 +50,14 @@ function fighter(g: Show, only: string, x0: number, z0: number) {
 /** A troll that swings at nobody: once at 1 s, then it has time to bring the club back round, and from 5 s on twice in a row. As long as in the battle. */
 function swinger(put: (x: number, yaw: number, f?: Anim) => string) {
   const LONG = BIG.troll[0]; put(0, 0, (t, a) => { const u = (t - (t < 5 ? 1 : 5)) * HZ / LONG; if (u > 0 && u < (t < 5 ? 1 : 2)) a[8] = ANIM.sweep + Math.min(.99, u % 1); });
+}
+/** At a post with an axe, four strokes: <kind>-hew. */
+function hewer(g: Show, put: (x: number, yaw: number, f?: Anim) => string, x0: number, z0: number) {
+  const first = 1, blows = 4, land = (i: number) => first + (i + .55) * HEW / HZ, at: [number, number, number] = [x0, .4, z0 + .9], by = g.extra.length;
+  const id = put(0, 0, (t, a) => { const u = (t - first) * HZ / HEW; if (u > 0 && u < blows) a[8] = ANIM.strike + Math.min(.998, u % 1); });
+  const post = g.body('log', 'post', 'home', [.2, 2.4, .2], [x0, 1.2, z0 + .9], 0, (t, a) => { let n = 0; while (n < blows && t >= land(n)) n++; a[9] = 1 - .2 * n; });
+  const still = g.make().bodies.length - g.extra.length; g.notes.push({ id, tick: 0, state: 'breach', reason: 'Chopping the post' } as Show['notes'][number]); g.at(land(0), 'chop', id, at, 0, post);
+  for (let i = 0; i < blows; i++) g.blows.push({ tick: tickOf(land(i)), from: still + by, to: still + by + 1, bash: false, result: 'chop', pos: at });
 }
 /** On fire from 1 s. singe: burnt once. run: alight and running. die: it kills him at 3.4 s. Otherwise he stands in burning oil. */
 function burns(g: Show, put: (x: number, yaw: number, f?: Anim) => string, how: string | undefined, x0: number, z0: number) {

@@ -115,6 +115,7 @@ function foot(id: string): Line[] {
     ...(armed && !DWARFS.has(id) && id !== 'zombie' && id !== 'troll' ? [['bout', 'Trade blows', F, .6, 9, fighter(id, 'bout')] as Line] : []),
     ...(plate ? [['finish', 'Throw down one in plate and finish him', F, .4, 7, fighter(id, `finish-${id === 'knight' ? 'blackKnight' : 'knight'}`)] as Line] : []),
     ...(id === 'zombie' ? [] : [['block', 'Hold off blows', F, .6, 5, fighter(id, 'block')] as Line]),
+    ...(id === 'axeman' || id === 'orc' ? [['hew', 'Chop wood', W, .8, 12, fighter(id, 'hew')] as Line] : []),
     ...(armed && !bow ? [['chop', 'Strike at a wall or a post', W, 0, 3.6, fighter(id, 'work')] as Line] : []),
     ...(works ? [
       ['push', 'Push', W, 0, 4, does(id, ANIM.push, 80)], ['crank', 'Wind an engine', W, 0, 4, does(id, ANIM.crank, 80)], ['carry', 'Carry a load', W, 0, 4, goes(id, 1.2, ANIM.carry)], ['throw', 'Throw a stone down', W, 0, 4, does(id, ANIM.throw, 60)],
